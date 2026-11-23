@@ -1,0 +1,74 @@
+<?xml version='1.0' encoding='utf-8'?>
+<BuildingDefinitions>
+  <Buildings>
+    <Building buildingId="11000001" textureResourcePath="Sprites/Building/belt" tier="1" displayName="Belt" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features>
+        <BeltTransport speed="7.5" />
+      </Features>
+    </Building>
+    <Building buildingId="11000002" textureResourcePath="Sprites/Building/Miner" tier="1" displayName="Miner" isUnlockedByDefault="true" width="2" height="2" requiredResearchId="0">
+      <Features>
+        <Mining speed="0.1" />
+        <WorkPower maximumConsumption="10" />
+      </Features>
+    </Building>
+    <Building buildingId="11000003" textureResourcePath="Sprites/Building/Crafter" tier="1" displayName="Crafter" isUnlockedByDefault="true" width="2" height="2" requiredResearchId="0">
+      <Features>
+        <Crafting speed="1" />
+        <WorkPower maximumConsumption="20" />
+      </Features>
+    </Building>
+    <Building buildingId="11000004" textureResourcePath="Sprites/Building/StorageCargo" tier="1" displayName="Storage" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features>
+        <ItemStorage slots="10" filterEditable="true" />
+      </Features>
+    </Building>
+    <Building buildingId="11000005" textureResourcePath="Sprites/Building/PowerPole" tier="1" displayName="PowerPole" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features>
+        <PowerGrid supplyRange="5" connectionRange="8" />
+      </Features>
+    </Building>
+    <Building buildingId="11000006" textureResourcePath="Sprites/Building/splitter" tier="1" displayName="Splitter" isUnlockedByDefault="false" width="1" height="1" requiredResearchId="14000001">
+      <Features>
+        <BeltRouting mode="Split" />
+      </Features>
+    </Building>
+    <Building buildingId="11000007" textureResourcePath="Sprites/Building/merger" tier="1" displayName="Merger" isUnlockedByDefault="false" width="1" height="1" requiredResearchId="14000001">
+      <Features>
+        <BeltRouting mode="Merge" />
+      </Features>
+    </Building>
+    <Building buildingId="11000008" textureResourcePath="Sprites/Building/CoalGenerator" tier="1" displayName="CoalGenerator" isUnlockedByDefault="false" width="3" height="3" requiredResearchId="14000003">
+      <Features>
+        <PowerGeneration maximumGeneration="100">
+          <FuelStorage slots="1" beltOutput="true">
+            <Fuel itemId="12000003" energyPerItem="600" />
+          </FuelStorage>
+        </PowerGeneration>
+      </Features>
+    </Building>
+    <Building buildingId="11000009" textureResourcePath="Sprites/Building/DroneStation" tier="1" displayName="DroneStation" isUnlockedByDefault="false" width="3" height="3" requiredResearchId="14000004">
+      <Features>
+        <ItemStorage slots="20" filterEditable="false" />
+        <DroneStation rangeInChunks="1" droneSlots="5" />
+        <DroneCharging />
+      </Features>
+    </Building>
+    <Building buildingId="11000010" textureResourcePath="Sprites/Building/ResearchBuilding" tier="1" displayName="ResearchBuilding" isUnlockedByDefault="true" width="3" height="3" requiredResearchId="0">
+      <Features>
+        <Research speed="1" />
+        <WorkPower maximumConsumption="20" />
+      </Features>
+    </Building>
+    <Building buildingId="11000011" textureResourcePath="Sprites/Building/MainStation" tier="1" displayName="MainFacility" isUnlockedByDefault="true" width="3" height="3" requiredResearchId="0">
+      <Features>
+        <ItemStorage slots="50" filterEditable="false" />
+        <DroneStation rangeInChunks="1" droneSlots="5" />
+        <DroneCharging />
+        <PowerGrid supplyRange="0" connectionRange="8" />
+        <PowerGeneration maximumGeneration="40" />
+        <Placement mode="BootstrapOnly" indestructible="true" />
+      </Features>
+    </Building>
+  </Buildings>
+</BuildingDefinitions>

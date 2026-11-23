@@ -1,0 +1,221 @@
+#requires -Version 7.0
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$toolRoot = Split-Path -Parent $PSScriptRoot
+$project = Join-Path $toolRoot 'TableBuilder.csproj'
+dotnet build $project --nologo --verbosity quiet
+if ($LASTEXITCODE -ne 0) {
+    throw 'TableBuilder compilation failed.'
+}
+
+$tool = Join-Path $toolRoot 'bin/Debug/net8.0/TableBuilder.dll'
+$buildingSource = [IO.File]::ReadAllText((Join-Path $toolRoot 'Tables/BuildingDefinitions.xml'))
+$materialSource = [IO.File]::ReadAllText((Join-Path $toolRoot 'Tables/BuildingConstructionMaterials.xml'))
+$researchSource = [IO.File]::ReadAllText((Join-Path $toolRoot 'Tables/ResearchConfig.xml'))
+$caseDirectory = Join-Path ([IO.Path]::GetTempPath()) ("planetminer-table-" + [guid]::NewGuid().ToString('N'))
+$buildingPath = Join-Path $caseDirectory 'BuildingDefinitions.xml'
+$materialPath = Join-Path $caseDirectory 'BuildingConstructionMaterials.xml'
+$itemPath = Join-Path $caseDirectory 'ItemConfig.xml'
+$researchPath = Join-Path $caseDirectory 'ResearchConfig.xml'
+$outputPath = Join-Path $caseDirectory 'BuildingDefinitions.json'
+$materialOutputPath = Join-Path $caseDirectory 'BuildingConstructionMaterials.json'
+$previewPath = Join-Path $caseDirectory 'PreviewBuildings.json'
+$previewMaterialPath = Join-Path $caseDirectory 'PreviewBuildings.BuildingConstructionMaterials.json'
+
+$cases = [ordered]@{
+    'duplicate building ID' = { $miner.SetAttribute('buildingId', $belt.GetAttribute('buildingId')) }
+    'duplicate feature' = { [void]$belt.Features.AppendChild($belt.Features.BeltTransport.CloneNode($true)) }
+    'undeclared feature' = { [void]$belt.Features.AppendChild($buildings.CreateElement('Unknown')) }
+    'missing bootstrap facility' = { [void]$main.Features.RemoveChild($main.Features.Placement) }
+    'missing tier' = { $belt.RemoveAttribute('tier') }
+    'nonpositive tier' = { $belt.SetAttribute('tier', '0') }
+    'fractional tier' = { $belt.SetAttribute('tier', '1.5') }
+    'tier overflow' = { $belt.SetAttribute('tier', '2147483648') }
+    'missing display name' = { $belt.RemoveAttribute('displayName') }
+    'blank display name' = { $belt.SetAttribute('displayName', '   ') }
+    'missing footprint width' = { $belt.RemoveAttribute('width') }
+    'zero footprint width' = { $belt.SetAttribute('width', '0') }
+    'negative footprint width' = { $belt.SetAttribute('width', '-1') }
+    'fractional footprint width' = { $belt.SetAttribute('width', '1.5') }
+    'footprint overflow' = { $belt.SetAttribute('width', '2147483648') }
+    'wrong building ID category' = { $belt.SetAttribute('buildingId', '12000001') }
+    'zero building sequence' = { $belt.SetAttribute('buildingId', '11000000') }
+    'unknown required research ID' = { $belt.SetAttribute('requiredResearchId', '14099999') }
+    'wrong required research category' = { $belt.SetAttribute('requiredResearchId', '11000001') }
+    'building requires a different existing research' = {
+        $buildings.SelectSingleNode('//Building[@buildingId="11000006"]').SetAttribute('requiredResearchId', '14000002')
+    }
+    'research reward for a required building is missing' = {
+        $reward = $research.SelectSingleNode('//BuildingUnlock[@buildingId="11000006"]')
+        [void]$reward.ParentNode.RemoveChild($reward)
+    }
+    'duplicate building unlock reward' = {
+        $reward = $research.SelectSingleNode('//BuildingUnlock[@buildingId="11000006"]')
+        [void]$reward.ParentNode.AppendChild($reward.CloneNode($true))
+    }
+    'belt speed overflow' = { $belt.Features.BeltTransport.SetAttribute('speed', '7.51') }
+    'legacy speed' = { $coal.SetAttribute('speed', '-1') }
+    'missing power object' = { [void]$miner.Features.RemoveChild($minerPower) }
+    'missing consumption' = { $minerPower.RemoveAttribute('maximumConsumption') }
+    'zero consumption' = { $minerPower.SetAttribute('maximumConsumption', '0') }
+    'nonfinite consumption' = { $minerPower.SetAttribute('maximumConsumption', 'INF') }
+    'zero generation' = { $coalPower.SetAttribute('maximumGeneration', '0') }
+    'negative fuel energy' = { $fuelStorage.Fuel.SetAttribute('energyPerItem', '-1') }
+    'duplicate fuel item' = { [void]$fuelStorage.AppendChild($fuelStorage.Fuel.CloneNode($true)) }
+    'unknown fuel item' = { $fuelStorage.Fuel.SetAttribute('itemId', '12099999') }
+    'extra power field' = { $coalPower.SetAttribute('fuelStorageCapacity', '10') }
+    'invalid bootstrap tier' = { $main.SetAttribute('tier', '2') }
+    'negative pole range' = { $pole.Features.PowerGrid.SetAttribute('supplyRange', '-1') }
+    'fractional pole range' = { $pole.Features.PowerGrid.SetAttribute('connectionRange', '1.5') }
+    'pole range overflow' = { $pole.Features.PowerGrid.SetAttribute('connectionRange', '2147483648') }
+    'unexpected power role' = { [void]$storage.Features.AppendChild($minerPower.CloneNode($true)) }
+    'zero storage capacity' = { $storage.Features.ItemStorage.SetAttribute('slots', '0') }
+    'zero generator fuel slots' = { $fuelStorage.SetAttribute('slots', '0') }
+    'fractional storage capacity' = { $storage.Features.ItemStorage.SetAttribute('slots', '20.5') }
+    'storage capacity overflow' = { $storage.Features.ItemStorage.SetAttribute('slots', '121') }
+    'missing station capacity' = { $stationSettings.RemoveAttribute('droneSlots') }
+    'fractional station capacity' = { $stationSettings.SetAttribute('droneSlots', '1.5') }
+    'combined station capacity overflow' = { $stationSettings.SetAttribute('droneSlots', '120') }
+    'charging without station' = { [void]$belt.Features.AppendChild($buildings.CreateElement('DroneCharging')) }
+    'missing station range' = { $stationSettings.RemoveAttribute('rangeInChunks') }
+    'fractional station range' = { $stationSettings.SetAttribute('rangeInChunks', '1.5') }
+    'station range overflow' = { $stationSettings.SetAttribute('rangeInChunks', '2147483648') }
+    'unexpected station axis' = { $stationSettings.SetAttribute('rangeInChunksX', '1') }
+    'duplicate construction material' = { [void]$materials.DocumentElement.AppendChild($material.CloneNode($true)) }
+    'unknown material building' = { $material.SetAttribute('buildingId', '11099999') }
+    'unknown material item' = { $material.SetAttribute('itemId', '12099999') }
+    'nonpositive material quantity' = { $material.SetAttribute('quantity', '0') }
+    'fractional material quantity' = { $material.SetAttribute('quantity', '1.5') }
+}
+
+try {
+    [void][IO.Directory]::CreateDirectory($caseDirectory)
+    [IO.File]::Copy((Join-Path $toolRoot 'Tables/ItemConfig.xml'), $itemPath)
+    [IO.File]::WriteAllText($researchPath, $researchSource)
+    [IO.File]::WriteAllText($buildingPath, $buildingSource)
+    [IO.File]::WriteAllText($materialPath, $materialSource)
+    dotnet $tool $buildingPath $outputPath
+    if ($LASTEXITCODE -ne 0) {
+        throw 'The original tables failed validation.'
+    }
+    $validOutput = [IO.File]::ReadAllText($outputPath)
+    $validMaterialOutput = [IO.File]::ReadAllText($materialOutputPath)
+    $buildingJson = $validOutput | ConvertFrom-Json -AsHashtable
+    $materialJson = $validMaterialOutput | ConvertFrom-Json -AsHashtable
+    if ($buildingJson.Count -ne 1 -or -not $buildingJson.Contains('buildingDefinitions') -or
+        $materialJson.Count -ne 1 -or -not $materialJson.Contains('buildingConstructionMaterials')) {
+        throw 'The generated files did not contain only their respective tables.'
+    }
+
+    foreach ($case in $cases.GetEnumerator()) {
+        [xml]$buildings = $buildingSource
+        [xml]$materials = $materialSource
+        $belt = $buildings.SelectSingleNode('//Building[@buildingId="11000001"]')
+        $miner = $buildings.SelectSingleNode('//Building[@buildingId="11000002"]')
+        $coal = $buildings.SelectSingleNode('//Building[@buildingId="11000008"]')
+        $main = $buildings.SelectSingleNode('//Building[@buildingId="11000011"]')
+        $pole = $buildings.SelectSingleNode('//Building[@buildingId="11000005"]')
+        $storage = $buildings.SelectSingleNode('//Building[@buildingId="11000004"]')
+        $minerPower = $miner.SelectSingleNode('Features/WorkPower')
+        $coalPower = $coal.SelectSingleNode('Features/PowerGeneration')
+        $fuelStorage = $coalPower.SelectSingleNode('FuelStorage')
+        $stationSettings = $buildings.SelectSingleNode('//Building[@buildingId="11000009"]/Features/DroneStation')
+        $material = $materials.SelectSingleNode('/BuildingConstructionMaterials/Material')
+        [xml]$research = $researchSource
+
+        & $case.Value
+        $buildings.Save($buildingPath)
+        $materials.Save($materialPath)
+        $research.Save($researchPath)
+        $message = dotnet $tool $buildingPath $outputPath 2>&1
+        if ($LASTEXITCODE -ne 1 -or [IO.File]::ReadAllText($outputPath) -cne $validOutput -or
+            [IO.File]::ReadAllText($materialOutputPath) -cne $validMaterialOutput) {
+            throw "Case '$($case.Key)' failed to reject input and preserve both outputs. $message"
+        }
+    }
+
+    [IO.File]::WriteAllText($buildingPath, $buildingSource)
+    [IO.File]::WriteAllText($materialPath, $materialSource)
+    [IO.File]::WriteAllText($researchPath, $researchSource)
+    $message = dotnet $tool $buildingPath $outputPath --check 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Checking the two generated files failed. $message"
+    }
+
+    [xml]$hybridDefinitions = $buildingSource
+    $hybrid = $hybridDefinitions.SelectSingleNode('//Building[@buildingId="11000008"]').CloneNode($true)
+    $hybrid.SetAttribute('buildingId', '11000012')
+    $hybrid.SetAttribute('requiredResearchId', '0')
+    $hybrid.SetAttribute('isUnlockedByDefault', 'true')
+    $generalStorage = $hybridDefinitions.CreateElement('ItemStorage')
+    $generalStorage.SetAttribute('slots', '20')
+    $generalStorage.SetAttribute('filterEditable', 'false')
+    [void]$hybrid.Features.AppendChild($generalStorage)
+    $hybridFuelStorage = $hybrid.SelectSingleNode('Features/PowerGeneration/FuelStorage')
+    $hybridFuelStorage.SetAttribute('slots', '2')
+    $otherFuel = $hybridDefinitions.CreateElement('Fuel')
+    $otherFuel.SetAttribute('itemId', '12000004')
+    $otherFuel.SetAttribute('energyPerItem', '20')
+    [void]$hybridFuelStorage.AppendChild($otherFuel)
+    [void]$hybridDefinitions.BuildingDefinitions.Buildings.AppendChild($hybrid)
+    $hybridDefinitions.SelectSingleNode('//Building[@buildingId="11000009"]/Features/DroneStation').SetAttribute('rangeInChunks', '-1')
+    $hybridDefinitions.Save($buildingPath)
+    $message = dotnet $tool $buildingPath $previewPath 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Building a mixed-fuel fixture failed. $message" }
+    $previewDefinitions = ([IO.File]::ReadAllText($previewPath) | ConvertFrom-Json -AsHashtable).buildingDefinitions
+    $hybridResult = $previewDefinitions | Where-Object buildingId -eq 11000012
+    $stationResult = $previewDefinitions | Where-Object buildingId -eq 11000009
+    if ($hybridResult.Contains('buildingType') -or $hybridResult.features.itemStorage.slots -ne 20 -or
+        $hybridResult.features.powerGeneration.fuelStorage.fuels.Count -ne 2 -or
+        $stationResult.features.droneStation.rangeInChunks -ne 0) {
+        throw 'Mixed fuel, general storage, or range normalization was not generated correctly.'
+    }
+    [IO.File]::WriteAllText($buildingPath, $buildingSource)
+
+    [xml]$materials = $materialSource
+    $material = $materials.SelectSingleNode('/BuildingConstructionMaterials/Material')
+    $material.SetAttribute('quantity', ([int]$material.GetAttribute('quantity') + 1).ToString())
+    $materials.Save($materialPath)
+    $message = dotnet $tool $buildingPath $previewPath 2>&1
+    if ($LASTEXITCODE -ne 0 -or [IO.File]::ReadAllText($outputPath) -cne $validOutput -or
+        [IO.File]::ReadAllText($materialOutputPath) -cne $validMaterialOutput) {
+        throw "Building a custom-named pair failed to preserve the default pair. $message"
+    }
+    $previewMaterials = [IO.File]::ReadAllText($previewMaterialPath) | ConvertFrom-Json -AsHashtable
+    if ([IO.File]::ReadAllText($previewPath) -cne $validOutput -or
+        $previewMaterials.buildingConstructionMaterials[0].quantity -ne ($materialJson.buildingConstructionMaterials[0].quantity + 1)) {
+        throw 'The custom-named pair did not contain the expected building and material rows.'
+    }
+
+    [IO.File]::WriteAllText($materialPath, $materialSource)
+    [IO.File]::Delete($materialOutputPath)
+    $message = dotnet $tool $buildingPath $outputPath --check 2>&1
+    if ($LASTEXITCODE -ne 1 -or [IO.File]::Exists($materialOutputPath) -or
+        [IO.File]::ReadAllText($outputPath) -cne $validOutput) {
+        throw "Checking a missing material file failed to preserve outputs. $message"
+    }
+
+    # 자재 출력 경로를 디렉터리로 막아 두 번째 교체에서만 실패하도록 한다.
+    [void][IO.Directory]::CreateDirectory($materialOutputPath)
+    [xml]$buildings = $buildingSource
+    $storage = $buildings.SelectSingleNode('//Building[@buildingId="11000004"]')
+    $storage.Features.ItemStorage.SetAttribute('slots', ([int]$storage.Features.ItemStorage.GetAttribute('slots') + 1).ToString())
+    $buildings.Save($buildingPath)
+    $message = dotnet $tool $buildingPath $outputPath 2>&1
+    if ($LASTEXITCODE -ne 1 -or [IO.File]::ReadAllText($outputPath) -cne $validOutput) {
+        throw "The building output was not restored after the material output failed. $message"
+    }
+    Write-Output "Verified default and custom output pairs, $($cases.Count) invalid XML cases, --check, and restore after a failed material output."
+}
+finally {
+    if ([IO.Directory]::Exists($materialOutputPath)) {
+        [IO.Directory]::Delete($materialOutputPath)
+    }
+    foreach ($file in @($buildingPath, $materialPath, $itemPath, $researchPath, $outputPath, $materialOutputPath, $previewPath, $previewMaterialPath)) {
+        [IO.File]::Delete($file)
+    }
+    if ([IO.Directory]::Exists($caseDirectory)) {
+        [IO.Directory]::Delete($caseDirectory)
+    }
+}

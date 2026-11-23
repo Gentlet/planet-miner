@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<StartingItemConfig>
+  <Item quantity="30" itemId="12000005" />
+  <Item quantity="30" itemId="12000006" />
+  <Item quantity="30" itemId="12000007" />
+  <Item quantity="30" itemId="12000008" />
+  <Item quantity="10" itemId="12000009" />
+</StartingItemConfig>

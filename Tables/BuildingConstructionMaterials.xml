@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<BuildingConstructionMaterials>
+  <Material quantity="1" buildingId="11000001" itemId="12000005" />
+  <Material quantity="3" buildingId="11000002" itemId="12000005" />
+  <Material quantity="3" buildingId="11000003" itemId="12000005" />
+  <Material quantity="2" buildingId="11000004" itemId="12000005" />
+  <Material quantity="1" buildingId="11000005" itemId="12000006" />
+  <Material quantity="2" buildingId="11000006" itemId="12000005" />
+  <Material quantity="2" buildingId="11000007" itemId="12000005" />
+  <Material quantity="4" buildingId="11000008" itemId="12000005" />
+  <Material quantity="5" buildingId="11000009" itemId="12000005" />
+  <Material quantity="3" buildingId="11000010" itemId="12000005" />
+  <Material quantity="3" buildingId="11000010" itemId="12000006" />
+  <Material quantity="10" buildingId="11000011" itemId="12000005" />
+</BuildingConstructionMaterials>

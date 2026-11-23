@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<WorldGenerationConfig worldSeed="1" initialChunkSize="3">
+  <Resources>
+    <Resource weight="0.35" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="100" maxAmount="300" itemId="12000001" />
+    <Resource weight="0.3" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="100" maxAmount="300" itemId="12000002" />
+    <Resource weight="0.25" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="120" maxAmount="350" itemId="12000003" />
+    <Resource weight="0.3" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="80" maxAmount="250" itemId="12000004" />
+  </Resources>
+  <Floor biomeRegionSizeInChunks="3" transitionWidthInChunks="2" boundaryNoiseScaleInCells="24.0" boundaryNoiseAmplitudeInCells="6.0" nearBiomePreferenceExponent="0.5">
+    <TransitionFloorVariants>
+      <Variant spriteResourcePath="Sprites/Floor/GroundTransition01" weight="1.0" />
+      <Variant spriteResourcePath="Sprites/Floor/GroundTransition02" weight="1.0" />
+      <Variant spriteResourcePath="Sprites/Floor/GroundTransition03" weight="1.0" />
+    </TransitionFloorVariants>
+    <Biomes>
+      <Biome selectionWeight="1.0" name="Grass" biomeId="15000001">
+        <FloorVariants>
+          <Variant spriteResourcePath="Sprites/Floor/GroundGrass" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundGrass02" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundGrass03" weight="1.0" />
+        </FloorVariants>
+      </Biome>
+      <Biome selectionWeight="1.0" name="Dirt" biomeId="15000002">
+        <FloorVariants>
+          <Variant spriteResourcePath="Sprites/Floor/GroundDirt" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundDirt02" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundDirt03" weight="1.0" />
+        </FloorVariants>
+      </Biome>
+    </Biomes>
+  </Floor>
+</WorldGenerationConfig>

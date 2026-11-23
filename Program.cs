@@ -1,0 +1,457 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
+using System.Xml.Schema;
+
+internal static partial class Program
+{
+    // BuildingConfigElement의 런타임 설정 한도.
+    private const int MaxStorageSlots = 120;
+    private const int MaxFuelTypes = 63;
+    private const float MaxBeltSpeed = 7.5f;
+    private const int DisplayNameCapacity = 125;
+    private const int IdStride = 100000;
+    private const int BuildingCategory = 110;
+    private const int ItemCategory = 120;
+    private const int RecipeCategory = 130;
+    private const int ResearchCategory = 140;
+    private const int BiomeCategory = 150;
+
+
+    private static readonly HashSet<string> ItemTypes =
+    [
+        "Iron_Ore", "Copper_Ore", "Coal", "Stone", "Iron", "Copper", "Iron_Stick", "Copper_Stick", "Drone"
+    ];
+
+    private static int Main(string[] args)
+    {
+        bool allConfigs = args.Length > 0 && args[0] == "--all";
+        int inputIndex = allConfigs ? 1 : 0;
+        int pathAndOptionCount = args.Length - inputIndex;
+        bool checkOnly = pathAndOptionCount == 3 && args[^1] == "--check";
+        if (pathAndOptionCount != 2 && !checkOnly)
+        {
+            Console.Error.WriteLine("Usage: TableBuilder <input.xml> <building-output.json> [--check]");
+            Console.Error.WriteLine("       TableBuilder --all <tables-directory> <output-directory> [--check]");
+            return 2;
+        }
+
+        try
+        {
+            if (!allConfigs &&
+                (!string.Equals(Path.GetExtension(args[0]), ".xml", StringComparison.OrdinalIgnoreCase) ||
+                 !string.Equals(Path.GetExtension(args[1]), ".json", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidDataException("Expected an XML input path and a JSON output path.");
+            }
+            string buildingPath = allConfigs
+                ? Path.Combine(Path.GetFullPath(args[inputIndex]), "BuildingDefinitions.xml")
+                : Path.GetFullPath(args[inputIndex]);
+            string tableDirectory = Path.GetDirectoryName(buildingPath)!;
+            string materialsPath = Path.Combine(tableDirectory, "BuildingConstructionMaterials.xml");
+            XElement buildingDefinitions = ReadTable(buildingPath, "BuildingDefinitions");
+            XElement materialTable = ReadTable(materialsPath, "BuildingConstructionMaterials");
+            var items = ReadItemDefinitions(ReadTable(Path.Combine(tableDirectory, "ItemConfig.xml"), "ItemConfig", "GameConfigs.xsd"));
+            XElement researchTable = ReadTable(Path.Combine(tableDirectory, "ResearchConfig.xml"), "ResearchConfig", "GameConfigs.xsd");
+            var researchIds = new HashSet<int>();
+            foreach (var row in researchTable.Element("Researches")!.Elements("Research"))
+            {
+                int id = ReadId(row, "researchId", ResearchCategory);
+                if (!researchIds.Add(id))
+                {
+                    throw Invalid(row, $"Duplicate researchId {id}.");
+                }
+            }
+            var buildings = BuildDefinitions(buildingDefinitions, researchIds, items);
+            ValidateBuildingResearchUnlocks(researchTable, buildings);
+            var buildingIds = buildings.Select(row => (int)row["buildingId"]).ToHashSet();
+            var buildingConstructionMaterials = ReadMaterials(materialTable, buildingIds, items);
+            var jsonOptions = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            };
+            string buildingOutput = allConfigs
+                ? Path.Combine(Path.GetFullPath(args[inputIndex + 1]), "BuildingDefinitions.json")
+                : Path.GetFullPath(args[inputIndex + 1]);
+            string outputDirectory = Path.GetDirectoryName(buildingOutput)!;
+            string buildingName = Path.GetFileNameWithoutExtension(buildingOutput);
+            if (string.Equals(buildingName, "BuildingConstructionMaterials", StringComparison.OrdinalIgnoreCase) ||
+                buildingName.EndsWith(".BuildingConstructionMaterials", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("BuildingConstructionMaterials is reserved for the material output filename.");
+            string materialName = string.Equals(buildingName, "BuildingDefinitions", StringComparison.OrdinalIgnoreCase)
+                ? "BuildingConstructionMaterials.json"
+                : buildingName + ".BuildingConstructionMaterials.json";
+            string materialOutput = Path.Combine(outputDirectory, materialName);
+
+            var outputs = new Dictionary<string, string>
+            {
+                [buildingOutput] = FormatJson(new { buildingDefinitions = buildings }, jsonOptions),
+                [materialOutput] = FormatJson(new { buildingConstructionMaterials }, jsonOptions)
+            };
+            if (allConfigs)
+            {
+                foreach (var config in ReadGameConfigs(tableDirectory, buildings, items, researchTable))
+                {
+                    outputs.Add(Path.Combine(outputDirectory, config.Key), FormatJson(config.Value, jsonOptions));
+                }
+            }
+            WriteOrCheckOutputs(outputDirectory, outputs, checkOnly);
+            Console.WriteLine($"Validated {buildings.Count} buildings and {buildingConstructionMaterials.Count} construction materials.");
+            if (allConfigs)
+            {
+                Console.WriteLine("Validated item, starting item, recipe, research, drone, and world generation tables.");
+            }
+            foreach (string path in outputs.Keys)
+            {
+                Console.WriteLine(path);
+            }
+            return 0;
+        }
+        catch (Exception error) when (error is XmlException or XmlSchemaException or IOException or
+                                      UnauthorizedAccessException or InvalidDataException)
+        {
+            Console.Error.WriteLine($"TableBuilder: {error.Message}");
+            return 1;
+        }
+    }
+
+    private static XElement ReadTable(string path, string expectedRoot, string schemaName = "BuildingDefinitions.xsd")
+    {
+        var settings = new XmlReaderSettings { ValidationType = ValidationType.Schema, DtdProcessing = DtdProcessing.Prohibit };
+        settings.Schemas.Add(null, Path.Combine(AppContext.BaseDirectory, "Tables", schemaName));
+        try
+        {
+            using var reader = XmlReader.Create(path, settings);
+            XElement root = XDocument.Load(reader, LoadOptions.SetLineInfo | LoadOptions.SetBaseUri).Root!;
+            if (root.Name != expectedRoot)
+                throw Invalid(root, $"Expected root element {expectedRoot}.");
+            return root;
+        }
+        catch (Exception error) when (error is XmlException or XmlSchemaValidationException)
+        {
+            throw new InvalidDataException($"{path}: {error.Message}", error);
+        }
+    }
+
+    private static List<Dictionary<string, object>> BuildDefinitions(XElement table, HashSet<int> researchIds,
+        IReadOnlyDictionary<int, ItemDefinition> items)
+    {
+        var definitions = new List<Dictionary<string, object>>();
+        int bootstrapCount = 0;
+        foreach (var row in table.Element("Buildings")!.Elements("Building"))
+        {
+            int id = ReadId(row, "buildingId", BuildingCategory);
+            int tier = (int)row.Attribute("tier")!;
+            string name = (string)row.Attribute("displayName")!;
+            int researchId = (int)row.Attribute("requiredResearchId")!;
+            if (string.IsNullOrWhiteSpace(name) || Encoding.UTF8.GetByteCount(name) > DisplayNameCapacity)
+                throw Invalid(row, $"displayName must be nonempty and fit {DisplayNameCapacity} UTF-8 bytes.");
+            if (researchId != 0)
+            {
+                ReadId(row, "requiredResearchId", ResearchCategory);
+                if (!researchIds.Contains(researchId))
+                    throw Invalid(row, $"requiredResearchId {researchId} is missing from ResearchConfig.");
+            }
+
+            var featureTable = row.Element("Features")!;
+            var features = ReadBuildingFeatures(featureTable, items);
+            if ((string?)featureTable.Element("Placement")?.Attribute("mode") == "BootstrapOnly")
+            {
+                if (tier != 1 || !features.ContainsKey("itemStorage") || !features.ContainsKey("droneStation") ||
+                    (bool?)featureTable.Element("Placement")?.Attribute("indestructible") != true)
+                    throw Invalid(row, "BootstrapOnly requires tier 1, ItemStorage, DroneStation, and indestructible=true.");
+                bootstrapCount++;
+            }
+            definitions.Add(new()
+            {
+                ["buildingId"] = id,
+                ["tier"] = tier,
+                ["displayName"] = name,
+                ["textureResourcePath"] = ReadTextureResourcePath(row, id),
+                ["isUnlockedByDefault"] = (bool)row.Attribute("isUnlockedByDefault")!,
+                ["requiredResearchId"] = researchId,
+                ["footprint"] = new[] { (int)row.Attribute("width")!, (int)row.Attribute("height")! },
+                ["features"] = features
+            });
+        }
+        if (bootstrapCount != 1)
+            throw Invalid(table, "Exactly one building must define BootstrapOnly placement.");
+        return definitions;
+    }
+
+    private static Dictionary<string, object> ReadBuildingFeatures(XElement features,
+        IReadOnlyDictionary<int, ItemDefinition> items)
+    {
+        var result = new Dictionary<string, object>();
+        int workers = 0;
+        long slots = 0;
+        foreach (var feature in features.Elements())
+        {
+            string name = feature.Name.LocalName;
+            string key = JsonNamingPolicy.CamelCase.ConvertName(name);
+            switch (name)
+            {
+                case "BeltTransport":
+                case "Mining":
+                case "Crafting":
+                case "Research":
+                    float speed = ReadPositiveFloat(feature, "speed");
+                    if (name == "BeltTransport" && speed > MaxBeltSpeed)
+                        throw Invalid(feature, "Belt speed exceeds the supported maximum.");
+                    if (name != "BeltTransport")
+                        workers++;
+                    result.Add(key, new { speed });
+                    break;
+                case "BeltRouting":
+                    result.Add(key, new { mode = (string)feature.Attribute("mode")! });
+                    break;
+                case "ItemStorage":
+                    int itemSlots = (int)feature.Attribute("slots")!;
+                    slots += itemSlots;
+                    result.Add(key, new { slots = itemSlots, filterEditable = (bool)feature.Attribute("filterEditable")! });
+                    break;
+                case "PowerGrid":
+                    result.Add(key, new
+                    {
+                        supplyRange = (int)feature.Attribute("supplyRange")!,
+                        connectionRange = (int)feature.Attribute("connectionRange")!
+                    });
+                    break;
+                case "WorkPower":
+                    result.Add(key, new { maximumConsumption = ReadPositiveFloat(feature, "maximumConsumption") });
+                    break;
+                case "PowerGeneration":
+                    var generation = new Dictionary<string, object>
+                    {
+                        ["maximumGeneration"] = ReadPositiveFloat(feature, "maximumGeneration")
+                    };
+                    if (feature.Element("FuelStorage") is XElement fuelStorage)
+                    {
+                        int fuelSlots = (int)fuelStorage.Attribute("slots")!;
+                        slots += fuelSlots;
+                        var fuelIds = new HashSet<int>();
+                        var fuels = new List<object>();
+                        foreach (var fuel in fuelStorage.Elements("Fuel"))
+                        {
+                            int itemId = ReadId(fuel, "itemId", ItemCategory);
+                            if (!items.TryGetValue(itemId, out var item) || item.ItemType == "Drone" || !fuelIds.Add(itemId))
+                                throw Invalid(fuel, $"Invalid or duplicate fuel itemId {itemId}.");
+                            if (fuels.Count == MaxFuelTypes)
+                                throw Invalid(fuel, $"FuelStorage supports at most {MaxFuelTypes} fuel types.");
+                            fuels.Add(new { itemId, energyPerItem = ReadPositiveFloat(fuel, "energyPerItem") });
+                        }
+                        generation.Add("fuelStorage", new { slots = fuelSlots, beltOutput = (bool)fuelStorage.Attribute("beltOutput")!, fuels });
+                    }
+                    result.Add(key, generation);
+                    break;
+                case "DroneStation":
+                    int droneSlots = (int)feature.Attribute("droneSlots")!;
+                    slots += droneSlots;
+                    result.Add(key, new { rangeInChunks = Math.Max(0, (int)feature.Attribute("rangeInChunks")!), droneSlots });
+                    break;
+                case "DroneCharging":
+                    result.Add(key, new Dictionary<string, object>());
+                    break;
+                case "Placement":
+                    result.Add(key, new { mode = (string)feature.Attribute("mode")!, indestructible = (bool)feature.Attribute("indestructible")! });
+                    break;
+            }
+        }
+
+        bool dynamicInput = result.ContainsKey("crafting") || result.ContainsKey("research");
+        bool fuelInput = features.Element("PowerGeneration")?.Element("FuelStorage") != null;
+        if (result.Count == (result.ContainsKey("placement") ? 1 : 0) || workers > 1 || (workers != 0) != result.ContainsKey("workPower") ||
+            (result.ContainsKey("beltTransport") && (result.ContainsKey("beltRouting") || workers != 0)) ||
+            workers != 0 && result.ContainsKey("droneCharging") ||
+            (result.ContainsKey("droneCharging") && !result.ContainsKey("droneStation")) ||
+            (dynamicInput && (fuelInput || result.ContainsKey("itemStorage") || result.ContainsKey("droneStation"))) ||
+            slots > MaxStorageSlots)
+            throw Invalid(features, $"Invalid feature combination or combined storage capacity above {MaxStorageSlots}.");
+        return result;
+    }
+
+    private static string ReadTextureResourcePath(XElement row, int id)
+    {
+        string path = (string)row.Attribute("textureResourcePath")!;
+        if (!path.StartsWith("Sprites/", StringComparison.Ordinal) || Path.HasExtension(path) ||
+            path.IndexOfAny(new[] { '\\', ':', '*', '?', '"', '<', '>', '|' }) >= 0 ||
+            path.Any(char.IsControl) ||
+            path.Split('/').Any(segment => segment.Length == 0 || segment is "." or ".." || segment != segment.Trim()))
+        {
+            throw Invalid(row, $"Row {id}: textureResourcePath '{path}' must be an extensionless path under Resources/Sprites.");
+        }
+
+        return path;
+    }
+
+    private sealed record ConstructionMaterialRow(int BuildingId, int ItemId, int Quantity);
+
+    private static List<ConstructionMaterialRow> ReadMaterials(
+        XElement table, HashSet<int> buildingIds, IReadOnlyDictionary<int, ItemDefinition> items)
+    {
+        var materials = new List<ConstructionMaterialRow>();
+        foreach (var row in table.Elements("Material"))
+        {
+            int buildingId = ReadId(row, "buildingId", BuildingCategory);
+            if (!buildingIds.Contains(buildingId))
+                throw Invalid(row, $"buildingId {buildingId} is missing from BuildingDefinitions.");
+            int itemId = ReadRegisteredItemId(row, "itemId", items);
+            materials.Add(new ConstructionMaterialRow(buildingId, itemId, (int)row.Attribute("quantity")!));
+        }
+        return materials;
+    }
+
+    private static int ReadId(XElement row, string attribute, int category)
+    {
+        int id = (int)row.Attribute(attribute)!;
+        if (id / IdStride != category || id % IdStride == 0)
+        {
+            throw Invalid(row, $"{attribute} {id} must use category {category} and a nonzero five-digit number.");
+        }
+        return id;
+    }
+
+    private static InvalidDataException Invalid(XElement row, string reason)
+    {
+        var line = (IXmlLineInfo)row;
+        string? id = (string?)row.Attribute("buildingId") ?? (string?)row.Parent?.Attribute("buildingId");
+        string path = new Uri(row.BaseUri).LocalPath;
+        string rowKey = id == null ? string.Empty : $", buildingId {id}";
+        return new InvalidDataException($"{path}, line {line.LineNumber}, {row.Name}{rowKey}: {reason}");
+    }
+
+    private static string FormatJson<T>(T table, JsonSerializerOptions options)
+    {
+        return JsonSerializer.Serialize(table, options).Replace("\r\n", "\n") + "\n";
+    }
+
+    private static string HashText(string text)
+    {
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    }
+
+    private static void WriteOrCheckOutputs(string directory, Dictionary<string, string> outputs, bool checkOnly)
+    {
+        string directoryKey = OperatingSystem.IsWindows() ? directory.ToUpperInvariant() : directory;
+        using var outputMutex = new Mutex(false, $"PlanetMinerTableBuilder-{HashText(directoryKey)}");
+        try
+        {
+            if (!outputMutex.WaitOne(TimeSpan.FromSeconds(30)))
+                throw new IOException($"Another TableBuilder is publishing to {directory}.");
+        }
+        catch (AbandonedMutexException)
+        {
+            // 종료된 작성자가 남긴 파일도 새로 읽어 비교한다.
+        }
+
+        try
+        {
+            var changed = new List<KeyValuePair<string, string>>();
+            foreach (var output in outputs)
+            {
+                string? current = File.Exists(output.Key) ? File.ReadAllText(output.Key) : null;
+                if (checkOnly)
+                {
+                    CheckOutput(output.Key, current, output.Value);
+                }
+                else if (current != output.Value)
+                {
+                    changed.Add(output);
+                }
+            }
+            if (changed.Count != 0)
+            {
+                PublishOutputs(directory, changed);
+            }
+        }
+        finally
+        {
+            outputMutex.ReleaseMutex();
+        }
+    }
+
+    private static void CheckOutput(string path, string? existing, string expected)
+    {
+        if (existing == null)
+            throw new InvalidDataException($"Generated JSON is missing: {path}");
+        if (existing.Replace("\r\n", "\n") != expected)
+            throw new InvalidDataException($"Generated JSON is stale: {path}");
+    }
+
+    private static void PublishOutputs(string directory, List<KeyValuePair<string, string>> outputs)
+    {
+        var staged = new List<(string Target, string Temporary, string? Backup)>(outputs.Count);
+        var retainedBackups = new HashSet<string>();
+        try
+        {
+            foreach (var output in outputs)
+            {
+                string temporary = Path.Combine(directory, "." + Path.GetRandomFileName() + ".tmp");
+                string? backup = File.Exists(output.Key) ? Path.Combine(directory, "." + Path.GetRandomFileName() + ".bak") : null;
+                staged.Add((output.Key, temporary, backup));
+                File.WriteAllText(temporary, output.Value);
+                if (backup != null)
+                {
+                    File.Copy(output.Key, backup);
+                }
+            }
+
+            int published = 0;
+            try
+            {
+                foreach (var output in staged)
+                {
+                    File.Move(output.Temporary, output.Target, overwrite: true);
+                    published++;
+                }
+            }
+            catch (Exception publishError) when (publishError is IOException or UnauthorizedAccessException)
+            {
+                var restoreFailures = new List<string>();
+                for (int i = published - 1; i >= 0; i--)
+                {
+                    var output = staged[i];
+                    try
+                    {
+                        if (output.Backup == null)
+                        {
+                            File.Delete(output.Target);
+                        }
+                        else
+                        {
+                            File.Move(output.Backup, output.Target, overwrite: true);
+                        }
+                    }
+                    catch (Exception restoreError) when (restoreError is IOException or UnauthorizedAccessException)
+                    {
+                        string recovery = output.Backup == null ? "Rerun the builder." : $"Backup: '{output.Backup}'.";
+                        restoreFailures.Add($"'{output.Target}': {restoreError.Message} {recovery}");
+                        if (output.Backup != null)
+                        {
+                            retainedBackups.Add(output.Backup);
+                        }
+                    }
+                }
+                if (restoreFailures.Count != 0)
+                {
+                    throw new IOException($"Unable to restore some outputs after a failed publish. {string.Join(" ", restoreFailures)}", publishError);
+                }
+                throw;
+            }
+        }
+        finally
+        {
+            foreach (var output in staged)
+            {
+                File.Delete(output.Temporary);
+                if (output.Backup != null && !retainedBackups.Contains(output.Backup))
+                {
+                    File.Delete(output.Backup);
+                }
+            }
+        }
+    }
+}

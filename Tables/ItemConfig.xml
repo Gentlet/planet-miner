@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ItemConfig>
+  <Item itemType="Iron_Ore" maxStack="50" itemId="12000001" textureResourcePath="Sprites/Item/Iron_Ore Item" />
+  <Item itemType="Copper_Ore" maxStack="50" itemId="12000002" textureResourcePath="Sprites/Item/Copper_Ore Item" />
+  <Item itemType="Coal" maxStack="50" itemId="12000003" textureResourcePath="Sprites/Item/Coal Item" />
+  <Item itemType="Stone" maxStack="50" itemId="12000004" textureResourcePath="Sprites/Item/Stone Item" />
+  <Item itemType="Iron" maxStack="100" itemId="12000005" textureResourcePath="Sprites/Item/Iron Item" />
+  <Item itemType="Copper" maxStack="100" itemId="12000006" textureResourcePath="Sprites/Item/Copper Item" />
+  <Item itemType="Iron_Stick" maxStack="100" itemId="12000007" textureResourcePath="Sprites/Item/Iron Stick Item" />
+  <Item itemType="Copper_Stick" maxStack="100" itemId="12000008" textureResourcePath="Sprites/Item/Copper Stick Item" />
+  <Item itemType="Drone" maxStack="50" itemId="12000009" textureResourcePath="Sprites/Drone/Drone" />
+</ItemConfig>

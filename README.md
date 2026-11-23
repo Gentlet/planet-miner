@@ -1,0 +1,63 @@
+# PlanetMiner TableBuilder
+
+설정 원본은 `Tables/`의 XML이다. 건물 정의와 자재 외에 아이템, 시작 아이템, 제작 레시피, 연구, 드론, 월드 생성을 해당 이름의 XML에서 편집한다. ID는 구분 번호 3자리와 정의 번호 5자리로 구성하고 정의 번호는 `00001`부터 사용한다.
+
+| 구분 | 데이터 | 첫 ID |
+| --- | --- | --- |
+| 110 | 건물 정의 | `11000001` |
+| 120 | 아이템 정의 | `12000001` |
+| 130 | 제작 레시피 | `13000001` |
+| 140 | 연구 | `14000001` |
+| 150 | 바닥 바이옴 | `15000001` |
+
+자재 행은 `buildingId + itemId`로 연결한다. 시작 지급품, 레시피, 연구 재료와 월드 자원은 `itemId`를 참조한다. Unity는 같은 World의 `ItemRegistry`에 게시한 ID를 기존 품목 인덱스로 해석한다. 연구와 바이옴 ID는 Unity에서도 정수로 저장한다. 기존 번호는 행 순서나 표시 이름이 바뀌어도 유지한다.
+
+.NET 8 SDK가 설치된 환경에서 이 디렉터리를 열고 실행한다.
+
+```powershell
+dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../planet miner/Assets/Resources/Config'
+```
+
+`--all`은 건물 관련 두 파일과 `ItemConfig.json`, `StartingItemConfig.json`, `CrafterRecipeConfig.json`, `ResearchConfig.json`, `DroneConfig.json`, `WorldGenerationConfig.json`을 생성한다. 각 XML 스키마, 값 범위, 중복 및 설정 간 참조를 검사한 뒤 Unity 로더가 사용하는 JSON 구조로 출력한다. 품목별 MaxStack으로 시작 지급품과 제작 재료의 필요 슬롯 수를 계산한다. 한 주기의 주산출물과 각 부산물은 각각 한 출력 슬롯의 MaxStack 안에 들어가야 한다. 주 시설의 일반 품목은 일반 슬롯을 쓰고 드론은 전용 슬롯과 남은 일반 슬롯을 쓴다. 제작 재료는 제작기 입력 슬롯 한도를 충족해야 한다. 바닥 Sprite 리소스와 ECS 레지스트리 참조는 Unity 초기화에서 확인한다.
+
+건물 정의 / 건설 자재 두 파일을 생성할 때는 기존 인자 형식을 사용한다.
+
+```powershell
+dotnet run --project ./TableBuilder.csproj -- ./Tables/BuildingDefinitions.xml '../planet miner/Assets/Resources/Config/BuildingDefinitions.json'
+```
+
+도구는 첫 인자로 받은 XML과 같은 폴더의 `BuildingConstructionMaterials.xml`, `ItemConfig.xml`, `ResearchConfig.xml`을 읽는다. XSD로 필드 형식을 검사하고 건물 / 아이템 / 연구 ID의 구분, 중복, 참조를 확인한다. 각 건물의 `requiredResearchId`와 해당 연구의 `BuildingUnlock` 보상을 양방향으로 대조한다. 기능 간 의존성, 저장 한도와 시작 건물 지정의 유일성도 검사한다.
+
+검증을 마치면 두 번째 인자로 지정한 `BuildingDefinitions.json`에 `buildingDefinitions`를, 같은 출력 폴더의 `BuildingConstructionMaterials.json`에 `buildingConstructionMaterials`를 생성한다. 건물 파일명을 `MyBuildings.json`으로 지정하면 자재 파일명은 `MyBuildings.BuildingConstructionMaterials.json`이다. `BuildingConstructionMaterials.json`과 `.BuildingConstructionMaterials.json`으로 끝나는 이름은 자재 출력용이다.
+
+건물의 식별 및 프리팹 연결에는 `buildingId`를 사용한다. `Features`에는 `BeltTransport`, `BeltRouting`, `Mining`, `Crafting`, `Research`, `ItemStorage`, `PowerGrid`, `WorkPower`, `PowerGeneration`, `DroneStation`, `DroneCharging`, `Placement` 중 필요한 기능을 기록한다. 속도, 슬롯과 전력은 해당 기능에 기록한다. 주 시설은 `Placement mode="BootstrapOnly"`로 지정하며 하나만 등록한다.
+
+연료식 발전은 `PowerGeneration` 아래 `FuelStorage slots="…" beltOutput="…"`로 정의한다. `Fuel itemId="…" energyPerItem="…"` 행을 하나 이상 사용한다. 목록 순서와 독립적으로 연료함의 낮은 슬롯 번호부터 소비한다. `ItemStorage`도 선언한 경우 보관 용량과 필터를 분리한다. 벨트는 허용 연료를 연료함에 먼저 넣으며 연료함이 가득 차면 일반 창고를 검사한다. 드론은 요청에 명시된 영역으로 입출고한다. 채굴기에도 일반 보관 기능을 둘 수 있다. 벨트로 출고할 때 채굴 생산품을 먼저 내보내며 생산품이 비면 보관품을 내보낸다.
+
+건물과 연구의 해금 관계를 함께 편집한 경우 `--all`로 건물 정의와 `ResearchConfig.json`을 함께 갱신한다.
+
+검증 실패 시 기존 JSON을 보존한다. 출력 교체에 실패하면 해당 실행에서 먼저 교체한 파일의 복구를 시도한다. 복구에도 실패하면 기존 파일의 백업 경로를 오류로 안내한다. 검증 또는 파일 처리 실패는 종료 코드 1, 명령 인자 사용법 오류는 종료 코드 2를 반환한다.
+
+명령 끝에 `--check`를 붙이면 출력 파일을 쓰지 않고 XML과 산출물의 일치 여부를 검사한다. `--all ... --check`는 설정 JSON 8개를, 건물 전용 명령은 건물 정의 / 건설 자재 JSON 두 개를 검사한다.
+
+건물 파일의 회귀 검증은 `pwsh -File ./Tests/Verify-TableBuilder.ps1`, 전체 설정의 회귀 검증은 `pwsh -File ./Tests/Verify-GameConfigs.ps1`로 실행한다. 임시 XML과 JSON을 사용해 잘못된 입력과 출력 교체 실패를 검사한다.
+
+Unity 프로젝트는 초기화 시 `Assets/Resources/Config/`의 생성 JSON을 읽고 건물 ID로 건설 자재를 연결한다. 이 디렉터리의 별도 Git 저장소에 원본 XML/XSD, 생성기, 회귀 스크립트를 함께 기록한다. 생성 JSON은 Unity 저장소의 Assets/Resources/Config에 기록한다. 두 저장소를 형제 디렉터리에 두면 기본 생성/검증 경로를 그대로 사용할 수 있다.
+
+## 건물과 아이템 텍스처 교체
+
+`BuildingDefinitions.xml` 또는 `ItemConfig.xml`의 `textureResourcePath`에 `Assets/Resources/Sprites` 아래 에셋을 `Assets/Resources` 기준 경로로 작성한다. `Sprites/Building/Storage`처럼 슬래시를 사용하고 확장자는 생략한다. `planet miner` 프로젝트를 Unity Edit Mode로 열고 PowerShell 7에서 프로젝트 루트 기준 아래 명령을 실행한다.
+
+```powershell
+./Tools/Sync-TableTextures.ps1
+```
+
+이 명령은 `--all`로 설정 JSON을 생성하고 Unity의 동기 임포트 및 머티리얼 저장 확인이 끝난 뒤 저장 건수를 출력한다. TableBuilder가 프로젝트의 형제 폴더에 없으면 `-TableBuilderRoot`에 해당 경로를 지정한다. Unity CLI 경로가 기본값과 다르면 `-UnityCliPath`로 지정한다. JSON을 먼저 생성한 작업은 Unity의 `Tools > Planet Miner > Apply Table Textures`에서 직접 적용할 수 있다.
+
+Editor 도구는 저장된 V2 SubScene의 프리팹 등록과 두 JSON을 대조하고 모든 이미지와 머티리얼 연결을 검증한 뒤 변경된 텍스처만 저장한다. 프리팹의 메시, 셰이더와 시뮬레이션 설정은 기존 연결을 사용한다.
+
+대상 머티리얼에 미저장 편집이 있거나 변경할 파일을 쓰기용으로 열 수 없으면 적용 전에 중단한다. 편집을 저장하거나 되돌리고 파일 잠금을 해제한 뒤 다시 실행한다. 저장한 머티리얼은 다시 읽어 이미지 참조를 확인한다. 저장 확인에 실패하면 해당 파일과 앞서 확인된 저장 건수를 표시하고 중단한다. 파일 잠금 등을 해결한 뒤 같은 메뉴를 실행하면 이미 반영된 머티리얼을 건너뛰고 남은 변경을 적용한다.
+
+자동 적용 중 응답이 끊기거나 시간 초과가 발생하면 [프로젝트의 Unity CLI 사용 규칙](<../planet miner/AGENTS.md>)에 따라 Editor에서 기존 작업의 완료 또는 오류와 결과를 확인한다. 중복 실행이 발생하지 않는 경우에만 다시 제출하고, 확인할 수 없으면 적용 상태를 미확인으로 남긴다.
+
+Player 빌드는 생성 JSON을 Unity에서 읽은 상태와 저장된 머티리얼의 텍스처 참조를 빌드 시작 전에 검사한다. 머티리얼의 텍스처 참조가 다르면 행 ID, 머티리얼, 기대 및 실제 이미지 경로를 기록하고 빌드를 중단한다. 그 밖의 입력 오류는 원인을 보고한다. XML과 생성 JSON의 일치는 TableBuilder `--check`에서 확인한다.
