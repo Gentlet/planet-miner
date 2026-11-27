@@ -28,5 +28,22 @@
         </FloorVariants>
       </Biome>
     </Biomes>
+    <!-- 잔디 꼭짓점은 왼쪽 아래/오른쪽 아래/오른쪽 위/왼쪽 위부터 1/2/4/8이다. 혼합 조합 1~14 순으로 기록한다. -->
+    <CornerTiles grassBiomeId="15000001" dirtBiomeId="15000002">
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_01_outer" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_02_outer" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_03_straight" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_04_outer" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_05_diagonal" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_06_straight" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_07_inner" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_08_outer" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_09_straight" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_10_diagonal" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_11_inner" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_12_straight" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_13_inner" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_14_inner" />
+    </CornerTiles>
   </Floor>
 </WorldGenerationConfig>

@@ -209,6 +209,19 @@
                   </xs:sequence>
                 </xs:complexType>
               </xs:element>
+              <xs:element name="CornerTiles" minOccurs="0">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Tile" minOccurs="14" maxOccurs="14">
+                      <xs:complexType>
+                        <xs:attribute name="spriteResourcePath" type="xs:string" use="required" />
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                  <xs:attribute name="grassBiomeId" type="PositiveInt" use="required" />
+                  <xs:attribute name="dirtBiomeId" type="PositiveInt" use="required" />
+                </xs:complexType>
+              </xs:element>
             </xs:sequence>
             <xs:attribute name="biomeRegionSizeInChunks" type="PositiveInt" use="required" />
             <xs:attribute name="transitionWidthInChunks" type="NonnegativeInt" use="required" />

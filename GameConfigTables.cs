@@ -515,8 +515,26 @@ internal static partial class Program
         return new
         {
             biomeRegionSizeInChunks, transitionWidthInChunks, boundaryNoiseScaleInCells, boundaryNoiseAmplitudeInCells,
-            nearBiomePreferenceExponent, transitionFloorVariants = ReadFloorVariants(table.Element("TransitionFloorVariants")!), biomes
+            nearBiomePreferenceExponent, transitionFloorVariants = ReadFloorVariants(table.Element("TransitionFloorVariants")!), biomes,
+            cornerTiles = ReadFloorCornerTiles(table.Element("CornerTiles"), ids)
         };
+    }
+
+    private static object? ReadFloorCornerTiles(XElement? table, HashSet<int> biomeIds)
+    {
+        if (table == null)
+            return null;
+
+        int grassBiomeId = ReadId(table, "grassBiomeId", BiomeCategory);
+        int dirtBiomeId = ReadId(table, "dirtBiomeId", BiomeCategory);
+        if (biomeIds.Count != 2 || grassBiomeId == dirtBiomeId ||
+            !biomeIds.Contains(grassBiomeId) || !biomeIds.Contains(dirtBiomeId))
+        {
+            throw Invalid(table, "Corner tiles require two distinct configured biome IDs.");
+        }
+        var spriteResourcePaths = table.Elements("Tile")
+            .Select(row => ReadNonemptyText(row, "spriteResourcePath", DisplayNameCapacity)).ToArray();
+        return new { grassBiomeId, dirtBiomeId, spriteResourcePaths };
     }
 
     private static List<object> ReadFloorVariants(XElement table)
