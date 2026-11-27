@@ -8,7 +8,7 @@
     </Building>
     <Building buildingId="11000002" textureResourcePath="Sprites/Building/Miner" tier="1" displayName="Miner" isUnlockedByDefault="true" width="2" height="2" requiredResearchId="0">
       <Features>
-        <Mining speed="0.1" />
+        <Mining speed="5" />
         <WorkPower maximumConsumption="10" />
       </Features>
     </Building>
