@@ -20,18 +20,18 @@
           <Variant spriteResourcePath="Sprites/Floor/GroundGrass03" weight="1.0" />
         </FloorVariants>
       </Biome>
-      <Biome selectionWeight="1.0" name="Dirt" biomeId="15000002">
+      <Biome selectionWeight="1.0" name="Sand" biomeId="15000002">
         <FloorVariants>
           <Variant spriteResourcePath="Sprites/Floor/GroundDirt" weight="1.0" />
           <Variant spriteResourcePath="Sprites/Floor/GroundDirt02" weight="1.0" />
           <Variant spriteResourcePath="Sprites/Floor/GroundDirt03" weight="1.0" />
         </FloorVariants>
       </Biome>
-      <Biome selectionWeight="1.0" name="Black" biomeId="15000003">
+      <Biome selectionWeight="1.0" name="RedDirt" biomeId="15000004">
         <FloorVariants>
-          <Variant spriteResourcePath="Sprites/Floor/GroundBlack" weight="1.0" />
-          <Variant spriteResourcePath="Sprites/Floor/GroundBlack02" weight="1.0" />
-          <Variant spriteResourcePath="Sprites/Floor/GroundBlack03" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundTransition01" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundTransition02" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundTransition03" weight="1.0" />
         </FloorVariants>
       </Biome>
     </Biomes>
