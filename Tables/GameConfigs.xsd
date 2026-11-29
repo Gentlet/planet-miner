@@ -16,6 +16,36 @@
       <xs:element name="Ingredient" type="ItemAmount" minOccurs="0" maxOccurs="unbounded" />
     </xs:sequence>
   </xs:complexType>
+  <xs:complexType name="FluidAmounts">
+    <xs:sequence>
+      <xs:element name="Fluid" minOccurs="1" maxOccurs="7">
+        <xs:complexType>
+          <xs:attribute name="fluidId" type="PositiveInt" use="required" />
+          <xs:attribute name="amount" type="xs:double" use="required" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:element name="FluidConfig">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Fluid" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="fluidId" type="PositiveInt" use="required" />
+            <xs:attribute name="displayName" type="xs:string" use="required" />
+            <xs:attribute name="maxStack" type="PositiveInt" use="required" />
+            <xs:attribute name="phase" use="required">
+              <xs:simpleType><xs:restriction base="xs:string">
+                <xs:enumeration value="Liquid" /><xs:enumeration value="Gas" />
+              </xs:restriction></xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="maximumNetworkSpan" type="PositiveInt" use="required" />
+    </xs:complexType>
+  </xs:element>
   <xs:complexType name="FloorVariants">
     <xs:sequence>
       <xs:element name="Variant" maxOccurs="unbounded">
@@ -76,9 +106,11 @@
                   </xs:sequence>
                 </xs:complexType>
               </xs:element>
+              <xs:element name="FluidIngredients" type="FluidAmounts" minOccurs="0" />
+              <xs:element name="FluidOutputs" type="FluidAmounts" minOccurs="0" />
             </xs:sequence>
             <xs:attribute name="id" type="PositiveInt" use="required" />
-            <xs:attribute name="outputItemId" type="PositiveInt" use="required" />
+            <xs:attribute name="outputItemId" type="PositiveInt" />
             <xs:attribute name="outputAmount" type="PositiveInt" />
             <xs:attribute name="craftTime" type="xs:float" use="required" />
           </xs:complexType>
@@ -233,6 +265,7 @@
       </xs:sequence>
       <xs:attribute name="worldSeed" type="xs:unsignedInt" use="required" />
       <xs:attribute name="initialChunkSize" type="NonnegativeInt" use="required" />
+      <xs:attribute name="startingWaterSourceCount" type="NonnegativeInt" />
     </xs:complexType>
   </xs:element>
 </xs:schema>

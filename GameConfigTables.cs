@@ -11,12 +11,13 @@ internal static partial class Program
 
     private static Dictionary<string, object> ReadGameConfigs(
         string tableDirectory, IReadOnlyList<Dictionary<string, object>> buildings,
-        IReadOnlyDictionary<int, ItemDefinition> items, XElement researchTable)
+        IReadOnlyDictionary<int, ItemDefinition> items, XElement researchTable, FluidTable fluids)
     {
         XElement Read(string name) => ReadTable(Path.Combine(tableDirectory, name + ".xml"), name, "GameConfigs.xsd");
 
         var recipeIds = new HashSet<int>();
-        var recipes = ReadRecipes(Read("CrafterRecipeConfig"), items, recipeIds);
+        bool hasCrafter = buildings.Any(row => ((Dictionary<string, object>)row["features"]).ContainsKey("crafting"));
+        var recipes = ReadRecipes(Read("CrafterRecipeConfig"), items, recipeIds, fluids, hasCrafter);
         var bootstrap = buildings.Select(building => (Dictionary<string, object>)building["features"])
             .Single(features => features.TryGetValue("placement", out var placement) &&
                 JsonSerializer.SerializeToElement(placement).GetProperty("mode").GetString() == "BootstrapOnly");
@@ -40,7 +41,8 @@ internal static partial class Program
             ["CrafterRecipeConfig.json"] = recipes,
             ["ResearchConfig.json"] = ReadResearch(researchTable, items, recipeIds, buildings),
             ["DroneConfig.json"] = ReadDrone(Read("DroneConfig")),
-            ["WorldGenerationConfig.json"] = ReadWorldGeneration(Read("WorldGenerationConfig"), items)
+            ["WorldGenerationConfig.json"] = ReadWorldGeneration(Read("WorldGenerationConfig"), items),
+            ["FluidConfig.json"] = CreateFluidConfigOutput(fluids)
         };
     }
 
@@ -118,7 +120,8 @@ internal static partial class Program
     }
 
     private static object ReadRecipes(
-        XElement table, IReadOnlyDictionary<int, ItemDefinition> items, HashSet<int> recipeIds)
+        XElement table, IReadOnlyDictionary<int, ItemDefinition> items, HashSet<int> recipeIds,
+        FluidTable fluids, bool hasCrafter)
     {
         var recipes = new List<Dictionary<string, object>>();
         foreach (var row in table.Elements("Recipe"))
@@ -134,20 +137,48 @@ internal static partial class Program
             {
                 throw Invalid(row, $"Recipe {id} requires {requiredSlots} input slots, exceeding the crafter limit of {MaxStorageSlots}.");
             }
-            int outputItemId = ReadRegisteredItemId(row, "outputItemId", items);
-            int primaryAmount = (int?)row.Attribute("outputAmount") ?? 1;
-            ValidateOutputQuantity(row, primaryAmount, items[outputItemId]);
+            var fluidIngredients = ReadFluidAmounts(row.Element("FluidIngredients"), fluids);
+            var fluidOutputs = ReadFluidAmounts(row.Element("FluidOutputs"), fluids);
+            if (fluidIngredients.Length + fluidOutputs.Length > 0 && !hasCrafter)
+            {
+                throw Invalid(row, $"Recipe {id} needs a building with Crafting.");
+            }
+            foreach (var output in fluidOutputs)
+            {
+                if (output.Amount > fluids.Definitions[output.FluidId].MaxStack)
+                {
+                    throw Invalid(row, $"Recipe {id} fluid output {output.FluidId} exceeds one MaxStack.");
+                }
+            }
             var recipe = new Dictionary<string, object>
             {
-                ["id"] = id,
-                ["outputItemId"] = outputItemId,
-                ["craftTime"] = ReadPositiveFloat(row, "craftTime"),
-                ["conditions"] = row.Element("Conditions")!.Elements("Condition").Select(condition => condition.Value).ToArray(),
-                ["ingredients"] = ingredients
+                ["id"] = id
             };
-            if (row.Attribute("outputAmount") != null)
+            if (row.Attribute("outputItemId") != null)
             {
-                recipe["outputAmount"] = primaryAmount;
+                int outputItemId = ReadRegisteredItemId(row, "outputItemId", items);
+                int primaryAmount = (int?)row.Attribute("outputAmount") ?? 1;
+                ValidateOutputQuantity(row, primaryAmount, items[outputItemId]);
+                recipe["outputItemId"] = outputItemId;
+            }
+            else if (fluidOutputs.Length == 0 || row.Attribute("outputAmount") != null || row.Element("Byproducts") != null)
+            {
+                throw Invalid(row, $"Recipe {id} requires a primary item output or a fluid output. Item amounts and byproducts require a primary item output.");
+            }
+            recipe["craftTime"] = ReadPositiveFloat(row, "craftTime");
+            recipe["conditions"] = row.Element("Conditions")!.Elements("Condition").Select(condition => condition.Value).ToArray();
+            recipe["ingredients"] = ingredients;
+            if (row.Attribute("outputAmount") is XAttribute outputAmount)
+            {
+                recipe["outputAmount"] = (int)outputAmount;
+            }
+            if (fluidIngredients.Length > 0)
+            {
+                recipe["fluidIngredients"] = fluidIngredients;
+            }
+            if (fluidOutputs.Length > 0)
+            {
+                recipe["fluidOutputs"] = fluidOutputs;
             }
             if (row.Element("Byproducts") is XElement byproducts)
             {
@@ -470,7 +501,12 @@ internal static partial class Program
             }
             configs.Add(new { itemId, weight, minPatchRadius, maxPatchRadius, cellFillChance, minAmount, maxAmount });
         }
-        return new { worldSeed, initialChunkSize, configs, floor = ReadFloor(table.Element("Floor")!) };
+        int startingWaterSourceCount = (int?)table.Attribute("startingWaterSourceCount") ?? 0;
+        if (startingWaterSourceCount > 2)
+        {
+            throw Invalid(table, "The starting area supports up to two water sources.");
+        }
+        return new { worldSeed, initialChunkSize, startingWaterSourceCount, configs, floor = ReadFloor(table.Element("Floor")!) };
     }
 
     private static object ReadFloor(XElement table)
@@ -527,10 +563,10 @@ internal static partial class Program
 
         int grassBiomeId = ReadId(table, "grassBiomeId", BiomeCategory);
         int dirtBiomeId = ReadId(table, "dirtBiomeId", BiomeCategory);
-        if (biomeIds.Count != 2 || grassBiomeId == dirtBiomeId ||
+        if (grassBiomeId == dirtBiomeId ||
             !biomeIds.Contains(grassBiomeId) || !biomeIds.Contains(dirtBiomeId))
         {
-            throw Invalid(table, "Corner tiles require two distinct configured biome IDs.");
+            throw Invalid(table, "Corner tiles require a distinct configured grass and dirt biome pair.");
         }
         var spriteResourcePaths = table.Elements("Tile")
             .Select(row => ReadNonemptyText(row, "spriteResourcePath", DisplayNameCapacity)).ToArray();

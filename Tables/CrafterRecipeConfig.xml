@@ -31,4 +31,15 @@
       <Ingredient amount="2" itemId="12000008" />
     </Ingredients>
   </Recipe>
+  <Recipe id="13000006" craftTime="1.0">
+    <Conditions />
+    <Ingredients />
+    <FluidIngredients><Fluid fluidId="16000001" amount="2" /></FluidIngredients>
+    <FluidOutputs><Fluid fluidId="16000002" amount="2" /></FluidOutputs>
+  </Recipe>
+  <Recipe id="13000007" craftTime="1.0" outputItemId="12000007">
+    <Conditions />
+    <Ingredients><Ingredient amount="2" itemId="12000005" /></Ingredients>
+    <FluidIngredients><Fluid fluidId="16000002" amount="2" /></FluidIngredients>
+  </Recipe>
 </CrafterRecipeConfig>

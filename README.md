@@ -1,6 +1,6 @@
 # PlanetMiner TableBuilder
 
-설정 원본은 `Tables/`의 XML이다. 건물 정의와 자재 외에 아이템, 시작 아이템, 제작 레시피, 연구, 드론, 월드 생성을 해당 이름의 XML에서 편집한다. ID는 구분 번호 3자리와 정의 번호 5자리로 구성하고 정의 번호는 `00001`부터 사용한다.
+설정 원본은 `Tables/`의 XML이다. 건물 정의와 자재 외에 아이템, 시작 아이템, 제작 레시피, 연구, 드론, 유체와 월드 생성을 해당 이름의 XML에서 편집한다. ID는 구분 번호 3자리와 정의 번호 5자리로 구성하고 정의 번호는 `00001`부터 사용한다.
 
 | 구분 | 데이터 | 첫 ID |
 | --- | --- | --- |
@@ -9,6 +9,7 @@
 | 130 | 제작 레시피 | `13000001` |
 | 140 | 연구 | `14000001` |
 | 150 | 바닥 바이옴 | `15000001` |
+| 160 | 유체 정의 | `16000001` |
 
 자재 행은 `buildingId + itemId`로 연결한다. 시작 지급품, 레시피, 연구 재료와 월드 자원은 `itemId`를 참조한다. Unity는 같은 World의 `ItemRegistry`에 게시한 ID를 기존 품목 인덱스로 해석한다. 연구와 바이옴 ID는 Unity에서도 정수로 저장한다. 기존 번호는 행 순서나 표시 이름이 바뀌어도 유지한다.
 
@@ -18,7 +19,7 @@
 dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../planet miner/Assets/Resources/Config'
 ```
 
-`--all`은 건물 관련 두 파일과 `ItemConfig.json`, `StartingItemConfig.json`, `CrafterRecipeConfig.json`, `ResearchConfig.json`, `DroneConfig.json`, `WorldGenerationConfig.json`을 생성한다. 각 XML 스키마, 값 범위, 중복 및 설정 간 참조를 검사한 뒤 Unity 로더가 사용하는 JSON 구조로 출력한다. 품목별 MaxStack으로 시작 지급품과 제작 재료의 필요 슬롯 수를 계산한다. 한 주기의 주산출물과 각 부산물은 각각 한 출력 슬롯의 MaxStack 안에 들어가야 한다. 주 시설의 일반 품목은 일반 슬롯을 쓰고 드론은 전용 슬롯과 남은 일반 슬롯을 쓴다. 제작 재료는 제작기 입력 슬롯 한도를 충족해야 한다. 바닥 Sprite 리소스와 ECS 레지스트리 참조는 Unity 초기화에서 확인한다.
+`--all`은 건물 관련 두 파일과 `ItemConfig.json`, `StartingItemConfig.json`, `CrafterRecipeConfig.json`, `ResearchConfig.json`, `DroneConfig.json`, `FluidConfig.json`, `WorldGenerationConfig.json`을 생성한다. 각 XML 스키마, 값 범위, 중복 및 설정 간 참조를 검사한 뒤 Unity 로더가 사용하는 JSON 구조로 출력한다. 품목별 MaxStack으로 시작 지급품과 제작 재료의 필요 슬롯 수를 계산한다. 한 주기의 주산출물과 각 부산물은 각각 한 출력 슬롯의 MaxStack 안에 들어가야 한다. 주 시설의 일반 품목은 일반 슬롯을 쓰고 드론은 전용 슬롯과 남은 일반 슬롯을 쓴다. 제작 재료는 제작기 입력 슬롯 한도를 충족해야 한다. 바닥 Sprite 리소스와 ECS 레지스트리 참조는 Unity 초기화에서 확인한다.
 
 건물 정의 / 건설 자재 두 파일을 생성할 때는 기존 인자 형식을 사용한다.
 
@@ -26,9 +27,11 @@ dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../planet miner/As
 dotnet run --project ./TableBuilder.csproj -- ./Tables/BuildingDefinitions.xml '../planet miner/Assets/Resources/Config/BuildingDefinitions.json'
 ```
 
-도구는 첫 인자로 받은 XML과 같은 폴더의 `BuildingConstructionMaterials.xml`, `ItemConfig.xml`, `ResearchConfig.xml`을 읽는다. XSD로 필드 형식을 검사하고 건물 / 아이템 / 연구 ID의 구분, 중복, 참조를 확인한다. 각 건물의 `requiredResearchId`와 해당 연구의 `BuildingUnlock` 보상을 양방향으로 대조한다. 기능 간 의존성, 저장 한도와 시작 건물 지정의 유일성도 검사한다.
+도구는 첫 인자로 받은 XML과 같은 폴더의 `BuildingConstructionMaterials.xml`, `ItemConfig.xml`, `ResearchConfig.xml`, `FluidConfig.xml`을 읽는다. XSD로 필드 형식을 검사하고 건물 / 아이템 / 연구 / 유체 ID의 구분, 중복, 참조를 확인한다. 각 건물의 `requiredResearchId`와 해당 연구의 `BuildingUnlock` 보상을 양방향으로 대조한다. 기능 간 의존성, 저장 한도와 시작 건물 지정의 유일성도 검사한다.
 
 검증을 마치면 두 번째 인자로 지정한 `BuildingDefinitions.json`에 `buildingDefinitions`를, 같은 출력 폴더의 `BuildingConstructionMaterials.json`에 `buildingConstructionMaterials`를 생성한다. 건물 파일명을 `MyBuildings.json`으로 지정하면 자재 파일명은 `MyBuildings.BuildingConstructionMaterials.json`이다. `BuildingConstructionMaterials.json`과 `.BuildingConstructionMaterials.json`으로 끝나는 이름은 자재 출력용이다.
+
+건물 전용 명령으로 `BuildingDefinitions.json`을 생성하거나 확인할 때, 출력 폴더에 유체 JSON이 이미 있거나 아이템과 제작 레시피 JSON이 함께 있으면 취수기가 참조하는 모든 ID가 그 폴더의 `FluidConfig.json`에 액체로 등록되어 있어야 한다. 누락 또는 잘못된 유체 종류가 있으면 파일을 쓰기 전에 중단하며 `--all`로 관련 설정을 함께 생성해야 한다. 건물/자재만 별도 폴더에 내보내거나 사용자 지정 이름으로 미리보기를 만들 때는 이 출력 폴더 검사를 적용하지 않는다.
 
 건물의 식별 및 프리팹 연결에는 `buildingId`를 사용한다. `Features`에는 `BeltTransport`, `BeltRouting`, `Mining`, `Crafting`, `Research`, `ItemStorage`, `PowerGrid`, `WorkPower`, `PowerGeneration`, `DroneStation`, `DroneCharging`, `Placement` 중 필요한 기능을 기록한다. 속도, 슬롯과 전력은 해당 기능에 기록한다. 주 시설은 `Placement mode="BootstrapOnly"`로 지정하며 하나만 등록한다.
 
@@ -36,9 +39,11 @@ dotnet run --project ./TableBuilder.csproj -- ./Tables/BuildingDefinitions.xml '
 
 건물과 연구의 해금 관계를 함께 편집한 경우 `--all`로 건물 정의와 `ResearchConfig.json`을 함께 갱신한다.
 
+유체 종류와 `maxStack`, 망 최대 범위는 `FluidConfig.xml`에서 편집한다. 건물의 `FluidStorage`, `FluidPump`, `WaterIntake`는 설비의 역할과 한도를 정한다. 제작기의 방향별 합계 이송률은 `Crafting`의 `fluidInputPerSecond`와 `fluidOutputPerSecond`에 둔다. 두 속성의 기본값은 각각 4단위/초다. 제작의 `FluidIngredients`와 `FluidOutputs`는 `fluidId`를 참조한다. 제작기 한 주기의 유체 생산량은 생산품별 한 스택에 들어가야 한다. 시작 수원 수는 `WorldGenerationConfig.xml`의 `startingWaterSourceCount`에 둔다.
+
 검증 실패 시 기존 JSON을 보존한다. 출력 교체에 실패하면 해당 실행에서 먼저 교체한 파일의 복구를 시도한다. 복구에도 실패하면 기존 파일의 백업 경로를 오류로 안내한다. 검증 또는 파일 처리 실패는 종료 코드 1, 명령 인자 사용법 오류는 종료 코드 2를 반환한다.
 
-명령 끝에 `--check`를 붙이면 출력 파일을 쓰지 않고 XML과 산출물의 일치 여부를 검사한다. `--all ... --check`는 설정 JSON 8개를, 건물 전용 명령은 건물 정의 / 건설 자재 JSON 두 개를 검사한다.
+명령 끝에 `--check`를 붙이면 출력 파일을 쓰지 않고 XML과 산출물의 일치 여부를 검사한다. `--all ... --check`는 설정 JSON 9개를 검사한다. 건물 전용 명령은 건물 정의 / 건설 자재 JSON 두 개와 해당되는 유체 설정을 검사한다.
 
 건물 파일의 회귀 검증은 `pwsh -File ./Tests/Verify-TableBuilder.ps1`, 전체 설정의 회귀 검증은 `pwsh -File ./Tests/Verify-GameConfigs.ps1`로 실행한다. 임시 XML과 JSON을 사용해 잘못된 입력과 출력 교체 실패를 검사한다.
 

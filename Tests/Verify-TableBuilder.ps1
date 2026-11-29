@@ -18,6 +18,10 @@ $buildingPath = Join-Path $caseDirectory 'BuildingDefinitions.xml'
 $materialPath = Join-Path $caseDirectory 'BuildingConstructionMaterials.xml'
 $itemPath = Join-Path $caseDirectory 'ItemConfig.xml'
 $researchPath = Join-Path $caseDirectory 'ResearchConfig.xml'
+$fluidPath = Join-Path $caseDirectory 'FluidConfig.xml'
+$generatedFluidPath = Join-Path $caseDirectory 'FluidConfig.json'
+$otherRuntimeJson = @('ItemConfig', 'StartingItemConfig', 'CrafterRecipeConfig', 'ResearchConfig', 'DroneConfig', 'WorldGenerationConfig') |
+    ForEach-Object { Join-Path $caseDirectory "$_.json" }
 $outputPath = Join-Path $caseDirectory 'BuildingDefinitions.json'
 $materialOutputPath = Join-Path $caseDirectory 'BuildingConstructionMaterials.json'
 $previewPath = Join-Path $caseDirectory 'PreviewBuildings.json'
@@ -92,15 +96,27 @@ $cases = [ordered]@{
 try {
     [void][IO.Directory]::CreateDirectory($caseDirectory)
     [IO.File]::Copy((Join-Path $toolRoot 'Tables/ItemConfig.xml'), $itemPath)
+    [IO.File]::Copy((Join-Path $toolRoot 'Tables/FluidConfig.xml'), $fluidPath)
     [IO.File]::WriteAllText($researchPath, $researchSource)
     [IO.File]::WriteAllText($buildingPath, $buildingSource)
     [IO.File]::WriteAllText($materialPath, $materialSource)
-    dotnet $tool $buildingPath $outputPath
+    $message = dotnet $tool $buildingPath $outputPath 2>&1
+    if ($LASTEXITCODE -ne 0 -or [IO.File]::Exists($generatedFluidPath)) {
+        throw "Building a standalone pair must not require or create fluid JSON. $message"
+    }
+    $generatedItemPath = Join-Path $caseDirectory 'ItemConfig.json'
+    [IO.File]::WriteAllText($generatedItemPath, '{}')
+    $message = dotnet $tool $buildingPath $outputPath --check 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "An item file alone must not turn a standalone output into a runtime configuration. $message"
+    }
+    dotnet $tool --all (Join-Path $toolRoot 'Tables') $caseDirectory
     if ($LASTEXITCODE -ne 0) {
         throw 'The original tables failed validation.'
     }
     $validOutput = [IO.File]::ReadAllText($outputPath)
     $validMaterialOutput = [IO.File]::ReadAllText($materialOutputPath)
+    $validFluidOutput = [IO.File]::ReadAllText($generatedFluidPath)
     $buildingJson = $validOutput | ConvertFrom-Json -AsHashtable
     $materialJson = $validMaterialOutput | ConvertFrom-Json -AsHashtable
     if ($buildingJson.Count -ne 1 -or -not $buildingJson.Contains('buildingDefinitions') -or
@@ -142,10 +158,55 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Checking the two generated files failed. $message"
     }
+    $compactFluidOutput = $validFluidOutput | ConvertFrom-Json | ConvertTo-Json -Depth 5 -Compress
+    [IO.File]::WriteAllText($generatedFluidPath, $compactFluidOutput)
+    $message = dotnet $tool $buildingPath $outputPath --check 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Equivalent fluid JSON formatting must not block the building-only check. $message"
+    }
+    [IO.File]::WriteAllText($generatedFluidPath, $validFluidOutput)
+
+    $fluidSource = [IO.File]::ReadAllText($fluidPath)
+    [IO.File]::WriteAllText($fluidPath, $fluidSource.Replace('16000001', '16000003'))
+    [IO.File]::WriteAllText($buildingPath, $buildingSource.Replace('16000001', '16000003'))
+    foreach ($dependencyStatus in @('stale', 'missing')) {
+        $expectedError = 'Expected one liquid fluidId 16000003'
+        if ($dependencyStatus -eq 'missing') {
+            [IO.File]::Delete($generatedFluidPath)
+            $expectedError = 'Generated JSON is missing'
+        }
+        foreach ($checkOnly in @($false, $true)) {
+            $options = @()
+            if ($checkOnly) {
+                $options += '--check'
+            }
+            $message = dotnet $tool $buildingPath $outputPath @options 2>&1
+            if ($LASTEXITCODE -ne 1 -or $message -notmatch "$expectedError.*FluidConfig\.json.*Run --all" -or
+                [IO.File]::ReadAllText($outputPath) -cne $validOutput -or
+                [IO.File]::ReadAllText($materialOutputPath) -cne $validMaterialOutput) {
+                throw "The building-only command did not reject a $dependencyStatus fluid config before publishing. $message"
+            }
+        }
+        if ($dependencyStatus -eq 'stale' -and [IO.File]::ReadAllText($generatedFluidPath) -cne $validFluidOutput -or
+            $dependencyStatus -eq 'missing' -and [IO.File]::Exists($generatedFluidPath)) {
+            throw "The building-only command changed a $dependencyStatus fluid config."
+        }
+    }
+    [IO.File]::WriteAllText($fluidPath, $fluidSource)
+    [IO.File]::WriteAllText($buildingPath, $buildingSource)
+    $gasFluidOutput = $validFluidOutput.Replace('"phase": "Liquid"', '"phase": "Gas"')
+    [IO.File]::WriteAllText($generatedFluidPath, $gasFluidOutput)
+    $message = dotnet $tool $buildingPath $outputPath 2>&1
+    if ($LASTEXITCODE -ne 1 -or $message -notmatch 'Expected one liquid fluidId 16000001.*Run --all' -or
+        [IO.File]::ReadAllText($outputPath) -cne $validOutput -or
+        [IO.File]::ReadAllText($materialOutputPath) -cne $validMaterialOutput) {
+        throw "The building-only command accepted a gas intake reference. $message"
+    }
+    [IO.File]::Delete($generatedFluidPath)
 
     [xml]$hybridDefinitions = $buildingSource
     $hybrid = $hybridDefinitions.SelectSingleNode('//Building[@buildingId="11000008"]').CloneNode($true)
-    $hybrid.SetAttribute('buildingId', '11000012')
+    $hybrid.SetAttribute('buildingId', '11009999')
     $hybrid.SetAttribute('requiredResearchId', '0')
     $hybrid.SetAttribute('isUnlockedByDefault', 'true')
     $generalStorage = $hybridDefinitions.CreateElement('ItemStorage')
@@ -164,7 +225,7 @@ try {
     $message = dotnet $tool $buildingPath $previewPath 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Building a mixed-fuel fixture failed. $message" }
     $previewDefinitions = ([IO.File]::ReadAllText($previewPath) | ConvertFrom-Json -AsHashtable).buildingDefinitions
-    $hybridResult = $previewDefinitions | Where-Object buildingId -eq 11000012
+    $hybridResult = $previewDefinitions | Where-Object buildingId -eq 11009999
     $stationResult = $previewDefinitions | Where-Object buildingId -eq 11000009
     if ($hybridResult.Contains('buildingType') -or $hybridResult.features.itemStorage.slots -ne 20 -or
         $hybridResult.features.powerGeneration.fuelStorage.fuels.Count -ne 2 -or
@@ -172,6 +233,7 @@ try {
         throw 'Mixed fuel, general storage, or range normalization was not generated correctly.'
     }
     [IO.File]::WriteAllText($buildingPath, $buildingSource)
+    [IO.File]::WriteAllText($generatedFluidPath, $validFluidOutput)
 
     [xml]$materials = $materialSource
     $material = $materials.SelectSingleNode('/BuildingConstructionMaterials/Material')
@@ -206,13 +268,14 @@ try {
     if ($LASTEXITCODE -ne 1 -or [IO.File]::ReadAllText($outputPath) -cne $validOutput) {
         throw "The building output was not restored after the material output failed. $message"
     }
-    Write-Output "Verified default and custom output pairs, $($cases.Count) invalid XML cases, --check, and restore after a failed material output."
+    Write-Output "Verified default and custom output pairs, $($cases.Count) invalid XML cases, fluid dependency validation, --check, and restore after a failed material output."
 }
 finally {
     if ([IO.Directory]::Exists($materialOutputPath)) {
         [IO.Directory]::Delete($materialOutputPath)
     }
-    foreach ($file in @($buildingPath, $materialPath, $itemPath, $researchPath, $outputPath, $materialOutputPath, $previewPath, $previewMaterialPath)) {
+    foreach ($file in @($buildingPath, $materialPath, $itemPath, $researchPath, $fluidPath, $generatedFluidPath,
+        $outputPath, $materialOutputPath, $previewPath, $previewMaterialPath) + $otherRuntimeJson) {
         [IO.File]::Delete($file)
     }
     if ([IO.Directory]::Exists($caseDirectory)) {

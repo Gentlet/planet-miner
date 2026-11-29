@@ -18,6 +18,7 @@ internal static partial class Program
     private const int RecipeCategory = 130;
     private const int ResearchCategory = 140;
     private const int BiomeCategory = 150;
+    private const int FluidCategory = 160;
 
 
     private static readonly HashSet<string> ItemTypes =
@@ -53,6 +54,7 @@ internal static partial class Program
             string materialsPath = Path.Combine(tableDirectory, "BuildingConstructionMaterials.xml");
             XElement buildingDefinitions = ReadTable(buildingPath, "BuildingDefinitions");
             XElement materialTable = ReadTable(materialsPath, "BuildingConstructionMaterials");
+            var fluids = ReadFluidConfig(ReadTable(Path.Combine(tableDirectory, "FluidConfig.xml"), "FluidConfig", "GameConfigs.xsd"));
             var items = ReadItemDefinitions(ReadTable(Path.Combine(tableDirectory, "ItemConfig.xml"), "ItemConfig", "GameConfigs.xsd"));
             XElement researchTable = ReadTable(Path.Combine(tableDirectory, "ResearchConfig.xml"), "ResearchConfig", "GameConfigs.xsd");
             var researchIds = new HashSet<int>();
@@ -64,7 +66,7 @@ internal static partial class Program
                     throw Invalid(row, $"Duplicate researchId {id}.");
                 }
             }
-            var buildings = BuildDefinitions(buildingDefinitions, researchIds, items);
+            var buildings = BuildDefinitions(buildingDefinitions, researchIds, items, fluids);
             ValidateBuildingResearchUnlocks(researchTable, buildings);
             var buildingIds = buildings.Select(row => (int)row["buildingId"]).ToHashSet();
             var buildingConstructionMaterials = ReadMaterials(materialTable, buildingIds, items);
@@ -81,7 +83,8 @@ internal static partial class Program
             if (string.Equals(buildingName, "BuildingConstructionMaterials", StringComparison.OrdinalIgnoreCase) ||
                 buildingName.EndsWith(".BuildingConstructionMaterials", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("BuildingConstructionMaterials is reserved for the material output filename.");
-            string materialName = string.Equals(buildingName, "BuildingDefinitions", StringComparison.OrdinalIgnoreCase)
+            bool isRuntimeBuildingOutput = string.Equals(buildingName, "BuildingDefinitions", StringComparison.OrdinalIgnoreCase);
+            string materialName = isRuntimeBuildingOutput
                 ? "BuildingConstructionMaterials.json"
                 : buildingName + ".BuildingConstructionMaterials.json";
             string materialOutput = Path.Combine(outputDirectory, materialName);
@@ -93,16 +96,19 @@ internal static partial class Program
             };
             if (allConfigs)
             {
-                foreach (var config in ReadGameConfigs(tableDirectory, buildings, items, researchTable))
+                foreach (var config in ReadGameConfigs(tableDirectory, buildings, items, researchTable, fluids))
                 {
                     outputs.Add(Path.Combine(outputDirectory, config.Key), FormatJson(config.Value, jsonOptions));
                 }
             }
-            WriteOrCheckOutputs(outputDirectory, outputs, checkOnly);
+            int[] intakeFluidIds = !allConfigs && isRuntimeBuildingOutput
+                ? buildingDefinitions.Descendants("WaterIntake").Select(row => (int)row.Attribute("fluidId")!).Distinct().ToArray()
+                : [];
+            WriteOrCheckOutputs(outputDirectory, outputs, checkOnly, intakeFluidIds);
             Console.WriteLine($"Validated {buildings.Count} buildings and {buildingConstructionMaterials.Count} construction materials.");
             if (allConfigs)
             {
-                Console.WriteLine("Validated item, starting item, recipe, research, drone, and world generation tables.");
+                Console.WriteLine("Validated item, starting item, recipe, research, drone, fluid, and world generation tables.");
             }
             foreach (string path in outputs.Keys)
             {
@@ -137,7 +143,7 @@ internal static partial class Program
     }
 
     private static List<Dictionary<string, object>> BuildDefinitions(XElement table, HashSet<int> researchIds,
-        IReadOnlyDictionary<int, ItemDefinition> items)
+        IReadOnlyDictionary<int, ItemDefinition> items, FluidTable fluids)
     {
         var definitions = new List<Dictionary<string, object>>();
         int bootstrapCount = 0;
@@ -157,7 +163,9 @@ internal static partial class Program
             }
 
             var featureTable = row.Element("Features")!;
-            var features = ReadBuildingFeatures(featureTable, items);
+            int width = (int)row.Attribute("width")!;
+            int height = (int)row.Attribute("height")!;
+            var features = ReadBuildingFeatures(featureTable, items, fluids, width, height);
             if ((string?)featureTable.Element("Placement")?.Attribute("mode") == "BootstrapOnly")
             {
                 if (tier != 1 || !features.ContainsKey("itemStorage") || !features.ContainsKey("droneStation") ||
@@ -173,7 +181,7 @@ internal static partial class Program
                 ["textureResourcePath"] = ReadTextureResourcePath(row, id),
                 ["isUnlockedByDefault"] = (bool)row.Attribute("isUnlockedByDefault")!,
                 ["requiredResearchId"] = researchId,
-                ["footprint"] = new[] { (int)row.Attribute("width")!, (int)row.Attribute("height")! },
+                ["footprint"] = new[] { width, height },
                 ["features"] = features
             });
         }
@@ -183,7 +191,7 @@ internal static partial class Program
     }
 
     private static Dictionary<string, object> ReadBuildingFeatures(XElement features,
-        IReadOnlyDictionary<int, ItemDefinition> items)
+        IReadOnlyDictionary<int, ItemDefinition> items, FluidTable fluids, int width, int height)
     {
         var result = new Dictionary<string, object>();
         int workers = 0;
@@ -196,7 +204,6 @@ internal static partial class Program
             {
                 case "BeltTransport":
                 case "Mining":
-                case "Crafting":
                 case "Research":
                     float speed = ReadPositiveFloat(feature, "speed");
                     if (name == "BeltTransport" && speed > MaxBeltSpeed)
@@ -204,6 +211,15 @@ internal static partial class Program
                     if (name != "BeltTransport")
                         workers++;
                     result.Add(key, new { speed });
+                    break;
+                case "Crafting":
+                    workers++;
+                    result.Add(key, new
+                    {
+                        speed = ReadPositiveFloat(feature, "speed"),
+                        fluidInputPerSecond = feature.Attribute("fluidInputPerSecond") == null ? 4 : ReadFluidQuantity(feature, "fluidInputPerSecond"),
+                        fluidOutputPerSecond = feature.Attribute("fluidOutputPerSecond") == null ? 4 : ReadFluidQuantity(feature, "fluidOutputPerSecond")
+                    });
                     break;
                 case "BeltRouting":
                     result.Add(key, new { mode = (string)feature.Attribute("mode")! });
@@ -259,6 +275,11 @@ internal static partial class Program
                     result.Add(key, new { mode = (string)feature.Attribute("mode")!, indestructible = (bool)feature.Attribute("indestructible")! });
                     break;
             }
+        }
+
+        if (ReadBuildingFluidFeatures(features, result, fluids, width, height))
+        {
+            workers++;
         }
 
         bool dynamicInput = result.ContainsKey("crafting") || result.ContainsKey("research");
@@ -333,7 +354,7 @@ internal static partial class Program
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
-    private static void WriteOrCheckOutputs(string directory, Dictionary<string, string> outputs, bool checkOnly)
+    private static void WriteOrCheckOutputs(string directory, Dictionary<string, string> outputs, bool checkOnly, int[] intakeFluidIds)
     {
         string directoryKey = OperatingSystem.IsWindows() ? directory.ToUpperInvariant() : directory;
         using var outputMutex = new Mutex(false, $"PlanetMinerTableBuilder-{HashText(directoryKey)}");
@@ -349,6 +370,17 @@ internal static partial class Program
 
         try
         {
+            if (intakeFluidIds.Length > 0)
+            {
+                string fluidPath = Path.Combine(directory, "FluidConfig.json");
+                bool hasRuntimeTables = File.Exists(Path.Combine(directory, "ItemConfig.json")) &&
+                    File.Exists(Path.Combine(directory, "CrafterRecipeConfig.json"));
+                if (File.Exists(fluidPath) || hasRuntimeTables)
+                {
+                    ValidateIntakeFluidOutput(fluidPath, intakeFluidIds);
+                }
+            }
+
             var changed = new List<KeyValuePair<string, string>>();
             foreach (var output in outputs)
             {

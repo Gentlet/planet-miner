@@ -14,8 +14,38 @@
     <xs:all>
       <xs:element name="BeltTransport" type="SpeedFeature" minOccurs="0" />
       <xs:element name="Mining" type="SpeedFeature" minOccurs="0" />
-      <xs:element name="Crafting" type="SpeedFeature" minOccurs="0" />
+      <xs:element name="Crafting" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="speed" type="xs:float" use="required" />
+          <xs:attribute name="fluidInputPerSecond" type="xs:double" />
+          <xs:attribute name="fluidOutputPerSecond" type="xs:double" />
+        </xs:complexType>
+      </xs:element>
       <xs:element name="Research" type="SpeedFeature" minOccurs="0" />
+      <xs:element name="FluidStorage" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="kind" use="required">
+            <xs:simpleType><xs:restriction base="xs:string">
+              <xs:enumeration value="Pipe" /><xs:enumeration value="Tank" />
+            </xs:restriction></xs:simpleType>
+          </xs:attribute>
+          <xs:attribute name="capacity" type="xs:double" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="FluidPump" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="maximumTransferPerSecond" type="xs:double" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="WaterIntake" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="fluidId" type="PositiveInt" use="required" />
+          <xs:attribute name="cycleSeconds" type="xs:double" use="required" />
+          <xs:attribute name="amountPerCycle" type="xs:double" use="required" />
+          <xs:attribute name="outputCapacity" type="xs:double" use="required" />
+          <xs:attribute name="maximumTransferPerSecond" type="xs:double" use="required" />
+        </xs:complexType>
+      </xs:element>
       <xs:element name="BeltRouting" minOccurs="0">
         <xs:complexType>
           <xs:attribute name="mode" use="required">

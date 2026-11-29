@@ -15,7 +15,7 @@ $inputs = Join-Path $temp 'Tables'
 $outputs = Join-Path $temp 'Config'
 $names = @(
     'BuildingDefinitions', 'BuildingConstructionMaterials', 'ItemConfig', 'StartingItemConfig',
-    'CrafterRecipeConfig', 'ResearchConfig', 'DroneConfig', 'WorldGenerationConfig'
+    'CrafterRecipeConfig', 'ResearchConfig', 'DroneConfig', 'WorldGenerationConfig', 'FluidConfig'
 )
 $baseline = @{}
 
@@ -31,6 +31,30 @@ function Assert-OutputsEqual {
 }
 
 $cases = @(
+    @{ Name = 'intake cycle below the representable configuration range'; Table = 'BuildingDefinitions'; Expected = 'finite single-precision range'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//WaterIntake').SetAttribute('cycleSeconds', '1e-320')
+    } },
+    @{ Name = 'unknown fluid ingredient'; Table = 'CrafterRecipeConfig'; Expected = 'Unknown fluidId'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//FluidIngredients/Fluid').SetAttribute('fluidId', '16099999')
+    } },
+    @{ Name = 'recipe fluid output exceeds MaxStack'; Table = 'CrafterRecipeConfig'; Expected = 'exceeds one MaxStack'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//FluidOutputs/Fluid').SetAttribute('amount', '101')
+    } },
+    @{ Name = 'pump footprint'; Table = 'BuildingDefinitions'; Expected = 'one-tile footprint'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Building[@buildingId="11000013"]').SetAttribute('width', '2')
+    } },
+    @{ Name = 'zero fluid MaxStack'; Table = 'FluidConfig'; Expected = 'maxStack'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Fluid').SetAttribute('maxStack', '0')
+    } },
+    @{ Name = 'zero crafter input rate'; Table = 'BuildingDefinitions'; Expected = 'finite single-precision range'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Crafting').SetAttribute('fluidInputPerSecond', '0')
+    } },
     @{ Name = 'absolute building texture path'; Table = 'BuildingDefinitions'; Expected = 'textureResourcePath'; Edit = {
         param($xml)
         $xml.SelectSingleNode('//Buildings/Building').SetAttribute('textureResourcePath', 'C:/Sprites/Building/Belt')
@@ -263,7 +287,7 @@ try {
     if ($LASTEXITCODE -ne 1) { throw "Publishing to a blocked last output should fail. $message" }
     Assert-OutputsEqual -Context 'failed publication' -Excluded 'WorldGenerationConfig'
 
-    Write-Output "Verified eight config outputs, $($cases.Count) invalid XML cases, $($slotBoundaries.Count) valid slot boundaries, --check, and multi-file rollback."
+    Write-Output "Verified $($names.Count) config outputs, $($cases.Count) invalid XML cases, $($slotBoundaries.Count) valid slot boundaries, --check, and multi-file rollback."
 }
 finally {
     $worldOutput = Join-Path $outputs 'WorldGenerationConfig.json'

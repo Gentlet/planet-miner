@@ -3,6 +3,8 @@
   <InitiallyUnlockedRecipes>
     <Recipe id="13000001" />
     <Recipe id="13000002" />
+    <Recipe id="13000006" />
+    <Recipe id="13000007" />
   </InitiallyUnlockedRecipes>
   <Researches>
     <Research displayName="물류 분배" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000001">
