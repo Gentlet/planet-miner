@@ -61,7 +61,11 @@ public partial struct ItemLifecycleApplySystem : ISystem
         var productResultJob = new ProductResultApplyJob
         {
             ECB = ecb,
-            Items = items
+            Items = items,
+            FluidInventories = SystemAPI.GetBufferLookup<FluidInventoryElement>(),
+            FluidResults = SystemAPI.GetComponentLookup<FluidProductionResult>(),
+            FluidRegistry = SystemAPI.HasSingleton<FluidConfig>() ? SystemAPI.GetSingletonEntity<FluidConfig>() : Entity.Null,
+            FluidDefinitions = SystemAPI.GetBufferLookup<FluidDefinitionElement>(true)
         };
         var productResultHandle = productResultJob.Schedule(_productResultQuery, state.Dependency);
 
@@ -107,16 +111,42 @@ public partial struct ItemLifecycleApplySystem : ISystem
 }
 
 /// <summary>
-/// 생산 건물의 ProductResult를 출력 슬롯 수량에 더하고 소비하는 단일 워커 Burst Job.
+/// 고체/유체 결과가 함께 있으면 양쪽 출력 여유를 먼저 검증한다. 승인된 생산 수량을 원본 버퍼에 반영하고 결과를 소비한다.
 /// </summary>
 [BurstCompile]
 public partial struct ProductResultApplyJob : IJobEntity
 {
     public EntityCommandBuffer ECB;
     [ReadOnly] public DynamicBuffer<ItemConfigElement> Items;
+    public BufferLookup<FluidInventoryElement> FluidInventories;
+    public ComponentLookup<FluidProductionResult> FluidResults;
+    public Entity FluidRegistry;
+    [ReadOnly] public BufferLookup<FluidDefinitionElement> FluidDefinitions;
 
-    public void Execute(ref DynamicBuffer<ProductResult> results, ref DynamicBuffer<ProductSlotElement> slots)
+    public void Execute(Entity building, ref DynamicBuffer<ProductResult> results, ref DynamicBuffer<ProductSlotElement> slots)
     {
+        bool hasFluidResult = FluidResults.TryGetComponent(building, out var fluidResult) && fluidResult.Amounts.Length > 0;
+        DynamicBuffer<FluidInventoryElement> fluidInventory = default;
+        if (hasFluidResult)
+        {
+            if (!FluidInventories.TryGetBuffer(building, out fluidInventory) ||
+                !FluidDefinitions.TryGetBuffer(FluidRegistry, out var fluidDefinitions) ||
+                !FluidInventoryUtility.CanApplyOutputs(fluidInventory, fluidResult.Amounts, fluidDefinitions))
+            {
+                SimulationFailureUtility.Record(ref ECB, "[ItemLifecycleApplySystem] Production result exceeds the fluid output capacity.");
+                return;
+            }
+            foreach (var result in results)
+            {
+                int maximum = ItemRegistry.GetMaxStack(Items, result.ItemType);
+                if (InventorySlotUtility.ProductFreeQuantity(slots, result.SlotIndex, result.ItemType, maximum) < result.Count)
+                {
+                    SimulationFailureUtility.Record(ref ECB, "[ItemLifecycleApplySystem] Mixed production result exceeds the item output capacity.");
+                    return;
+                }
+            }
+        }
+
         foreach (var result in results)
         {
             int maximum = ItemRegistry.GetMaxStack(Items, result.ItemType);
@@ -124,6 +154,15 @@ public partial struct ProductResultApplyJob : IJobEntity
             {
                 SimulationFailureUtility.Record(ref ECB, "[ItemLifecycleApplySystem] Production result exceeds the configured output slot.");
             }
+        }
+        if (hasFluidResult)
+        {
+            for (int i = 0; i < fluidResult.Amounts.Length; i++)
+            {
+                var output = fluidResult.Amounts[i];
+                FluidInventoryUtility.ApplyAmount(ref fluidInventory, output.FluidId, FluidInventoryMode.Output, output.Amount);
+            }
+            FluidResults[building] = default;
         }
         results.Clear();
     }

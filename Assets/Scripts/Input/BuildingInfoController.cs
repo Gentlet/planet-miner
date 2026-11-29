@@ -227,6 +227,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         }
 
         ReadInventorySlots(manager, entity);
+        AppendFluidStatus(manager, entity);
         ReadTasks(manager, entity);
         ReadCatalog(manager);
         HasPowerGridSection = manager.HasComponent<PowerPole>(entity);

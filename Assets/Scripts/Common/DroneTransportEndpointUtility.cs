@@ -200,6 +200,11 @@ public static class DroneTransportEndpointUtility
 
     public static int InputRemaining(EntityManager manager, Entity owner, ItemTypeEnum type)
     {
+        // 레시피가 이 틱에 비운 슬롯은 수령 자격을 유지하되 새 입고량에는 사용하지 않는다.
+        if (manager.HasComponent<CrafterRecipeInputHold>(owner))
+        {
+            return 0;
+        }
         int maximum = InputMaximum(manager, owner, type);
         if (maximum == int.MaxValue)
         {

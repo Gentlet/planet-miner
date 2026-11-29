@@ -87,7 +87,11 @@ public partial struct CrafterDecisionSystem : ISystem
             ItemConfigLookup = _itemConfigLookup,
             Preparations = SystemAPI.GetComponentLookup<CrafterWorkPreparation>(true),
             Demands = SystemAPI.GetComponentLookup<PowerDemand>(true),
-            Supplies = SystemAPI.GetComponentLookup<PowerSupplyResult>(true)
+            Supplies = SystemAPI.GetComponentLookup<PowerSupplyResult>(true),
+            FluidInventories = SystemAPI.GetBufferLookup<FluidInventoryElement>(true),
+            FluidResults = SystemAPI.GetComponentLookup<FluidProductionResult>(true),
+            FluidRegistry = SystemAPI.HasSingleton<FluidConfig>() ? SystemAPI.GetSingletonEntity<FluidConfig>() : Entity.Null,
+            FluidDefinitions = SystemAPI.GetBufferLookup<FluidDefinitionElement>(true)
         };
 
         state.Dependency = job.ScheduleParallel(_crafterQuery, state.Dependency);
@@ -148,6 +152,10 @@ public partial struct CrafterDecisionJob : IJobChunk
     [ReadOnly] public ComponentLookup<CrafterWorkPreparation> Preparations;
     [ReadOnly] public ComponentLookup<PowerDemand> Demands;
     [ReadOnly] public ComponentLookup<PowerSupplyResult> Supplies;
+    [ReadOnly] public BufferLookup<FluidInventoryElement> FluidInventories;
+    [ReadOnly] public ComponentLookup<FluidProductionResult> FluidResults;
+    public Entity FluidRegistry;
+    [ReadOnly] public BufferLookup<FluidDefinitionElement> FluidDefinitions;
     public Entity RecipeRegistryEntity;
 
     [ReadOnly]
@@ -252,7 +260,7 @@ public partial struct CrafterDecisionJob : IJobChunk
 
         // StateApply 미소비 생산 결과 존재 시 새 제작/출력 차단
         // 정상 프레임에서는 같은 프레임 StateApply에서 비워지지만, Phase 누락/지연 시 중복 생산을 방지하는 안전장치.
-        if (productResults.Length > 0)
+        if (productResults.Length > 0 || (FluidResults.TryGetComponent(building, out var fluidResult) && fluidResult.Amounts.Length > 0))
         {
             decision.CanCraft = false;
             decision.CanStartCraft = false;
@@ -283,6 +291,12 @@ public partial struct CrafterDecisionJob : IJobChunk
                 canProduceOutput = false;
                 break;
             }
+        }
+        if (canProduceOutput && recipe.FluidOutputs.Length > 0)
+        {
+            canProduceOutput = FluidInventories.TryGetBuffer(building, out var fluidInventory) &&
+                FluidDefinitions.TryGetBuffer(FluidRegistry, out var fluidDefinitions) &&
+                FluidInventoryUtility.CanApplyOutputs(fluidInventory, recipe.FluidOutputs, fluidDefinitions);
         }
 
         // 이번 Execution에서 처음 완료될 진행도도 현재 Decision에서는 진행 중이다.

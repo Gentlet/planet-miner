@@ -73,7 +73,9 @@ public enum PlacementValidationCode : byte
     InvalidBuildingSettings = 9,
     UnknownBuildingId = 10,
     InsufficientBeltSpacing = 11,
-    InvalidBuildingDirection = 12
+    InvalidBuildingDirection = 12,
+    RequiresWaterSource = 13,
+    ReservedForWaterIntake = 14
 }
 
 /// <summary>

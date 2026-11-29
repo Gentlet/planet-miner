@@ -239,6 +239,10 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
 
         if (PlannedSettings.TryGetComponent(siteEntity, out var settings))
         {
+            if (settings.HasPipeConnections)
+            {
+                ECB.SetComponent(building, settings.PipeConnections);
+            }
             if (settings.HasStorageFilter)
             {
                 // 일반 저장소는 생성과 같은 공개 경계에서 필터를 갖추어 이번 틱 드론 입고도 검사받는다.

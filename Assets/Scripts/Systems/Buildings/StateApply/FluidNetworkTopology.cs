@@ -1,0 +1,352 @@
+using System;
+using System.Collections.Generic;
+using Unity.Entities;
+using Unity.Mathematics;
+
+internal readonly struct FluidStorageMember
+{
+    public readonly Entity Building;
+    public readonly int2 Origin;
+    public readonly int2 Footprint;
+    public readonly double Capacity;
+
+    public FluidStorageMember(Entity building, int2 origin, int2 footprint, double capacity)
+    {
+        Building = building;
+        Origin = origin;
+        Footprint = footprint;
+        Capacity = capacity;
+    }
+}
+
+internal readonly struct FluidStorageConnection
+{
+    public readonly int First;
+    public readonly int Second;
+    public readonly int2 FirstCell;
+    public readonly DirectionEnum FirstFace;
+
+    public FluidStorageConnection(int first, int second, int2 firstCell, DirectionEnum firstFace)
+    {
+        First = first;
+        Second = second;
+        FirstCell = firstCell;
+        FirstFace = firstFace;
+    }
+}
+
+internal sealed class FluidNetwork
+{
+    public int FluidId;
+    public double Amount;
+    public double Capacity;
+    public ulong FirstConnectionOrder;
+    public bool ExceedsSpan;
+    public readonly List<FluidStorageMember> Members = new();
+}
+
+internal sealed class FluidTopologyResult
+{
+    public readonly List<FluidNetwork> Networks = new();
+    public readonly List<FluidStorageConnection> BlockedConnections = new();
+    public readonly Dictionary<Entity, FluidNetwork> NetworkByBuilding = new();
+}
+
+/// <summary>완공/철거로 달라진 연결에서 공동 잔량을 한 번 정산한다. 입력 목록의 순서는 설치 기록과 좌표로 고정한다.</summary>
+internal static class FluidNetworkTopology
+{
+    private struct MemberStock
+    {
+        public FluidNetwork PreviousNetwork;
+        public int FluidId;
+        public double Amount;
+        public ulong FirstConnectionOrder;
+        public ulong FirstSupplyConnectionOrder;
+    }
+
+    internal static FluidTopologyResult Rebuild(IReadOnlyList<FluidStorageMember> members,
+        IReadOnlyList<FluidStorageConnection> connections, IReadOnlyList<FluidNetwork> previous,
+        IReadOnlyDictionary<(Entity Member, int FluidId), ulong> supplyOrders, int maximumSpan, ref ulong nextConnectionOrder)
+    {
+        var indices = new Dictionary<Entity, int>(members.Count);
+        var adjacency = new List<int>[members.Count];
+        for (int i = 0; i < members.Count; i++)
+        {
+            indices.Add(members[i].Building, i);
+            adjacency[i] = new List<int>();
+        }
+        foreach (var link in connections)
+        {
+            adjacency[link.First].Add(link.Second);
+            adjacency[link.Second].Add(link.First);
+        }
+
+        var stock = DividePreviousStock(previous, indices, ref nextConnectionOrder);
+        ResolveStoredFluidComponents(members, adjacency, stock, supplyOrders);
+        var kinds = AssignFluidTypes(stock, adjacency);
+        return AssembleNetworks(members, connections, adjacency, stock, kinds, maximumSpan, ref nextConnectionOrder);
+    }
+
+    private static MemberStock[] DividePreviousStock(IReadOnlyList<FluidNetwork> previous,
+        Dictionary<Entity, int> indices, ref ulong nextConnectionOrder)
+    {
+        var stock = new MemberStock[indices.Count];
+        foreach (var network in previous)
+        {
+            nextConnectionOrder = Math.Max(nextConnectionOrder, network.FirstConnectionOrder);
+            double remainingAmount = network.Amount;
+            double remainingCapacity = network.Capacity;
+            bool stockFitsCapacity = network.Amount <= network.Capacity;
+            for (int i = 0; i < network.Members.Count; i++)
+            {
+                var member = network.Members[i];
+                double desiredShare = i == network.Members.Count - 1 || remainingCapacity <= member.Capacity
+                    ? remainingAmount
+                    : remainingAmount * (member.Capacity / remainingCapacity);
+                if (stockFitsCapacity)
+                {
+                    // 합산 용량의 반올림 잔차가 작은 구성원의 수납 한도를 넘기지 않게 한다.
+                    desiredShare = Math.Min(desiredShare, member.Capacity);
+                }
+                double share = TakeShare(ref remainingAmount, desiredShare);
+                remainingCapacity -= member.Capacity;
+                // 실제로 삭제된 파이프/탱크 몫도 먼저 계산한다. 살아 있는 구성원의 몫만 새 망으로 옮긴다.
+                if (indices.TryGetValue(member.Building, out int index))
+                {
+                    stock[index] = new MemberStock
+                    {
+                        PreviousNetwork = network,
+                        FluidId = network.FluidId,
+                        Amount = share,
+                        FirstConnectionOrder = network.FirstConnectionOrder
+                    };
+                }
+            }
+        }
+        return stock;
+    }
+
+    private static double TakeShare(ref double remainingAmount, double desiredShare)
+    {
+        // 표현 가능한 차감으로만 분리/철거 몫을 정한다. 작은 몫을 차감할 수 없으면 기존 잔량에 남긴다.
+        double remainingAfter = remainingAmount - desiredShare;
+        if (FluidQuantityMath.AdditionRoundoff(remainingAmount, -desiredShare, remainingAfter) > 0)
+        {
+            remainingAfter = FluidQuantityMath.AdjacentAmount(remainingAfter, 1);
+        }
+        double share = FluidQuantityMath.AddWithoutRoundingUp(remainingAmount, -remainingAfter);
+        remainingAmount = remainingAfter;
+        return share;
+    }
+
+    private static void ResolveStoredFluidComponents(IReadOnlyList<FluidStorageMember> members,
+        List<int>[] adjacency, MemberStock[] stock, IReadOnlyDictionary<(Entity Member, int FluidId), ulong> supplyOrders)
+    {
+        var visited = new bool[stock.Length];
+        var component = new List<int>();
+        for (int start = 0; start < stock.Length; start++)
+        {
+            int fluidId = stock[start].FluidId;
+            if (visited[start] || fluidId == 0)
+            {
+                continue;
+            }
+            visited[start] = true;
+            component.Clear();
+            component.Add(start);
+            ulong firstSupply = 0;
+            bool hasStock = false;
+            for (int index = 0; index < component.Count; index++)
+            {
+                int current = component[index];
+                hasStock |= stock[current].Amount > 0;
+                if (supplyOrders.TryGetValue((members[current].Building, fluidId), out ulong order))
+                {
+                    firstSupply = Earliest(firstSupply, order);
+                }
+                foreach (int neighbor in adjacency[current])
+                {
+                    if (!visited[neighbor] && stock[neighbor].FluidId == fluidId)
+                    {
+                        visited[neighbor] = true;
+                        component.Add(neighbor);
+                    }
+                }
+            }
+            // 개별 몫이 0이어도 유체가 남은 같은 종류의 연결 구간은 실제 공급 포트를 유지한다.
+            // 완전히 비어 분리된 구간은 새 연결에 어느 종류로든 참여할 수 있다.
+            foreach (int index in component)
+            {
+                if (hasStock)
+                {
+                    stock[index].FirstSupplyConnectionOrder = firstSupply;
+                }
+                else
+                {
+                    stock[index].FluidId = 0;
+                }
+            }
+        }
+    }
+
+    private static int[] AssignFluidTypes(MemberStock[] stock, List<int>[] adjacency)
+    {
+        var kinds = new int[stock.Length];
+        var occupied = new List<int>();
+        for (int i = 0; i < stock.Length; i++)
+        {
+            kinds[i] = stock[i].FluidId;
+            if (kinds[i] != 0)
+            {
+                occupied.Add(i);
+            }
+        }
+        occupied.Sort((left, right) => CompareOccupied(left, right, stock));
+
+        var visited = new bool[stock.Length];
+        var pending = new Queue<int>();
+        foreach (int start in occupied)
+        {
+            if (visited[start])
+            {
+                continue;
+            }
+            int fluidId = kinds[start];
+            visited[start] = true;
+            pending.Enqueue(start);
+            while (pending.TryDequeue(out int current))
+            {
+                foreach (int neighbor in adjacency[current])
+                {
+                    if (visited[neighbor] || (kinds[neighbor] != 0 && kinds[neighbor] != fluidId))
+                    {
+                        continue;
+                    }
+                    visited[neighbor] = true;
+                    kinds[neighbor] = fluidId;
+                    pending.Enqueue(neighbor);
+                }
+            }
+        }
+        return kinds;
+    }
+
+    private static int CompareOccupied(int left, int right, MemberStock[] stock)
+    {
+        int comparison = Earliest(stock[left].FirstSupplyConnectionOrder, ulong.MaxValue)
+            .CompareTo(Earliest(stock[right].FirstSupplyConnectionOrder, ulong.MaxValue));
+        if (comparison != 0)
+        {
+            return comparison;
+        }
+        comparison = stock[left].FirstConnectionOrder.CompareTo(stock[right].FirstConnectionOrder);
+        return comparison != 0 ? comparison : left.CompareTo(right);
+    }
+
+    private static FluidTopologyResult AssembleNetworks(IReadOnlyList<FluidStorageMember> members,
+        IReadOnlyList<FluidStorageConnection> connections, List<int>[] adjacency, MemberStock[] stock, int[] kinds,
+        int maximumSpan, ref ulong nextConnectionOrder)
+    {
+        var result = new FluidTopologyResult();
+        var visited = new bool[members.Count];
+        var pending = new Queue<int>();
+        var component = new List<int>();
+        var previousMemberCounts = new Dictionary<FluidNetwork, int>();
+        for (int start = 0; start < members.Count; start++)
+        {
+            if (visited[start])
+            {
+                continue;
+            }
+
+            var network = new FluidNetwork { FluidId = kinds[start] };
+            component.Clear();
+            previousMemberCounts.Clear();
+            double capacity = 0;
+            double capacityRoundoff = 0;
+            int2 minimumCell = members[start].Origin;
+            int2 maximumCell = minimumCell;
+            visited[start] = true;
+            pending.Enqueue(start);
+            while (pending.TryDequeue(out int current))
+            {
+                var member = members[current];
+                network.Members.Add(member);
+                component.Add(current);
+                var previous = stock[current].PreviousNetwork;
+                if (previous != null)
+                {
+                    previousMemberCounts.TryGetValue(previous, out int count);
+                    previousMemberCounts[previous] = count + 1;
+                }
+                FluidQuantityMath.Accumulate(ref capacity, ref capacityRoundoff, member.Capacity);
+                network.FirstConnectionOrder = Earliest(network.FirstConnectionOrder, stock[current].FirstConnectionOrder);
+                result.NetworkByBuilding.Add(member.Building, network);
+                minimumCell = math.min(minimumCell, member.Origin);
+                maximumCell = math.max(maximumCell, member.Origin + (member.Footprint - new int2(1)));
+                foreach (int neighbor in adjacency[current])
+                {
+                    if (!visited[neighbor] && kinds[neighbor] == network.FluidId)
+                    {
+                        visited[neighbor] = true;
+                        pending.Enqueue(neighbor);
+                    }
+                }
+            }
+
+            network.Capacity = FluidQuantityMath.AddWithoutRoundingUp(capacity, capacityRoundoff);
+            network.Amount = SumNetworkStock(component, stock, previousMemberCounts);
+            if (network.FirstConnectionOrder == 0)
+            {
+                network.FirstConnectionOrder = ++nextConnectionOrder;
+            }
+            network.ExceedsSpan = (long)maximumCell.x - minimumCell.x + 1 > maximumSpan ||
+                (long)maximumCell.y - minimumCell.y + 1 > maximumSpan;
+            result.Networks.Add(network);
+        }
+
+        foreach (var link in connections)
+        {
+            if (kinds[link.First] != kinds[link.Second])
+            {
+                result.BlockedConnections.Add(link);
+            }
+        }
+        return result;
+    }
+
+    private static double SumNetworkStock(List<int> component, MemberStock[] stock,
+        Dictionary<FluidNetwork, int> previousMemberCounts)
+    {
+        double amount = 0;
+        double roundoff = 0;
+        foreach (int index in component)
+        {
+            var memberStock = stock[index];
+            var previous = memberStock.PreviousNetwork;
+            if (previous == null || !previousMemberCounts.TryGetValue(previous, out int count))
+            {
+                continue;
+            }
+
+            double contribution = memberStock.Amount;
+            if (count == previous.Members.Count)
+            {
+                // 구성원이 하나도 갈라지거나 사라지지 않았다면 분배 오차 없이 공동 잔량을 한 번 더한다.
+                contribution = previous.Amount;
+                previousMemberCounts.Remove(previous);
+            }
+            FluidQuantityMath.Accumulate(ref amount, ref roundoff, contribution);
+        }
+        return FluidQuantityMath.AddWithoutRoundingUp(amount, roundoff);
+    }
+
+    private static ulong Earliest(ulong first, ulong second)
+    {
+        if (first == 0 || (second > 0 && second < first))
+        {
+            return second;
+        }
+        return first;
+    }
+}

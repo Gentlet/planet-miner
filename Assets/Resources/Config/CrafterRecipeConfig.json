@@ -63,6 +63,42 @@
           "amount": 2
         }
       ]
+    },
+    {
+      "id": 13000006,
+      "craftTime": 1,
+      "conditions": [],
+      "ingredients": [],
+      "fluidIngredients": [
+        {
+          "fluidId": 16000001,
+          "amount": 2
+        }
+      ],
+      "fluidOutputs": [
+        {
+          "fluidId": 16000002,
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": 13000007,
+      "outputItemId": 12000007,
+      "craftTime": 1,
+      "conditions": [],
+      "ingredients": [
+        {
+          "itemId": 12000005,
+          "amount": 2
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluidId": 16000002,
+          "amount": 2
+        }
+      ]
     }
   ]
 }

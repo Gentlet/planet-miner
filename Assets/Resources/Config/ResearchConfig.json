@@ -1,7 +1,9 @@
 {
   "initiallyUnlockedRecipeIds": [
     13000001,
-    13000002
+    13000002,
+    13000006,
+    13000007
   ],
   "researches": [
     {

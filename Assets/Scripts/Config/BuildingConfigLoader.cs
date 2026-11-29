@@ -289,7 +289,9 @@ public static class BuildingConfigLoader
             Mining = DecodeSpeed(features.Mining),
             Crafting = DecodeSpeed(features.Crafting),
             Research = DecodeSpeed(features.Research),
-            DroneCharging = features.DroneCharging != null
+            DroneCharging = features.DroneCharging != null,
+            Fluid = BuildingFluidConfigLoader.Decode(features.FluidStorage, features.FluidPump, features.WaterIntake,
+                features.Crafting != null, features.Crafting?.FluidInputPerSecond ?? 0, features.Crafting?.FluidOutputPerSecond ?? 0)
         };
         if (features.ItemStorage is ItemStorageRow storage)
         {
@@ -398,7 +400,7 @@ public static class BuildingConfigLoader
     {
         public SpeedRow BeltTransport { get; set; }
         public SpeedRow Mining { get; set; }
-        public SpeedRow Crafting { get; set; }
+        public CraftingRow Crafting { get; set; }
         public SpeedRow Research { get; set; }
         public RoutingRow BeltRouting { get; set; }
         public ItemStorageRow ItemStorage { get; set; }
@@ -408,12 +410,21 @@ public static class BuildingConfigLoader
         public StationRow DroneStation { get; set; }
         public ChargingRow DroneCharging { get; set; }
         public PlacementRow Placement { get; set; }
+        public BuildingFluidConfigLoader.StorageRow FluidStorage { get; set; }
+        public BuildingFluidConfigLoader.PumpRow FluidPump { get; set; }
+        public BuildingFluidConfigLoader.IntakeRow WaterIntake { get; set; }
     }
 
-    private sealed class SpeedRow
+    private class SpeedRow
     {
         [JsonProperty(Required = Required.Always)]
         public float Speed { get; set; }
+    }
+
+    private sealed class CraftingRow : SpeedRow
+    {
+        public double FluidInputPerSecond { get; set; } = 4;
+        public double FluidOutputPerSecond { get; set; } = 4;
     }
 
     private sealed class RoutingRow
@@ -517,7 +528,7 @@ public static class BuildingConfigLoader
         {
             materials.Add(entry);
         }
-        if (!ValidateDefinitions(configs, materials, out var buildingIds))
+        if (!ValidateDefinitions(configs, materials, out var buildingIds) || !ValidateFluidReferences(entityManager, configs))
         {
             return false;
         }
@@ -566,6 +577,10 @@ public static class BuildingConfigLoader
         List<BuildingConfigElement> configs,
         List<BuildingConstructionMaterialElement> materials)
     {
+        if (!ValidateFluidReferences(entityManager, configs))
+        {
+            return Entity.Null;
+        }
         // 통합 설정과 호환 버퍼를 같은 입력에서 게시한다. 이후 게임 Reader가 managed JSON 목록을 원본으로 다시 읽지 않게 한다.
         var entity = entityManager.CreateEntity(
             typeof(BuildingConfig),
@@ -672,7 +687,7 @@ public static class BuildingConfigLoader
         var power = config.Power;
         var fuels = power.Generation.FuelStorage;
         int workerCount = (config.Mining.IsPresent ? 1 : 0) + (config.Crafting.IsPresent ? 1 : 0) +
-            (config.Research.IsPresent ? 1 : 0);
+            (config.Research.IsPresent ? 1 : 0) + (config.Fluid.Role == FluidBuildingRole.Pump ? 1 : 0);
         bool worker = workerCount != 0;
         bool belt = config.BeltTransport.IsPresent;
         bool routing = config.BeltRouting != BeltRoutingMode.None;
@@ -683,7 +698,13 @@ public static class BuildingConfigLoader
             reason = "Invalid footprint, tier or displayName.";
             return false;
         }
-        if ((!worker && !belt && !routing && !storage && !station && !power.Grid.IsPresent && !power.Generation.IsPresent) ||
+        if (!BuildingFluidConfigLoader.IsValid(config))
+        {
+            reason = "Invalid fluid role, capacity, production settings, or port layout.";
+            return false;
+        }
+        if ((!worker && !belt && !routing && !storage && !station && !power.Grid.IsPresent && !power.Generation.IsPresent &&
+                config.Fluid.Role == FluidBuildingRole.None) ||
             workerCount > 1 || worker != power.Work.IsPresent ||
             worker && (belt || config.DroneCharging) ||
             belt && routing || config.BeltRouting > BeltRoutingMode.Merge ||
@@ -749,6 +770,24 @@ public static class BuildingConfigLoader
     private static bool IsValidSpeed(in BuildingSpeedConfig config)
     {
         return math.isfinite(config.Speed) && (config.IsPresent ? config.Speed > 0f : config.Speed == 0f);
+    }
+
+    private static bool ValidateFluidReferences(EntityManager manager, List<BuildingConfigElement> configs)
+    {
+        foreach (var config in configs)
+        {
+            if (config.Fluid.Role != FluidBuildingRole.WaterIntake)
+            {
+                continue;
+            }
+            if (!FluidConfigLoader.TryGetDefinition(manager, config.Fluid.ProducedFluidId, out var definition) ||
+                definition.Phase != FluidPhase.Liquid)
+            {
+                Debug.LogError($"[BuildingConfigLoader] Building {config.BuildingId} requires a registered liquid.");
+                return false;
+            }
+        }
+        return true;
     }
 
 }

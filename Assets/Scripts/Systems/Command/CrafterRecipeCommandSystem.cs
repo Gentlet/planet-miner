@@ -6,13 +6,15 @@ using Unity.Mathematics;
 /// 역할·목적: Command에서 제작 레시피 변경/해제 요청을 검증하고 기존 제작을 중단한다.
 /// 입력·생성자: 외부 ChangeCrafterRecipeRequest, RecipeRegistry/ItemRegistry와 제작기의 입력 구성·재료/생산 버퍼.
 /// 출력·소유권: 상태/진행도·선택 레시피·입력 슬롯/필터/용량을 즉시 갱신하고 잔여 재료를 같은 Owner의 생산 버퍼로 옮긴다. 실물을 재생성하지 않는다.
-/// 이용·정리: 이후 Decision/Execution은 변경된 레시피를 읽는다. 설정 미게시의 선택 요청은 대기하고 검증 실패/처리 요청 삭제는 EndCommand에 기록한다.
+/// 이용·정리: 이번 틱 입력을 재구성한 제작기는 EndCommand에 입고 보류를 게시한다. 다음 틱 Command가 이전 보류를 해제한다.
+/// 설정 미게시의 선택 요청은 대기하고 검증 실패/처리 요청 삭제는 EndCommand에 기록한다.
 /// 가시화: 정상 게임의 구조 변경은 EndCommand에 재생한다. ECB 시스템이 없는 호출 환경은 임시 ECB를 즉시 재생 후 해제한다.
 /// </summary>
 [UpdateInGroup(typeof(CommandGroup))]
 public partial struct CrafterRecipeCommandSystem : ISystem
 {
     private EntityQuery _requestQuery;
+    private EntityQuery _inputHoldQuery;
     private ComponentLookup<CrafterState> _crafterStateLookup;
     private ComponentLookup<Storage> _storageLookup;
     private ComponentLookup<StorageFilter> _filterLookup;
@@ -28,6 +30,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
         _requestQuery = SystemAPI.QueryBuilder()
             .WithAll<ChangeCrafterRecipeRequest>()
             .Build();
+        _inputHoldQuery = SystemAPI.QueryBuilder().WithAll<CrafterRecipeInputHold>().Build();
 
         _crafterStateLookup = state.GetComponentLookup<CrafterState>(false);
         _storageLookup = state.GetComponentLookup<Storage>(false);
@@ -42,7 +45,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
 
     public void OnUpdate(ref SystemState state)
     {
-        if (_requestQuery.IsEmpty)
+        if (_requestQuery.IsEmptyIgnoreFilter && _inputHoldQuery.IsEmptyIgnoreFilter)
         {
             return;
         }
@@ -62,6 +65,14 @@ public partial struct CrafterRecipeCommandSystem : ISystem
         {
             ecb = new EntityCommandBuffer(Allocator.Temp);
             fallbackPlayback = true;
+        }
+
+        using (var previousHolds = _inputHoldQuery.ToEntityArray(Allocator.Temp))
+        {
+            foreach (Entity crafter in previousHolds)
+            {
+                ecb.RemoveComponent<CrafterRecipeInputHold>(crafter);
+            }
         }
 
         _crafterStateLookup.Update(ref state);
@@ -128,6 +139,12 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                         ecb.DestroyEntity(reqEntity);
                         continue;
                     }
+                    if (recipe.FluidIngredients.Length + recipe.FluidOutputs.Length > 0 &&
+                        !CanSelectFluidRecipe(state.EntityManager, crafter))
+                    {
+                        ecb.DestroyEntity(reqEntity);
+                        continue;
+                    }
                     if (!ingredients.IsCreated)
                     {
                         ingredients = _recipeIngredientLookup[recipeRegistryEntity];
@@ -142,6 +159,11 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                         ecb.DestroyEntity(reqEntity);
                         continue;
                     }
+                }
+
+                if (crafterState.SelectedRecipeId != newRecipeId && state.EntityManager.HasBuffer<FluidInventoryElement>(crafter))
+                {
+                    state.EntityManager.GetBuffer<FluidInventoryElement>(crafter).Clear();
                 }
 
                 // 1. 제작 진행도 리셋
@@ -184,6 +206,8 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                 crafterState.SelectedRecipeId = newRecipeId;
                 crafterState.ActiveRecipeId = newRecipeId;
                 _crafterStateLookup[crafter] = crafterState;
+                // 같은 레시피의 재적용도 입력을 다시 구성했으므로 이 틱에는 입고 후보를 만들지 않는다.
+                ecb.AddComponent<CrafterRecipeInputHold>(crafter);
             }
 
             // 6. 요청 엔티티 파괴
@@ -198,6 +222,16 @@ public partial struct CrafterRecipeCommandSystem : ISystem
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
         }
+    }
+
+    private static bool CanSelectFluidRecipe(EntityManager manager, Entity crafter)
+    {
+        if (!manager.HasComponent<FluidBuilding>(crafter) || !manager.HasBuffer<FluidInventoryElement>(crafter) ||
+            !manager.HasComponent<FluidProductionResult>(crafter))
+        {
+            return false;
+        }
+        return manager.GetComponentData<FluidBuilding>(crafter).Config.Role == FluidBuildingRole.Crafter;
     }
 
     private bool TryGetInputConfiguration(Entity crafter,

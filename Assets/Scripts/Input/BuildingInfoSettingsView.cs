@@ -93,7 +93,7 @@ internal sealed class BuildingInfoSettingsView
         {
             int current = _controller.Recipes.FindIndex(choice => choice.Id == _controller.SelectedRecipe);
             _recipeButton.text = current >= 0
-                ? "레시피 선택  /  " + BuildingInfoItemCatalog.GetName(_controller.Recipes[current].Output)
+                ? "레시피 선택  /  " + _controller.Recipes[current].OutputName
                 : "레시피 선택";
         }
 
@@ -165,8 +165,13 @@ internal sealed class BuildingInfoSettingsView
         {
             var tile = new BuildingInfoItemTile(_catalog, () => SelectRecipe(choice.Id)) { name = $"recipe-{choice.Id}" };
             tile.Show(choice.Output, null);
+            if (choice.FluidOutputName != null)
+            {
+                tile.text = choice.FluidOutputName;
+                tile.tooltip = choice.FluidOutputName;
+            }
             _recipeTiles.Add(tile);
-            if (_recipeChoices.Exists(other => other.Id != choice.Id && other.Output == choice.Output))
+            if (_recipeChoices.Exists(other => other.Id != choice.Id && other.OutputName == choice.OutputName))
             {
                 _recipeGrid.Add(BuildRecipeVariant(tile, choice));
             }
@@ -184,6 +189,11 @@ internal sealed class BuildingInfoSettingsView
         string ingredients = FormatRecipeStacks(_input);
         string results = FormatRecipeStacks(_output);
         string description = $"재료 {ingredients} / {choice.CraftTime:0.##}초\n결과 {results}";
+        string fluids = _controller.ReadRecipeFluids(choice.Id);
+        if (fluids.Length > 0)
+        {
+            description += "\n" + fluids;
+        }
         var variant = new VisualElement();
         variant.style.maxWidth = 152;
         variant.style.marginRight = 5;
@@ -192,7 +202,7 @@ internal sealed class BuildingInfoSettingsView
         detail.pickingMode = PickingMode.Ignore;
         variant.Add(tile);
         variant.Add(detail);
-        tile.tooltip = $"{BuildingInfoItemCatalog.GetName(choice.Output)} / {description}";
+        tile.tooltip = $"{choice.OutputName} / {description}";
         return variant;
     }
 
@@ -224,8 +234,13 @@ internal sealed class BuildingInfoSettingsView
         }
 
         var recipe = _recipeChoices[index];
-        _recipeTitle.text = BuildingInfoItemCatalog.GetName(recipe.Output);
+        _recipeTitle.text = recipe.OutputName;
         _recipeTime.text = $"◷  제작시간  {recipe.CraftTime:0.##}초";
+        string fluids = _controller.ReadRecipeFluids(id);
+        if (fluids.Length > 0)
+        {
+            _recipeTime.text += " / " + fluids;
+        }
         _recipeTime.style.display = DisplayStyle.Flex;
         _controller.ReadRecipeStacks(id, _input, _output);
         _recipeInput.Render(_input);

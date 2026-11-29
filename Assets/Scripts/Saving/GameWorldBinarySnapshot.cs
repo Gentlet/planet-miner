@@ -9,7 +9,9 @@ internal static class GameWorldBinarySnapshot
 {
     private const uint Magic = 0x56534d50; // PMSV
     private const ushort PreviousSchemaVersion = 4;
-    internal const ushort CurrentSchemaVersion = 5;
+    private const ushort BeltEntryDirectionSchemaVersion = 5;
+    private const ushort FluidPortSchemaVersion = 6;
+    internal const ushort CurrentSchemaVersion = 7;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte
@@ -17,7 +19,8 @@ internal static class GameWorldBinarySnapshot
         World = 1,
         BuildingsAndItems = 2,
         ResearchAndConstruction = 3,
-        Drones = 4
+        Drones = 4,
+        Fluids = 5
     }
 
     public static void Write(Stream destination, GameWorldSnapshot snapshot, DateTimeOffset savedAt)
@@ -32,6 +35,7 @@ internal static class GameWorldBinarySnapshot
         WriteSection(writer, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
         WriteSection(writer, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
         WriteSection(writer, Section.Drones, snapshot, DroneFields);
+        WriteSection(writer, Section.Fluids, snapshot, GameFluidSave.Transfer);
     }
 
     public static GameWorldSnapshot Read(Stream source, out DateTimeOffset savedAt)
@@ -46,7 +50,7 @@ internal static class GameWorldBinarySnapshot
         {
             throw new RetiredSaveSchemaException();
         }
-        if (version != CurrentSchemaVersion && version != PreviousSchemaVersion)
+        if (version < PreviousSchemaVersion || version > CurrentSchemaVersion)
         {
             throw new NotSupportedException("지원하지 않는 바이너리 저장 버전입니다.");
         }
@@ -57,11 +61,16 @@ internal static class GameWorldBinarySnapshot
         }
         savedAt = new DateTimeOffset(utcTicks, TimeSpan.Zero);
         TransferContentVersions(new GameSnapshotArchive(reader));
-        var snapshot = new GameWorldSnapshot { RecordsBeltEntryDirections = version == CurrentSchemaVersion };
+        var snapshot = new GameWorldSnapshot { RecordsBeltEntryDirections = version >= BeltEntryDirectionSchemaVersion };
         ReadSection(reader, Section.World, snapshot, GameWorldBinaryLayout.World);
         ReadSection(reader, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
         ReadSection(reader, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
         ReadSection(reader, Section.Drones, snapshot, DroneFields);
+        if (version >= FluidPortSchemaVersion)
+        {
+            ReadSection(reader, Section.Fluids, snapshot,
+                version == FluidPortSchemaVersion ? GameFluidSave.ReadLegacyPorts : GameFluidSave.Transfer);
+        }
         if (source.ReadByte() != -1)
         {
             throw new InvalidDataException("저장 섹션 뒤에 사용하지 않는 데이터가 있습니다.");

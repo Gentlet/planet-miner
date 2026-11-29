@@ -30,7 +30,7 @@
       ],
       "features": {
         "mining": {
-          "speed": 0.1
+          "speed": 5
         },
         "workPower": {
           "maximumConsumption": 10
@@ -50,7 +50,9 @@
       ],
       "features": {
         "crafting": {
-          "speed": 1
+          "speed": 1,
+          "fluidInputPerSecond": 4,
+          "fluidOutputPerSecond": 4
         },
         "workPower": {
           "maximumConsumption": 20
@@ -228,6 +230,83 @@
         "placement": {
           "mode": "BootstrapOnly",
           "indestructible": true
+        }
+      }
+    },
+    {
+      "buildingId": 11000012,
+      "tier": 1,
+      "displayName": "\uD30C\uC774\uD504",
+      "textureResourcePath": "Sprites/Building/FluidPipe",
+      "isUnlockedByDefault": true,
+      "requiredResearchId": 0,
+      "footprint": [
+        1,
+        1
+      ],
+      "features": {
+        "fluidStorage": {
+          "kind": "Pipe",
+          "capacity": 2
+        }
+      }
+    },
+    {
+      "buildingId": 11000013,
+      "tier": 1,
+      "displayName": "\uD38C\uD504",
+      "textureResourcePath": "Sprites/Building/FluidPump",
+      "isUnlockedByDefault": true,
+      "requiredResearchId": 0,
+      "footprint": [
+        1,
+        1
+      ],
+      "features": {
+        "workPower": {
+          "maximumConsumption": 5
+        },
+        "fluidPump": {
+          "maximumTransferPerSecond": 12
+        }
+      }
+    },
+    {
+      "buildingId": 11000014,
+      "tier": 1,
+      "displayName": "\uC800\uC7A5 \uD0F1\uD06C",
+      "textureResourcePath": "Sprites/Building/FluidTank",
+      "isUnlockedByDefault": true,
+      "requiredResearchId": 0,
+      "footprint": [
+        2,
+        2
+      ],
+      "features": {
+        "fluidStorage": {
+          "kind": "Tank",
+          "capacity": 64
+        }
+      }
+    },
+    {
+      "buildingId": 11000015,
+      "tier": 1,
+      "displayName": "\uCDE8\uC218\uAE30",
+      "textureResourcePath": "Sprites/Building/WaterIntake",
+      "isUnlockedByDefault": true,
+      "requiredResearchId": 0,
+      "footprint": [
+        1,
+        1
+      ],
+      "features": {
+        "waterIntake": {
+          "fluidId": 16000001,
+          "cycleSeconds": 1,
+          "amountPerCycle": 6,
+          "outputCapacity": 12,
+          "maximumTransferPerSecond": 12
         }
       }
     }

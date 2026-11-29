@@ -1,3 +1,4 @@
+using Unity.Collections;
 using Unity.Entities;
 
 /// <summary>
@@ -61,6 +62,8 @@ public struct RecipeConfigElement : IBufferElementData
     public int IngredientCount;
     public int OutputStart;
     public int OutputCount;
+    public FixedList128Bytes<FluidRecipeAmount> FluidIngredients;
+    public FixedList128Bytes<FluidRecipeAmount> FluidOutputs;
 
     public bool TryGetPrimaryOutput(DynamicBuffer<RecipeOutputElement> outputs, out RecipeOutputElement primaryOutput)
     {

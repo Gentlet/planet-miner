@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace PlanetMiner.Config
@@ -24,6 +26,15 @@ namespace PlanetMiner.Config
         public List<string> conditions = new List<string>();
         public List<RecipeIngredientJsonEntry> ingredients = new List<RecipeIngredientJsonEntry>();
         public List<RecipeOutputJsonEntry> byproducts = new List<RecipeOutputJsonEntry>();
+        public List<RecipeFluidJsonEntry> fluidIngredients;
+        public List<RecipeFluidJsonEntry> fluidOutputs;
+    }
+
+    [Serializable]
+    public class RecipeFluidJsonEntry
+    {
+        public int fluidId;
+        public double amount;
     }
 
     /// <summary>품목 문자열과 재료 요구량의 파싱 입력. long으로 읽은 뒤 런타임 int 범위를 검증한다.</summary>
@@ -113,6 +124,7 @@ namespace PlanetMiner.Config
                 {
                     throw new ArgumentException("Recipe list contains a null entry.", nameof(json));
                 }
+                bool hasPrimaryItem = entry.outputItemId != 0 || !string.IsNullOrEmpty(entry.outputItemType);
                 var recipe = new RecipeConfigElement
                 {
                     Id = entry.id,
@@ -121,7 +133,9 @@ namespace PlanetMiner.Config
                     IngredientStart = config.Ingredients.Count,
                     IngredientCount = entry.ingredients != null ? entry.ingredients.Count : 0,
                     OutputStart = config.Outputs.Count,
-                    OutputCount = 1 + (entry.byproducts != null ? entry.byproducts.Count : 0)
+                    OutputCount = (hasPrimaryItem ? 1 : 0) + (entry.byproducts != null ? entry.byproducts.Count : 0),
+                    FluidIngredients = ReadFluidAmounts(entry.id, entry.fluidIngredients),
+                    FluidOutputs = ReadFluidAmounts(entry.id, entry.fluidOutputs)
                 };
 
                 if (entry.ingredients != null)
@@ -143,8 +157,15 @@ namespace PlanetMiner.Config
                 }
 
                 // 각 레시피의 출력 슬롯 0은 주생산품이며, 이후 슬롯은 JSON 순서의 부산물이다.
-                ItemTypeEnum primaryType = ParseItemType(entry.outputItemId, entry.outputItemType, entry.id, "primary output", itemIds, requireItemIds);
-                config.Outputs.Add(new RecipeOutputElement(primaryType, entry.outputAmount > 0 ? entry.outputAmount : 1));
+                if (hasPrimaryItem || recipe.FluidOutputs.Length == 0)
+                {
+                    ItemTypeEnum primaryType = ParseItemType(entry.outputItemId, entry.outputItemType, entry.id, "primary output", itemIds, requireItemIds);
+                    config.Outputs.Add(new RecipeOutputElement(primaryType, entry.outputAmount > 0 ? entry.outputAmount : 1));
+                }
+                else if (recipe.OutputCount != 0)
+                {
+                    throw new ArgumentException($"Recipe {entry.id} requires a primary item output when it has item byproducts.", nameof(json));
+                }
                 if (entry.byproducts != null)
                 {
                     foreach (var output in entry.byproducts)
@@ -163,6 +184,28 @@ namespace PlanetMiner.Config
 
             ValidateConfig(config);
             return config;
+        }
+
+        private static FixedList128Bytes<FluidRecipeAmount> ReadFluidAmounts(int recipeId, List<RecipeFluidJsonEntry> entries)
+        {
+            var amounts = new FixedList128Bytes<FluidRecipeAmount>();
+            if (entries == null)
+            {
+                return amounts;
+            }
+            if (entries.Count > amounts.Capacity)
+            {
+                throw new ArgumentException($"Recipe {recipeId} contains too many fluids in one direction.");
+            }
+            foreach (var entry in entries)
+            {
+                if (entry == null)
+                {
+                    throw new ArgumentException($"Recipe {recipeId} contains a null fluid entry.");
+                }
+                amounts.Add(new FluidRecipeAmount { FluidId = entry.fluidId, Amount = entry.amount });
+            }
+            return amounts;
         }
 
         private static ItemTypeEnum ParseItemType(int itemId, string value, int recipeId, string role,
@@ -296,6 +339,7 @@ namespace PlanetMiner.Config
             // 전체 입력을 검증한 뒤에만 World 수명 레지스트리를 만든다. 후반 부산물 오류도 부분 게시하지 않는다.
             ValidateConfig(config);
             ValidateOutputStacks(entityManager, config);
+            ValidateFluidReferences(entityManager, config);
             Entity registryEntity = entityManager.CreateEntity(
                 typeof(RecipeRegistry), typeof(RecipeConfigElement),
                 typeof(RecipeIngredientElement), typeof(RecipeOutputElement));
@@ -358,6 +402,8 @@ namespace PlanetMiner.Config
             {
                 ValidateRecipeId(recipe.Id, recipeIds);
                 ValidateRecipeRange(recipe, config.Ingredients.Count, config.Outputs.Count);
+                ValidateFluidAmounts(recipe.Id, recipe.FluidIngredients);
+                ValidateFluidAmounts(recipe.Id, recipe.FluidOutputs);
                 var ingredientTypes = new HashSet<ItemTypeEnum>();
                 for (int i = 0; i < recipe.IngredientCount; i++)
                 {
@@ -405,9 +451,49 @@ namespace PlanetMiner.Config
             {
                 throw new ArgumentException("Recipe output range is outside the supplied buffer.", "config");
             }
-            if (recipe.OutputCount == 0)
+            if (recipe.OutputCount == 0 && recipe.FluidOutputs.Length == 0)
             {
                 throw new ArgumentException($"Recipe {recipe.Id} requires a primary output.", "config");
+            }
+        }
+
+        private static void ValidateFluidAmounts(int recipeId, in FixedList128Bytes<FluidRecipeAmount> amounts)
+        {
+            var fluidIds = new HashSet<int>();
+            for (int i = 0; i < amounts.Length; i++)
+            {
+                var row = amounts[i];
+                if (!ConfigIdUtility.IsInCategory(row.FluidId, ConfigIdUtility.FluidCategory) ||
+                    !fluidIds.Add(row.FluidId) || !math.isfinite(row.Amount) || row.Amount < float.Epsilon || row.Amount > float.MaxValue)
+                {
+                    throw new ArgumentException($"Recipe {recipeId} has an invalid or duplicate fluid amount.");
+                }
+            }
+        }
+
+        internal static void ValidateFluidReferences(EntityManager manager, RecipeConfigData config)
+        {
+            foreach (var recipe in config.Recipes)
+            {
+                ValidateRegisteredFluids(manager, recipe.Id, recipe.FluidIngredients, isOutput: false);
+                ValidateRegisteredFluids(manager, recipe.Id, recipe.FluidOutputs, isOutput: true);
+            }
+        }
+
+        private static void ValidateRegisteredFluids(EntityManager manager, int recipeId,
+            in FixedList128Bytes<FluidRecipeAmount> amounts, bool isOutput)
+        {
+            for (int i = 0; i < amounts.Length; i++)
+            {
+                int fluidId = amounts[i].FluidId;
+                if (!FluidConfigLoader.TryGetDefinition(manager, fluidId, out var definition))
+                {
+                    throw new ArgumentException($"Recipe {recipeId} references unknown fluid {fluidId}.");
+                }
+                if (isOutput && amounts[i].Amount > definition.MaxStack)
+                {
+                    throw new ArgumentException($"Recipe {recipeId} fluid output {fluidId} exceeds one MaxStack.");
+                }
             }
         }
 

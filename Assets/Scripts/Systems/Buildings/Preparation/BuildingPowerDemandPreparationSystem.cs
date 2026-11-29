@@ -39,6 +39,7 @@ public partial struct BuildingPowerDemandPreparationSystem : ISystem
             MinerLookup = SystemAPI.GetComponentLookup<MinerWorkPreparation>(true),
             CrafterLookup = SystemAPI.GetComponentLookup<CrafterWorkPreparation>(true),
             ResearchLookup = SystemAPI.GetComponentLookup<ResearchWorkPreparation>(true),
+            PumpLookup = SystemAPI.GetComponentLookup<FluidPumpWorkPreparation>(true),
             ChargingLookup = SystemAPI.GetBufferLookup<DroneChargingPreparationElement>(true),
             DeltaTime = math.min(SystemAPI.Time.DeltaTime, GameConstants.MaxSimulationDeltaTime)
         }.ScheduleParallel(_consumerQuery, dependency);
@@ -88,6 +89,7 @@ internal partial struct PrepareBuildingPowerDemandJob : IJobChunk
     [ReadOnly] public ComponentLookup<MinerWorkPreparation> MinerLookup;
     [ReadOnly] public ComponentLookup<CrafterWorkPreparation> CrafterLookup;
     [ReadOnly] public ComponentLookup<ResearchWorkPreparation> ResearchLookup;
+    [ReadOnly] public ComponentLookup<FluidPumpWorkPreparation> PumpLookup;
     [ReadOnly] public BufferLookup<DroneChargingPreparationElement> ChargingLookup;
     public float DeltaTime;
 
@@ -124,6 +126,10 @@ internal partial struct PrepareBuildingPowerDemandJob : IJobChunk
                 return;
             var preparation = ResearchLookup[entity];
             canWork = preparation.CanStartCycle || preparation.CanAdvance;
+        }
+        else if (PumpLookup.TryGetComponent(entity, out var pumpPreparation))
+        {
+            canWork = pumpPreparation.CanTransfer;
         }
         if (ChargingLookup.TryGetBuffer(entity, out var chargingPlan))
         {

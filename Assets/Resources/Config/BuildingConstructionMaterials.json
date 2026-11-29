@@ -59,6 +59,36 @@
       "buildingId": 11000011,
       "itemId": 12000005,
       "quantity": 10
+    },
+    {
+      "buildingId": 11000012,
+      "itemId": 12000005,
+      "quantity": 1
+    },
+    {
+      "buildingId": 11000013,
+      "itemId": 12000005,
+      "quantity": 3
+    },
+    {
+      "buildingId": 11000013,
+      "itemId": 12000006,
+      "quantity": 2
+    },
+    {
+      "buildingId": 11000014,
+      "itemId": 12000005,
+      "quantity": 4
+    },
+    {
+      "buildingId": 11000015,
+      "itemId": 12000005,
+      "quantity": 3
+    },
+    {
+      "buildingId": 11000015,
+      "itemId": 12000006,
+      "quantity": 1
     }
   ]
 }

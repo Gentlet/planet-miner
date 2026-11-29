@@ -1,0 +1,17 @@
+{
+  "maximumNetworkSpan": 64,
+  "fluids": [
+    {
+      "fluidId": 16000001,
+      "displayName": "\uBB3C",
+      "phase": "Liquid",
+      "maxStack": 100
+    },
+    {
+      "fluidId": 16000002,
+      "displayName": "\uC99D\uAE30",
+      "phase": "Gas",
+      "maxStack": 100
+    }
+  ]
+}

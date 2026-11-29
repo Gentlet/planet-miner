@@ -195,6 +195,30 @@ public static class BuildingLifecycleUtility
     internal static void AttachConfiguredFeatures(ref EntityCommandBuffer ecb, Entity building, in BuildingConfigElement config,
         DirectionEnum direction)
     {
+        if (config.Fluid.Role != FluidBuildingRole.None)
+        {
+            ecb.AddComponent(building, new FluidBuilding { Config = config.Fluid });
+            if (config.Fluid.Role == FluidBuildingRole.Pipe)
+            {
+                ecb.AddComponent<FluidPipeConnections>(building);
+            }
+            if (config.Fluid.Role == FluidBuildingRole.Pump)
+            {
+                ecb.AddComponent<FluidPumpWorkPreparation>(building);
+            }
+            if (config.Fluid.Role is FluidBuildingRole.WaterIntake or FluidBuildingRole.Crafter)
+            {
+                ecb.AddBuffer<FluidInventoryElement>(building);
+            }
+            if (config.Fluid.Role == FluidBuildingRole.WaterIntake)
+            {
+                ecb.AddComponent<WaterIntakeState>(building);
+            }
+            if (config.Fluid.Role == FluidBuildingRole.Crafter)
+            {
+                ecb.AddComponent<FluidProductionResult>(building);
+            }
+        }
         if (config.BeltTransport.IsPresent)
         {
             float beltSpeed = config.BeltTransport.Speed > 0f ? config.BeltTransport.Speed : 2f;

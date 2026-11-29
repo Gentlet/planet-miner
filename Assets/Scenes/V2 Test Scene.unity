@@ -149,6 +149,7 @@ GameObject:
   - component: {fileID: 446882983}
   - component: {fileID: 446882984}
   - component: {fileID: 446882985}
+  - component: {fileID: 446882986}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -507,6 +508,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bf5f4d076297942419f9c623ff1a75e3, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::WorldDroneCoverageView
+--- !u!114 &446882986
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 446882963}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 31e24a4ad54973443bf4acb1b4782902, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::WorldFluidOverlayView
 --- !u!1 &966265738
 GameObject:
   m_ObjectHideFlags: 0

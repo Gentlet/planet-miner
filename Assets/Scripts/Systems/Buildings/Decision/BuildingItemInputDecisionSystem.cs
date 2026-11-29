@@ -67,7 +67,8 @@ public partial struct BuildingItemInputDecisionSystem : ISystem
             FuelSlots = SystemAPI.GetComponentLookup<FuelStorageSlots>(true),
             StorageFilterLookup = _storageFilterLookup,
             CrafterStateLookup = _crafterStateLookup,
-            PendingDemolitionLookup = _pendingDemolitionLookup
+            PendingDemolitionLookup = _pendingDemolitionLookup,
+            RecipeInputHolds = SystemAPI.GetComponentLookup<CrafterRecipeInputHold>(true)
         };
 
         // Reader 의존성: BuildingSpatialIndex 및 BeltSpatialIndex의 마지막 Writer 완료 대기 및 Reader 등록
@@ -108,6 +109,8 @@ public partial struct BuildingItemInputDecisionJob : IJobEntity
 
     [ReadOnly]
     public ComponentLookup<PendingBuildingDemolition> PendingDemolitionLookup;
+
+    [ReadOnly] public ComponentLookup<CrafterRecipeInputHold> RecipeInputHolds;
 
     public void Execute(
         Entity entity,
@@ -158,6 +161,11 @@ public partial struct BuildingItemInputDecisionJob : IJobEntity
 
         // Command에서 철거를 승인한 건물에는 입고 후보를 생성하지 않는다.
         if (PendingDemolitionLookup.HasComponent(buildingInfo.Entity))
+        {
+            return;
+        }
+
+        if (RecipeInputHolds.HasComponent(buildingInfo.Entity))
         {
             return;
         }

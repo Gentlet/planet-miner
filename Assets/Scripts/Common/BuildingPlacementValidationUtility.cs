@@ -20,7 +20,8 @@ public static class BuildingPlacementValidationUtility
         in NativeParallelMultiHashMap<int2, Entity>.ReadOnly itemMap,
         in BuildingConfigElement config,
         in NativeParallelHashMap<int2, DirectionEnum> batchRedirects,
-        in NativeParallelHashMap<int2, DirectionEnum> approvedRedirects)
+        in NativeParallelHashMap<int2, DirectionEnum> approvedRedirects,
+        in WaterSourceWorldState waterSources)
     {
         if (config.Placement.BootstrapOnly)
         {
@@ -31,7 +32,8 @@ public static class BuildingPlacementValidationUtility
             return new PlacementValidationResult(PlacementValidationCode.BlockedByResearch);
         }
 
-        if (!config.BeltTransport.IsPresent && candidate.Direction != DirectionEnum.Up)
+        if ((uint)candidate.Direction >= (uint)DirectionEnum.Count ||
+            (!config.BeltTransport.IsPresent && !config.Fluid.CanRotate && candidate.Direction != DirectionEnum.Up))
         {
             return new PlacementValidationResult(PlacementValidationCode.InvalidBuildingDirection);
         }
@@ -39,6 +41,11 @@ public static class BuildingPlacementValidationUtility
         if (config.Tier <= 0 || candidate.FootprintSize.x <= 0 || candidate.FootprintSize.y <= 0)
         {
             return new PlacementValidationResult(PlacementValidationCode.InvalidFootprint);
+        }
+        bool isWaterIntake = config.Fluid.Role == FluidBuildingRole.WaterIntake;
+        if (isWaterIntake && !waterSources.Contains(candidate.OriginPosition))
+        {
+            return new PlacementValidationResult(PlacementValidationCode.RequiresWaterSource);
         }
 
         int2 effectiveSize = BuildingFootprintUtility.GetEffectiveSize(candidate.FootprintSize, candidate.Direction);
@@ -66,6 +73,10 @@ public static class BuildingPlacementValidationUtility
             for (int x = 0; x < effectiveSize.x; x++)
             {
                 int2 cell = candidate.OriginPosition + new int2(x, y);
+                if (!isWaterIntake && waterSources.Contains(cell))
+                {
+                    return new PlacementValidationResult(PlacementValidationCode.ReservedForWaterIntake);
+                }
 
                 // 1. 기존 건물 및 공사 현장 점유 검사
                 if (buildingMap.TryGetValue(cell, out var existingBuilding) &&
@@ -241,6 +252,8 @@ public static class BuildingPlacementValidationUtility
         // 같은 묶음에서 먼저 승인한 방향도 후속 후보의 인접 경계가 된다.
         using var batchRedirects = new NativeParallelHashMap<int2, DirectionEnum>(candidates.Length, allocator);
         bool anyFailed = false;
+        using var waterSourceQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceWorldState>());
+        var waterSources = waterSourceQuery.IsEmptyIgnoreFilter ? default : waterSourceQuery.GetSingleton<WaterSourceWorldState>();
 
         for (int i = 0; i < candidates.Length; i++)
         {
@@ -273,7 +286,8 @@ public static class BuildingPlacementValidationUtility
                 itemMap,
                 config,
                 batchRedirects,
-                approvedRedirects);
+                approvedRedirects,
+                waterSources);
 
             if (!singleResult.IsValid)
             {

@@ -37,6 +37,7 @@ internal sealed class GameWorldSnapshot
 #endif
     public List<SavedPassiveDroneTask> PassiveDroneTasks;
     public SavedDroneWorld DroneLogistics;
+    public SavedFluidWorld Fluids;
 
     public bool IsLegacyFormat { get; private set; }
     internal bool AllowsLegacyBeltSpacing;

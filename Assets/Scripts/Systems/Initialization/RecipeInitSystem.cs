@@ -64,6 +64,7 @@ public partial class RecipeInitSystem : SystemBase
                 RecipeConfigLoader.ValidateConfig(config);
                 RecipeConfigLoader.ValidateRequiredRecipes(config);
                 RecipeConfigLoader.ValidateOutputStacks(EntityManager, config);
+                RecipeConfigLoader.ValidateFluidReferences(EntityManager, config);
             }
             catch (ArgumentException exception)
             {

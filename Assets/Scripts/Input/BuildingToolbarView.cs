@@ -14,6 +14,9 @@ public sealed class BuildingToolbarView : MonoBehaviour
     [SerializeField] private PanelSettings _panelSettings;
     private VisualElement _buttons;
     private Label _status;
+    private VisualElement _pipeOptions;
+    private Toggle _manualPipe;
+    private readonly Toggle[] _pipeFaces = new Toggle[4];
     private int _catalogVersion = -1;
     private uint _settingsRevision;
 
@@ -64,6 +67,7 @@ public sealed class BuildingToolbarView : MonoBehaviour
         _status.style.color = Color.white;
         _status.style.fontSize = 14;
         bar.Add(_status);
+        CreatePipeOptions(bar);
         _tools.Changed += Refresh;
         if (_powerOverlay != null)
         {
@@ -101,6 +105,55 @@ public sealed class BuildingToolbarView : MonoBehaviour
             AddButton(Key("Cancel") + " 해제", _tools.CancelTool);
         }
         RefreshStatus();
+        RefreshPipeOptions();
+    }
+
+    private void CreatePipeOptions(VisualElement bar)
+    {
+        _pipeOptions = new VisualElement();
+        _pipeOptions.style.flexDirection = FlexDirection.Row;
+        _pipeOptions.AddToClassList(WorldInputUiBlocker.BlockingUiClass);
+        _manualPipe = new Toggle("파이프 직접 연결");
+        _manualPipe.RegisterValueChangedCallback(change => ApplyPipeOptions(change.newValue));
+        _pipeOptions.Add(_manualPipe);
+        string[] names = { "위", "오른쪽", "아래", "왼쪽" };
+        for (int i = 0; i < _pipeFaces.Length; i++)
+        {
+            var face = new Toggle(names[i]);
+            face.RegisterValueChangedCallback(_ => ApplyPipeOptions(_manualPipe.value));
+            _pipeFaces[i] = face;
+            _pipeOptions.Add(face);
+        }
+        bar.Add(_pipeOptions);
+    }
+
+    private void ApplyPipeOptions(bool manual)
+    {
+        byte faces = 0;
+        for (int i = 0; i < _pipeFaces.Length; i++)
+        {
+            if (_pipeFaces[i].value)
+            {
+                faces |= (byte)(1 << i);
+            }
+        }
+        _tools.SetPipeConnections(manual, faces);
+    }
+
+    private void RefreshPipeOptions()
+    {
+        _pipeOptions.style.display = _tools.CanConfigurePipe ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!_tools.CanConfigurePipe)
+        {
+            return;
+        }
+        var settings = _tools.SelectedPipeConnections;
+        _manualPipe.SetValueWithoutNotify(settings.UseManualFaces);
+        for (int i = 0; i < _pipeFaces.Length; i++)
+        {
+            _pipeFaces[i].SetValueWithoutNotify((settings.OpenFaces & (1 << i)) != 0);
+            _pipeFaces[i].SetEnabled(settings.UseManualFaces);
+        }
     }
 
     private void RefreshStatus()

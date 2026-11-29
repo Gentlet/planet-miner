@@ -85,6 +85,7 @@ internal static class GameWorldRestore
         manager.SetComponentData(generation.GetSingletonEntity(), generationSettings);
         RestoreChunkProgress(manager, generatedChunks, pendingChunks);
         RestoreSequences(manager, savedWorld);
+        GameFluidSave.Restore(manager, generationSettings, restoredTargets[savedWorld.MainFacilityId], restoredTargets, snapshot.Fluids);
         GameDroneSaveValidation.Validate(manager);
         world.GetExistingSystemManaged<SynchronizationGroup>().Update();
         manager.CompleteAllTrackedJobs();
@@ -152,6 +153,7 @@ internal static class GameWorldRestore
     {
         using var configQuery = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
         var configs = manager.GetBuffer<BuildingConfigElement>(configQuery.GetSingletonEntity(), true);
+        var legacyPumpDirections = GameFluidSave.ReadLegacyPumpDirections(snapshot, configs);
         using var prefabQuery = manager.CreateEntityQuery(typeof(BuildingPrefabDatabase), typeof(BuildingPrefabElement));
         var prefabs = manager.GetBuffer<BuildingPrefabElement>(prefabQuery.GetSingletonEntity(), true);
         var savedBuildings = new Dictionary<string, SavedBuilding>(StringComparer.Ordinal);
@@ -181,6 +183,8 @@ internal static class GameWorldRestore
             }
 
             int2 origin = GameWorldSnapshot.ReadCell(building.Origin);
+            DirectionEnum direction = legacyPumpDirections.TryGetValue(building.Id, out var migratedDirection)
+                ? migratedDirection : building.Direction;
             if (config.Placement.BootstrapOnly)
             {
                 if (hasMainFacility || building.Id != snapshot.World.MainFacilityId || config.Tier != 1 ||
@@ -190,7 +194,7 @@ internal static class GameWorldRestore
                 }
                 hasMainFacility = true;
             }
-            AddFootprint(occupied, origin, BuildingFootprintUtility.GetEffectiveSize(config.Footprint, building.Direction));
+            AddFootprint(occupied, origin, BuildingFootprintUtility.GetEffectiveSize(config.Footprint, direction));
 
             var stamp = new PlacementStamp(building.Stamp.Tick, building.Stamp.Order, building.Stamp.Receipt);
             if (!PrefabLookupUtility.TryGetBuildingPrefab(prefabs, config.BuildingId, out Entity prefab,
@@ -198,7 +202,7 @@ internal static class GameWorldRestore
             {
                 throw new InvalidDataException("복원할 건물 프리팹을 찾을 수 없습니다.");
             }
-            Entity instance = BuildingLifecycleUtility.InstantiateConfiguredBuilding(ref ecb, origin, building.Direction,
+            Entity instance = BuildingLifecycleUtility.InstantiateConfiguredBuilding(ref ecb, origin, direction,
                 stamp, config, prefab, manager.HasComponent<PostTransformMatrix>(prefab), textureHeightToWidth);
             if (!TryRecordTarget(ecb, taskTargets, building.Id, instance))
             {

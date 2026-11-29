@@ -18,3 +18,8 @@ public struct ChangeCrafterRecipeRequest : IRequestComponent
         NewRecipeId = newRecipeId;
     }
 }
+
+/// <summary>입력을 재구성한 제작기 표식. 레시피 Command가 EndCommand에 게시하고 다음 틱에 해제한다.</summary>
+public struct CrafterRecipeInputHold : IComponentData
+{
+}

@@ -9,7 +9,7 @@ using Unity.Mathematics;
 /// 입력·생성자: Command의 레시피 선택/중단 상태, CrafterDecisionSystem의 착수·진행·출력 결정과 RecipeRegistry.
 /// 출력: 재료 수량을 차감하고 진행도와 이번 틱 생산 결과를 작성한다.
 /// 착수 실패: 모든 요구 재료의 슬롯 수량을 먼저 검사하며 부족하면 아무 재료도 소비하지 않는다.
-/// 이용·정리: ItemLifecycleApplySystem이 ProductResult를 출력 슬롯에 더하고 비운다. Status 반영은 CrafterStateApplySystem의 책임이다.
+/// 이용·정리: ItemLifecycleApplySystem이 ProductResult와 FluidProductionResult의 출력 여유를 확인해 같은 Apply에서 반영하고 비운다. Status 반영은 CrafterStateApplySystem의 책임이다.
 /// 가시화: 재료 수량과 진행은 Execution Job에서 반영한다. 레시피 변경과 잔여 재료 반환은 Command가 소유한다.
 /// </summary>
 [UpdateInGroup(typeof(BuildingExecutionGroup))]
@@ -62,10 +62,13 @@ public partial struct CrafterExecutionSystem : ISystem
 
         var job = new CrafterExecutionJob
         {
+            EntityHandle = SystemAPI.GetEntityTypeHandle(),
             CrafterStateHandle = SystemAPI.GetComponentTypeHandle<CrafterState>(false),
             StorageSlotElementHandle = SystemAPI.GetBufferTypeHandle<StorageSlotElement>(false),
             ProductResultHandle = SystemAPI.GetBufferTypeHandle<ProductResult>(false),
             CrafterDecisionHandle = SystemAPI.GetComponentTypeHandle<CrafterDecision>(true),
+            FluidInventories = SystemAPI.GetBufferLookup<FluidInventoryElement>(),
+            FluidResults = SystemAPI.GetComponentLookup<FluidProductionResult>(),
             DeltaTime = dt,
             SpeedBonus = SystemAPI.GetSingleton<ResearchStatBonuses>().CraftingSpeed,
             RecipeRegistryEntity = recipeRegistryEntity,
@@ -85,10 +88,13 @@ public partial struct CrafterExecutionSystem : ISystem
 [BurstCompile]
 public partial struct CrafterExecutionJob : IJobChunk
 {
+    [ReadOnly] public EntityTypeHandle EntityHandle;
     public ComponentTypeHandle<CrafterState> CrafterStateHandle;
     public BufferTypeHandle<StorageSlotElement> StorageSlotElementHandle;
     public BufferTypeHandle<ProductResult> ProductResultHandle;
     [ReadOnly] public ComponentTypeHandle<CrafterDecision> CrafterDecisionHandle;
+    public BufferLookup<FluidInventoryElement> FluidInventories;
+    public ComponentLookup<FluidProductionResult> FluidResults;
 
     private struct RegistryReadContext
     {
@@ -99,6 +105,7 @@ public partial struct CrafterExecutionJob : IJobChunk
 
     public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
     {
+        var entities = chunk.GetNativeArray(EntityHandle);
         var crafterStateValues = chunk.GetNativeArray(ref CrafterStateHandle);
         var storedItemElementValues = chunk.GetBufferAccessorRW(ref StorageSlotElementHandle);
         var productResultValues = chunk.GetBufferAccessorRW(ref ProductResultHandle);
@@ -112,6 +119,7 @@ public partial struct CrafterExecutionJob : IJobChunk
             var productResultsValue = productResultValues[index];
             var decisionValue = crafterDecisionValues[index];
             ExecuteEntity(
+                entities[index],
                 ref stateRef.ValueRW,
                 ref storedItemsValue,
                 ref productResultsValue,
@@ -134,6 +142,7 @@ public partial struct CrafterExecutionJob : IJobChunk
     public BufferLookup<RecipeOutputElement> RecipeOutputLookup;
 
     private void ExecuteEntity(
+        Entity building,
         ref CrafterState state,
         ref DynamicBuffer<StorageSlotElement> storedItems,
         ref DynamicBuffer<ProductResult> productResults,
@@ -165,6 +174,19 @@ public partial struct CrafterExecutionJob : IJobChunk
             if (!RecipeConfigLookupUtility.HasRequiredIngredients(recipe, ingredients, storedItems))
             {
                 return;
+            }
+            if (recipe.FluidIngredients.Length > 0)
+            {
+                if (!FluidInventories.TryGetBuffer(building, out var fluidInventory) ||
+                    !FluidInventoryUtility.HasIngredients(fluidInventory, recipe.FluidIngredients))
+                {
+                    return;
+                }
+                for (int i = 0; i < recipe.FluidIngredients.Length; i++)
+                {
+                    var ingredient = recipe.FluidIngredients[i];
+                    FluidInventoryUtility.ApplyAmount(ref fluidInventory, ingredient.FluidId, FluidInventoryMode.Input, -ingredient.Amount);
+                }
             }
 
             for (int i = 0; i < recipe.IngredientCount; i++)
@@ -198,6 +220,14 @@ public partial struct CrafterExecutionJob : IJobChunk
             if (productResults.Length > 0)
             {
                 return;
+            }
+            if (recipe.FluidOutputs.Length > 0)
+            {
+                if (!FluidResults.TryGetComponent(building, out var pending) || pending.Amounts.Length > 0)
+                {
+                    return;
+                }
+                FluidResults[building] = new FluidProductionResult { Amounts = recipe.FluidOutputs };
             }
 
             // Outputs 전체 순회: Slot 0 (주생산품) 및 Slot 1..N (다중 부산물) 결과 기록

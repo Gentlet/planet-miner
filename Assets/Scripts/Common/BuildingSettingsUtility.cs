@@ -29,6 +29,11 @@ public static class BuildingSettingsUtility
 
     internal static bool IsAllowed(in BuildingConfigElement config, in PlannedBuildingSettings settings, ref SettingsReadContext read)
     {
+        if (settings.HasPipeConnections && (config.Fluid.Role != FluidBuildingRole.Pipe ||
+                (settings.PipeConnections.OpenFaces & ~15) != 0 || settings.HasRecipe || settings.HasStorageFilter))
+        {
+            return false;
+        }
         return IsAllowed(config.Crafting.IsPresent, config.ItemStorage.FilterEditable, settings, ref read);
     }
 
@@ -127,7 +132,7 @@ public static class BuildingSettingsUtility
             return Entity.Null;
         }
         var read = new SettingsReadContext(manager);
-        if (!settings.HasValues || !IsAllowed(IsEditableCrafter(manager, target),
+        if (!settings.HasValues || settings.HasPipeConnections || !IsAllowed(IsEditableCrafter(manager, target),
             manager.HasComponent<EditableStorageFilter>(target), settings, ref read))
         {
             return Entity.Null;

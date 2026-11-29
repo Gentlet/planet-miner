@@ -22,7 +22,8 @@ public sealed class WorldConstructionController : MonoBehaviour
     private readonly List<PlacementRequestCandidateElement> _candidates = new List<PlacementRequestCandidateElement>();
     private readonly List<BuildingToolPreviewItem> _preview = new List<BuildingToolPreviewItem>();
     private PlacementRequestCandidateElement _selected;
-    private bool _selectedIsBelt;
+    private bool _selectedCanRotate;
+    private bool _selectedIsPipe;
     private PlannedBuildingSettings _copiedSettings;
     private bool _dragging;
     private bool _hasPointer;
@@ -33,7 +34,9 @@ public sealed class WorldConstructionController : MonoBehaviour
     public string Status { get; private set; } = "건물을 선택하세요";
     public int CatalogVersion { get; private set; }
     public bool CanRotate => Mode == BuildingToolModeEnum.Blueprint ||
-        (Mode == BuildingToolModeEnum.Building && _selectedIsBelt);
+        (Mode == BuildingToolModeEnum.Building && _selectedCanRotate);
+    internal bool CanConfigurePipe => Mode == BuildingToolModeEnum.Building && _selectedIsPipe;
+    internal FluidPipeConnections SelectedPipeConnections => _selected.Settings.PipeConnections;
     public IReadOnlyList<BuildingToolCatalogEntry> Catalog => _catalog;
     public IReadOnlyList<BuildingToolPreviewItem> Preview => _preview;
     public bool HasSelectionRectangle => _dragging && Mode is BuildingToolModeEnum.None or BuildingToolModeEnum.CopyRange or BuildingToolModeEnum.DemolitionRange;
@@ -87,7 +90,7 @@ public sealed class WorldConstructionController : MonoBehaviour
             var b = _catalog[i].Config;
             same = a.BuildingId == b.BuildingId && a.Tier == b.Tier &&
                 a.DisplayName == b.DisplayName && a.Footprint.Equals(b.Footprint) &&
-                a.BeltTransport.IsPresent == b.BeltTransport.IsPresent;
+                a.BeltTransport.IsPresent == b.BeltTransport.IsPresent && a.Fluid.Role == b.Fluid.Role;
         }
         if (!same)
         {
@@ -120,13 +123,25 @@ public sealed class WorldConstructionController : MonoBehaviour
                 return;
             }
             _selected = new PlacementRequestCandidateElement(buildingId, config.Footprint, int2.zero);
-            _selectedIsBelt = config.BeltTransport.IsPresent;
+            _selectedCanRotate = config.BeltTransport.IsPresent || config.Fluid.CanRotate;
+            _selectedIsPipe = config.Fluid.Role == FluidBuildingRole.Pipe;
             Mode = BuildingToolModeEnum.Building;
             _dragging = false;
             Status = config.DisplayName.ToString() + " T" + config.Tier;
             UpdatePreview();
             return;
         }
+    }
+
+    internal void SetPipeConnections(bool manual, byte faces)
+    {
+        if (!CanConfigurePipe)
+        {
+            return;
+        }
+        _selected.Settings.HasPipeConnections = true;
+        _selected.Settings.PipeConnections = new FluidPipeConnections { UseManualFaces = manual, OpenFaces = faces };
+        UpdatePreview();
     }
 
     public void BeginCopyRange() => SetRangeMode(BuildingToolModeEnum.CopyRange, "복사할 범위를 드래그하세요");
@@ -376,11 +391,20 @@ public sealed class WorldConstructionController : MonoBehaviour
             Changed?.Invoke();
             return;
         }
-        if (candidate.Settings.HasValues)
+        if (!candidate.Settings.HasValues)
         {
-            _copiedSettings = candidate.Settings;
-            Status = "설정을 복사했습니다";
+            Status = "복사할 설정이 없습니다";
+            Changed?.Invoke();
+            return;
         }
+        if (candidate.Settings.HasPipeConnections)
+        {
+            Status = "파이프 연결은 범위 복사로 복사할 수 있습니다";
+            Changed?.Invoke();
+            return;
+        }
+        _copiedSettings = candidate.Settings;
+        Status = "설정을 복사했습니다";
         Changed?.Invoke();
     }
 

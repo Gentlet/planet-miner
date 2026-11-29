@@ -33,6 +33,7 @@ public struct BuildingConfigElement : IBufferElementData
     public BuildingDroneStationConfig DroneStation;
     public bool DroneCharging;
     public BuildingPlacementConfig Placement;
+    public BuildingFluidConfig Fluid;
 }
 
 public struct BuildingSpeedConfig

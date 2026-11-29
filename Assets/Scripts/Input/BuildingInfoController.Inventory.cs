@@ -26,12 +26,15 @@ internal readonly struct BuildingInfoRecipeChoice
     public readonly int Id;
     public readonly ItemTypeEnum Output;
     public readonly float CraftTime;
+    public readonly string FluidOutputName;
+    public string OutputName => FluidOutputName ?? BuildingInfoItemCatalog.GetName(Output);
 
-    public BuildingInfoRecipeChoice(in RecipeConfigElement recipe, ItemTypeEnum output)
+    public BuildingInfoRecipeChoice(in RecipeConfigElement recipe, ItemTypeEnum output, string fluidOutputName = null)
     {
         Id = recipe.Id;
         Output = output;
         CraftTime = recipe.CraftTime;
+        FluidOutputName = fluidOutputName;
     }
 }
 
@@ -203,9 +206,82 @@ public sealed partial class BuildingInfoController
         var outputs = manager.GetBuffer<RecipeOutputElement>(entity, true);
         foreach (var recipe in manager.GetBuffer<RecipeConfigElement>(entity, true))
         {
-            if (recipe.IsUnlocked && recipe.TryGetPrimaryOutput(outputs, out var primary))
+            if (!recipe.IsUnlocked)
+            {
+                continue;
+            }
+            if (recipe.TryGetPrimaryOutput(outputs, out var primary))
             {
                 Recipes.Add(new BuildingInfoRecipeChoice(recipe, primary.ItemType));
+            }
+            else if (recipe.FluidOutputs.Length > 0)
+            {
+                int fluidId = recipe.FluidOutputs[0].FluidId;
+                Recipes.Add(new BuildingInfoRecipeChoice(recipe, ItemTypeEnum.None, ReadFluidName(manager, fluidId)));
+            }
+        }
+    }
+
+    internal string ReadRecipeFluids(int recipeId)
+    {
+        if (!CanSubmit())
+        {
+            return string.Empty;
+        }
+        var manager = _world.EntityManager;
+        using var registry = manager.CreateEntityQuery(typeof(RecipeRegistry), typeof(RecipeConfigElement));
+        if (!registry.HasSingleton<RecipeRegistry>() || !RecipeConfigLookupUtility.TryGetRecipe(
+                manager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity(), true), recipeId, out var recipe))
+        {
+            return string.Empty;
+        }
+        var parts = new List<string>();
+        for (int i = 0; i < recipe.FluidIngredients.Length; i++)
+        {
+            var row = recipe.FluidIngredients[i];
+            parts.Add($"입력 {ReadFluidName(manager, row.FluidId)} {row.Amount:0.##}");
+        }
+        for (int i = 0; i < recipe.FluidOutputs.Length; i++)
+        {
+            var row = recipe.FluidOutputs[i];
+            parts.Add($"출력 {ReadFluidName(manager, row.FluidId)} {row.Amount:0.##}");
+        }
+        return string.Join(" / ", parts);
+    }
+
+    private static string ReadFluidName(EntityManager manager, int fluidId)
+    {
+        return FluidConfigLoader.TryGetDefinition(manager, fluidId, out var definition)
+            ? definition.DisplayName.ToString() : fluidId.ToString();
+    }
+
+    private void AppendFluidStatus(EntityManager manager, Entity building)
+    {
+        if (!manager.HasComponent<FluidBuilding>(building))
+        {
+            return;
+        }
+        if (manager.HasBuffer<FluidInventoryElement>(building))
+        {
+            foreach (var row in manager.GetBuffer<FluidInventoryElement>(building, true))
+            {
+                string direction = row.Mode == FluidInventoryMode.Input ? "입력" : "출력";
+                _text.AppendLine($"{direction} {ReadFluidName(manager, row.FluidId)} {row.Amount:0.##}");
+            }
+        }
+        using var configQuery = manager.CreateEntityQuery(typeof(FluidConfig));
+        if (configQuery.IsEmptyIgnoreFilter || !manager.HasComponent<FluidNetworkWorldState>(configQuery.GetSingletonEntity()))
+        {
+            return;
+        }
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(configQuery.GetSingletonEntity());
+        if (state.Topology.NetworkByBuilding.TryGetValue(building, out var network))
+        {
+            string fluid = network.FluidId == 0 ? "빈 배관" : ReadFluidName(manager, network.FluidId);
+            _text.AppendLine($"{fluid} {network.Amount:0.##} / {network.Capacity:0.##}");
+            if (network.ExceedsSpan)
+            {
+                _text.AppendLine($"배관망 범위 초과 / 최대 {state.MaximumSpan}칸");
             }
         }
     }

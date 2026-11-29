@@ -120,6 +120,11 @@ public static class BuildingToolWorld
             if (!manager.HasComponent<BuildingIdentity>(entity))
                 return false;
             buildingId = manager.GetComponentData<BuildingIdentity>(entity).BuildingId;
+            if (manager.HasComponent<FluidPipeConnections>(entity))
+            {
+                settings.HasPipeConnections = true;
+                settings.PipeConnections = manager.GetComponentData<FluidPipeConnections>(entity);
+            }
             if (manager.HasComponent<CrafterState>(entity))
             {
                 settings.HasRecipe = true;
@@ -202,11 +207,14 @@ public static class BuildingToolWorld
             }
             candidate.OriginPosition = int2.zero;
             bool isBelt = definition.BeltTransport.IsPresent;
-            if (!isBelt)
+            if (!isBelt && !definition.Fluid.CanRotate)
             {
                 candidate.Direction = DirectionEnum.Up;
             }
-            result.Add(new BuildingBlueprintElement { Candidate = candidate, Offset = offset, IsBelt = isBelt });
+            result.Add(new BuildingBlueprintElement
+            {
+                Candidate = candidate, Offset = offset, IsBelt = isBelt, CanRotateFluidBuilding = definition.Fluid.CanRotate
+            });
         }
         return result;
     }

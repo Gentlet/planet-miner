@@ -25,6 +25,8 @@ public partial struct CrafterWorkPreparationSystem : ISystem
             Registry = registry,
             Recipes = SystemAPI.GetBufferLookup<RecipeConfigElement>(true),
             Ingredients = SystemAPI.GetBufferLookup<RecipeIngredientElement>(true),
+            FluidInventories = SystemAPI.GetBufferLookup<FluidInventoryElement>(true),
+            FluidResults = SystemAPI.GetComponentLookup<FluidProductionResult>(true),
 
             Demolition = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true)
         }.ScheduleParallel(_workQuery, state.Dependency);
@@ -78,6 +80,8 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
     public Entity Registry;
     [ReadOnly] public BufferLookup<RecipeConfigElement> Recipes;
     [ReadOnly] public BufferLookup<RecipeIngredientElement> Ingredients;
+    [ReadOnly] public BufferLookup<FluidInventoryElement> FluidInventories;
+    [ReadOnly] public ComponentLookup<FluidProductionResult> FluidResults;
 
     [ReadOnly] public ComponentLookup<PendingBuildingDemolition> Demolition;
 
@@ -106,7 +110,8 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
             prepared.ValueRW = false;
             return;
         }
-        if (results.Length > 0 || !RecipeConfigLookupUtility.TryGetRecipe(recipes,
+        if (results.Length > 0 || (FluidResults.TryGetComponent(entity, out var fluidResult) && fluidResult.Amounts.Length > 0) ||
+            !RecipeConfigLookupUtility.TryGetRecipe(recipes,
                 state.SelectedRecipeId, out var recipe))
         {
             return;
@@ -122,6 +127,11 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
         }
         preparation.CanStartCraft = RecipeConfigLookupUtility.HasRequiredIngredients(
             recipe, ingredients, stored);
+        if (preparation.CanStartCraft && recipe.FluidIngredients.Length > 0)
+        {
+            preparation.CanStartCraft = FluidInventories.TryGetBuffer(entity, out var inventory) &&
+                FluidInventoryUtility.HasIngredients(inventory, recipe.FluidIngredients);
+        }
         preparation.CanAdvance = preparation.CanStartCraft;
     }
 }

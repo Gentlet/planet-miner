@@ -7,8 +7,10 @@ public struct PlannedBuildingSettings : IComponentData
     public int RecipeId;
     public bool HasStorageFilter;
     public StorageFilter Filter;
+    public bool HasPipeConnections;
+    public FluidPipeConnections PipeConnections;
 
-    public bool HasValues => HasRecipe || HasStorageFilter;
+    public bool HasValues => HasRecipe || HasStorageFilter || HasPipeConnections;
 }
 
 /// <summary>Submit의 World 순번으로 일반 저장소 필터를 Command에서 변경하고 EndCommand에 소비한다. 기존 실물/출고는 보존한다.</summary>

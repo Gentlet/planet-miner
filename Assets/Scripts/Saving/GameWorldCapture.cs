@@ -80,6 +80,7 @@ internal static class GameWorldCapture
             });
         }
         snapshot.DroneLogistics = GameDroneSave.Capture(manager, savedIds);
+        snapshot.Fluids = GameFluidSave.Capture(manager, savedIds);
         var beltCells = SavedBeltPathCells.FromSnapshot(manager, snapshot);
         GameWorldSnapshot.ValidateBeltSpacing(beltCells, snapshot.WorldItems, useSavedEntryDirections: true);
         return snapshot;

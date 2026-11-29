@@ -146,7 +146,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a441fe642af56014ead8ac86241f227a, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingPrefabDatabaseAuthoring
   Prefabs:
   - BuildingId: 11000001
@@ -193,6 +193,14 @@ MonoBehaviour:
     Type: 1
     Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 00d230803ef2fcf4985f4410a78e5677, type: 3}
+  - BuildingId: 11000012
+    Prefab: {fileID: 450404972060160161, guid: 90c39296e185f834396f56b2cdaa9227, type: 3}
+  - BuildingId: 11000013
+    Prefab: {fileID: 2001878233681296229, guid: 983f0b58c36164748b73aeb7235844ac, type: 3}
+  - BuildingId: 11000014
+    Prefab: {fileID: 4980679419191795504, guid: 273dfc6726d14cd42a55b2aaffd2c5b5, type: 3}
+  - BuildingId: 11000015
+    Prefab: {fileID: 6271828548328803356, guid: e37d25164f6e6e34181d8bf0f2258dc1, type: 3}
 --- !u!4 &127414535
 Transform:
   m_ObjectHideFlags: 0
@@ -235,7 +243,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1088a915ebdfb5e468f48827a8ad76d7, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::ItemPrefabDatabaseAuthoring
   LoadMode: 0
   Prefabs:
@@ -344,7 +352,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fbecab0e1564b0e499a4635286b7bc14, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::ResourcePrefabDatabaseAuthoring
   LoadMode: 0
   Prefabs:

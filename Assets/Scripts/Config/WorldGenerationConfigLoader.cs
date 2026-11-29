@@ -11,6 +11,7 @@ public struct WorldGenerationConfigData
 {
     public uint WorldSeed;
     public int InitialChunkSize;
+    public int StartingWaterSourceCount;
     public List<ResourceGenerationConfigElement> Resources;
     public WorldGenerationConfigLoader.FloorGenerationDefinition Floor;
 }
@@ -31,6 +32,7 @@ public static class WorldGenerationConfigLoader
     {
         public uint worldSeed;
         public int initialChunkSize;
+        public int startingWaterSourceCount;
         public List<ResourceGenerationConfigData> configs;
         public FloorGenerationConfigData floor;
     }
@@ -238,6 +240,12 @@ public static class WorldGenerationConfigLoader
             return false;
         }
 
+        if (!TryValidateStartingWaterSourceCount(configFile.startingWaterSourceCount, out string waterError))
+        {
+            Debug.LogError($"[WorldGenerationConfigLoader] {waterError}");
+            return false;
+        }
+
         result = new WorldGenerationConfigData
         {
             WorldSeed = configFile.worldSeed,
@@ -245,6 +253,7 @@ public static class WorldGenerationConfigLoader
                 ? configFile.initialChunkSize
                 : GameConstants.DefaultInitialChunkSize,
             Resources = validatedList,
+            StartingWaterSourceCount = configFile.startingWaterSourceCount,
             Floor = validatedFloor
         };
         return true;
@@ -353,7 +362,7 @@ public static class WorldGenerationConfigLoader
         int tileCount = source.spriteResourcePaths?.Count ?? 0;
         if (!HasValidCornerTileLayout(cornerTiles, biomes.Count, variants.Count + (long)tileCount))
         {
-            Debug.LogError("[WorldGenerationConfigLoader] Floor corner tiles require two distinct biomes and 14 Sprite paths.");
+            Debug.LogError("[WorldGenerationConfigLoader] Floor corner tiles require a distinct grass and dirt biome pair and 14 Sprite paths.");
             return false;
         }
 
@@ -372,7 +381,7 @@ public static class WorldGenerationConfigLoader
     private static bool HasValidCornerTileLayout(in FloorBiomeCornerTiles tiles, int biomeCount, long variantCount)
     {
         return !tiles.IsConfigured ||
-            (biomeCount == 2 && tiles.GrassBiomeIndex >= 0 && tiles.GrassBiomeIndex < biomeCount &&
+            (tiles.GrassBiomeIndex >= 0 && tiles.GrassBiomeIndex < biomeCount &&
              tiles.DirtBiomeIndex >= 0 && tiles.DirtBiomeIndex < biomeCount &&
              tiles.GrassBiomeIndex != tiles.DirtBiomeIndex && tiles.VariantStart > 0 &&
              (long)tiles.VariantStart + FloorBiomeCornerTiles.MixedTileCount == variantCount);
@@ -421,7 +430,8 @@ public static class WorldGenerationConfigLoader
 
     private static bool TryValidateIntegerTokens(JObject config, out string error)
     {
-        if (!TryValidateIntegerToken(config["initialChunkSize"], "initialChunkSize", out error))
+        if (!TryValidateIntegerToken(config["initialChunkSize"], "initialChunkSize", out error) ||
+            !TryValidateIntegerToken(config["startingWaterSourceCount"], "startingWaterSourceCount", out error))
             return false;
 
         if (config["configs"] is JArray resources)
@@ -557,6 +567,8 @@ public static class WorldGenerationConfigLoader
         var settings = entityManager.GetComponentData<ResourceGenerationSettings>(entity);
         if (!TryValidateWorldSettings(settings.WorldSeed, settings.InitialChunkSize, out error))
             return false;
+        if (!TryValidateStartingWaterSourceCount(settings.StartingWaterSourceCount, out error))
+            return false;
 
         for (int i = 0; i < resources.Length; i++)
         {
@@ -634,6 +646,8 @@ public static class WorldGenerationConfigLoader
 
         if (!TryValidateWorldSettings(worldSeed, initialChunkSize, out string settingsError))
             throw new ArgumentException(settingsError);
+        if (!TryValidateStartingWaterSourceCount(config.StartingWaterSourceCount, out string waterError))
+            throw new ArgumentException(waterError);
         if (elements == null)
             throw new ArgumentNullException(nameof(elements));
         if (elements.Count == 0)
@@ -655,7 +669,7 @@ public static class WorldGenerationConfigLoader
         Entity entity = entityManager.CreateEntity(typeof(ResourceGenerationSettings));
         try
         {
-            entityManager.SetComponentData(entity, new ResourceGenerationSettings(worldSeed, initialChunkSize));
+            entityManager.SetComponentData(entity, new ResourceGenerationSettings(worldSeed, initialChunkSize, config.StartingWaterSourceCount));
             DynamicBuffer<ResourceGenerationConfigElement> buffer = entityManager.AddBuffer<ResourceGenerationConfigElement>(entity);
             for (int i = 0; i < elements.Count; i++)
             {
@@ -679,5 +693,16 @@ public static class WorldGenerationConfigLoader
             entityManager.DestroyEntity(entity);
             throw;
         }
+    }
+
+    private static bool TryValidateStartingWaterSourceCount(int count, out string error)
+    {
+        if (count < 0 || count > 2)
+        {
+            error = "The starting area supports zero to two water sources.";
+            return false;
+        }
+        error = null;
+        return true;
     }
 }

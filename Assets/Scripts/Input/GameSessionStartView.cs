@@ -249,6 +249,7 @@ public sealed class GameSessionStartView : MonoBehaviour
     private void AdvanceLoadWorld()
     {
         World previous = _world;
+        string restoredStatus = "슬롯 01에서 이어갑니다.";
         try
         {
             _loadWorld.AdvanceInitialization();
@@ -263,6 +264,10 @@ public sealed class GameSessionStartView : MonoBehaviour
             }
 
             _world = _loadWorld.RestoreAndActivate(_loadResult.Snapshot, previous);
+            if (_loadResult.Snapshot.Fluids == null)
+            {
+                restoredStatus = ReadWaterSourceMigrationStatus(_world.EntityManager, restoredStatus);
+            }
             _slot.ConfirmRestored(_loadResult);
         }
         catch (InvalidDataException error)
@@ -279,7 +284,7 @@ public sealed class GameSessionStartView : MonoBehaviour
 
         _startGate = Entity.Null;
         ReleaseLoadWorld();
-        ShowSaveControls("슬롯 01에서 이어갑니다.");
+        ShowSaveControls(restoredStatus);
         try
         {
             previous.Dispose();
@@ -288,6 +293,18 @@ public sealed class GameSessionStartView : MonoBehaviour
         {
             Debug.LogException(error, this);
         }
+    }
+
+    private static string ReadWaterSourceMigrationStatus(EntityManager manager, string status)
+    {
+        using var settings = manager.CreateEntityQuery(typeof(ResourceGenerationSettings));
+        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
+        if (settings.TryGetSingleton(out ResourceGenerationSettings generation) &&
+            sources.TryGetSingleton(out WaterSourceWorldState water) && water.Cells.Length < generation.StartingWaterSourceCount)
+        {
+            return $"{status} 시작 지역에 샘 {water.Cells.Length}곳을 추가했습니다.";
+        }
+        return status;
     }
 
     private void ReportLoadFailure(string message)
