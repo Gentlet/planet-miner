@@ -192,20 +192,13 @@ public partial struct BeltMovementDecisionJob : IJobEntity
         }
 
         bool headOn = BeltPathUtility.IsHeadOn(currentBelt.Direction, nextBelt.Direction);
-        if (!headOn)
+        bool blockEntryForDemolition = !headOn && PendingBuildingDemolitionLookup.HasComponent(nextBelt.Entity);
+        if (!headOn && !blockEntryForDemolition &&
+            BeltPathUtility.GetEntryDirection(nextPos, nextBelt.Direction, Cells) != currentBelt.Direction)
         {
-            if (PendingBuildingDemolitionLookup.HasComponent(nextBelt.Entity))
-            {
-                PlanStop(ref decision, state.Progress, desiredMove, 1f - GameConstants.AlignmentEpsilon);
-                return;
-            }
-
-            if (BeltPathUtility.GetEntryDirection(nextPos, nextBelt.Direction, Cells) != currentBelt.Direction)
-            {
-                // 이 입구가 다음 틱에 열려도 이미 진입한 아이템과 간격을 확보한다.
-                PlanStop(ref decision, state.Progress, desiredMove, 1f - GameConstants.ItemSpacing);
-                return;
-            }
+            // 이 입구가 다음 틱에 열려도 이미 진입한 아이템과 간격을 확보한다.
+            PlanStop(ref decision, state.Progress, desiredMove, 1f - GameConstants.ItemSpacing);
+            return;
         }
 
         // 5. 다음 타일에 벨트가 있는 경우, 다음 타일 내 선행 아이템들 검사
@@ -239,34 +232,26 @@ public partial struct BeltMovementDecisionJob : IJobEntity
             return;
         }
 
-        if (!hasNextItem)
+        // 이동 계획의 범위를 제한한다. 다다음 셀과의 간격은 GameConstants.MaxBeltSpeed가 보장한다.
+        float availableDistanceNext = 1f;
+        if (hasNextItem)
         {
-            // 다다음 셀과의 최소 간격은 생성 시 적용한 GameConstants.MaxBeltSpeed 상한으로 확보한다.
-            // 1.0f 클램프는 기존 이동 계획의 범위 방어이며, 단독으로 최소 간격을 보장하지 않는다.
-            float planned = math.min(desiredMove, 1.0f);
-            decision.PlannedProgress = planned;
-            decision.IsBlocked = (planned < desiredMove - GameConstants.AlignmentEpsilon);
-            return;
+            float distanceToNext = (1f - state.Progress) + minNextProgress;
+            float distanceKeepingSpacing = math.max(0f, distanceToNext - GameConstants.ItemSpacing);
+            availableDistanceNext = math.min(availableDistanceNext, distanceKeepingSpacing);
         }
 
-        // 다음 타일에 아이템이 있는 경우 최소 간격(ItemSpacing) 유지 확인
-        // (1.0f - state.Progress) : 현재 타일 출구까지의 거리
-        // minNextProgress : 다음 타일 입구로부터 앞선 아이템까지의 거리
-        // 총 거리 = (1.0f - state.Progress) + minNextProgress
-        float distanceToNext = (1.0f - state.Progress) + minNextProgress;
-        float availableDistanceNext = math.max(0.0f, distanceToNext - GameConstants.ItemSpacing);
-
-        // 다음 타일이 이미 최대 수용량(1.0f / ItemSpacing)에 도달한 경우, 타일 경계를 넘을 수 없도록 상한 제한
-        if (nextItemCount >= GameConstants.MaxItemsPerBeltTile)
+        // 철거 대기 중에도 실물이 남으므로 아이템 간격과 경계 제한을 함께 적용한다.
+        if (blockEntryForDemolition || nextItemCount >= GameConstants.MaxItemsPerBeltTile)
         {
-            float maxMoveBeforeBoundary = math.max(0.0f, (1.0f - GameConstants.AlignmentEpsilon) - state.Progress);
+            float maxMoveBeforeBoundary = math.max(0f, (1f - GameConstants.AlignmentEpsilon) - state.Progress);
             availableDistanceNext = math.min(availableDistanceNext, maxMoveBeforeBoundary);
         }
 
         float plannedNext = math.min(desiredMove, availableDistanceNext);
-        plannedNext = math.min(plannedNext, 1.0f);
         decision.PlannedProgress = plannedNext;
-        decision.IsBlocked = (plannedNext < desiredMove - GameConstants.AlignmentEpsilon);
+        decision.IsBlocked = plannedNext < desiredMove - GameConstants.AlignmentEpsilon ||
+            (blockEntryForDemolition && availableDistanceNext <= GameConstants.AlignmentEpsilon);
     }
 
     private static void PlanStop(ref BeltMovementDecision decision, float progress, float desiredMove, float stopProgress)
