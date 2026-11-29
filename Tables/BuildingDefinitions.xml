@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <BuildingDefinitions>
   <Buildings>
-    <Building buildingId="11000001" textureResourcePath="Sprites/Building/belt" tier="1" displayName="Belt" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+    <Building buildingId="11000001" textureResourcePath="Sprites/Building/belt" cornerTextureResourcePath="Sprites/Building/belt_corner" tier="1" displayName="Belt" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
       <Features>
         <BeltTransport speed="7.5" />
       </Features>

@@ -173,7 +173,7 @@ internal static partial class Program
                     throw Invalid(row, "BootstrapOnly requires tier 1, ItemStorage, DroneStation, and indestructible=true.");
                 bootstrapCount++;
             }
-            definitions.Add(new()
+            var definition = new Dictionary<string, object>
             {
                 ["buildingId"] = id,
                 ["tier"] = tier,
@@ -183,7 +183,11 @@ internal static partial class Program
                 ["requiredResearchId"] = researchId,
                 ["footprint"] = new[] { width, height },
                 ["features"] = features
-            });
+            };
+            const string cornerTextureAttribute = "cornerTextureResourcePath";
+            if (!string.IsNullOrEmpty((string?)row.Attribute(cornerTextureAttribute)))
+                definition.Add(cornerTextureAttribute, ReadTextureResourcePath(row, id, cornerTextureAttribute));
+            definitions.Add(definition);
         }
         if (bootstrapCount != 1)
             throw Invalid(table, "Exactly one building must define BootstrapOnly placement.");
@@ -294,15 +298,15 @@ internal static partial class Program
         return result;
     }
 
-    private static string ReadTextureResourcePath(XElement row, int id)
+    private static string ReadTextureResourcePath(XElement row, int id, string attributeName = "textureResourcePath")
     {
-        string path = (string)row.Attribute("textureResourcePath")!;
+        string path = (string)row.Attribute(attributeName)!;
         if (!path.StartsWith("Sprites/", StringComparison.Ordinal) || Path.HasExtension(path) ||
             path.IndexOfAny(new[] { '\\', ':', '*', '?', '"', '<', '>', '|' }) >= 0 ||
             path.Any(char.IsControl) ||
             path.Split('/').Any(segment => segment.Length == 0 || segment is "." or ".." || segment != segment.Trim()))
         {
-            throw Invalid(row, $"Row {id}: textureResourcePath '{path}' must be an extensionless path under Resources/Sprites.");
+            throw Invalid(row, $"Row {id}: {attributeName} '{path}' must be an extensionless path under Resources/Sprites.");
         }
 
         return path;

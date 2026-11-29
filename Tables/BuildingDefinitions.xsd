@@ -127,6 +127,7 @@
                   <xs:attribute name="tier" type="PositiveInt" use="required" />
                   <xs:attribute name="displayName" type="xs:string" use="required" />
                   <xs:attribute name="textureResourcePath" type="xs:string" use="required" />
+                  <xs:attribute name="cornerTextureResourcePath" type="xs:string" use="optional" />
                   <xs:attribute name="isUnlockedByDefault" type="xs:boolean" use="required" />
                   <xs:attribute name="requiredResearchId" type="NonnegativeInt" use="required" />
                   <xs:attribute name="width" type="PositiveInt" use="required" />

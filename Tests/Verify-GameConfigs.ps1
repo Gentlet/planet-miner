@@ -59,6 +59,10 @@ $cases = @(
         param($xml)
         $xml.SelectSingleNode('//Buildings/Building').SetAttribute('textureResourcePath', 'C:/Sprites/Building/Belt')
     } },
+    @{ Name = 'corner texture path with extension'; Table = 'BuildingDefinitions'; Expected = 'cornerTextureResourcePath'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Building[@buildingId="11000001"]').SetAttribute('cornerTextureResourcePath', 'Sprites/Building/belt_corner.png')
+    } },
     @{ Name = 'item texture path with extension'; Table = 'ItemConfig'; Expected = 'textureResourcePath'; Edit = {
         param($xml)
         $xml.SelectSingleNode('/ItemConfig/Item').SetAttribute('textureResourcePath', 'Sprites/Item/Iron_Ore Item.png')
@@ -217,14 +221,19 @@ try {
     }
     $generatedBuildings = $baseline['BuildingDefinitions'] | ConvertFrom-Json
     $generatedItems = $baseline['ItemConfig'] | ConvertFrom-Json
+    $belt = $generatedBuildings.buildingDefinitions | Where-Object buildingId -eq 11000001
     $storage = $generatedBuildings.buildingDefinitions | Where-Object buildingId -eq 11000004
     $ironOre = $generatedItems.Items | Where-Object ItemId -eq 12000001
     [xml]$buildingDefinitions = [IO.File]::ReadAllText((Join-Path $inputs 'BuildingDefinitions.xml'))
     [xml]$itemDefinitions = [IO.File]::ReadAllText((Join-Path $inputs 'ItemConfig.xml'))
     $expectedStorage = $buildingDefinitions.SelectSingleNode('//Building[@buildingId="11000004"]').GetAttribute('textureResourcePath')
+    $expectedBeltCorner = $buildingDefinitions.SelectSingleNode('//Building[@buildingId="11000001"]').GetAttribute('cornerTextureResourcePath')
     $expectedOre = $itemDefinitions.SelectSingleNode('//Item[@itemId="12000001"]').GetAttribute('textureResourcePath')
     if ($storage.textureResourcePath -cne $expectedStorage -or $ironOre.TextureResourcePath -cne $expectedOre) {
         throw 'Generated building or item texture paths do not match the tables.'
+    }
+    if ($belt.cornerTextureResourcePath -cne $expectedBeltCorner -or $storage.PSObject.Properties['cornerTextureResourcePath']) {
+        throw 'Generated building corner texture paths do not match the optional table values.'
     }
 
     $message = dotnet $tool --all $inputs $outputs --check 2>&1
