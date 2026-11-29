@@ -10,7 +10,7 @@ using UnityEngine;
 /// <summary>
 /// 역할·목적: Editor/Development Build에서 Synchronization 마지막에 아이템·벨트·보관 수량·자원 및 미소비 요청/결정의 정합성을 검사한다.
 /// 입력·생성자: 여섯 phase가 반영한 ECS 원본과 SpatialSyncSystem의 공간 인덱스. 직접 맵 조회 전 네 Fence를 완료한다.
-/// 출력·소유권: 위반 누적 수와 세션별 진단 파일을 기록하고 Debug.Break를 호출한다. 도메인 상태를 복구하거나 요청을 대신 소비하지 않는다.
+/// 출력·소유권: 위반 누적 수와 세션별 진단 파일을 기록하며 일시정지는 플레이 중에만 요청한다. 도메인 상태를 복구하거나 요청을 대신 소비하지 않는다.
 /// 이용·정리: 개발자/테스트가 로그와 누적 수를 확인한다. 검사 주기는 프레임 간격으로 조정하며 임시 검사용 컨테이너는 검사 뒤 해제한다.
 /// 가시화: 최종 EndSimulation 재생과 공간 Writer 완료 뒤의 상태만 검사한다. 진단 순번은 누적 위반 수 초기화와 별도로 유지하며 ECB 기록은 없다.
 /// </summary>
@@ -819,7 +819,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
 
     /// <summary>
     /// 무결성 위반 발생 시 호출하는 리포팅 메서드.
-    /// 콘솔 에러 출력 없이 진단 로그 파일을 생성하고 에디터를 일시정지(Debug.Break).
+    /// 콘솔 에러 출력 없이 진단 로그 파일을 생성한다. EditMode 테스트가 위반을 재현해도 에디터를 일시정지하지 않는다.
     /// </summary>
     /// <param name="category">위반 항목 카테고리 (예: Item, Drone, Spatial, Building)</param>
     /// <param name="message">위반 상세 내용 (기대값 vs 실제값 등)</param>
@@ -868,7 +868,9 @@ public partial class WorldInvariantValidationSystem : SystemBase
             System.Diagnostics.Debug.WriteLine($"[InvariantReport Error] World={World.Name}, Report={reportId}, Category={category}, Entity={entity}, Message={message}. Failed to write log file: {ex.Message}");
         }
 
-        // 에디터 일시정지
-        Debug.Break();
+        if (Application.isPlaying)
+        {
+            Debug.Break();
+        }
     }
 }
