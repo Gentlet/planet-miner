@@ -59,6 +59,9 @@ public partial struct DroneTaskDecisionSystem : ISystem
         _creationFootprints = state.GetEntityQuery(ComponentType.ReadOnly<ConstructionSite>(),
             ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>(),
             ComponentType.ReadOnly<Direction>());
+        _recoveryItemEntityHandle = state.GetEntityTypeHandle();
+        _recoveryItemPositionHandle = state.GetComponentTypeHandle<GridPosition>(true);
+        _recoveryPendingHandle = state.GetComponentTypeHandle<DroneRecoveryPending>(true);
     }
 
     public void OnUpdate(ref SystemState state)
@@ -961,6 +964,9 @@ public partial struct DroneTaskDecisionSystem : ISystem
     private EntityQuery _creationPendingRecoveryItems;
     private EntityQuery _creationFootprints;
     private EntityQuery _creationResearch;
+    private EntityTypeHandle _recoveryItemEntityHandle;
+    private ComponentTypeHandle<GridPosition> _recoveryItemPositionHandle;
+    private ComponentTypeHandle<DroneRecoveryPending> _recoveryPendingHandle;
 
     private void BuildCreationDecisions(ref SystemState state, NativeArray<Entity> taskEntities,
         NativeArray<TaskReadSnapshot> taskReads, ref DroneTaskRequestDecisionUtility.CancellationReadContext cancellations)
@@ -1302,21 +1308,21 @@ public partial struct DroneTaskDecisionSystem : ISystem
 
         // 같은 쿼리의 청크와 청크 내 실물 순서를 따라 회수 작업 생성 순서를 유지한다.
         var activeFootprints = footprints.AsArray();
-        var entitiesHandle = state.GetEntityTypeHandle();
-        var positionsHandle = state.GetComponentTypeHandle<GridPosition>(true);
-        var recoveryHandle = state.GetComponentTypeHandle<DroneRecoveryPending>(true);
+        _recoveryItemEntityHandle.Update(ref state);
+        _recoveryItemPositionHandle.Update(ref state);
+        _recoveryPendingHandle.Update(ref state);
         using var chunks = _creationItems.ToArchetypeChunkArray(Allocator.Temp);
         foreach (var chunk in chunks)
         {
-            bool hasRecoveryMark = chunk.Has(ref recoveryHandle);
+            bool hasRecoveryMark = chunk.Has(ref _recoveryPendingHandle);
             if (!hasRecoveryMark && activeFootprints.Length == 0)
             {
                 continue;
             }
 
-            var entities = chunk.GetNativeArray(entitiesHandle);
-            var marks = hasRecoveryMark ? chunk.GetNativeArray(ref recoveryHandle) : default;
-            var positions = hasRecoveryMark ? default : chunk.GetNativeArray(ref positionsHandle);
+            var entities = chunk.GetNativeArray(_recoveryItemEntityHandle);
+            var marks = hasRecoveryMark ? chunk.GetNativeArray(ref _recoveryPendingHandle) : default;
+            var positions = hasRecoveryMark ? default : chunk.GetNativeArray(ref _recoveryItemPositionHandle);
             for (int i = 0; i < entities.Length; i++)
             {
                 DroneRecoveryReasonEnum reason;
