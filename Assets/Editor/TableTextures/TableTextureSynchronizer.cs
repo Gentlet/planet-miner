@@ -63,7 +63,7 @@ public static class TableTextureSynchronizer
 
             string slot = material.GetTexture(BaseMap) != texture ? BaseMap : LegacyMainTexture;
             Texture actual = material.GetTexture(slot);
-            string expectedPath = AssetDatabase.GetAssetPath(texture);
+            string expectedPath = texture == null ? "(none)" : AssetDatabase.GetAssetPath(texture);
             string actualPath = actual == null ? "(none)" : AssetDatabase.GetAssetPath(actual);
             throw new InvalidDataException(
                 $"{owner}: material '{materialPath}' {slot} expects '{expectedPath}' but references '{actualPath}'. " +
@@ -79,6 +79,7 @@ public static class TableTextureSynchronizer
         {
             var buildings = FindAuthoring<BuildingPrefabDatabaseAuthoring>(scene).Prefabs
                 .ToDictionary(entry => entry.BuildingId);
+            ValidateSharedCornerAssets(buildings.Values);
             var items = FindAuthoring<ItemPrefabDatabaseAuthoring>(scene).GetRegisteredPrefabs()
                 .ToDictionary(entry => entry.Type, entry => entry.Prefab);
             var protectedMaterials = FindOtherWorldMaterialPaths(scene);
@@ -92,7 +93,10 @@ public static class TableTextureSynchronizer
                     throw new InvalidDataException($"{owner}: missing prefab or duplicate BuildingId.");
                 }
 
-                AddAssignment(assignments, protectedMaterials, entry.Prefab, "Building", owner, row.Value<string>("textureResourcePath"));
+                Material baseMaterial = AddBaseAssignment(assignments, protectedMaterials, entry.Prefab,
+                    "Building", owner, row.Value<string>("textureResourcePath"));
+                AddCornerAssignment(assignments, protectedMaterials, entry, baseMaterial,
+                    owner, row.Value<string>("cornerTextureResourcePath"));
             }
 
             foreach (JToken row in ReadRows(itemJson, "Items"))
@@ -106,7 +110,8 @@ public static class TableTextureSynchronizer
                     throw new InvalidDataException($"{owner}: missing prefab or duplicate ItemType '{name}'.");
                 }
 
-                AddAssignment(assignments, protectedMaterials, prefab, "Item", owner, row.Value<string>("TextureResourcePath"));
+                AddBaseAssignment(assignments, protectedMaterials, prefab, "Item", owner,
+                    row.Value<string>("TextureResourcePath"));
             }
 
             if (buildings.Count != 0 || items.Count != 0)
@@ -183,7 +188,7 @@ public static class TableTextureSynchronizer
             .Where(path => !string.IsNullOrEmpty(path)).Distinct().ToArray()).ToHashSet();
     }
 
-    private static void AddAssignment(
+    private static Material AddBaseAssignment(
         Dictionary<Material, (string Owner, Texture2D Texture)> assignments,
         HashSet<string> protectedMaterials,
         GameObject prefab,
@@ -196,6 +201,91 @@ public static class TableTextureSynchronizer
             throw new InvalidDataException($"{owner}: no prefab is registered for '{imagePath}'.");
         }
 
+        Texture2D texture = ReadTexture(owner, imagePath);
+        var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
+        if (renderers.Length != 1)
+        {
+            throw new InvalidDataException($"{owner}: prefab '{prefab.name}' must have one MeshRenderer.");
+        }
+
+        var materials = renderers[0].sharedMaterials;
+        if (materials.Length != 1)
+        {
+            throw new InvalidDataException($"{owner}: prefab '{prefab.name}' must have one material slot.");
+        }
+
+        Material material = materials[0];
+        AddMaterialAssignment(assignments, protectedMaterials, material, domain, owner, texture);
+        return material;
+    }
+
+    private static void AddCornerAssignment(
+        Dictionary<Material, (string Owner, Texture2D Texture)> assignments,
+        HashSet<string> protectedMaterials,
+        BuildingPrefabDatabaseAuthoring.BuildingPrefabEntry entry,
+        Material baseMaterial,
+        string owner,
+        string imagePath)
+    {
+        Material material = entry.CornerMaterial;
+        if (material == null)
+        {
+            if (!string.IsNullOrEmpty(imagePath))
+            {
+                throw new InvalidDataException($"{owner}: prefab '{entry.Prefab.name}' needs a registered corner material for '{imagePath}'.");
+            }
+
+            return;
+        }
+
+        if (material == baseMaterial)
+        {
+            throw new InvalidDataException($"{owner}: base and corner textures require separate materials.");
+        }
+
+        string cornerOwner = $"{owner} corner";
+        Texture2D texture = null;
+        if (!string.IsNullOrEmpty(imagePath))
+        {
+            if (entry.ClockwiseCornerMesh == null)
+            {
+                throw new InvalidDataException($"{cornerOwner}: prefab '{entry.Prefab.name}' needs a registered clockwise corner mesh.");
+            }
+            if (entry.Prefab.GetComponent<MeshRenderer>() == null)
+            {
+                throw new InvalidDataException($"{cornerOwner}: prefab '{entry.Prefab.name}' needs a root MeshRenderer.");
+            }
+            var filter = entry.Prefab.GetComponent<MeshFilter>();
+            if (filter == null)
+            {
+                throw new InvalidDataException($"{cornerOwner}: prefab '{entry.Prefab.name}' needs a root MeshFilter.");
+            }
+            if (filter.sharedMesh == null)
+            {
+                throw new InvalidDataException($"{cornerOwner}: prefab '{entry.Prefab.name}' needs a base mesh.");
+            }
+
+            texture = ReadTexture(cornerOwner, imagePath);
+        }
+
+        // 행에서 코너 경로를 제거하면 전용 슬롯을 비워 다음 베이킹에서 코너 등록을 해제한다.
+        AddMaterialAssignment(assignments, protectedMaterials, material, "Building", cornerOwner, texture);
+    }
+
+    private static void ValidateSharedCornerAssets(IEnumerable<BuildingPrefabDatabaseAuthoring.BuildingPrefabEntry> entries)
+    {
+        foreach (var registrations in entries.Where(entry => entry.Prefab != null).GroupBy(entry => entry.Prefab))
+        {
+            var entry = registrations.First();
+            if (registrations.Any(other => !entry.HasSameCornerAssets(other)))
+            {
+                throw new InvalidDataException($"BuildingDefinitions: shared prefab '{entry.Prefab.name}' has conflicting corner assets.");
+            }
+        }
+    }
+
+    private static Texture2D ReadTexture(string owner, string imagePath)
+    {
         if (string.IsNullOrEmpty(imagePath) || !imagePath.StartsWith("Sprites/", StringComparison.Ordinal))
         {
             throw new InvalidDataException($"{owner}: invalid texture resource path '{imagePath}'.");
@@ -212,22 +302,20 @@ public static class TableTextureSynchronizer
             throw new InvalidDataException($"{owner}: texture path '{imagePath}' must match its asset path under Assets/Resources.");
         }
 
-        var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
-        if (renderers.Length != 1)
-        {
-            throw new InvalidDataException($"{owner}: prefab '{prefab.name}' must have one MeshRenderer.");
-        }
+        return texture;
+    }
 
-        var materials = renderers[0].sharedMaterials;
-        if (materials.Length != 1)
-        {
-            throw new InvalidDataException($"{owner}: prefab '{prefab.name}' must have one material slot.");
-        }
-
-        Material material = materials[0];
+    private static void AddMaterialAssignment(
+        Dictionary<Material, (string Owner, Texture2D Texture)> assignments,
+        HashSet<string> protectedMaterials,
+        Material material,
+        string domain,
+        string owner,
+        Texture2D texture)
+    {
         if (material == null)
         {
-            throw new InvalidDataException($"{owner}: prefab '{prefab.name}' has no material assigned.");
+            throw new InvalidDataException($"{owner}: no material is assigned.");
         }
 
         string materialPath = AssetDatabase.GetAssetPath(material);

@@ -389,6 +389,7 @@ public static class BuildingConfigLoader
         [JsonProperty(Required = Required.Always)]
         public string DisplayName { get; set; }
         public string TextureResourcePath { get; set; }
+        public string CornerTextureResourcePath { get; set; }
         public bool IsUnlockedByDefault { get; set; } = true;
         public int RequiredResearchId { get; set; }
         [JsonProperty(Required = Required.Always)]

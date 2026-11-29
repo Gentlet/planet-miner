@@ -153,6 +153,8 @@ MonoBehaviour:
     Type: 11
     Tier: 1
     Prefab: {fileID: 9106238281758111696, guid: e2e1a0860e6ffc4448740f1c3edce5e9, type: 3}
+    CornerMaterial: {fileID: 2100000, guid: c0ab02b9507473a4c97a10cea0fc2d5c, type: 2}
+    ClockwiseCornerMesh: {fileID: 4300000, guid: e134895de1da03f499857444d8318c29, type: 2}
   - BuildingId: 11000008
     Type: 5
     Tier: 1

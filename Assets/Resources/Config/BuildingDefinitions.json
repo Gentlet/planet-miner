@@ -15,7 +15,8 @@
         "beltTransport": {
           "speed": 7.5
         }
-      }
+      },
+      "cornerTextureResourcePath": "Sprites/Building/belt_corner"
     },
     {
       "buildingId": 11000002,
