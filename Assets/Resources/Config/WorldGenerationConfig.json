@@ -98,19 +98,19 @@
         ]
       },
       {
-        "biomeId": 15000003,
+        "biomeId": 15000004,
         "selectionWeight": 1,
         "floorVariants": [
           {
-            "spriteResourcePath": "Sprites/Floor/GroundBlack",
+            "spriteResourcePath": "Sprites/Floor/GroundTransition01",
             "weight": 1
           },
           {
-            "spriteResourcePath": "Sprites/Floor/GroundBlack02",
+            "spriteResourcePath": "Sprites/Floor/GroundTransition02",
             "weight": 1
           },
           {
-            "spriteResourcePath": "Sprites/Floor/GroundBlack03",
+            "spriteResourcePath": "Sprites/Floor/GroundTransition03",
             "weight": 1
           }
         ]

@@ -106,19 +106,19 @@ public sealed class FloorChunkRenderController : MonoBehaviour
         }
 
         Entity config = configurations.GetSingletonEntity();
-        var variants = manager.GetBuffer<FloorVariantElement>(config, true);
+        var biomes = manager.GetBuffer<FloorBiomeElement>(config, true);
+        uint seed = manager.GetComponentData<ResourceGenerationSettings>(config).WorldSeed;
         if (_builder == null)
         {
-            if (!TryPrepareBuilder(variants))
+            var variants = manager.GetBuffer<FloorVariantElement>(config, true);
+            if (!TryPrepareBuilder(seed, biomes, variants))
             {
                 return;
             }
         }
 
         var settings = manager.GetComponentData<FloorGenerationSettings>(config);
-        var biomes = manager.GetBuffer<FloorBiomeElement>(config, true);
-        uint seed = manager.GetComponentData<ResourceGenerationSettings>(config).WorldSeed;
-        BuildNearestChunks(center, seed, settings, biomes, variants);
+        BuildNearestChunks(center, seed, settings, biomes);
     }
 
     private void RefreshCandidates(NativeParallelHashSet<int2> completed, int2 minimum, int2 maximum)
@@ -168,12 +168,13 @@ public sealed class FloorChunkRenderController : MonoBehaviour
         }
     }
 
-    private bool TryPrepareBuilder(DynamicBuffer<FloorVariantElement> variants)
+    private bool TryPrepareBuilder(uint seed, DynamicBuffer<FloorBiomeElement> biomes,
+        DynamicBuffer<FloorVariantElement> variants)
     {
         var builder = new FloorChunkMeshBuilder();
         try
         {
-            if (builder.TryPrepare(_materialTemplate, variants, out string error))
+            if (builder.TryPrepare(_materialTemplate, seed, biomes, variants, out string error))
             {
                 _builder = builder;
                 return true;
@@ -192,7 +193,7 @@ public sealed class FloorChunkRenderController : MonoBehaviour
     }
 
     private void BuildNearestChunks(Vector2 center, uint seed, FloorGenerationSettings settings,
-        DynamicBuffer<FloorBiomeElement> biomes, DynamicBuffer<FloorVariantElement> variants)
+        DynamicBuffer<FloorBiomeElement> biomes)
     {
         // 가장 가까운 후보를 목록 끝에서 꺼낼 수 있도록 먼 순서로 정렬한다.
         _candidates.Sort((left, right) =>
@@ -207,13 +208,13 @@ public sealed class FloorChunkRenderController : MonoBehaviour
             int last = _candidates.Count - 1;
             int2 chunk = _candidates[last];
             ChunkUtility.GetChunkBounds(chunk, out int2 minimumCell, out _);
-            Mesh mesh = _builder.Build(minimumCell, seed, settings, biomes, variants, out var materials);
-            CreateDisplay(chunk, minimumCell, mesh, materials);
+            Mesh mesh = _builder.Build(minimumCell, seed, settings, biomes);
+            CreateDisplay(chunk, minimumCell, mesh, _builder.Material);
             _candidates.RemoveAt(last);
         }
     }
 
-    private void CreateDisplay(int2 chunk, int2 minimumCell, Mesh mesh, Material[] materials)
+    private void CreateDisplay(int2 chunk, int2 minimumCell, Mesh mesh, Material material)
     {
         GameObject display = null;
         try
@@ -224,7 +225,7 @@ public sealed class FloorChunkRenderController : MonoBehaviour
             display.transform.position = new Vector3(minimumCell.x, minimumCell.y, FloorDepth);
             display.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = display.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials = materials;
+            renderer.sharedMaterial = material;
             renderer.sortingOrder = FloorSortingOrder;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;

@@ -1,140 +1,58 @@
 using System;
 using System.Collections.Generic;
-using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 /// <summary>
-/// 한 World에서 빌린 Sprite/텍스처와 템플릿으로 셀 형상과 공유 머티리얼을 준비한다.
-/// 완성한 메시는 표시 소유자에게 넘긴다. 표시 객체/메시를 해제한 뒤 이 객체가 머티리얼 복제본을 정리한다.
+/// 생성 완료 청크를 월드 꼭짓점 기반의 바닥 메시로 변환한다.
+/// 컨트롤러가 청크 메시를 먼저 해제한 뒤, 빌더가 공유 머티리얼과 텍스처 배열을 정리한다.
 /// </summary>
 internal sealed class FloorChunkMeshBuilder : IDisposable
 {
     private const int CornersPerSide = ChunkUtility.ChunkSize + 1;
+    private const int VerticesPerChunk = ChunkUtility.ChunkSize * ChunkUtility.ChunkSize * 4;
 
-    private sealed class Tile
-    {
-        public Vector2[] Vertices;
-        public Vector2[] Uvs;
-        public ushort[] Triangles;
-        public int MaterialIndex;
-    }
+    private readonly List<Vector3> _vertices = new(VerticesPerChunk);
+    private readonly List<Vector2> _cellUvs = new(VerticesPerChunk);
+    private readonly List<Vector4> _firstLayers = new(VerticesPerChunk);
+    private readonly List<Vector4> _layerCounts = new(VerticesPerChunk);
+    private readonly List<int> _triangles = new(VerticesPerChunk / 4 * 6);
+    private readonly int[] _cornerBiomes = new int[CornersPerSide * CornersPerSide];
+    private readonly FloorBiomeTextures _textures = new();
 
-    private readonly Dictionary<FixedString128Bytes, Tile> _tiles = new();
-    private readonly List<Material> _materials = new();
-    private readonly List<List<int>> _trianglesByMaterial = new();
-    private readonly List<Material> _chunkMaterials = new();
-    private readonly List<Vector3> _vertices = new();
-    private readonly List<Vector2> _uvs = new();
-    private readonly bool[] _grassCorners = new bool[CornersPerSide * CornersPerSide];
+    public Material Material => _textures.Material;
 
-    public bool TryPrepare(Material template, DynamicBuffer<FloorVariantElement> variants, out string error)
-    {
-        if (template == null)
-        {
-            error = "바닥 머티리얼이 지정되지 않았습니다.";
-            return false;
-        }
+    public bool TryPrepare(Material template, uint seed, DynamicBuffer<FloorBiomeElement> biomes,
+        DynamicBuffer<FloorVariantElement> variants, out string error) =>
+        _textures.TryPrepare(template, seed, biomes, variants, out error);
 
-        var materialByTexture = new Dictionary<Texture, int>();
-        foreach (var variant in variants)
-        {
-            if (_tiles.ContainsKey(variant.SpriteResourcePath))
-            {
-                continue;
-            }
-
-            Sprite sprite = Resources.Load<Sprite>(variant.SpriteResourcePath.ToString());
-            if (sprite == null)
-            {
-                error = $"바닥 Sprite를 찾을 수 없습니다 ({variant.SpriteResourcePath}).";
-                return false;
-            }
-
-            Texture texture = sprite.texture;
-            if (!materialByTexture.TryGetValue(texture, out int materialIndex))
-            {
-                materialIndex = _materials.Count;
-                materialByTexture.Add(texture, materialIndex);
-                _materials.Add(new Material(template) { mainTexture = texture, hideFlags = HideFlags.DontSave });
-                _trianglesByMaterial.Add(new List<int>());
-            }
-
-            // Sprite가 제공하는 실제 UV와 삼각형을 사용한다. 피벗/PPU가 달라도 한 셀에 맞춘다.
-            var vertices = sprite.vertices;
-            Vector2 size = sprite.rect.size;
-            Vector2 pivot = sprite.pivot;
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                Vector2 pixel = vertices[i] * sprite.pixelsPerUnit + pivot;
-                vertices[i] = new Vector2(pixel.x / size.x - 0.5f, pixel.y / size.y - 0.5f);
-            }
-            _tiles.Add(variant.SpriteResourcePath, new Tile
-            {
-                Vertices = vertices, Uvs = sprite.uv, Triangles = sprite.triangles, MaterialIndex = materialIndex
-            });
-        }
-
-        error = null;
-        return true;
-    }
-
-    public Mesh Build(int2 minimumCell, uint seed, FloorGenerationSettings settings,
-        DynamicBuffer<FloorBiomeElement> biomes, DynamicBuffer<FloorVariantElement> variants,
-        out Material[] materials)
+    public Mesh Build(int2 minimumCell, uint seed, in FloorGenerationSettings settings,
+        in DynamicBuffer<FloorBiomeElement> biomes)
     {
         _vertices.Clear();
-        _uvs.Clear();
-        _chunkMaterials.Clear();
-        foreach (var triangles in _trianglesByMaterial)
-        {
-            triangles.Clear();
-        }
-
-        var cornerTiles = settings.CornerTiles;
-        if (cornerTiles.IsConfigured)
-        {
-            SampleGrassCorners(minimumCell, seed, settings, biomes);
-        }
+        _cellUvs.Clear();
+        _firstLayers.Clear();
+        _layerCounts.Clear();
+        _triangles.Clear();
+        SampleCornerBiomes(minimumCell, seed, settings, biomes);
 
         for (int y = 0; y < ChunkUtility.ChunkSize; y++)
         {
             for (int x = 0; x < ChunkUtility.ChunkSize; x++)
             {
-                var cell = minimumCell + new int2(x, y);
-                var variant = cornerTiles.IsConfigured
-                    ? SelectCornerTile(seed, cornerTiles, biomes, variants, cell, x, y)
-                    : FloorBiomeSampler.GetVariant(biomes, variants,
-                        FloorBiomeSampler.SelectFloor(seed, settings, biomes, variants, cell));
-                AppendTile(_tiles[variant.SpriteResourcePath], x, y);
+                AppendCell(x, y);
             }
         }
 
         var mesh = new Mesh { name = "Floor Chunk Mesh", hideFlags = HideFlags.DontSave };
         try
         {
-            if (_vertices.Count > ushort.MaxValue)
-            {
-                mesh.indexFormat = IndexFormat.UInt32;
-            }
             mesh.SetVertices(_vertices);
-            mesh.SetUVs(0, _uvs);
-            mesh.subMeshCount = _materials.Count;
-            for (int i = 0; i < _materials.Count; i++)
-            {
-                var triangles = _trianglesByMaterial[i];
-                if (triangles.Count == 0)
-                {
-                    continue;
-                }
-                mesh.SetTriangles(triangles, _chunkMaterials.Count, false);
-                _chunkMaterials.Add(_materials[i]);
-            }
-            mesh.subMeshCount = _chunkMaterials.Count;
-            mesh.RecalculateBounds();
-            materials = _chunkMaterials.ToArray();
+            mesh.SetUVs(0, _cellUvs);
+            mesh.SetUVs(1, _firstLayers);
+            mesh.SetUVs(2, _layerCounts);
+            mesh.SetTriangles(_triangles, 0);
             return mesh;
         }
         catch
@@ -144,67 +62,56 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
         }
     }
 
-    private void SampleGrassCorners(int2 minimumCell, uint seed, in FloorGenerationSettings settings,
+    private void SampleCornerBiomes(int2 minimumCell, uint seed, in FloorGenerationSettings settings,
         in DynamicBuffer<FloorBiomeElement> biomes)
     {
-        int grassBiomeIndex = settings.CornerTiles.GrassBiomeIndex;
         for (int y = 0; y < CornersPerSide; y++)
         {
             for (int x = 0; x < CornersPerSide; x++)
             {
-                // 정수 셀 중심 사이의 공통 꼭짓점을 샘플링한다. 월드 좌표 극단에서도
-                // 로컬 오프셋을 더한 다음 float로 좁혀 양쪽 청크가 같은 좌표를 읽게 한다.
+                // 셀 중심은 정수 좌표다. 인접 청크가 같은 꼭짓점을 읽도록 오프셋을 더한 뒤 float로 좁힌다.
                 var corner = new float2((float)((double)minimumCell.x + x - 0.5d),
                     (float)((double)minimumCell.y + y - 0.5d));
-                _grassCorners[y * CornersPerSide + x] =
-                    FloorBiomeSampler.SampleRegionBiome(seed, settings, biomes, corner) == grassBiomeIndex;
+                _cornerBiomes[y * CornersPerSide + x] = FloorBiomeSampler.SampleRegionBiome(seed, settings, biomes, corner);
             }
         }
     }
 
-    private FloorVariantElement SelectCornerTile(uint seed, in FloorBiomeCornerTiles cornerTiles,
-        in DynamicBuffer<FloorBiomeElement> biomes, in DynamicBuffer<FloorVariantElement> variants,
-        int2 cell, int x, int y)
+    private void AppendCell(int x, int y)
     {
         int bottomLeft = y * CornersPerSide + x;
         int topLeft = bottomLeft + CornersPerSide;
-        int mask = (_grassCorners[bottomLeft] ? 1 : 0) |
-            (_grassCorners[bottomLeft + 1] ? 2 : 0) |
-            (_grassCorners[topLeft + 1] ? 4 : 0) |
-            (_grassCorners[topLeft] ? 8 : 0);
-        if (mask > 0 && mask < FloorBiomeCornerTiles.AllGrassMask)
-        {
-            return variants[cornerTiles.VariantStart + mask - 1];
-        }
+        var lowerLeft = _textures.GetLayers(_cornerBiomes[bottomLeft]);
+        var lowerRight = _textures.GetLayers(_cornerBiomes[bottomLeft + 1]);
+        var upperRight = _textures.GetLayers(_cornerBiomes[topLeft + 1]);
+        var upperLeft = _textures.GetLayers(_cornerBiomes[topLeft]);
+        var firstLayers = new Vector4(lowerLeft.FirstLayer, lowerRight.FirstLayer, upperRight.FirstLayer,
+            upperLeft.FirstLayer);
+        var layerCounts = new Vector4(lowerLeft.LayerCount, lowerRight.LayerCount, upperRight.LayerCount,
+            upperLeft.LayerCount);
 
-        int biomeIndex = mask == 0 ? cornerTiles.DirtBiomeIndex : cornerTiles.GrassBiomeIndex;
-        return FloorBiomeSampler.SelectBiomeVariant(seed, biomes[biomeIndex], variants, biomeIndex, cell);
+        int firstVertex = _vertices.Count;
+        _vertices.Add(new Vector3(x - 0.5f, y - 0.5f, 0f));
+        _vertices.Add(new Vector3(x + 0.5f, y - 0.5f, 0f));
+        _vertices.Add(new Vector3(x + 0.5f, y + 0.5f, 0f));
+        _vertices.Add(new Vector3(x - 0.5f, y + 0.5f, 0f));
+        _cellUvs.Add(Vector2.zero);
+        _cellUvs.Add(Vector2.right);
+        _cellUvs.Add(Vector2.one);
+        _cellUvs.Add(Vector2.up);
+        // 두 삼각형 모두 같은 네 꼭짓점 정보를 읽고, 셀 UV로 양선형 마스크를 계산한다.
+        for (int vertex = 0; vertex < 4; vertex++)
+        {
+            _firstLayers.Add(firstLayers);
+            _layerCounts.Add(layerCounts);
+        }
+        _triangles.Add(firstVertex);
+        _triangles.Add(firstVertex + 2);
+        _triangles.Add(firstVertex + 1);
+        _triangles.Add(firstVertex);
+        _triangles.Add(firstVertex + 3);
+        _triangles.Add(firstVertex + 2);
     }
 
-    private void AppendTile(Tile tile, int x, int y)
-    {
-        int start = _vertices.Count;
-        foreach (Vector2 vertex in tile.Vertices)
-        {
-            _vertices.Add(new Vector3(x + vertex.x, y + vertex.y, 0f));
-        }
-        _uvs.AddRange(tile.Uvs);
-        var triangles = _trianglesByMaterial[tile.MaterialIndex];
-        foreach (ushort index in tile.Triangles)
-        {
-            triangles.Add(start + index);
-        }
-    }
-
-    public void Dispose()
-    {
-        foreach (var material in _materials)
-        {
-            UnityObjectLifecycleUtility.DestroyOwned(material);
-        }
-        _materials.Clear();
-        _tiles.Clear();
-        _trianglesByMaterial.Clear();
-        _chunkMaterials.Clear();
-    }
+    public void Dispose() => _textures.Dispose();
 }
