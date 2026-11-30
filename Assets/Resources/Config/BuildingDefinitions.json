@@ -2,7 +2,6 @@
   "buildingDefinitions": [
     {
       "buildingId": 11000001,
-      "tier": 1,
       "displayName": "Belt",
       "textureResourcePath": "Sprites/Building/belt",
       "isUnlockedByDefault": true,
@@ -20,7 +19,6 @@
     },
     {
       "buildingId": 11000002,
-      "tier": 1,
       "displayName": "Miner",
       "textureResourcePath": "Sprites/Building/Miner",
       "isUnlockedByDefault": true,
@@ -40,7 +38,6 @@
     },
     {
       "buildingId": 11000003,
-      "tier": 1,
       "displayName": "Crafter",
       "textureResourcePath": "Sprites/Building/Crafter",
       "isUnlockedByDefault": true,
@@ -62,7 +59,6 @@
     },
     {
       "buildingId": 11000004,
-      "tier": 1,
       "displayName": "Storage",
       "textureResourcePath": "Sprites/Building/StorageCargo",
       "isUnlockedByDefault": true,
@@ -80,7 +76,6 @@
     },
     {
       "buildingId": 11000005,
-      "tier": 1,
       "displayName": "PowerPole",
       "textureResourcePath": "Sprites/Building/PowerPole",
       "isUnlockedByDefault": true,
@@ -98,7 +93,6 @@
     },
     {
       "buildingId": 11000006,
-      "tier": 1,
       "displayName": "Splitter",
       "textureResourcePath": "Sprites/Building/splitter",
       "isUnlockedByDefault": false,
@@ -115,7 +109,6 @@
     },
     {
       "buildingId": 11000007,
-      "tier": 1,
       "displayName": "Merger",
       "textureResourcePath": "Sprites/Building/merger",
       "isUnlockedByDefault": false,
@@ -132,7 +125,6 @@
     },
     {
       "buildingId": 11000008,
-      "tier": 1,
       "displayName": "CoalGenerator",
       "textureResourcePath": "Sprites/Building/CoalGenerator",
       "isUnlockedByDefault": false,
@@ -159,7 +151,6 @@
     },
     {
       "buildingId": 11000009,
-      "tier": 1,
       "displayName": "DroneStation",
       "textureResourcePath": "Sprites/Building/DroneStation",
       "isUnlockedByDefault": false,
@@ -182,7 +173,6 @@
     },
     {
       "buildingId": 11000010,
-      "tier": 1,
       "displayName": "ResearchBuilding",
       "textureResourcePath": "Sprites/Building/ResearchBuilding",
       "isUnlockedByDefault": true,
@@ -202,7 +192,6 @@
     },
     {
       "buildingId": 11000011,
-      "tier": 1,
       "displayName": "MainFacility",
       "textureResourcePath": "Sprites/Building/MainStation",
       "isUnlockedByDefault": true,
@@ -236,7 +225,6 @@
     },
     {
       "buildingId": 11000012,
-      "tier": 1,
       "displayName": "\uD30C\uC774\uD504",
       "textureResourcePath": "Sprites/Building/FluidPipe",
       "isUnlockedByDefault": true,
@@ -254,7 +242,6 @@
     },
     {
       "buildingId": 11000013,
-      "tier": 1,
       "displayName": "\uD38C\uD504",
       "textureResourcePath": "Sprites/Building/FluidPump",
       "isUnlockedByDefault": true,
@@ -274,7 +261,6 @@
     },
     {
       "buildingId": 11000014,
-      "tier": 1,
       "displayName": "\uC800\uC7A5 \uD0F1\uD06C",
       "textureResourcePath": "Sprites/Building/FluidTank",
       "isUnlockedByDefault": true,
@@ -292,7 +278,6 @@
     },
     {
       "buildingId": 11000015,
-      "tier": 1,
       "displayName": "\uCDE8\uC218\uAE30",
       "textureResourcePath": "Sprites/Building/WaterIntake",
       "isUnlockedByDefault": true,

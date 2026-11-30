@@ -88,8 +88,8 @@ public sealed class WorldConstructionController : MonoBehaviour
         {
             var a = next[i].Config;
             var b = _catalog[i].Config;
-            same = a.BuildingId == b.BuildingId && a.Tier == b.Tier &&
-                a.DisplayName == b.DisplayName && a.Footprint.Equals(b.Footprint) &&
+            same = a.BuildingId == b.BuildingId && a.DisplayName == b.DisplayName &&
+                a.Footprint.Equals(b.Footprint) &&
                 a.BeltTransport.IsPresent == b.BeltTransport.IsPresent && a.Fluid.Role == b.Fluid.Role;
         }
         if (!same)
@@ -127,7 +127,7 @@ public sealed class WorldConstructionController : MonoBehaviour
             _selectedIsPipe = config.Fluid.Role == FluidBuildingRole.Pipe;
             Mode = BuildingToolModeEnum.Building;
             _dragging = false;
-            Status = config.DisplayName.ToString() + " T" + config.Tier;
+            Status = config.DisplayName.ToString();
             UpdatePreview();
             return;
         }

@@ -99,7 +99,7 @@ public struct PlacementValidationResult
 }
 
 /// <summary>
-/// 역할·목적: 배치 검증에 건물 ID, 기본 크기, 위치와 방향을 전달한다. 검증에서 역할과 티어를 설정으로부터 채운다.
+/// 배치 검증에 건물 ID, 기본 크기, 위치와 방향을 전달한다. 검증 시 ID로 건물 설정을 조회한다.
 /// 부착 엔티티: 없음. PlacementRequestCandidateElement를 검증용으로 변환한 일반 구조체이며 Tick은 포함하지 않는다.
 /// 생성·이용: BuildingPlacementCommandSystem이 임시 배열로 만들고 BuildingPlacementValidationUtility가 묶음 충돌을 검사한다.
 /// 제거: 요청 처리 후 임시 후보 배열을 Dispose한다. 승인 시 설치 Tick·요청 접수번호·원래 후보 인덱스로 별도 PlacementStamp를 만든다.

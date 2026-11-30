@@ -187,7 +187,7 @@ internal static class GameWorldRestore
                 ? migratedDirection : building.Direction;
             if (config.Placement.BootstrapOnly)
             {
-                if (hasMainFacility || building.Id != snapshot.World.MainFacilityId || config.Tier != 1 ||
+                if (hasMainFacility || building.Id != snapshot.World.MainFacilityId ||
                     !origin.Equals(int2.zero) || building.Direction != DirectionEnum.Up)
                 {
                     throw new InvalidDataException("주 시설 기록이 올바르지 않습니다.");

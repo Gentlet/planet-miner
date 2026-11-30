@@ -16,15 +16,10 @@ internal static class RuntimeEntityDebugNames
     }
 
     [Conditional("UNITY_EDITOR")]
-    internal static void SetBuilding(EntityCommandBuffer ecb, Entity entity, in BuildingConfigElement config)
+    internal static void SetBuilding(EntityCommandBuffer ecb, Entity entity, in FixedString128Bytes displayName)
     {
         FixedString64Bytes name = default;
-        name.CopyFromTruncated(config.DisplayName);
-        if (!config.Placement.BootstrapOnly)
-        {
-            name.Append((FixedString32Bytes)" T");
-            name.Append(config.Tier);
-        }
+        name.CopyFromTruncated(displayName);
         ecb.SetName(entity, name);
     }
 

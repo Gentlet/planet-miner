@@ -3,7 +3,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 
 /// <summary>
-/// 역할·목적: 건물 종류·티어별 생성 스펙·현재 해금 상태·건설 비용의 통합 설정 소유자를 식별한다.
+/// 건물 ID별 생성 설정, 현재 해금 상태와 건설 비용을 소유하는 엔티티를 식별한다.
 /// 부착 엔티티: BuildingConfigElement/BuildingConstructionMaterialElement 및 기존 호환 버퍼를 함께 가진 World 단일 설정 엔티티다.
 /// 생성: BuildingConfigInitSystem(Initialization)이 BuildingConfigLoader.PublishValidatedConfig로 검증된 설정을 한 번 게시한다.
 /// 이용: BuildingPlacementCommandSystem(Command)이 해금·크기·비용을 읽고 BuildingLifecycleApplySystem/ConstructionLifecycleApplySystem(StateApply)은 공통 생성과 철거 비용 환급에 사용한다.
@@ -17,7 +17,6 @@ public struct BuildingConfig : IComponentData
 public struct BuildingConfigElement : IBufferElementData
 {
     public int BuildingId;
-    public int Tier;
     public FixedString128Bytes DisplayName;
     public bool IsUnlocked;
     public int RequiredResearch;

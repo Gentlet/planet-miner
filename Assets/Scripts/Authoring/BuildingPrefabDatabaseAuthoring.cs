@@ -9,7 +9,7 @@ using UnityEngine.Serialization;
 /// <summary>
 /// BuildingId별 프리팹을 명시적으로 등록한다. 점유 크기와 표시 이름은 건물 설정 테이블이 소유한다.
 /// Baker는 별도 DB 엔티티를 만들며 Initialization이 설정과의 대응·중복·원형을 검증한다.
-/// 런타임 매핑은 World 동안 불변이다. 프리팹 이름으로 종류나 티어를 추론하지 않는다.
+/// 이 매핑은 World가 끝날 때까지 유지된다.
 /// </summary>
 [DisallowMultipleComponent]
 public class BuildingPrefabDatabaseAuthoring : MonoBehaviour
@@ -26,7 +26,7 @@ public class BuildingPrefabDatabaseAuthoring : MonoBehaviour
             CornerMaterial == other.CornerMaterial && ClockwiseCornerMesh == other.ClockwiseCornerMesh;
     }
 
-    [Tooltip("건물 ID / 역할 / 티어와 프리팹을 등록합니다. 건물 ID와 설정은 외부 TableBuilder의 BuildingDefinitions.xml에서 편집합니다.")]
+    [Tooltip("TableBuilder의 BuildingDefinitions.xml에 정의한 건물 ID에 프리팹을 연결합니다.")]
     [FormerlySerializedAs("_entries")]
     public List<BuildingPrefabEntry> Prefabs = new List<BuildingPrefabEntry>();
 

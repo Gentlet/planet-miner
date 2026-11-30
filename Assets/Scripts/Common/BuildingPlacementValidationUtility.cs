@@ -38,7 +38,7 @@ public static class BuildingPlacementValidationUtility
             return new PlacementValidationResult(PlacementValidationCode.InvalidBuildingDirection);
         }
 
-        if (config.Tier <= 0 || candidate.FootprintSize.x <= 0 || candidate.FootprintSize.y <= 0)
+        if (candidate.FootprintSize.x <= 0 || candidate.FootprintSize.y <= 0)
         {
             return new PlacementValidationResult(PlacementValidationCode.InvalidFootprint);
         }

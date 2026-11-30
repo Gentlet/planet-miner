@@ -191,12 +191,12 @@ public struct ApplyGameBootstrapJob : IJob
         ECB.DestroyEntity(request);
     }
 
-    // 시작 정책의 주 시설 1티어를 선택한다. 이후 생성과 완료 기록 검증은 선택한 ID를 사용한다.
+    // 설정 검증에서 시작 전용 건물 하나를 보장한다. 생성과 완료 기록 검증은 이 건물의 ID를 사용한다.
     private static bool TryGetMainFacilityConfig(in DynamicBuffer<BuildingConfigElement> configs, out BuildingConfigElement config)
     {
         foreach (var definition in configs)
         {
-            if (definition.Placement.BootstrapOnly && definition.Tier == 1)
+            if (definition.Placement.BootstrapOnly)
             {
                 config = definition;
                 return true;

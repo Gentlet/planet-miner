@@ -3,7 +3,7 @@ using Unity.Entities;
 /// <summary>전신주·주 시설 가상 전신주의 참가 태그. 식별자는 Entity, 설치 순서는 PlacementStamp다.</summary>
 public struct PowerPole : IComponentData { }
 
-/// <summary>발전 역할. 활성은 이번 틱 양수 가용량이며 능력은 자신의 종류·Tier 설정에서 조회한다.</summary>
+/// <summary>이번 틱의 발전 가용량이 양수이면 활성화된다. 발전 능력은 건물 ID로 조회한다.</summary>
 public struct PowerGenerator : IComponentData, IEnableableComponent { }
 
 /// <summary>소비 역할. 활성은 이번 틱 양수 요청이며 공급 부족으로 비활성화하지 않는다.</summary>

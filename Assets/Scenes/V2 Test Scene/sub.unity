@@ -151,49 +151,38 @@ MonoBehaviour:
   Prefabs:
   - BuildingId: 11000001
     Type: 11
-    Tier: 1
     Prefab: {fileID: 9106238281758111696, guid: e2e1a0860e6ffc4448740f1c3edce5e9, type: 3}
     CornerMaterial: {fileID: 2100000, guid: c0ab02b9507473a4c97a10cea0fc2d5c, type: 2}
     ClockwiseCornerMesh: {fileID: 4300000, guid: e134895de1da03f499857444d8318c29, type: 2}
   - BuildingId: 11000008
     Type: 5
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: b7c58e30127b42c8b23e69d12fa45d91, type: 3}
   - BuildingId: 11000003
     Type: 3
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 59786e42313e48643b545ce5462797da, type: 3}
   - BuildingId: 11000009
     Type: 8
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: d4b5408225a54ef5874d7eac0cbb0f2f, type: 3}
   - BuildingId: 11000011
     Type: 7
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 4c6b940515f54fe9b8bdf9535cb15799, type: 3}
   - BuildingId: 11000007
     Type: 10
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 89e5f75603e6e164ebfc4d6358cb8098, type: 3}
   - BuildingId: 11000002
     Type: 2
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 9d5459b95a4bac147a7d1a00418fdc36, type: 3}
   - BuildingId: 11000005
     Type: 4
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 8552349de996420599300b397d057db8, type: 3}
   - BuildingId: 11000010
     Type: 6
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 185e9f5b58f333045a2c3a39f2de1555, type: 3}
   - BuildingId: 11000006
     Type: 9
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 4e1b8365c3829e64dad69342e5d3dd2f, type: 3}
   - BuildingId: 11000004
     Type: 1
-    Tier: 1
     Prefab: {fileID: 2222127362126821372, guid: 00d230803ef2fcf4985f4410a78e5677, type: 3}
   - BuildingId: 11000012
     Prefab: {fileID: 450404972060160161, guid: 90c39296e185f834396f56b2cdaa9227, type: 3}

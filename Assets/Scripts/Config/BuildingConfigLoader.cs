@@ -273,7 +273,6 @@ public static class BuildingConfigLoader
         var config = new BuildingConfigElement
         {
             BuildingId = row.BuildingId,
-            Tier = row.Tier,
             DisplayName = new FixedString128Bytes(row.DisplayName),
             IsUnlocked = row.IsUnlockedByDefault,
             RequiredResearch = row.RequiredResearchId,
@@ -377,8 +376,6 @@ public static class BuildingConfigLoader
         public int BuildingId { get; set; }
         [JsonProperty(Required = Required.Always)]
         public FeaturesRow Features { get; set; }
-        [JsonProperty(Required = Required.Always)]
-        public int Tier { get; set; }
         [JsonProperty(Required = Required.Always)]
         public string DisplayName { get; set; }
         public string TextureResourcePath { get; set; }
@@ -686,10 +683,9 @@ public static class BuildingConfigLoader
         bool belt = config.BeltTransport.IsPresent;
         bool routing = config.BeltRouting != BeltRoutingMode.None;
         bool dynamicInput = config.Crafting.IsPresent || config.Research.IsPresent;
-        if (config.Footprint.x <= 0 || config.Footprint.y <= 0 || config.Tier <= 0 ||
-            string.IsNullOrWhiteSpace(config.DisplayName.ToString()))
+        if (config.Footprint.x <= 0 || config.Footprint.y <= 0 || string.IsNullOrWhiteSpace(config.DisplayName.ToString()))
         {
-            reason = "Invalid footprint, tier or displayName.";
+            reason = "Invalid footprint or displayName.";
             return false;
         }
         if (!BuildingFluidConfigLoader.IsValid(config))
@@ -709,9 +705,9 @@ public static class BuildingConfigLoader
             reason = "Feature dependencies or shared input ownership are invalid.";
             return false;
         }
-        if (config.Placement.BootstrapOnly && (!storage || !station || config.Tier != 1 || !config.Placement.Indestructible))
+        if (config.Placement.BootstrapOnly && (!storage || !station || !config.Placement.Indestructible))
         {
-            reason = "BootstrapOnly requires tier 1, ItemStorage, DroneStation and indestructible placement.";
+            reason = "BootstrapOnly requires ItemStorage, DroneStation and indestructible placement.";
             return false;
         }
         if (!IsValidSpeed(config.BeltTransport) || !IsValidSpeed(config.Mining) ||

@@ -12,7 +12,7 @@ using Unity.Mathematics;
 public struct SpawnBuildingRequest : IComponentData, IRequestComponent
 {
     /// <summary>
-    /// 생성할 건물 정의의 ID. 역할과 티어는 등록 설정에서 읽는다.
+    /// 생성할 건물 정의의 ID. 이 ID로 생성에 필요한 기능 설정을 조회한다.
     /// </summary>
     public int BuildingId;
 

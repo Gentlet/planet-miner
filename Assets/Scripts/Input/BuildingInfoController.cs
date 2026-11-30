@@ -145,7 +145,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
                     buildingId, out var config))
             {
                 buildingConfig = config;
-                Title = config.DisplayName.ToString() + " T" + config.Tier;
+                Title = config.DisplayName.ToString();
             }
         }
         else
