@@ -32,7 +32,10 @@ public partial struct CrafterStateApplyJob : IJobEntity
         ref CrafterStateDecision decision,
         EnabledRefRW<CrafterStateDecision> decisionEnabled)
     {
-        state.Status = decision.NextStatus;
+        // 신규 착수는 Execution의 재료 및 공급 재검사를 통과한 뒤에 확정된다.
+        state.Status = decision.NextStatus == CrafterStatusEnum.Idle && state.IsCraftingActive
+            ? CrafterStatusEnum.Crafting
+            : decision.NextStatus;
 
         // Consume-on-Apply: 동일 상태 전이 결정이 다음 프레임에 다시 적용되지 않도록 즉시 비활성화.
         decisionEnabled.ValueRW = false;
