@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 #endif
 using Unity.Entities;
+using Unity.Mathematics;
 
 /// <summary>파일의 이름과 게임 컴포넌트를 명시적으로 맵핑한다. 틱마다 다시 만드는 Decision과 공간 인덱스는 제외한다.</summary>
 internal static class GameDroneSaveSchema
@@ -142,6 +143,19 @@ internal static class GameDroneSaveSchema
         if (knownFields != row.Fields.Count)
         {
             throw new InvalidDataException("드론 역할에 지원하지 않는 상태가 있습니다.");
+        }
+        if (row.TryGet<DroneMovementState>(out var movement))
+        {
+            if (!math.isfinite(movement.PendingDistance) || movement.PendingDistance < 0d)
+            {
+                throw new InvalidDataException("드론의 미반영 이동 거리가 유효하지 않습니다.");
+            }
+            if (movement.PendingLeg.Purpose != DroneFlightPurposeEnum.None &&
+                (movement.PendingLeg.Purpose is not (DroneFlightPurposeEnum.Task or DroneFlightPurposeEnum.ChargingStop or DroneFlightPurposeEnum.StationRelocation) ||
+                 !math.all(math.isfinite(movement.PendingLeg.Target))))
+            {
+                throw new InvalidDataException("드론의 미반영 이동 구간이 유효하지 않습니다.");
+            }
         }
         if (row.TryGet<DroneLogisticsTask>(out var task))
         {

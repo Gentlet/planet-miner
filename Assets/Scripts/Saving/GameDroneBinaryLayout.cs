@@ -39,6 +39,24 @@ internal static class GameDroneBinaryLayout
         archive.EntityReference(ref value.ChargingStation);
         archive.EntityReference(ref value.ReturnStation);
         archive.Value(ref value.IsNormalReturn);
+        if (archive.SchemaVersion >= GameWorldBinarySnapshot.ReturnDistanceSchemaVersion)
+        {
+            archive.Value(ref value.PendingDistance);
+        }
+        if (archive.SchemaVersion >= GameWorldBinarySnapshot.FlightLegSchemaVersion)
+        {
+            ref DroneFlightLeg leg = ref value.PendingLeg;
+            archive.EnumValue(ref leg.Purpose);
+            if (leg.Purpose != DroneFlightPurposeEnum.None)
+            {
+                archive.Value(ref leg.Target);
+                archive.EntityReference(ref leg.Station);
+                archive.EntityReference(ref leg.Assignment);
+                archive.Value(ref leg.AssignmentRevision);
+                archive.EnumValue(ref leg.Action);
+                archive.EntityReference(ref leg.RelocationDestination);
+            }
+        }
     }
 
     internal static void Fields(GameSnapshotArchive archive, ref DroneMovementResult value)

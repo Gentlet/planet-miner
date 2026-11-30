@@ -26,6 +26,8 @@ internal struct DroneFlightPlan
     public DroneRouteEvaluationStatusEnum Status;
     public float Distance;
     public float RemainingCharge;
+    // 충전 없이 수집점에 닿는 계획은 납품지 또는 첫 충전소까지 갈 전력을 수집점에 남겨야 한다.
+    public float RequiredChargeAtTarget;
     public float2 NextPosition;
     public Entity ChargingStation;
 
@@ -143,6 +145,10 @@ internal static class DroneFlightPlanningUtility
                 best = first;
                 best.Distance += second.Distance;
                 best.RemainingCharge = second.RemainingCharge;
+                if (first.ChargingStation == Entity.Null)
+                {
+                    best.RequiredChargeAtTarget = math.distance(source, second.NextPosition) * rate;
+                }
                 if (best.ChargingStation == Entity.Null && second.ChargingStation != Entity.Null &&
                     math.all(second.NextPosition == source))
                 {

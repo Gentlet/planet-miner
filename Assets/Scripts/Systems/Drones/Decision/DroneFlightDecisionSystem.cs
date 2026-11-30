@@ -296,14 +296,10 @@ public partial struct DroneFlightDecisionSystem : ISystem
                     return;
                 }
             }
-            if (battery.CurrentCharge > 0f && failureSettled && (!hasAssignment ||
-                assignment.State == DroneTaskAssignmentStateEnum.Retargeting || DroneSchedulingUtility.IsTerminal(assignment.State)))
-            {
-                // 작업 선택보다 앞선 순수 fallback이다. Reservation이 배정/경로 대기와 경합을 중재한다.
-                PrepareNormalReturn(transform.Position.xy, battery.CurrentCharge, movement.ReturnStation, ref decision);
-                return;
-            }
-            bool needsReturn = (!movement.IsNormalReturn && movement.ReturnStation != Entity.Null) ||
+            bool continuingEmergencyReturn = !movement.IsNormalReturn && movement.ReturnStation != Entity.Null;
+            bool canStartNormalReturn = battery.CurrentCharge > 0f && !continuingEmergencyReturn && failureSettled &&
+                (!hasAssignment || assignment.State == DroneTaskAssignmentStateEnum.Retargeting || DroneSchedulingUtility.IsTerminal(assignment.State));
+            bool needsReturn = continuingEmergencyReturn ||
                 (previous.Failure != DroneMovementFailureEnum.None && !failureSettled) || battery.CurrentCharge <= 0f;
             bool chargingStationActive = false;
             if (movement.ChargingStation != Entity.Null && !movement.IsNormalReturn)
@@ -318,7 +314,7 @@ public partial struct DroneFlightDecisionSystem : ISystem
                             break;
                         }
                         chargingStationActive = true;
-                        if (battery.CurrentCharge <= 0f || (previous.Failure != DroneMovementFailureEnum.None && !failureSettled))
+                        if (battery.CurrentCharge <= 0f || canStartNormalReturn || (previous.Failure != DroneMovementFailureEnum.None && !failureSettled))
                         {
                             decision.Purpose = DroneFlightPurposeEnum.WaitingForCharge;
                             decision.Station = movement.ChargingStation;
@@ -338,10 +334,16 @@ public partial struct DroneFlightDecisionSystem : ISystem
                     }
                 }
             }
+            if (canStartNormalReturn)
+            {
+                // 작업 선택보다 앞선 순수 fallback이다. Reservation이 배정/경로 대기와 경합을 중재한다.
+                PrepareNormalReturn(transform.Position.xy, battery.CurrentCharge, movement.ReturnStation, ref decision);
+                return;
+            }
             if (needsReturn)
             {
                 PrepareReturn(transform.Position.xy, battery.CurrentCharge, link.Assignment, assignment, previous, ref decision,
-                    movement.ReturnStation);
+                    movement.ReturnStation, continuingEmergencyReturn);
                 return;
             }
             if (!hasAssignment)
@@ -403,6 +405,7 @@ public partial struct DroneFlightDecisionSystem : ISystem
                 return;
             }
             decision.Target = plan.NextPosition;
+            decision.RequiredChargeAtTarget = plan.RequiredChargeAtTarget;
             decision.Station = plan.ChargingStation;
             decision.Purpose = plan.ChargingStation == Entity.Null ? DroneFlightPurposeEnum.Task : DroneFlightPurposeEnum.ChargingStop;
         }
@@ -431,7 +434,8 @@ public partial struct DroneFlightDecisionSystem : ISystem
         }
 
         private void PrepareReturn(float2 origin, float charge, Entity assignmentEntity, in DroneTaskAssignment assignment,
-            in DroneMovementResult previous, ref DroneMovementDecision decision, Entity previousStation = default)
+            in DroneMovementResult previous, ref DroneMovementDecision decision, Entity previousStation = default,
+            bool continuingEmergencyReturn = false)
         {
             if (assignmentEntity != Entity.Null)
             {
@@ -443,7 +447,7 @@ public partial struct DroneFlightDecisionSystem : ISystem
                 decision.AssignmentRevision = assignment.Revision;
                 decision.Action = assignment.NextAction;
             }
-            if (charge > 0f)
+            if (charge > 0f && !continuingEmergencyReturn)
             {
                 // 양수 배터리의 작업 중단은 현재 위치에서 기존 Lifecycle 정산을 기다린다.
                 // 정상 귀환 선택을 앞당겨 다음 작업/적재 재배정의 우선권을 빼앗지 않는다.

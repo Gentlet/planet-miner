@@ -11,8 +11,9 @@ internal static class GameWorldBinarySnapshot
     private const ushort PreviousSchemaVersion = 4;
     private const ushort BeltEntryDirectionSchemaVersion = 5;
     private const ushort FluidPortSchemaVersion = 6;
-    // 스키마 7 리더는 건설 취소 회수 사유를 Count로 해석한다.
-    internal const ushort CurrentSchemaVersion = 8;
+    internal const ushort ReturnDistanceSchemaVersion = 9;
+    internal const ushort FlightLegSchemaVersion = 10;
+    internal const ushort CurrentSchemaVersion = FlightLegSchemaVersion;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte
@@ -61,15 +62,15 @@ internal static class GameWorldBinarySnapshot
             throw new InvalidDataException("바이너리 저장 시각이 올바르지 않습니다.");
         }
         savedAt = new DateTimeOffset(utcTicks, TimeSpan.Zero);
-        TransferContentVersions(new GameSnapshotArchive(reader));
+        TransferContentVersions(new GameSnapshotArchive(reader, version));
         var snapshot = new GameWorldSnapshot { RecordsBeltEntryDirections = version >= BeltEntryDirectionSchemaVersion };
-        ReadSection(reader, Section.World, snapshot, GameWorldBinaryLayout.World);
-        ReadSection(reader, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
-        ReadSection(reader, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
-        ReadSection(reader, Section.Drones, snapshot, DroneFields);
+        ReadSection(reader, version, Section.World, snapshot, GameWorldBinaryLayout.World);
+        ReadSection(reader, version, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
+        ReadSection(reader, version, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
+        ReadSection(reader, version, Section.Drones, snapshot, DroneFields);
         if (version >= FluidPortSchemaVersion)
         {
-            ReadSection(reader, Section.Fluids, snapshot,
+            ReadSection(reader, version, Section.Fluids, snapshot,
                 version == FluidPortSchemaVersion ? GameFluidSave.ReadLegacyPorts : GameFluidSave.Transfer);
         }
         if (source.ReadByte() != -1)
@@ -109,7 +110,7 @@ internal static class GameWorldBinarySnapshot
         payload.WriteTo(writer.BaseStream);
     }
 
-    private static void ReadSection(BinaryReader reader, Section expected, GameWorldSnapshot snapshot,
+    private static void ReadSection(BinaryReader reader, ushort version, Section expected, GameWorldSnapshot snapshot,
         GameSnapshotArchive.Layout<GameWorldSnapshot> layout)
     {
         if (reader.ReadByte() != (byte)expected)
@@ -133,7 +134,7 @@ internal static class GameWorldBinarySnapshot
         }
         using var payload = new MemoryStream(bytes, writable: false);
         using var payloadReader = new BinaryReader(payload, Encoding.UTF8);
-        layout(new GameSnapshotArchive(payloadReader), ref snapshot);
+        layout(new GameSnapshotArchive(payloadReader, version), ref snapshot);
         if (payload.Position != payload.Length)
         {
             throw new InvalidDataException($"저장 섹션의 내용과 길이가 일치하지 않습니다. {expected}");

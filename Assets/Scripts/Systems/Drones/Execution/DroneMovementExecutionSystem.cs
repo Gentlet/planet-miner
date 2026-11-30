@@ -53,6 +53,15 @@ public partial struct DroneMovementExecutionSystem : ISystem
             ref DroneBatteryState battery, ref DroneActivityState activity,
             ref DroneMovementState movement, ref DroneMovementResult result)
         {
+            bool normalReturn = decision.Purpose == DroneFlightPurposeEnum.NormalReturn;
+            bool emergencyReturn = decision.Purpose == DroneFlightPurposeEnum.EmergencyReturn;
+            bool returning = normalReturn || emergencyReturn;
+            bool sameLeg = returning
+                ? movement.ReturnStation == decision.Station && movement.IsNormalReturn == normalReturn
+                : movement.PendingLeg.Matches(decision);
+            double carriedDistance = sameLeg ? movement.PendingDistance : 0d;
+            movement.PendingDistance = 0d;
+            movement.PendingLeg = default;
             if (!decision.Ready)
             {
                 return;
@@ -145,23 +154,31 @@ public partial struct DroneMovementExecutionSystem : ISystem
                 activity.Activity = DroneActivityKind.Idle;
                 return;
             }
-            bool emergency = decision.Purpose == DroneFlightPurposeEnum.EmergencyReturn;
-            bool normalReturn = decision.Purpose == DroneFlightPurposeEnum.NormalReturn;
             movement.IsNormalReturn = normalReturn;
-            movement.ReturnStation = emergency || normalReturn ? decision.Station : Entity.Null;
+            movement.ReturnStation = returning ? decision.Station : Entity.Null;
             movement.ChargingStation = Entity.Null;
             float2 origin = transform.Position.xy;
-            float distance = math.distance(origin, decision.Target);
-            float speed = emergency && battery.CurrentCharge <= 0f ? Config.EmergencySpeed : Config.Speed;
-            float step = math.min(distance, math.max(0f, DeltaTime) * speed);
-            bool consumesEnergy = !emergency || battery.CurrentCharge > 0f;
-            float poweredDistance = math.max(0f, battery.CurrentCharge) / Config.EnergyPerDistance;
-            bool exhaustsReturnCharge = normalReturn && step > 0f && poweredDistance <= step;
-            if (consumesEnergy)
+            float speed = emergencyReturn ? Config.EmergencySpeed : Config.Speed;
+            double timeBudget = carriedDistance + math.max(0d, (double)DeltaTime) * speed;
+            double poweredDistance = emergencyReturn ? double.PositiveInfinity : (double)battery.CurrentCharge / Config.EnergyPerDistance;
+            // 계획이 승인한 구간은 같은 float 비용으로 정산한다. 잔량을 거리로 역산할 때 생기는 반올림으로 도착을 막지 않는다.
+            bool fundedLeg = !returning && PlannedEnergyCost(origin, decision.Target) <= battery.CurrentCharge;
+            double budget = fundedLeg ? timeBudget : math.min(timeBudget, poweredDistance);
+            float2 next = PositionWithinBudget(origin, decision.Target, budget, out double moved);
+            float nextCharge = battery.CurrentCharge;
+            if (!emergencyReturn)
             {
-                step = math.min(step, poweredDistance);
+                double cost = fundedLeg ? PlannedEnergyCost(origin, next) : moved * Config.EnergyPerDistance;
+                nextCharge = (float)math.max(0d, (double)battery.CurrentCharge - cost);
             }
-            float2 next = distance <= step ? decision.Target : origin + (decision.Target - origin) * (step / distance);
+            // 반올림된 중간 좌표로 우회하면 현재 구간이나 수집 후 납품에 필요한 전력이 모자랄 수 있다.
+            if (fundedLeg && math.any(next != origin) && math.any(next != decision.Target) &&
+                nextCharge - PlannedEnergyCost(next, decision.Target) < decision.RequiredChargeAtTarget)
+            {
+                next = origin;
+                moved = 0d;
+                nextCharge = battery.CurrentCharge;
+            }
             double cellX = math.floor((double)next.x);
             double cellY = math.floor((double)next.y);
             if (cellX < int.MinValue || cellX > int.MaxValue || cellY < int.MinValue || cellY > int.MaxValue)
@@ -173,13 +190,24 @@ public partial struct DroneMovementExecutionSystem : ISystem
                 };
                 return;
             }
-            float moved = math.distance(origin, next);
-            if (consumesEnergy)
+            if (math.any(next != decision.Target))
             {
-                // 전력을 모두 써야 할 구간에 좌표 반올림으로 미세 잔량이 남으면 비상 귀환을 시작하지 못한다.
-                battery.CurrentCharge = exhaustsReturnCharge ? 0f :
-                    math.max(0f, battery.CurrentCharge - moved * Config.EnergyPerDistance);
+                // 연료 한도까지 이동한 뒤 남은 전력으로 다음 좌표를 기록할 수 없으면 다음 틱부터 비상 귀환한다.
+                if (normalReturn && poweredDistance <= timeBudget &&
+                    math.all(PositionWithinBudget(next, decision.Target, (double)nextCharge / Config.EnergyPerDistance, out _) == next))
+                {
+                    movement.IsNormalReturn = false;
+                }
+                else
+                {
+                    movement.PendingDistance = budget - moved;
+                    if (!returning && movement.PendingDistance > 0d)
+                    {
+                        movement.PendingLeg = new DroneFlightLeg(decision);
+                    }
+                }
             }
+            battery.CurrentCharge = nextCharge;
             transform.Position = new float3(next, transform.Position.z);
             position.Value = new int2((int)cellX, (int)cellY);
             var post = PostTransforms.TryGetComponent(entity, out var postTransform) ? postTransform.Value : float4x4.identity;
@@ -205,6 +233,48 @@ public partial struct DroneMovementExecutionSystem : ISystem
                         ? DroneActivityKind.Idle : DroneActivityKind.WaitingForCharge;
                 }
             }
+        }
+
+        private float PlannedEnergyCost(float2 origin, float2 target) => math.distance(origin, target) * Config.EnergyPerDistance;
+
+        private static float2 PositionWithinBudget(float2 origin, float2 target, double budget, out double moved)
+        {
+            double2 direction = (double2)target - origin;
+            double distance = math.length(direction);
+            if (distance <= budget)
+            {
+                moved = distance;
+                return target;
+            }
+
+            // 다음 float 좌표까지 한 틱보다 더 걸릴 수 있다. 실제로 이동한 거리만 차감한다.
+            float2 next = (float2)((double2)origin + direction * (budget / distance));
+            moved = math.distance((double2)origin, (double2)next);
+            if (moved > budget)
+            {
+                float2 outside = next;
+                next = origin;
+                moved = 0d;
+                while (true)
+                {
+                    float2 middle = math.lerp(next, outside, 0.5f);
+                    if (math.all(middle == next) || math.all(middle == outside))
+                    {
+                        break;
+                    }
+                    double candidateDistance = math.distance((double2)origin, (double2)middle);
+                    if (candidateDistance <= budget)
+                    {
+                        next = middle;
+                        moved = candidateDistance;
+                    }
+                    else
+                    {
+                        outside = middle;
+                    }
+                }
+            }
+            return next;
         }
     }
 }

@@ -17,10 +17,15 @@ internal sealed class GameSnapshotArchive
     private readonly BinaryWriter _writer;
     private readonly Func<Entity, Entity> _remap;
 
-    public GameSnapshotArchive(BinaryReader reader) => _reader = reader;
+    public GameSnapshotArchive(BinaryReader reader, ushort schemaVersion = GameWorldBinarySnapshot.CurrentSchemaVersion)
+    {
+        _reader = reader;
+        SchemaVersion = schemaVersion;
+    }
     public GameSnapshotArchive(BinaryWriter writer) => _writer = writer;
     public GameSnapshotArchive(Func<Entity, Entity> remap) => _remap = remap;
 
+    public ushort SchemaVersion { get; } = GameWorldBinarySnapshot.CurrentSchemaVersion;
     public bool Reading => _reader != null;
 
     public void Value(ref byte value)

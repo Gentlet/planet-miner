@@ -104,6 +104,12 @@ internal static class GameDroneLegacyJson
             var fields = new List<JsonProperty>();
             foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
             {
+                // 형식 3의 드론 이동 기록에는 미반영 이동 거리와 해당 구간 식별자가 없다.
+                if (type == typeof(DroneMovementState) &&
+                    (field.Name == nameof(DroneMovementState.PendingDistance) || field.Name == nameof(DroneMovementState.PendingLeg)))
+                {
+                    continue;
+                }
                 var property = CreateProperty(field, MemberSerialization.Fields);
                 property.Required = field.FieldType == typeof(Entity) ? Required.AllowNull : Required.Always;
                 fields.Add(property);
