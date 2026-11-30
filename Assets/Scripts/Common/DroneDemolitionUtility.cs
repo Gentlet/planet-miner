@@ -156,7 +156,7 @@ public static class DroneDemolitionUtility
     internal static bool IsStoppedBeltItem(EntityManager manager, Entity building, Entity item)
     {
         return manager.HasComponent<BeltComponent>(building) &&
-            manager.HasComponent<BeltMovementState>(item) &&
+            manager.HasComponent<BeltMovementState>(item) && manager.IsComponentEnabled<BeltMovementState>(item) &&
             manager.HasComponent<GridPosition>(item) && manager.HasComponent<ItemIdentity>(item) &&
             math.all(manager.GetComponentData<GridPosition>(building).Value ==
                 manager.GetComponentData<GridPosition>(item).Value) &&
