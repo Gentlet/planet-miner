@@ -20,6 +20,7 @@ public partial struct DroneStationLifecycleApplySystem : ISystem
     private EntityQueryMask _stationMask;
     private EntityQueryMask _workerMask;
     private DroneStationEligibility _eligibility;
+    private DroneRefundActivationSpace _refundActivationSpace;
 
     public void OnCreate(ref SystemState state)
     {
@@ -32,6 +33,7 @@ public partial struct DroneStationLifecycleApplySystem : ISystem
         _candidates = DroneSchedulingUtility.GetOrCreateCandidates(state.EntityManager);
         DroneStationEligibility.CreateMasks(ref state, out _stationMask, out _workerMask);
         _eligibility = DroneStationEligibility.Create(ref state, _stationMask, _workerMask);
+        _refundActivationSpace = new DroneRefundActivationSpace(ref state);
         state.RequireForUpdate<PrefabDatabaseReady>();
         state.RequireForUpdate<DroneBatteryConfig>();
         state.RequireForUpdate<ItemRegistry>();
@@ -52,6 +54,13 @@ public partial struct DroneStationLifecycleApplySystem : ISystem
         }
         if (_requests.IsEmptyIgnoreFilter) return;
         Entity dronePrefab = _droneDatabase.GetSingleton<DronePrefab>().Prefab;
+        var blockedRefunds = new NativeHashSet<Entity>(4, Allocator.TempJob);
+        if (_refundActivationSpace.HasRequests)
+        {
+            // 선회수 배정 Publish가 방금 확보한 슬롯도 자동 출고의 전량 수납 판단에 포함한다.
+            _refundActivationSpace.CollectBlocked(state.EntityManager, SystemAPI.GetSingletonEntity<ItemRegistry>(),
+                state.EntityManager.GetBuffer<DroneTaskPendingPublicationElement>(_candidates, true), blockedRefunds);
+        }
         var requests = _requests.ToEntityListAsync(Allocator.TempJob, state.Dependency, out var requestsReady);
         var pending = _pending.ToEntityListAsync(Allocator.TempJob, state.Dependency, out var pendingReady);
         var actions = _actions.ToEntityListAsync(Allocator.TempJob, state.Dependency, out var actionsReady);
@@ -61,6 +70,8 @@ public partial struct DroneStationLifecycleApplySystem : ISystem
         {
             Requests = requests.AsDeferredJobArray(), PendingOwners = pending.AsDeferredJobArray(), Actions = actions.AsDeferredJobArray(),
             RequestLookup = SystemAPI.GetComponentLookup<DroneStationRequest>(true),
+            Automatic = SystemAPI.GetComponentLookup<DroneAutomaticStationRequest>(true),
+            BlockedRefunds = blockedRefunds,
             Decisions = SystemAPI.GetComponentLookup<DroneStationDecision>(true),
             PendingLookup = SystemAPI.GetBufferLookup<DroneTaskPendingPublicationElement>(true),
             TransportPendingLookup = SystemAPI.GetBufferLookup<DroneTransportPendingReservationElement>(true),
@@ -75,7 +86,8 @@ public partial struct DroneStationLifecycleApplySystem : ISystem
             MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemTypeEnum.Drone),
             DronePrefab = dronePrefab, ECB = owner.CreateCommandBuffer()
         }.Schedule(JobHandle.CombineDependencies(state.Dependency, dependency));
-        state.Dependency = JobHandle.CombineDependencies(requests.Dispose(handle), pending.Dispose(handle), actions.Dispose(handle));
+        var requestCleanup = JobHandle.CombineDependencies(requests.Dispose(handle), pending.Dispose(handle), actions.Dispose(handle));
+        state.Dependency = JobHandle.CombineDependencies(requestCleanup, blockedRefunds.Dispose(handle));
         owner.AddJobHandleForProducer(handle);
 
     }
@@ -110,6 +122,8 @@ internal struct DroneStationLifecycleApplyJob : IJob
     [ReadOnly] public NativeArray<Entity> PendingOwners;
     [ReadOnly] public NativeArray<Entity> Actions;
     [ReadOnly] public ComponentLookup<DroneStationRequest> RequestLookup;
+    [ReadOnly] public ComponentLookup<DroneAutomaticStationRequest> Automatic;
+    [ReadOnly] public NativeHashSet<Entity> BlockedRefunds;
     [ReadOnly] public ComponentLookup<DroneStationDecision> Decisions;
     [ReadOnly] public BufferLookup<DroneTaskPendingPublicationElement> PendingLookup;
     [ReadOnly] public BufferLookup<DroneTransportPendingReservationElement> TransportPendingLookup;
@@ -146,6 +160,12 @@ internal struct DroneStationLifecycleApplyJob : IJob
             {
                 bool relocationRequest = decision.IsRelocationRequest;
                 status = Eligibility.Validate(request, MaximumCharge, decision.IsAutomaticRequest || relocationRequest, relocationRequest);
+                if (status == DroneStationRequestStatus.Applied &&
+                    (request.Operation is DroneStationOperation.Activate or DroneStationOperation.ActivateStored) &&
+                    Automatic.TryGetComponent(record.Entity, out var automatic) && BlockedRefunds.Contains(automatic.DemandTask))
+                {
+                    status = DroneStationRequestStatus.Busy;
+                }
                 if (status == DroneStationRequestStatus.Applied && busy.Contains(request.Drone))
                 {
                     status = DroneStationRequestStatus.Busy;

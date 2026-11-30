@@ -18,7 +18,7 @@ public partial struct DroneTaskReservationSystem : ISystem
     private EntityQuery _capacity;
     private EntityQuery _refundConfig;
     private EntityQuery _destinationClaims;
-    private EntityQuery _demolitions, _automaticRequests, _storages, _networks;
+    private DroneRefundActivationSpace _refundActivationSpace;
     private EntityQuery _transportOwners;
     private ComponentLookup<DroneTransportRequirement> _requirements;
     private ComponentLookup<DroneTransportProgress> _progress;
@@ -35,11 +35,7 @@ public partial struct DroneTaskReservationSystem : ISystem
         _capacity = state.GetEntityQuery(ComponentType.ReadOnly<DroneCapacityState>());
         _refundConfig = state.GetEntityQuery(ComponentType.ReadOnly<BuildingConstructionMaterialElement>());
         _destinationClaims = state.GetEntityQuery(ComponentType.ReadWrite<DroneStationReservedSlotElement>());
-        _demolitions = state.GetEntityQuery(ComponentType.ReadOnly<DroneDemolitionProgress>());
-        _automaticRequests = state.GetEntityQuery(ComponentType.ReadOnly<DroneStationRequest>(), ComponentType.ReadOnly<DroneAutomaticStationRequest>());
-        _storages = state.GetEntityQuery(ComponentType.ReadOnly<BuildingIdentity>(), ComponentType.ReadOnly<Storage>(),
-            ComponentType.ReadOnly<StorageSlotElement>(), ComponentType.ReadOnly<GridPosition>());
-        _networks = state.GetEntityQuery(ComponentType.ReadOnly<DroneStation>(), ComponentType.ReadOnly<DroneStationNetworkDecision>());
+        _refundActivationSpace = new DroneRefundActivationSpace(ref state);
         _transportOwners = state.GetEntityQuery(ComponentType.ReadWrite<DroneTransportReservation>());
         _requirements = state.GetComponentLookup<DroneTransportRequirement>(true);
         _progress = state.GetComponentLookup<DroneTransportProgress>(false);
@@ -110,41 +106,11 @@ public partial struct DroneTaskReservationSystem : ISystem
     {
         var blocks = manager.GetBuffer<DroneDemolitionActivationBlockElement>(_candidates);
         blocks.Clear();
-        if (_demolitions.IsEmptyIgnoreFilter || _automaticRequests.IsEmptyIgnoreFilter) return;
-
-        using var requests = _automaticRequests.ToComponentDataArray<DroneAutomaticStationRequest>(Allocator.Temp);
-        using var roots = new NativeHashSet<Entity>(4, Allocator.Temp);
-        foreach (var request in requests)
-        {
-            Entity root = request.DemandTask;
-            if (!manager.HasComponent<DroneDemolitionProgress>(root)) continue;
-            var progress = manager.GetComponentData<DroneDemolitionProgress>(root);
-            if (!progress.AwaitingSpace && progress.AssignedWorkers == 0 && progress.RequiredWorkers > 0) roots.Add(root);
-        }
-        // 이 틱에 이미 배정된 작업은 기존 Activation Reservation이 배정 기록으로 직접 제외한다.
-        foreach (var publication in selected)
-        {
-            if (publication.Quantity > 0) roots.Remove(publication.Candidate.Task);
-        }
-        if (roots.IsEmpty) return;
-
-        using var stations = _networks.ToComponentDataArray<DroneStationNetworkDecision>(Allocator.Temp);
-        using var stores = _storages.ToEntityArray(Allocator.Temp);
-        using var storagesByNetwork = new StorageCandidatesByNetwork(manager, stores);
-        using var bounds = new NativeParallelMultiHashMap<Entity, DroneStationActivityBounds>(math.max(1, stations.Length), Allocator.Temp);
-        Entity config = _refundConfig.IsEmptyIgnoreFilter ? Entity.Null : _refundConfig.GetSingletonEntity();
-        foreach (Entity root in roots)
-        {
-            if (!DroneDemolitionUtility.TryGetDemolitionWork(manager, root, out var task)) continue;
-            using var costs = DroneDemolitionUtility.ReadRefunds(manager, root, task, config);
-            if (costs.IsEmpty) continue;
-            using var destinations = DroneTaskNetworkUtility.ReadDemolitionDestinations(manager, task, stations,
-                storagesByNetwork, bounds, DroneStationRelocationUtility.IsStationDemolition(manager, task));
-            if (!DroneDemolitionStorageUtility.CanFitRefund(manager, registry, destinations, costs, 0, costs[0].Quantity))
-            {
-                blocks.Add(new DroneDemolitionActivationBlockElement { Task = root });
-            }
-        }
+        if (!_refundActivationSpace.HasRequests) return;
+        using var blocked = new NativeHashSet<Entity>(4, Allocator.Temp);
+        _refundActivationSpace.CollectBlocked(manager, registry, selected, blocked);
+        foreach (Entity root in blocked)
+            blocks.Add(new DroneDemolitionActivationBlockElement { Task = root });
     }
 
     private void SelectNewCandidates(EntityManager manager, Entity registry, int carryingCapacity,
