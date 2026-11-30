@@ -124,7 +124,6 @@
                     <xs:element name="Features" type="BuildingFeatures" />
                   </xs:sequence>
                   <xs:attribute name="buildingId" type="PositiveInt" use="required" />
-                  <xs:attribute name="tier" type="PositiveInt" use="required" />
                   <xs:attribute name="displayName" type="xs:string" use="required" />
                   <xs:attribute name="textureResourcePath" type="xs:string" use="required" />
                   <xs:attribute name="cornerTextureResourcePath" type="xs:string" use="optional" />

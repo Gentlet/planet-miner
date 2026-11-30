@@ -150,7 +150,6 @@ internal static partial class Program
         foreach (var row in table.Element("Buildings")!.Elements("Building"))
         {
             int id = ReadId(row, "buildingId", BuildingCategory);
-            int tier = (int)row.Attribute("tier")!;
             string name = (string)row.Attribute("displayName")!;
             int researchId = (int)row.Attribute("requiredResearchId")!;
             if (string.IsNullOrWhiteSpace(name) || Encoding.UTF8.GetByteCount(name) > DisplayNameCapacity)
@@ -168,15 +167,14 @@ internal static partial class Program
             var features = ReadBuildingFeatures(featureTable, items, fluids, width, height);
             if ((string?)featureTable.Element("Placement")?.Attribute("mode") == "BootstrapOnly")
             {
-                if (tier != 1 || !features.ContainsKey("itemStorage") || !features.ContainsKey("droneStation") ||
+                if (!features.ContainsKey("itemStorage") || !features.ContainsKey("droneStation") ||
                     (bool?)featureTable.Element("Placement")?.Attribute("indestructible") != true)
-                    throw Invalid(row, "BootstrapOnly requires tier 1, ItemStorage, DroneStation, and indestructible=true.");
+                    throw Invalid(row, "BootstrapOnly requires ItemStorage, DroneStation, and indestructible=true.");
                 bootstrapCount++;
             }
             var definition = new Dictionary<string, object>
             {
                 ["buildingId"] = id,
-                ["tier"] = tier,
                 ["displayName"] = name,
                 ["textureResourcePath"] = ReadTextureResourcePath(row, id),
                 ["isUnlockedByDefault"] = (bool)row.Attribute("isUnlockedByDefault")!,
