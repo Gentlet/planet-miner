@@ -34,6 +34,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
         {
             CandidateOwner = _candidates, Stations = stations,
             Candidates = SystemAPI.GetBufferLookup<DroneStationRelocationCandidateElement>(true),
+            TransitionIntents = SystemAPI.GetBufferLookup<DroneStationRelocationIntentElement>(true),
             Preparations = SystemAPI.GetComponentLookup<PreparingStationDemolition>(),
             Members = SystemAPI.GetBufferLookup<DroneStationRelocationMemberElement>(),
             Reserved = SystemAPI.GetBufferLookup<DroneStationReservedSlotElement>(),
@@ -46,6 +47,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             Items = SystemAPI.GetBufferLookup<StorageSlotElement>(true),
             Batteries = SystemAPI.GetComponentLookup<DroneBatteryState>(true),
             Workers = SystemAPI.GetComponentLookup<DroneWorker>(true), Transforms = SystemAPI.GetComponentLookup<LocalTransform>(true),
+            Movements = SystemAPI.GetComponentLookup<DroneMovementDecision>(true),
             Maximum = SystemAPI.GetSingleton<DroneBatteryConfig>().MaximumCharge,
             MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemTypeEnum.Drone),
             Rate = SystemAPI.GetSingleton<DroneMovementConfig>().EnergyPerDistance, ECB = end.CreateCommandBuffer()
@@ -70,6 +72,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             public Entity Station;
             public int Capacity;
             public int NextSlot;
+            public int EndSlot;
             public bool SameNetwork;
         }
 
@@ -80,6 +83,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
         }
         [ReadOnly] public NativeArray<Entity> Stations;
         [ReadOnly] public BufferLookup<DroneStationRelocationCandidateElement> Candidates;
+        [ReadOnly] public BufferLookup<DroneStationRelocationIntentElement> TransitionIntents;
         public ComponentLookup<PreparingStationDemolition> Preparations;
         public BufferLookup<DroneStationRelocationMemberElement> Members;
         public BufferLookup<DroneStationReservedSlotElement> Reserved;
@@ -96,6 +100,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
         [ReadOnly] public ComponentLookup<DroneWorker> Workers;
         [ReadOnly] public ComponentLookup<DroneBatteryState> Batteries;
         [ReadOnly] public ComponentLookup<LocalTransform> Transforms;
+        [ReadOnly] public ComponentLookup<DroneMovementDecision> Movements;
         public float Maximum, Rate;
         public int MaximumStack;
         public EntityCommandBuffer ECB;
@@ -128,19 +133,48 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
                 {
                     foreach (var candidate in members)
                     {
-                        var old = roster[candidate.MemberIndex];
-                        if (Reserved.TryGetBuffer(old.Destination, out var reservations) &&
-                            DroneStationRelocationUtility.ReservedSlot(reservations, seed.Task, candidate.MemberIndex) == old.SlotIndex)
-                        {
-                            previousReservations.Add(new SlotReservationPlan
-                                { Member = candidate, Destination = old.Destination, Slot = old.SlotIndex });
-                            DroneStationRelocationUtility.ReleaseSlots(reservations, seed.Task, candidate.MemberIndex);
-                        }
+                        ReleasePreviousClaim(candidate, roster[candidate.MemberIndex], previousReservations);
                     }
                 }
                 using var plans = new NativeList<SlotReservationPlan>(Allocator.Temp);
                 using var flights = new NativeList<DroneFlightStation>(Allocator.Temp);
-                if (!TryBuildCompleteActorSlotPlan(members, flights, plans))
+                bool matched = TryBuildCompleteActorSlotPlan(members, flights, plans, 0);
+                if (!matched && replan)
+                {
+                    // 기존 멤버 예약을 그대로 둔 배치가 실패했을 때만 같은 코호트의 이동 중인 멤버를 교환한다.
+                    using var fallback = new NativeList<DroneStationRelocationCandidateElement>(Allocator.Temp);
+                    for (int index = 0; index < roster.Length; index++)
+                    {
+                        var member = roster[index];
+                        if (member.Finished || member.Request != Entity.Null ||
+                            member.Stage != DroneStationRelocationStageEnum.Travelling ||
+                            Preparations.HasComponent(member.Destination) || Pending.HasComponent(member.Destination) ||
+                            !Movements.TryGetComponent(member.Drone, out var movement) ||
+                            movement.Purpose != DroneFlightPurposeEnum.StationRelocation ||
+                            movement.RelocationDestination == Entity.Null)
+                            continue;
+                        bool changing = false;
+                        foreach (var candidate in members)
+                            changing |= candidate.MemberIndex == index;
+                        foreach (var intent in TransitionIntents[CandidateOwner])
+                            changing |= intent.Task == seed.Task && intent.MemberIndex == index;
+                        if (changing) continue;
+                        var flexible = new DroneStationRelocationCandidateElement
+                        {
+                            Source = member.Source, Task = seed.Task, Drone = member.Drone, MemberIndex = index,
+                            SourceSlotIndex = member.SourceSlotIndex, Replan = true
+                        };
+                        if (ReleasePreviousClaim(flexible, member, previousReservations))
+                            fallback.Add(flexible);
+                    }
+                    int retainedCount = fallback.Length;
+                    if (retainedCount > 0)
+                    {
+                        fallback.AddRange(members.AsArray());
+                        matched = TryBuildCompleteActorSlotPlan(fallback, flights, plans, retainedCount);
+                    }
+                }
+                if (!matched)
                 {
                     foreach (var previous in previousReservations)
                         Reserved[previous.Destination].Add(new DroneStationReservedSlotElement
@@ -179,15 +213,26 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             }
         }
 
+        private bool ReleasePreviousClaim(in DroneStationRelocationCandidateElement candidate,
+            in DroneStationRelocationMemberElement member, NativeList<SlotReservationPlan> previous)
+        {
+            if (!Reserved.TryGetBuffer(member.Destination, out var reservations)) return false;
+            int slot = DroneStationRelocationUtility.ReservedSlot(reservations, candidate.Task, candidate.MemberIndex);
+            if (slot < 0 || slot != member.SlotIndex) return false;
+            previous.Add(new SlotReservationPlan { Member = candidate, Destination = member.Destination, Slot = slot });
+            DroneStationRelocationUtility.ReleaseSlots(reservations, candidate.Task, candidate.MemberIndex);
+            return true;
+        }
+
         private bool TryBuildCompleteActorSlotPlan(NativeList<DroneStationRelocationCandidateElement> members,
-            NativeList<DroneFlightStation> flights, NativeList<SlotReservationPlan> plans)
+            NativeList<DroneFlightStation> flights, NativeList<SlotReservationPlan> plans, int retainedCount)
         {
             using var actors = new NativeList<DroneStationRelocationCandidateElement>(Allocator.Temp);
             foreach (var member in members) if (member.MemberIndex >= 0) actors.Add(member);
             if (actors.IsEmpty) return true;
             using var destinations = new NativeList<AvailableStation>(Stations.Length, Allocator.Temp);
             using var slots = new NativeList<AvailableSlot>(Allocator.Temp);
-            if (!ReadAvailableDestinations(actors[0].Source, actors.Length, destinations, slots)) return false;
+            if (!ReadAvailableDestinations(actors[0].Source, actors.Length, destinations, slots, retainedCount > 0)) return false;
             // 출고 재고는 앵커에서 완충으로 생성된다. 이미 출고된 멤버는 실제 위치·배터리로 첫 구간을 판단한다.
             using var origins = new NativeList<ActorRouteOrigin>(actors.Length, Allocator.Temp);
             foreach (var actor in actors)
@@ -210,8 +255,22 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             using var distances = new NativeHashMap<int2, float>(16, Allocator.Temp);
             BuildChargingStationsForCohort(flights, actors[0].Source, geometry);
             for (int i = 0; i < actorDestinations.Length; i++) actorDestinations[i] = -1;
+            var roster = Members[actors[0].Task];
+            // 기존 유효 수납처로 매칭을 시작해서 새 멤버를 수용하는 증가 경로에 필요한 멤버만 옮긴다.
+            for (int i = 0; i < retainedCount; i++)
+            {
+                Entity prior = roster[actors[i].MemberIndex].Destination;
+                for (int dest = 0; dest < destinations.Length; dest++)
+                {
+                    if (destinations[dest].Station != prior || occupancy[dest] >= destinations[dest].Capacity) continue;
+                    actorDestinations[i] = dest;
+                    occupancy[dest]++;
+                    break;
+                }
+                if (actorDestinations[i] < 0) return false;
+            }
             // 같은 정거장의 슬롯들은 도달 조건이 같다. 정거장이 가득 차면 배정된 드론의 대체 경로를 탐색한다.
-            for (int start = 0; start < actors.Length; start++)
+            for (int start = retainedCount; start < actors.Length; start++)
             {
                 for (int i = 0; i < parentActors.Length; i++) parentActors[i] = -1;
                 for (int i = 0; i < visitedActors.Length; i++) visitedActors[i] = 0;
@@ -271,10 +330,34 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             // 전원 매칭 뒤 실제 슬롯의 잔량을 한 개씩 배정한다.
             var availableStations = destinations.AsArray();
             var availableSlots = slots.AsArray();
+            using var retainedSlotStorage = new NativeArray<int>(retainedCount, Allocator.Temp);
+            var retainedSlots = retainedSlotStorage;
+            for (int i = 0; i < retainedCount; i++)
+            {
+                retainedSlots[i] = -1;
+                var old = roster[actors[i].MemberIndex];
+                var station = availableStations[actorDestinations[i]];
+                if (old.Destination != station.Station) continue;
+                for (int s = station.NextSlot; s < station.EndSlot; s++)
+                {
+                    var slot = availableSlots[s];
+                    if (slot.Index != old.SlotIndex || slot.Quantity <= 0) continue;
+                    retainedSlots[i] = slot.Index;
+                    slot.Quantity--;
+                    availableSlots[s] = slot;
+                    break;
+                }
+            }
             for (int i = 0; i < actors.Length; i++)
             {
                 int destinationIndex = actorDestinations[i];
                 var station = availableStations[destinationIndex];
+                if (i < retainedCount && retainedSlots[i] >= 0)
+                {
+                    plans.Add(new SlotReservationPlan { Member = actors[i], Destination = station.Station, Slot = retainedSlots[i] });
+                    continue;
+                }
+                while (availableSlots[station.NextSlot].Quantity == 0) station.NextSlot++;
                 var slot = availableSlots[station.NextSlot];
                 plans.Add(new SlotReservationPlan { Member = actors[i], Destination = station.Station, Slot = slot.Index });
                 slot.Quantity--;
@@ -289,7 +372,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
         }
 
         private bool ReadAvailableDestinations(Entity source, int actorCount, NativeList<AvailableStation> destinations,
-            NativeList<AvailableSlot> slots)
+            NativeList<AvailableSlot> slots, bool preserveExistingSlots)
         {
             bool hasSourceNetwork = Networks.TryGetComponent(source, out var sourceNetwork);
             int totalCapacity = 0;
@@ -302,18 +385,18 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
                 Reserved.TryGetBuffer(station, out var reservations);
                 int nextSlot = slots.Length;
                 int capacity = 0;
-                for (int slot = firstSlot; slot < slotCount && capacity < actorCount; slot++)
+                for (int slot = firstSlot; slot < slotCount && (capacity < actorCount || preserveExistingSlots); slot++)
                 {
-                    int quantity = math.min(actorCount - capacity,
+                    int quantity = math.min(preserveExistingSlots ? actorCount : actorCount - capacity,
                         StationStorageUtility.FreeDroneQuantity(storedItems[slot], reservations, slot, MaximumStack));
                     if (quantity <= 0) continue;
                     slots.Add(new AvailableSlot { Index = slot, Quantity = quantity });
-                    capacity += quantity;
+                    capacity += math.min(actorCount - capacity, quantity);
                 }
                 if (capacity == 0) continue;
                 destinations.Add(new AvailableStation
                 {
-                    Station = station, Capacity = capacity, NextSlot = nextSlot,
+                    Station = station, Capacity = capacity, NextSlot = nextSlot, EndSlot = slots.Length,
                     SameNetwork = hasSourceNetwork && Networks[station].RepresentativeStation == sourceNetwork.RepresentativeStation
                 });
                 totalCapacity += math.min(actorCount - totalCapacity, capacity);

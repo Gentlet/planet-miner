@@ -28,6 +28,8 @@ public partial struct DroneMovementExecutionSystem : ISystem
             Candidates = _candidates.GetSingletonEntity(),
             Invalidations = SystemAPI.GetBufferLookup<DroneTaskInvalidationDecisionElement>(true),
             ReturnReservations = SystemAPI.GetBufferLookup<DroneReturnReservationElement>(true),
+            Relocations = SystemAPI.GetComponentLookup<DroneStationRelocation>(true),
+            RelocationMembers = SystemAPI.GetBufferLookup<DroneStationRelocationMemberElement>(true),
             PostTransforms = SystemAPI.GetComponentLookup<PostTransformMatrix>(true)
         }.ScheduleParallel(state.Dependency);
     }
@@ -42,6 +44,8 @@ public partial struct DroneMovementExecutionSystem : ISystem
         public Entity Candidates;
         [ReadOnly] public BufferLookup<DroneTaskInvalidationDecisionElement> Invalidations;
         [ReadOnly] public BufferLookup<DroneReturnReservationElement> ReturnReservations;
+        [ReadOnly] public ComponentLookup<DroneStationRelocation> Relocations;
+        [ReadOnly] public BufferLookup<DroneStationRelocationMemberElement> RelocationMembers;
         [ReadOnly] public ComponentLookup<PostTransformMatrix> PostTransforms;
 
         private void Execute(Entity entity, in DroneWorker worker, in DroneWorkerAssignment link, in DroneMovementDecision decision,
@@ -51,6 +55,15 @@ public partial struct DroneMovementExecutionSystem : ISystem
         {
             if (!decision.Ready)
             {
+                return;
+            }
+            if (decision.RelocationDestination != Entity.Null &&
+                Relocations.TryGetComponent(entity, out var relocation) &&
+                RelocationMembers[relocation.Task][relocation.MemberIndex].Destination != decision.RelocationDestination)
+            {
+                movement = default;
+                result = default;
+                activity.Activity = DroneActivityKind.Idle;
                 return;
             }
             // 이번 틱 승인된 취소만 멈춘다. 다음 판단에서 빈 드론 재배차/화물 복구를 재개한다.

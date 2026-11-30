@@ -113,13 +113,14 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
                 bool destinationValid = DroneSchedulingUtility.IsStorage(manager, relocation.Destination) &&
                     DroneStationRelocationUtility.ReservedSlot(manager, relocation.Destination, task, index) == relocation.SlotIndex;
                 bool settledResult = relocation.Request != Entity.Null && manager.HasComponent<DroneStationResult>(relocation.Request);
-                if (!destinationValid && !settledResult && !(stopUnstarted && !relocation.DepartureCommitted))
+                PrepareActor(manager, index, relocation, stopUnstarted, destinationValid, maximum, config, flights, intents,
+                    out bool routeDisconnected);
+                if ((!destinationValid || routeDisconnected) && !settledResult && !(stopUnstarted && !relocation.DepartureCommitted))
                     proposals.Add(new DroneStationRelocationCandidateElement
                     {
                         Source = relocation.Source, Task = task, Drone = relocation.Drone, Replan = true,
                         MemberIndex = index, SourceSlotIndex = relocation.SourceSlotIndex
                     });
-                PrepareActor(manager, index, relocation, stopUnstarted, destinationValid, maximum, config, flights, intents);
             }
         }
         var proposalValues = proposals.AsArray();
@@ -164,8 +165,10 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
 
     private static void PrepareActor(EntityManager manager, int memberIndex, in DroneStationRelocationMemberElement relocation,
         bool stopUnstarted, bool destinationValid, float maximum, in DroneMovementConfig config,
-        NativeList<DroneFlightStation> allFlights, NativeList<DroneStationRelocationIntentElement> intents)
+        NativeList<DroneFlightStation> allFlights, NativeList<DroneStationRelocationIntentElement> intents,
+        out bool routeDisconnected)
     {
+        routeDisconnected = false;
         Entity drone = relocation.Drone;
         bool hasDocked = manager.HasComponent<DroneDocked>(drone);
         Entity dockedStation = hasDocked ? manager.GetComponentData<DroneDocked>(drone).Station : Entity.Null;
@@ -276,10 +279,15 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
                 manager.SetComponentData(drone, new DroneMovementDecision
                 {
                     Ready = true, ClearFailure = true, Purpose = DroneFlightPurposeEnum.StationRelocation,
-                    Target = plan.NextPosition, Station = plan.ChargingStation == Entity.Null ? relocation.Destination : plan.ChargingStation
+                    Target = plan.NextPosition, Station = plan.ChargingStation == Entity.Null ? relocation.Destination : plan.ChargingStation,
+                    RelocationDestination = relocation.Destination
                 });
                 return;
             }
+            // 현재 잔량만 모자라면 기존 충전 경유를 유지한다. 완충해도 닿지 않는 목적지만 재계획한다.
+            routeDisconnected = charge >= maximum ||
+                DroneFlightPlanningUtility.Plan(position, goal, maximum, maximum, config.EnergyPerDistance, flights).Status !=
+                DroneRouteEvaluationStatusEnum.Reachable;
         }
         // 목적지 예약이 없는 재계획 중에도 방전된 수행자는 비상 귀환해 충전할 수 있다.
         if (charge > 0f)
@@ -295,7 +303,8 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
                 {
                     Ready = true, ClearFailure = true, Purpose = DroneFlightPurposeEnum.StationRelocation,
                     Target = returnPlan.NextPosition,
-                    Station = returnPlan.ChargingStation == Entity.Null ? flights[fallback].Entity : returnPlan.ChargingStation
+                    Station = returnPlan.ChargingStation == Entity.Null ? flights[fallback].Entity : returnPlan.ChargingStation,
+                    RelocationDestination = relocation.Destination
                 });
         }
         else
