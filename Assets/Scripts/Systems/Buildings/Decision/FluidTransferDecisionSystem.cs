@@ -51,10 +51,12 @@ public partial class FluidTransferDecisionSystem : SystemBase
             }
             var config = EntityManager.GetComponentData<FluidBuilding>(building).Config;
             if (config.Role == FluidBuildingRole.Pump &&
-                FluidPumpConnectionUtility.TryGetNetworks(state, building, out var source, out var target, out ulong order))
+                FluidPumpConnectionUtility.TryGetNetworks(EntityManager, state, building, out var source, out var target, out ulong order))
             {
                 double seconds = PowerFrameUtility.GetPoweredDeltaTime(building, elapsed, demands, supplies);
-                decision.Add(decision.GetOrAddNetwork(source), decision.GetOrAddNetwork(target), config.MaximumTransferPerSecond * seconds, order);
+                int sourceIndex = decision.GetOrAddNetwork(source);
+                int targetIndex = decision.GetOrAddNetwork(target);
+                decision.Add(sourceIndex, targetIndex, config.MaximumTransferPerSecond * seconds, order);
             }
             else if (config.Role == FluidBuildingRole.WaterIntake)
             {
@@ -117,13 +119,13 @@ public partial class FluidTransferDecisionSystem : SystemBase
         }
     }
 
-    private static Dictionary<FluidNetwork, ulong> ReadConnectedNetworks(FluidNetworkWorldState state,
+    private Dictionary<FluidNetwork, ulong> ReadConnectedNetworks(FluidNetworkWorldState state,
         List<FluidBuildingConnection> connections)
     {
         var networks = new Dictionary<FluidNetwork, ulong>();
         foreach (var connection in connections)
         {
-            if (state.Topology.NetworkByBuilding.TryGetValue(connection.Storage, out var network) && !network.ExceedsSpan &&
+            if (FluidTransferEndpointUtility.TryGetConnectedNetwork(EntityManager, state, connection.Storage, out var network) &&
                 (!networks.TryGetValue(network, out ulong previous) || connection.Order < previous))
             {
                 networks[network] = connection.Order;

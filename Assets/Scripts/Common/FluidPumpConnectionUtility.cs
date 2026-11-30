@@ -3,7 +3,7 @@ using Unity.Entities;
 
 internal static class FluidPumpConnectionUtility
 {
-    internal static bool TryGetNetworks(FluidNetworkWorldState state, Entity pump,
+    internal static bool TryGetNetworks(EntityManager manager, FluidNetworkWorldState state, Entity pump,
         out FluidNetwork source, out FluidNetwork target, out ulong outletOrder)
     {
         source = null;
@@ -11,13 +11,13 @@ internal static class FluidPumpConnectionUtility
         outletOrder = 0;
         if (!state.ConnectionsByBuilding.TryGetValue(pump, out var connections) ||
             !TryGetEnds(connections, out var input, out var output) ||
-            !state.Topology.NetworkByBuilding.TryGetValue(input.Storage, out source) ||
-            !state.Topology.NetworkByBuilding.TryGetValue(output.Storage, out target))
+            !FluidTransferEndpointUtility.TryGetConnectedNetwork(manager, state, input.Storage, out source) ||
+            !FluidTransferEndpointUtility.TryGetConnectedNetwork(manager, state, output.Storage, out target))
         {
             return false;
         }
         outletOrder = output.Order;
-        return source != target && !source.ExceedsSpan && !target.ExceedsSpan;
+        return source != target;
     }
 
     internal static bool TryGetEnds(List<FluidBuildingConnection> connections, out FluidBuildingConnection input,

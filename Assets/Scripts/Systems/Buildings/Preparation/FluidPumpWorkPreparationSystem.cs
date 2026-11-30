@@ -29,9 +29,8 @@ public partial class FluidPumpWorkPreparationSystem : SystemBase
         using var pumps = _pumps.ToEntityArray(Allocator.Temp);
         foreach (Entity pump in pumps)
         {
-            var config = EntityManager.GetComponentData<FluidBuilding>(pump).Config;
             bool canTransfer = networkState != null && !EntityManager.HasComponent<PendingBuildingDemolition>(pump) &&
-                FluidPumpConnectionUtility.TryGetNetworks(networkState, pump, out var source, out var target, out _) &&
+                FluidPumpConnectionUtility.TryGetNetworks(EntityManager, networkState, pump, out var source, out var target, out _) &&
                 source.Amount > 0 && target.Amount < target.Capacity && (target.Amount == 0 || target.FluidId == source.FluidId);
             EntityManager.SetComponentData(pump, new FluidPumpWorkPreparation { CanTransfer = canTransfer });
         }

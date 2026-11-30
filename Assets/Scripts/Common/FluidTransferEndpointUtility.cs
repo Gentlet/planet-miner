@@ -2,6 +2,15 @@ using Unity.Entities;
 
 internal static class FluidTransferEndpointUtility
 {
+    internal static bool TryGetConnectedNetwork(EntityManager manager, FluidNetworkWorldState state, Entity storage,
+        out FluidNetwork network)
+    {
+        // 철거 대기 여부는 실제로 맞닿은 설비의 자격이다. 같은 망의 다른 접속과 공동 잔량은 그대로 유지한다.
+        network = null;
+        return !manager.HasComponent<PendingBuildingDemolition>(storage) &&
+            state.Topology.NetworkByBuilding.TryGetValue(storage, out network) && !network.ExceedsSpan;
+    }
+
     internal static bool TryRead(EntityManager manager, FluidNetworkWorldState state, in FluidTransferEndpoint endpoint,
         out int fluidId, out double amount)
     {
