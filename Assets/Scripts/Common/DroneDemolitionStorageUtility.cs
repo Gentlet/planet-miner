@@ -232,10 +232,12 @@ internal static class DroneDemolitionStorageUtility
         return false;
     }
 
-    internal static bool TestPickupRoute(EntityManager manager, Entity registry, in DroneTaskCandidateDecisionElement candidate,
-        int quantity, ref DroneDemolitionUtility.RefundFlightReadContext flightReads)
+    internal static bool CheckPickupRouteWithTemporarySlotClaim(EntityManager manager, Entity registry, in DroneLogisticsTask task,
+        in DroneTaskCandidateDecisionElement candidate, int quantity, ref DroneDemolitionUtility.RefundFlightReadContext flightReads)
     {
         Entity destination = candidate.Destination;
+        if (task.DemolitionRoot == Entity.Null || !manager.HasComponent<DroneStation>(destination))
+            return true;
         if (!TryReserve(manager, destination, registry, candidate.Task, candidate.Worker, candidate.ItemType, quantity, false, out _))
             return false;
 

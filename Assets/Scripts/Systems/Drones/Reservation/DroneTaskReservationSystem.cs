@@ -252,7 +252,8 @@ public partial struct DroneTaskReservationSystem : ISystem
                     }
                     else if (otherHead < 0 || PreferNonSupplyCandidate(manager, task, candidate, candidates[otherHead]))
                     {
-                        if (!CanReservePickupRoute(manager, registry, task, candidate, quantity, ref flightReads)) continue;
+                        if (!DroneDemolitionStorageUtility.CheckPickupRouteWithTemporarySlotClaim(
+                                manager, registry, task, candidate, quantity, ref flightReads)) continue;
                         otherHead = c;
                         otherQuantity = quantity;
                     }
@@ -277,15 +278,14 @@ public partial struct DroneTaskReservationSystem : ISystem
                 {
                     using var costs = DroneDemolitionUtility.ReadRefunds(manager, chosen.Task, chosenTask, config);
                     using var crew = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
-                    bool selectedCrew;
                     if (costs.IsEmpty)
                     {
                         crew.Add(chosen);
                         usedWorkers.Add(worker);
-                        selectedCrew = true;
                     }
                     else
                     {
+                        using var earlierCrews = new NativeHashSet<Entity>(4, Allocator.Temp);
                         using var available = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
                         using var canJoin = new NativeHashMap<Entity, bool>(8, Allocator.Temp);
                         foreach (var member in candidates)
@@ -294,22 +294,31 @@ public partial struct DroneTaskReservationSystem : ISystem
                             if (!canJoin.TryGetValue(member.Worker, out bool eligible))
                             {
                                 eligible = !PrefersEarlierWork(manager, candidates, member, registry, carryingCapacity,
-                                    claimedTargets, rejectedCrews, remainingTransport, ref flightReads);
+                                    claimedTargets, rejectedCrews, remainingTransport, ref flightReads, earlierCrews);
                                 canJoin.Add(member.Worker, eligible);
                             }
                             if (eligible) available.Add(member);
                         }
                         using var bounds = new RefundSearchBounds(Allocator.Temp);
-                        selectedCrew = TryReserveRefundCrew(manager, registry, carryingCapacity, chosen.Task, available,
-                            costs, 0, costs[0].Quantity, 0, usedWorkers, crew, bounds, ref flightReads);
-                    }
-                    if (!selectedCrew)
-                    {
-                        // 전량 배정이 어려운 철거는 남은 후보의 일반 배차를 막지 않는다.
-                        rejectedCrews.Add(chosen.Task);
-                        visitedWorkers.Remove(worker);
-                        w--;
-                        continue;
+                        if (!TryReserveRefundCrew(manager, registry, carryingCapacity, chosen.Task, available,
+                                costs, 0, costs[0].Quantity, 0, usedWorkers, crew, bounds, ref flightReads))
+                        {
+                            // 앞선 철거가 남은 수행자 전원을 써도 성립하지 않을 때만 우선권을 해제한다.
+                            // 가능한 선행 작업은 원래 순서에 배정하도록 시험 확보한 슬롯을 모두 반환한다.
+                            bool releasedPriority = false;
+                            foreach (Entity earlier in earlierCrews)
+                            {
+                                if (ProbeRefundCrewWithTemporaryClaims(manager, registry, carryingCapacity, config, earlier,
+                                        candidates, usedWorkers, ref flightReads)) continue;
+                                rejectedCrews.Add(earlier);
+                                releasedPriority = true;
+                            }
+                            if (!releasedPriority)
+                                rejectedCrews.Add(chosen.Task);
+                            visitedWorkers.Remove(worker);
+                            w--;
+                            continue;
+                        }
                     }
 
                     claimedTargets.Add(chosenTask.Target);
@@ -416,15 +425,10 @@ public partial struct DroneTaskReservationSystem : ISystem
             DroneSchedulingUtility.ComparePlacement(manager, candidate.Destination, previous.Destination) < 0);
     }
 
-    private static bool CanReservePickupRoute(EntityManager manager, Entity registry, in DroneLogisticsTask task,
-        in DroneTaskCandidateDecisionElement candidate, int quantity, ref DroneDemolitionUtility.RefundFlightReadContext flightReads) =>
-        task.DemolitionRoot == Entity.Null || !manager.HasComponent<DroneStation>(candidate.Destination) ||
-        DroneDemolitionStorageUtility.TestPickupRoute(manager, registry, candidate, quantity, ref flightReads);
-
     private static bool PrefersEarlierWork(EntityManager manager, NativeList<DroneTaskCandidateDecisionElement> candidates,
         in DroneTaskCandidateDecisionElement member, Entity registry, int capacity, NativeHashSet<Entity> claimed,
         NativeHashSet<Entity> rejectedCrews, NativeHashMap<Entity, int> remainingTransport,
-        ref DroneDemolitionUtility.RefundFlightReadContext flightReads)
+        ref DroneDemolitionUtility.RefundFlightReadContext flightReads, NativeHashSet<Entity> earlierCrews)
     {
         Entity supplyHead = Entity.Null;
         foreach (var candidate in candidates)
@@ -442,17 +446,51 @@ public partial struct DroneTaskReservationSystem : ISystem
                 ? DroneDemolitionUtility.CandidateQuantity(manager, candidate, registry, capacity)
                 : DroneSchedulingUtility.CandidateQuantity(manager, candidate, registry, capacity);
             if (limited) quantity = math.min(quantity, remaining);
-            if (quantity <= 0 || !CanReservePickupRoute(manager, registry, task, candidate, quantity, ref flightReads)) continue;
+            if (quantity <= 0 || !DroneDemolitionStorageUtility.CheckPickupRouteWithTemporarySlotClaim(
+                    manager, registry, task, candidate, quantity, ref flightReads)) continue;
             if (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply)
             {
                 if (DroneSchedulingUtility.EarlierTask(manager, candidate.Task, supplyHead)) supplyHead = candidate.Task;
             }
             else
             {
+                if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
+                    earlierCrews.Add(candidate.Task);
                 return true;
             }
         }
         return supplyHead != Entity.Null && DroneSchedulingUtility.EarlierTask(manager, supplyHead, member.Task);
+    }
+
+    private static bool ProbeRefundCrewWithTemporaryClaims(EntityManager manager, Entity registry, int capacity,
+        Entity config, Entity root, NativeList<DroneTaskCandidateDecisionElement> candidates, NativeHashSet<Entity> usedWorkers,
+        ref DroneDemolitionUtility.RefundFlightReadContext flightReads)
+    {
+        var task = manager.GetComponentData<DroneLogisticsTask>(root);
+        using var costs = DroneDemolitionUtility.ReadRefunds(manager, root, task, config);
+        if (costs.IsEmpty) return true;
+        using var available = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Task == root && !usedWorkers.Contains(candidate.Worker))
+                available.Add(candidate);
+        }
+        using var crew = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
+        using var bounds = new RefundSearchBounds(Allocator.Temp);
+        try
+        {
+            return TryReserveRefundCrew(manager, registry, capacity, root, available, costs, 0, costs[0].Quantity,
+                0, usedWorkers, crew, bounds, ref flightReads);
+        }
+        finally
+        {
+            foreach (var member in crew)
+            {
+                DroneDemolitionStorageUtility.ResizeClaim(manager, member.Destination, member.Worker, 0);
+                flightReads.RefreshDockAvailability(manager, member.Destination);
+                usedWorkers.Remove(member.Worker);
+            }
+        }
     }
 
     // 분기마다 현재 남은 후보를 다시 모으되, 같은 집결 탐색 안에서는 작업 메모리를 재사용한다.
