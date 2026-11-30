@@ -44,7 +44,7 @@ public static class ItemLifecycleUtility
     }
 
     internal static bool TryReturnInventory(ref EntityCommandBuffer ecb, in BufferLookup<ItemPrefabElement> prefabs,
-        Entity database, in NativeList<InventoryReturn> inventory, int2 position, bool demolition)
+        Entity database, in NativeList<InventoryReturn> inventory, int2 position, DroneRecoveryReasonEnum recoveryReason)
     {
         if (inventory.IsEmpty) return true;
         if (!prefabs.TryGetBuffer(database, out var entries))
@@ -70,8 +70,10 @@ public static class ItemLifecycleUtility
             for (int count = 0; count < entry.Quantity; count++)
             {
                 Entity item = SpawnPrefabItem(ref ecb, resolved[index], entry.ItemType, position);
-                if (demolition)
-                    ecb.AddComponent(item, new DroneRecoveryPending { Reason = DroneRecoveryReasonEnum.BuildingDemolition });
+                if (recoveryReason != DroneRecoveryReasonEnum.None)
+                {
+                    ecb.AddComponent(item, new DroneRecoveryPending { Reason = recoveryReason });
+                }
             }
         }
         return true;

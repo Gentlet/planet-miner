@@ -37,6 +37,7 @@ public static class DroneWorldItemRecoveryUtility
         switch (task.RecoveryReason)
         {
             case DroneRecoveryReasonEnum.DroneDrop:
+            case DroneRecoveryReasonEnum.ConstructionCancellation:
                 return true;
             case DroneRecoveryReasonEnum.BuildingDemolition:
                 return task.DemolitionRoot == Entity.Null ||

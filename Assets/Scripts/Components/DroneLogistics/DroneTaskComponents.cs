@@ -35,7 +35,7 @@ public enum DroneLogisticsTaskStateEnum : byte
 }
 
 /// <summary>
-/// 역할/목적: 현장 정리/드론 방출/철거 반환/사용자 선택의 월드 실물 회수 근거를 구분한다.
+/// 현장 정리, 드론 방출, 건물 철거, 사용자 요청, 건설 취소에 따른 월드 아이템 회수 사유를 구분한다.
 /// 부착 엔티티: 열거형 자체는 부착하지 않으며 DroneLogisticsTask.RecoveryReason·생성 의도에 포함한다.
 /// 생성/이용: Task Decision이 현장/반환 표시 또는 명시 요청으로 선택한다. 사용자 선택은 일반 바닥 자격을, 기존 자동 회수는 각 사유의 현재성을 검사한다.
 /// 제거: 값을 담은 컴포넌트·판단·결과의 갱신/삭제 수명을 따른다. 별도 엔티티 수명을 갖지 않는다.
@@ -47,6 +47,7 @@ public enum DroneRecoveryReasonEnum : byte
     DroneDrop,
     BuildingDemolition,
     UserRequested,
+    ConstructionCancellation,
     Count
 }
 

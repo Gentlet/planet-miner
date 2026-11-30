@@ -11,7 +11,8 @@ internal static class GameWorldBinarySnapshot
     private const ushort PreviousSchemaVersion = 4;
     private const ushort BeltEntryDirectionSchemaVersion = 5;
     private const ushort FluidPortSchemaVersion = 6;
-    internal const ushort CurrentSchemaVersion = 7;
+    // 스키마 7 리더는 건설 취소 회수 사유를 Count로 해석한다.
+    internal const ushort CurrentSchemaVersion = 8;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte

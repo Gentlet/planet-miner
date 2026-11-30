@@ -2,7 +2,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
 
-/// <summary>현장에 도착한 수량을 월드에 반환하고 EndCommand에서 현장을 제거한다.</summary>
+/// <summary>EndCommand에서 현장에 도착한 자재를 회수 대상으로 반환하고 현장을 제거한다.</summary>
 [UpdateInGroup(typeof(CommandGroup))]
 public partial struct ConstructionCancelCommandSystem : ISystem
 {
@@ -47,7 +47,11 @@ public partial struct CancelConstructionCommandJob : IJobEntity
             if (material.DeliveredQuantity > 0)
                 returns.Add(new InventoryReturn(material.ItemType, material.DeliveredQuantity));
         }
-        if (!ItemLifecycleUtility.TryReturnInventory(ref ECB, Prefabs, PrefabDatabase, returns, position.Value, false)) return;
+        if (!ItemLifecycleUtility.TryReturnInventory(ref ECB, Prefabs, PrefabDatabase, returns, position.Value,
+            DroneRecoveryReasonEnum.ConstructionCancellation))
+        {
+            return;
+        }
 
         site.Flags |= ConstructionSiteFlags.Cancelled;
         Sites[target] = site;
