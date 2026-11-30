@@ -312,10 +312,9 @@ public partial struct DroneFlightDecisionSystem : ISystem
                 {
                     if (Stations[i].Entity == movement.ChargingStation)
                     {
-                        if (!Stations[i].CanDock && (!hasAssignment ||
-                            assignment.State == DroneTaskAssignmentStateEnum.Retargeting || DroneSchedulingUtility.IsTerminal(assignment.State)))
+                        if (!Stations[i].CanDock)
                         {
-                            // 새 정박을 받지 않는 정거장으로 미정박 귀환을 이어가지 않는다.
+                            // 미정박 작업기도 새 Dock이 필요하다. 경유지가 입항을 닫으면 현재 에너지로 경로를 다시 판단한다.
                             break;
                         }
                         chargingStationActive = true;

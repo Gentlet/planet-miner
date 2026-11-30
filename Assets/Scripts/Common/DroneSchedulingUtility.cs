@@ -210,7 +210,7 @@ public static class DroneSchedulingUtility
 
     public static bool HasStorageSpace(EntityManager manager, Entity storage, ItemTypeEnum type, Entity registry)
     {
-        if (type == ItemTypeEnum.Drone && manager.HasComponent<PreparingStationDemolition>(storage)) return false;
+        if (manager.HasComponent<PreparingStationDemolition>(storage)) return false;
         return FindStorageSlot(manager, storage, type, registry) >= 0;
     }
 
@@ -456,11 +456,12 @@ public static class DroneSchedulingUtility
     public static bool AssignmentNeedsCleanup(EntityManager manager, Entity assignmentEntity, in DroneTaskAssignment assignment,
         NativeArray<Entity> sites, Entity registry = default)
     {
-        if (assignment.ItemType == ItemTypeEnum.Drone &&
-            ((assignment.NextAction == DroneActionKindEnum.CollectFromStorage &&
-                manager.HasComponent<PreparingStationDemolition>(assignment.Source)) ||
-             manager.HasComponent<PreparingStationDemolition>(assignment.Destination)) &&
-            (assignment.NextAction == DroneActionKindEnum.CollectFromStorage || assignment.NextAction == DroneActionKindEnum.RecoverWorldItem)) return true;
+        if (assignment.NextAction == DroneActionKindEnum.CollectFromStorage || assignment.NextAction == DroneActionKindEnum.RecoverWorldItem)
+        {
+            if (manager.HasComponent<PreparingStationDemolition>(assignment.Destination)) return true;
+            if (assignment.NextAction == DroneActionKindEnum.CollectFromStorage && assignment.ItemType == ItemTypeEnum.Drone &&
+                manager.HasComponent<PreparingStationDemolition>(assignment.Source)) return true;
+        }
         if (manager.HasComponent<DroneMovementResult>(assignment.Worker))
         {
             var movement = manager.GetComponentData<DroneMovementResult>(assignment.Worker);
@@ -520,8 +521,7 @@ public static class DroneSchedulingUtility
         if (assignment.NextAction == DroneActionKindEnum.StoreCargo)
             return ReadAssignmentCargoQuantity(manager, assignment) <= 0 ||
                 !DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea) ||
-                (manager.HasComponent<PreparingStationDemolition>(assignment.Destination) &&
-                 manager.GetComponentData<DroneCargoState>(assignment.Worker).Origin == DroneCargoOriginEnum.DemolitionRecovery);
+                DroneStationRelocationUtility.BlocksCargoDelivery(manager, assignment);
         if (!taskValidated)
         {
             if (assignment.Task == Entity.Null)

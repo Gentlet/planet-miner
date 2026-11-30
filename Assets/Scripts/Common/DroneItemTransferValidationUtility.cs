@@ -37,8 +37,7 @@ public static class DroneItemTransferValidationUtility
         var cargoOrigin = cargo.Origin;
         if (cargo.Quantity != 0 && cargoOrigin != DroneCargoOriginEnum.Supply &&
             cargoOrigin != DroneCargoOriginEnum.Recovery && cargoOrigin != DroneCargoOriginEnum.DemolitionRecovery) return false;
-        if (cargoOrigin == DroneCargoOriginEnum.DemolitionRecovery && action.Kind == DroneActionKindEnum.StoreCargo &&
-            manager.HasComponent<PreparingStationDemolition>(assignment.Destination)) return false;
+        if (action.Kind == DroneActionKindEnum.StoreCargo && DroneStationRelocationUtility.BlocksCargoDelivery(manager, assignment)) return false;
         if (manager.HasComponent<ConstructionSupplyReservation>(action.Assignment))
         {
             var reservation = manager.GetComponentData<ConstructionSupplyReservation>(action.Assignment);

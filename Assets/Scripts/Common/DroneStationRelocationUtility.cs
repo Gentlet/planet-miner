@@ -17,6 +17,14 @@ public static class DroneStationRelocationUtility
         }
     }
 
+    /// <summary>철거 준비 중 일반품과 철거 화물의 입고를 차단한다. 드론 품목은 CanReceiveCommittedDroneCargo가 기존 운송 자격을 별도로 대조한다.</summary>
+    internal static bool BlocksCargoDelivery(EntityManager manager, in DroneTaskAssignment assignment)
+    {
+        if (!manager.HasComponent<PreparingStationDemolition>(assignment.Destination)) return false;
+        return assignment.ItemType != ItemTypeEnum.Drone ||
+            manager.GetComponentData<DroneCargoState>(assignment.Worker).Origin == DroneCargoOriginEnum.DemolitionRecovery;
+    }
+
     /// <summary>준비 전에 이미 수집한 운송만 마무리한다. 이관 대상 확정 뒤 새 드론을 추가하지 않는다.</summary>
     public static bool CanReceiveCommittedDroneCargo(EntityManager manager, Entity station, Entity assignmentEntity,
         Entity worker = default)
