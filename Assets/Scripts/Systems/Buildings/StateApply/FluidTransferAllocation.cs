@@ -23,6 +23,7 @@ internal sealed class FluidTransferRequest
     public double RemainingLimit;
     public FluidTransferBudget DirectionBudget;
     public double CompleteInputAt;
+    public double RoundShare;
 }
 
 /// <summary>제작기 한 대의 한 방향 한도를 같은 틱의 모든 유체와 이송 요청이 공유한다.</summary>
@@ -73,28 +74,45 @@ internal static class FluidTransferAllocation
                     }
                 }
             }
-            double share = double.MaxValue;
+            double smallestShare = double.MaxValue;
             foreach (var request in requests)
             {
                 if (!IsEligible(request))
                 {
                     continue;
                 }
-                share = Math.Min(share, request.RemainingLimit);
-                share = Math.Min(share, request.Source.RemainingSend / request.Source.SendCount);
+                double share = Math.Min(request.RemainingLimit, request.Source.RemainingSend / request.Source.SendCount);
                 share = Math.Min(share, request.Target.RemainingReceive / request.Target.ReceiveCount);
                 if (request.DirectionBudget != null)
                 {
                     share = Math.Min(share, request.DirectionBudget.Remaining / request.DirectionBudget.RequestCount);
                 }
+                request.RoundShare = share;
+                smallestShare = Math.Min(smallestShare, share);
             }
-            if (share == double.MaxValue || share <= 0)
+            if (smallestShare == double.MaxValue)
             {
                 return;
+            }
+            // 최소 몫을 정한 경로가 정산 가능하면 기존 공통 몫과 접속 순서를 유지한다.
+            bool useCommonShare = false;
+            foreach (var request in requests)
+            {
+                if (IsEligible(request) && request.RoundShare == smallestShare &&
+                    TryCalculateSettlement(request, smallestShare, out _))
+                {
+                    useCommonShare = true;
+                    break;
+                }
+            }
+            if (!useCommonShare)
+            {
+                SetConnectedGroupShares(requests);
             }
             bool transferred = false;
             foreach (var request in requests)
             {
+                double share = useCommonShare ? smallestShare : request.RoundShare;
                 if (!IsEligible(request) || !TryCalculateSettlement(request, Math.Min(share, MaximumTransfer(request)), out var settlement))
                 {
                     continue;
@@ -129,6 +147,56 @@ internal static class FluidTransferAllocation
                 return;
             }
         }
+    }
+
+    // 한 망의 표현 간격 때문에 최소 몫을 쓸 수 없다. 원본 잔량·도착 공간·방향 예산을
+    // 직간접으로 공유하는 요청끼리는 같은 최소 몫을 유지하고 독립된 경로만 진행시킨다.
+    private static void SetConnectedGroupShares(List<FluidTransferRequest> requests)
+    {
+        var parents = new int[requests.Count];
+        var ownerByBudget = new Dictionary<object, int>();
+        for (int i = 0; i < requests.Count; i++)
+        {
+            parents[i] = i;
+            var request = requests[i];
+            if (!IsEligible(request))
+            {
+                continue;
+            }
+            JoinBudget(i, request.Source);
+            JoinBudget(i, request.Target);
+            if (request.DirectionBudget != null)
+            {
+                JoinBudget(i, request.DirectionBudget);
+            }
+        }
+        for (int i = 0; i < requests.Count; i++)
+        {
+            requests[i].RoundShare = requests[FindGroup(parents, i)].RoundShare;
+        }
+
+        void JoinBudget(int index, object budget)
+        {
+            if (!ownerByBudget.TryGetValue(budget, out int owner))
+            {
+                ownerByBudget.Add(budget, index);
+                return;
+            }
+            int group = FindGroup(parents, index);
+            int other = FindGroup(parents, owner);
+            parents[other] = group;
+            requests[group].RoundShare = Math.Min(requests[group].RoundShare, requests[other].RoundShare);
+        }
+    }
+
+    internal static int FindGroup(int[] groups, int index)
+    {
+        while (groups[index] != index)
+        {
+            groups[index] = groups[groups[index]];
+            index = groups[index];
+        }
+        return index;
     }
 
     internal static void SelectTargetTypes(List<FluidTransferRequest> requests)

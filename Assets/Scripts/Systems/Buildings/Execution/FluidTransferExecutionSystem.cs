@@ -57,14 +57,14 @@ public partial class FluidTransferExecutionSystem : SystemBase
         {
             participating[reservation.SourceIndex] = true;
             participating[reservation.TargetIndex] = true;
-            int sourceGroup = FindGroup(groups, reservation.SourceIndex);
-            int targetGroup = FindGroup(groups, reservation.TargetIndex);
+            int sourceGroup = FluidTransferAllocation.FindGroup(groups, reservation.SourceIndex);
+            int targetGroup = FluidTransferAllocation.FindGroup(groups, reservation.TargetIndex);
             groups[targetGroup] = sourceGroup;
         }
         var blocked = new HashSet<int>();
         for (int i = 0; i < groups.Length; i++)
         {
-            endpoints[i].Group = FindGroup(groups, i);
+            endpoints[i].Group = FluidTransferAllocation.FindGroup(groups, i);
             if (!valid[i])
             {
                 blocked.Add(endpoints[i].Group);
@@ -115,15 +115,5 @@ public partial class FluidTransferExecutionSystem : SystemBase
                 plan.Add(endpoint);
             }
         }
-    }
-
-    private static int FindGroup(int[] groups, int index)
-    {
-        while (groups[index] != index)
-        {
-            groups[index] = groups[groups[index]];
-            index = groups[index];
-        }
-        return index;
     }
 }
