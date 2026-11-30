@@ -116,6 +116,8 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
             {
                 var cargo = manager.GetComponentData<DroneCargoState>(assignment.Worker);
                 decision.WantedQuantity = cargo.Quantity;
+                decision.UsesReservedSlots = DroneDemolitionStorageUtility.Quantity(
+                    manager, assignment.Destination, assignment.Worker) > 0;
                 int capacity = CaptureStorageSlots(manager, assignment, registry, slots,
                     decision.WantedQuantity, request.Action.Assignment);
                 decision.MaximumQuantity = math.min(capacity, cargo.Quantity);
@@ -198,38 +200,28 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         ItemTypeEnum type = assignment.ItemType;
         if (type == ItemTypeEnum.Drone && manager.HasComponent<PreparingStationDemolition>(storage) &&
             !DroneStationRelocationUtility.CanReceiveCommittedDroneCargo(manager, storage, deliveryAssignment)) return 0;
-        // 이 슬롯 기록은 런타임 Storage의 복제 원본이 아니라 이번 행동에 허용할 공간 상한이다.
-        // 뒤의 출고로 공간이 늘어도 상한을 확장하지 않고, 실제 성공분만 Lifecycle의 슬롯 예산에서 차감한다.
-        if (DroneSchedulingUtility.FindStorageSlot(manager, storage, type, registry, assignment.DestinationArea, assignment.Worker) < 0)
+        var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
+        if (!DroneSchedulingUtility.TryReadStorageLimit(manager, storage, type, registry, ref storageRead,
+                out int slotCount, out int maxStack, assignment.DestinationArea))
         {
             return 0;
         }
-        int maxStack = ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(registry, true), type);
-        var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
-        int slotCount = math.min(storageRead.SlotCount, GameConstants.MaxStorageSlots);
-        var stored = storageRead.StoredItems;
-        bool hasInputSlots = storageRead.HasInputSlots;
+        // 요청 합계 외에 슬롯별 가용량도 고정해야 앞선 행동이 반환한 예약을 뒤 납품이 쓰지 않는다.
         int available = 0;
         for (int slot = 0; slot < slotCount; slot++)
         {
-            var original = stored[slot];
-            var currentType = original.ItemType;
-            int count = original.Quantity;
+            int free = DroneSchedulingUtility.ReadSlotFreeQuantity(ref storageRead, type, slot, maxStack,
+                assignment.Worker, assignment.DestinationArea);
+            if (free <= 0)
+            {
+                continue;
+            }
             snapshot.Add(new DroneItemTransferSlotDecisionElement
             {
                 SlotIndex = slot,
-                ItemType = currentType,
-                ItemCount = count
+                AvailableQuantity = free
             });
-            bool allowed = storageRead.AllowsTransport(assignment.DestinationArea, type, slot);
-            if (hasInputSlots)
-            {
-                var inputs = storageRead.InputSlots;
-                allowed &= slot < inputs.Length && inputs[slot].ItemType == type;
-            }
-            if (!allowed || (currentType != ItemTypeEnum.None && currentType != type)) continue;
-            int free = storageRead.FreeAfterReservations(slot, type, math.max(0, maxStack - count), assignment.Worker);
-            available += math.min(math.max(0, wanted - available), free);
+            available += math.min(wanted - available, free);
         }
         return available;
     }

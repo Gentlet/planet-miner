@@ -14,6 +14,7 @@ public struct DroneItemTransferDecision : IComponentData
     public int WantedQuantity;
     public int MaximumQuantity;
     public int InputQuantityLimit;
+    public bool UsesReservedSlots;
 }
 
 /// <summary>수집 후보의 출발 슬롯과 수량. 월드 회수 요청에는 선택한 실물 Entity를 담는다.</summary>
@@ -26,10 +27,10 @@ public struct DroneItemTransferItemDecisionElement : IBufferElementData
 }
 
 /// <summary>
-/// 역할·목적: 건물 종료 시 목적지 보관 슬롯의 품목·개수를 전달하여 드론 단계 입력 범위 안에서 인계량을 제한한다.
+/// 역할·목적: 건물 종료 시점의 점유와 예약을 반영해 해당 수행자가 사용할 수 있는 슬롯별 공간을 고정한다.
 /// 부착 엔티티: DroneActionReadyRequest와 DroneItemTransferDecision이 있는 행동 요청 엔티티의 버퍼다.
 /// 생성: DroneActionRequestUtility.Submit이 빈 버퍼를 붙이고 Execution의 DroneItemTransferExecutionSystem이 슬롯 입력을 복사한다.
-/// 이용: StateApply의 DroneTaskLifecycleApplySystem이 목적지별 공유 슬롯 예산을 만들고 실제 성공분만 소비한다.
+/// 이용: StateApply는 일반 여유를 모든 요청이 공유하고, 예약분은 소유자별로 나눠 실제 성공분만 소비한다.
 /// 제거: Lifecycle이 요청 처리 후 EndSimulation에 버퍼 제거를 기록한다.
 /// 같은 틱 출고로 생긴 여유를 더하지 않는 파생 입력이며 영속 보관 공간 예약이 아니다.
 /// </summary>
@@ -37,8 +38,7 @@ public struct DroneItemTransferItemDecisionElement : IBufferElementData
 public struct DroneItemTransferSlotDecisionElement : IBufferElementData
 {
     public int SlotIndex;
-    public ItemTypeEnum ItemType;
-    public int ItemCount;
+    public int AvailableQuantity;
 }
 
 /// <summary>드론 단계 시작의 출고 가능량. 이번 단계 납품량은 여기에 더하지 않는다.</summary>

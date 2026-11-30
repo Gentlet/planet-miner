@@ -259,7 +259,7 @@ public static class DroneSchedulingUtility
         return false;
     }
 
-    private static bool TryReadStorageLimit(EntityManager manager, Entity storage, ItemTypeEnum type, Entity registry,
+    internal static bool TryReadStorageLimit(EntityManager manager, Entity storage, ItemTypeEnum type, Entity registry,
         ref StationStorageUtility.StorageReadContext storageRead, out int slots, out int maxStack, DroneTransportAreaEnum area)
     {
         slots = 0;
@@ -294,40 +294,6 @@ public static class DroneSchedulingUtility
         }
         slots = math.min(storageRead.SlotCount, GameConstants.MaxStorageSlots);
         return slots > 0;
-    }
-
-    // StoreCargo의 고정 한도는 공유한다. 목적지 자격은 슬롯마다 확인하고 점유는 이번 탐색의 컨텍스트에서 읽는다.
-    internal static bool CanStoreInSlot(EntityManager manager, Entity storage, ItemTypeEnum type, int slot,
-        int maxStack, ref int slotCount, ref int dedicatedSlotCount, ref bool hasReadSlots, DroneTransportAreaEnum area,
-        ref StationStorageUtility.StorageReadContext storageRead, Entity worker = default)
-    {
-        if (area == DroneTransportAreaEnum.Product || !DroneTransportEndpointUtility.IsArea(manager, storage, area))
-        {
-            return false;
-        }
-        if (!AllowsItemInArea(manager, storage, area, type))
-        {
-            return false;
-        }
-        if (area == DroneTransportAreaEnum.Input && DroneTransportEndpointUtility.InputMaximum(manager, storage, type) <= 0)
-        {
-            return false;
-        }
-        if (maxStack <= 0)
-        {
-            return false;
-        }
-        if (!hasReadSlots)
-        {
-            slotCount = storageRead.SlotCount;
-            dedicatedSlotCount = storageRead.DedicatedSlotCount;
-            hasReadSlots = true;
-        }
-        if (slot < 0 || slot >= math.min(slotCount, GameConstants.MaxStorageSlots))
-        {
-            return false;
-        }
-        return ReadSlotFreeQuantity(ref storageRead, type, slot, maxStack, worker, area) > 0;
     }
 
     /// <summary>
