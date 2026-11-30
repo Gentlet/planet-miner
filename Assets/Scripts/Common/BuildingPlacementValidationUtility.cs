@@ -149,7 +149,7 @@ public static class BuildingPlacementValidationUtility
 
         int2 next = origin + exit.ToInt2();
         if (TryGetBeltDirection(manager, next, buildings, batchRedirects, approvedRedirects, out var nextExit) &&
-            !HasRedirectSpacing(manager, items, origin, next, BeltPathUtility.IsHeadOn(exit, nextExit)))
+            !HasRedirectSpacing(manager, items, origin, next, exit, BeltPathUtility.IsHeadOn(exit, nextExit)))
         {
             return false;
         }
@@ -165,7 +165,7 @@ public static class BuildingPlacementValidationUtility
             {
                 continue;
             }
-            if (!HasRedirectSpacing(manager, items, source, origin, headOn: false, inbound: approach))
+            if (!HasRedirectSpacing(manager, items, source, origin, approach, headOn: false))
             {
                 return false;
             }
@@ -194,7 +194,7 @@ public static class BuildingPlacementValidationUtility
 
     // 방향 변경은 실물 진행도를 보존하므로 새 출구/입구에 이미 있는 아이템 사이의 간격을 승인 전에 확인한다.
     private static bool HasRedirectSpacing(EntityManager manager, in NativeParallelMultiHashMap<int2, Entity>.ReadOnly items,
-        int2 origin, int2 next, bool headOn, DirectionEnum? inbound = null)
+        int2 origin, int2 next, DirectionEnum inbound, bool headOn)
     {
         if (!items.TryGetFirstValue(origin, out Entity item, out var sourceIterator) ||
             !items.TryGetFirstValue(next, out Entity ahead, out var targetIterator))
@@ -214,9 +214,9 @@ public static class BuildingPlacementValidationUtility
             if (manager.HasComponent<BeltMovementState>(ahead) && manager.IsComponentEnabled<BeltMovementState>(ahead))
             {
                 var movement = manager.GetComponentData<BeltMovementState>(ahead);
-                bool onThisEntry = !inbound.HasValue || movement.Progress >= 0.5f ||
-                    movement.EntryDirection == DirectionEnum.Count || movement.EntryDirection == inbound.Value;
-                if (onThisEntry)
+                bool onThisEntry = movement.Progress >= 0.5f ||
+                    movement.EntryDirection == DirectionEnum.Count || movement.EntryDirection == inbound;
+                if (headOn || onThisEntry)
                 {
                     bool spacingIsValid = headOn
                         ? BeltPathUtility.HasHeadOnSpacing(maxSourceProgress, movement.Progress)
