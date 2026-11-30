@@ -262,7 +262,7 @@ public partial struct SpawnItemApplyJob : IJobChunk
 }
 
 /// <summary>
-/// DestroyItemRequest가 켜진 엔티티를 파괴하는 단일 워커 Burst Job.
+/// DestroyItemRequest가 켜진 엔티티의 삭제를 전달받은 ECB에 기록하는 단일 워커 Burst Job.
 /// </summary>
 [BurstCompile]
 public partial struct DestroyItemApplyJob : IJobEntity
@@ -271,6 +271,6 @@ public partial struct DestroyItemApplyJob : IJobEntity
 
     public void Execute(Entity entity, in DestroyItemRequest request)
     {
-        ItemLifecycleUtility.RecordDestroy(ref ECB, entity);
+        ECB.DestroyEntity(entity);
     }
 }

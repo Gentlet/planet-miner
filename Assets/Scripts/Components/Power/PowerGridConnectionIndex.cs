@@ -9,8 +9,6 @@ using Unity.Entities;
 public struct PowerGridConnectionIndex : IComponentData
 {
     public NativeParallelHashMap<Entity, PowerGridConnection> Map;
-
-    public NativeParallelHashMap<Entity, PowerGridConnection>.ReadOnly AsReadOnly() => Map.AsReadOnly();
 }
 
 /// <summary>공개 연결 맵의 Writer·Reader를 추적한다. ECS 의존성과 별도로 Native 맵 접근을 등록한다.</summary>

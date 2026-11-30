@@ -104,9 +104,4 @@ public static class ResearchTreeLayoutUtility
         }
         return true;
     }
-
-    public static double PlannedTotal(double requiredProgress, double progressPerCycle, int amount)
-    {
-        return Math.Ceiling(requiredProgress / progressPerCycle) * amount;
-    }
 }

@@ -91,8 +91,19 @@ public partial class ItemConfigInitSystem : SystemBase
 
         try
         {
-            string jsonText = jsonOverride ?? ReadConfigResource();
-            var items = ParseItems(jsonText, requireItemIds: jsonOverride == null);
+            bool useDefaultResource = jsonOverride == null;
+            string jsonText = jsonOverride;
+            if (useDefaultResource)
+            {
+                var asset = Resources.Load<TextAsset>(DefaultResourcePath);
+                if (asset == null)
+                {
+                    throw new InvalidOperationException($"Item config resource was not found at '{DefaultResourcePath}'.");
+                }
+                jsonText = asset.text;
+            }
+
+            var items = ParseItems(jsonText, requireItemIds: useDefaultResource);
             Entity registryEntity = entityManager.CreateEntity(typeof(ItemRegistry), typeof(ItemConfigElement));
             try
             {
@@ -276,15 +287,5 @@ public partial class ItemConfigInitSystem : SystemBase
             }
             ValidateMaxStack(item.ItemType, item.MaxStack);
         }
-    }
-
-    private static string ReadConfigResource()
-    {
-        var asset = Resources.Load<TextAsset>(DefaultResourcePath);
-        if (asset == null)
-        {
-            throw new InvalidOperationException($"Item config resource was not found at '{DefaultResourcePath}'.");
-        }
-        return asset.text;
     }
 }

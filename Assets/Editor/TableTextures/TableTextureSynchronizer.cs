@@ -29,13 +29,9 @@ public static class TableTextureSynchronizer
     {
         RequireEditMode();
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-        return ApplyFromJson(
-            ReadImportedConfig("BuildingDefinitions.json"),
-            ReadImportedConfig("ItemConfig.json"));
-    }
-
-    internal static int ApplyFromJson(string buildingJson, string itemJson)
-    {
+        string buildingJson = ReadImportedConfig("BuildingDefinitions.json");
+        string itemJson = ReadImportedConfig("ItemConfig.json");
+        // 임포트 이후 Play Mode 전환이 예약된 경우 머티리얼을 저장하지 않는다.
         RequireEditMode();
         return SaveChanges(ReadAssignments(buildingJson, itemJson));
     }

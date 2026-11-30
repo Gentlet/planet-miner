@@ -405,14 +405,22 @@ namespace PlanetMiner.Config
                 ValidateFluidAmounts(recipe.Id, recipe.FluidIngredients);
                 ValidateFluidAmounts(recipe.Id, recipe.FluidOutputs);
                 var ingredientTypes = new HashSet<ItemTypeEnum>();
-                for (int i = 0; i < recipe.IngredientCount; i++)
+                for (int ingredientIndex = 0; ingredientIndex < recipe.IngredientCount; ingredientIndex++)
                 {
-                    ValidateIngredientUniqueness(recipe.Id,
-                        config.Ingredients[recipe.IngredientStart + i].ItemType, ingredientTypes);
+                    ItemTypeEnum ingredientType = config.Ingredients[recipe.IngredientStart + ingredientIndex].ItemType;
+                    if (!ingredientTypes.Add(ingredientType))
+                    {
+                        throw new ArgumentException($"Recipe {recipe.Id} contains duplicate ingredient '{ingredientType}'.", "config");
+                    }
                 }
-                for (int i = 0; i < recipe.OutputCount; i++)
+                for (int outputIndex = 0; outputIndex < recipe.OutputCount; outputIndex++)
                 {
-                    ValidateOutputRole(recipe.Id, config.Outputs[recipe.OutputStart + i], i);
+                    var output = config.Outputs[recipe.OutputStart + outputIndex];
+                    // 슬롯 0은 주생산품, 후속 슬롯은 선택적인 부산물이다. None 행으로 빈 슬롯을 표현하지 않는다.
+                    if (output.IsByproduct != (outputIndex > 0))
+                    {
+                        throw new ArgumentException($"Recipe {recipe.Id} requires a primary output in slot 0 and byproducts in later slots.", "config");
+                    }
                 }
             }
 
@@ -421,9 +429,14 @@ namespace PlanetMiner.Config
             {
                 ValidateItemType(config.Ingredients[i].ItemType, $"Ingredient at index {i}");
             }
-            for (int i = 0; i < config.Outputs.Count; i++)
+            for (int outputIndex = 0; outputIndex < config.Outputs.Count; outputIndex++)
             {
-                ValidateOutput(config.Outputs[i], i);
+                var output = config.Outputs[outputIndex];
+                ValidateItemType(output.ItemType, $"Output at index {outputIndex}");
+                if (output.Amount <= 0)
+                {
+                    throw new ArgumentException($"Output at index {outputIndex} requires a positive amount.", "config");
+                }
             }
         }
 
@@ -497,14 +510,6 @@ namespace PlanetMiner.Config
             }
         }
 
-        private static void ValidateIngredientUniqueness(int recipeId, ItemTypeEnum itemType, HashSet<ItemTypeEnum> ingredientTypes)
-        {
-            if (!ingredientTypes.Add(itemType))
-            {
-                throw new ArgumentException($"Recipe {recipeId} contains duplicate ingredient '{itemType}'.", "config");
-            }
-        }
-
         private static void ValidateItemType(ItemTypeEnum itemType, string role)
         {
             if (itemType == ItemTypeEnum.None)
@@ -517,22 +522,5 @@ namespace PlanetMiner.Config
             }
         }
 
-        private static void ValidateOutput(RecipeOutputElement output, int outputIndex)
-        {
-            ValidateItemType(output.ItemType, $"Output at index {outputIndex}");
-            if (output.Amount <= 0)
-            {
-                throw new ArgumentException($"Output at index {outputIndex} requires a positive amount.", "config");
-            }
-        }
-
-        private static void ValidateOutputRole(int recipeId, RecipeOutputElement output, int outputIndex)
-        {
-            // 슬롯 0은 주생산품, 후속 슬롯은 선택적인 부산물이다. None 행으로 빈 슬롯을 표현하지 않는다.
-            if (output.IsByproduct != (outputIndex > 0))
-            {
-                throw new ArgumentException($"Recipe {recipeId} requires a primary output in slot 0 and byproducts in later slots.", "config");
-            }
-        }
     }
 }

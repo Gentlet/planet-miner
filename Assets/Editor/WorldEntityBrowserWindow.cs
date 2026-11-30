@@ -200,12 +200,6 @@ internal sealed class WorldEntityBrowserWindow : EditorWindow
                 return;
             }
 
-            RefreshEntities();
-            _list.RefreshItems();
-        }
-
-        private void RefreshEntities()
-        {
             // 좌표 변경은 표시 중인 행에 반영하고, 엔티티 목록은 구조가 바뀔 때만 다시 읽는다.
             int orderVersion = _query.GetCombinedComponentOrderVersion(includeEntityType: false);
             if (_orderVersion != orderVersion)
@@ -218,21 +212,18 @@ internal sealed class WorldEntityBrowserWindow : EditorWindow
                     _entities.Add(entity);
                 }
                 _orderVersion = orderVersion;
-                FinishListChange(selected);
+                int selectedIndex = _entities.IndexOf(selected);
+                _list.SetSelectionWithoutNotify(selectedIndex >= 0 ? new[] { selectedIndex } : Array.Empty<int>());
+                UpdateListLayout();
             }
+
+            _list.RefreshItems();
         }
 
         private Entity GetSelectedEntity()
         {
             int index = _list.selectedIndex;
             return index >= 0 && index < _entities.Count ? _entities[index] : Entity.Null;
-        }
-
-        private void FinishListChange(Entity selected)
-        {
-            int index = _entities.IndexOf(selected);
-            _list.SetSelectionWithoutNotify(index >= 0 ? new[] { index } : Array.Empty<int>());
-            UpdateListLayout();
         }
 
         private VisualElement CreateSelectableRow()

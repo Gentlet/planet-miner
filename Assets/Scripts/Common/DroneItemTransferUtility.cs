@@ -2,7 +2,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 
 /// <summary>
-/// 역할/목적: 드론 수집 상한, 적재 품목 검사, 현장 도착/개별 예약 수량 정산을 공유한다.
+/// 역할/목적: 드론 수집 상한과 현장 도착/개별 예약 수량 정산을 공유한다.
 /// 이용: DroneTaskLifecycleApplySystem은 성공한 실물 수량으로 RecordDelivered/ReduceReservation을 호출한다. 실물 Owner/버퍼 이전은 Ownership 소유자가 담당한다.
 /// 수명·경계: 새 요청·캐시·엔티티를 만들지 않는다. 현장 합계와 배정의 개별 기록은 같이 줄이고 예약량만으로 도착한 것으로 기록하지 않는다.
 /// </summary>
@@ -33,12 +33,6 @@ public static class DroneItemTransferUtility
         int limit = math.min(assignment.AssignedQuantity, reservation.RemainingQuantity);
         return math.min(limit, ConstructionSupplyReservationUtility.RemainingIncludingOwn(manager,
             assignment.Destination, assignment.ItemType, reservation.RemainingQuantity));
-    }
-
-    public static bool CargoHasSingleType(EntityManager manager, Entity worker, ItemTypeEnum type)
-    {
-        var cargo = manager.GetComponentData<DroneCargoState>(worker);
-        return cargo.Quantity == 0 || (cargo.Quantity > 0 && cargo.ItemType == type);
     }
 
     public static void ReduceReservation(EntityManager manager, Entity assignmentEntity,

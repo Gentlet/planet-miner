@@ -18,14 +18,6 @@ internal readonly struct InventoryReturn
 /// <summary>월드 아이템을 공통 위치와 초기 상태로 생성한다. 공개 경계는 호출자의 ECB가 결정한다.</summary>
 public static class ItemLifecycleUtility
 {
-
-
-    /// <summary>호출자가 전달한 종료 ECB에 월드 아이템 삭제를 기록한다.</summary>
-    public static void RecordDestroy(ref EntityCommandBuffer ecb, Entity item)
-    {
-        ecb.DestroyEntity(item);
-    }
-
     /// <summary>격자 위치에 월드 실물 하나를 기록한다. 반환 참조는 ECB 재생 뒤 유효하다.</summary>
     public static Entity SpawnPrefabItem(
         ref EntityCommandBuffer ecb,
@@ -35,14 +27,6 @@ public static class ItemLifecycleUtility
     {
         var worldPosition = new float3(gridPosition.x, gridPosition.y, 0f);
         Entity item = RuntimePrefabLifecycleUtility.Instantiate(ref ecb, prefab);
-        InitializeItemRole(ref ecb, item, itemType, gridPosition, worldPosition);
-        return item;
-    }
-
-    /// <summary>생성된 실물의 품목, 위치, 이동과 요청 초기값을 기록한다.</summary>
-    private static void InitializeItemRole(ref EntityCommandBuffer ecb, Entity item, ItemTypeEnum itemType,
-        int2 gridPosition, float3 worldPosition)
-    {
         RuntimeEntityDebugNames.SetItem(ecb, item, itemType);
         ecb.AddComponent(item, new ItemIdentity(itemType));
         ecb.AddComponent(item, new GridPosition(gridPosition));
@@ -56,7 +40,7 @@ public static class ItemLifecycleUtility
         ecb.AddComponent<BeltMovementDecision>(item);
         ecb.AddComponent<BuildingItemInputDecision>(item);
         ecb.SetComponentEnabled<BuildingItemInputDecision>(item, false);
-
+        return item;
     }
 
     internal static bool TryReturnInventory(ref EntityCommandBuffer ecb, in BufferLookup<ItemPrefabElement> prefabs,

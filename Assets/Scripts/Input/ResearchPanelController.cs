@@ -133,11 +133,12 @@ public sealed class ResearchPanelController : PeriodicWorldView
             }
             var materialText = new StringBuilder();
             materialText.AppendLine("1주기 재료 / 처음부터 완료까지 계획 총량");
+            double plannedCycleCount = Math.Ceiling((double)definition.RequiredProgress / definition.ProgressPerCycle);
             for (int i = 0; i < definition.IngredientCount; i++)
             {
                 var ingredient = ingredients[definition.IngredientStart + i];
                 materialText.AppendLine(ingredient.ItemType + " " + ingredient.Amount + " / " +
-                    ResearchTreeLayoutUtility.PlannedTotal(definition.RequiredProgress, definition.ProgressPerCycle, ingredient.Amount).ToString("G6"));
+                    (plannedCycleCount * ingredient.Amount).ToString("G6"));
             }
             materialText.AppendLine("계획 총량은 남은 재료/실제 소비량이 아닙니다.");
             node.Materials = materialText.ToString();

@@ -34,7 +34,10 @@ public static class BuildingConfigLoader
             }
 
             var table = ReadBuildingDefinitions(textAsset.text);
-            if (!IsStandaloneResource(resourcePath, table))
+            bool isDefaultResource = string.Equals(resourcePath, DefaultResourcePath, StringComparison.OrdinalIgnoreCase);
+            bool hasEmbeddedMaterials = !isDefaultResource &&
+                (table.ConstructionMaterials != null || table.Buildings.Exists(row => row?.Materials != null));
+            if (!hasEmbeddedMaterials)
             {
                 string materialPath = GetMaterialsResourcePath(resourcePath);
                 var materialAsset = Resources.Load<TextAsset>(materialPath);
@@ -46,8 +49,7 @@ public static class BuildingConfigLoader
                 AttachConstructionMaterials(table, materialAsset.text);
             }
 
-            bool requireMaterialItemIds = string.Equals(resourcePath, DefaultResourcePath, StringComparison.OrdinalIgnoreCase);
-            DecodeTable(table, out configs, out materials, itemIds, requireMaterialItemIds);
+            DecodeTable(table, out configs, out materials, itemIds, requireMaterialItemIds: isDefaultResource);
             return true;
         }
         catch (Exception exception)
@@ -57,15 +59,6 @@ public static class BuildingConfigLoader
             Debug.LogError($"[BuildingConfigLoader] Failed to read config at '{resourcePath}': {exception.Message}");
             return false;
         }
-    }
-
-    private static bool IsStandaloneResource(string resourcePath, BuildingDefinitions table)
-    {
-        if (string.Equals(resourcePath, DefaultResourcePath, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-        return table.ConstructionMaterials != null || table.Buildings.Exists(row => row?.Materials != null);
     }
 
     private static string GetMaterialsResourcePath(string buildingPath)

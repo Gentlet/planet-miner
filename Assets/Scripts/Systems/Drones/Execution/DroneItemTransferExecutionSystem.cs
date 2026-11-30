@@ -103,7 +103,13 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
             {
                 var cargo = manager.GetComponentData<DroneCargoState>(assignment.Worker);
                 decision.WantedQuantity = cargo.Quantity;
-                decision.MaximumQuantity = PrepareSupply(manager, request.Action.Assignment, assignment, cargo.Quantity);
+                if (DroneSchedulingUtility.IsSite(manager, assignment.Destination))
+                {
+                    var reservation = manager.GetComponentData<ConstructionSupplyReservation>(request.Action.Assignment);
+                    int supplyLimit = math.min(reservation.RemainingQuantity, ConstructionSupplyReservationUtility.RemainingIncludingOwn(
+                        manager, assignment.Destination, assignment.ItemType, reservation.RemainingQuantity));
+                    decision.MaximumQuantity = math.min(supplyLimit, cargo.Quantity);
+                }
                 break;
             }
             case DroneActionKindEnum.StoreCargo:
@@ -183,15 +189,6 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
             planned += math.min(limit - planned, eligible);
         }
         return planned;
-    }
-
-    private static int PrepareSupply(EntityManager manager, Entity entity, in DroneTaskAssignment assignment, int cargo)
-    {
-        if (!DroneSchedulingUtility.IsSite(manager, assignment.Destination)) return 0;
-        var reservation = manager.GetComponentData<ConstructionSupplyReservation>(entity);
-        int limit = math.min(reservation.RemainingQuantity, ConstructionSupplyReservationUtility.RemainingIncludingOwn(
-            manager, assignment.Destination, assignment.ItemType, reservation.RemainingQuantity));
-        return math.min(limit, cargo);
     }
 
     private static int CaptureStorageSlots(EntityManager manager, in DroneTaskAssignment assignment, Entity registry,

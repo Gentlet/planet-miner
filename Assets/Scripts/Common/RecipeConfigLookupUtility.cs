@@ -43,17 +43,25 @@ public static class RecipeConfigLookupUtility
         DynamicBuffer<RecipeIngredientElement> ingredients,
         DynamicBuffer<StorageSlotElement> storedItems)
     {
-        for (int i = 0; i < recipe.IngredientCount; i++)
+        for (int ingredientIndex = 0; ingredientIndex < recipe.IngredientCount; ingredientIndex++)
         {
-            var ingredient = ingredients[recipe.IngredientStart + i];
-            if (!recipe.TryFindIngredient(ingredients, ingredient.ItemType, out int requiredAmount))
+            var ingredient = ingredients[recipe.IngredientStart + ingredientIndex];
+            if (ingredient.Amount <= 0)
             {
                 return false;
             }
 
-            int availableAmount = InventorySlotUtility.Count(storedItems, ingredient.ItemType);
+            // 앞선 행에서 이미 이후 범위의 중복을 확인했으므로 현재 행 뒤만 검사한다.
+            for (int laterIndex = ingredientIndex + 1; laterIndex < recipe.IngredientCount; laterIndex++)
+            {
+                if (ingredients[recipe.IngredientStart + laterIndex].ItemType == ingredient.ItemType)
+                {
+                    return false;
+                }
+            }
 
-            if (availableAmount < requiredAmount)
+            int availableAmount = InventorySlotUtility.Count(storedItems, ingredient.ItemType);
+            if (availableAmount < ingredient.Amount)
             {
                 return false;
             }

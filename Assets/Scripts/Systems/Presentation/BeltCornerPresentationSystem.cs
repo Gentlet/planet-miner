@@ -62,14 +62,17 @@ internal partial struct SelectBeltVisualJob : IJobEntity
     {
         DirectionEnum exit = direction.dir;
         DirectionEnum entry = BeltPathUtility.GetEntryDirection(position.Value, exit, Cells);
-        var shape = BuildingCornerShape.Straight;
+        MaterialMeshInfo selected = variants.Straight;
         if (entry != exit)
         {
             // Up 출구 기준 원본은 왼쪽 입구다. 오른쪽 입구에는 시계 방향으로 90도 돌린 UV를 사용한다.
             DirectionEnum fromLeft = RoutingDirectionUtility.RotateQuarterTurns(exit, RoutingDirectionUtility.RightQuarterTurns);
-            shape = entry == fromLeft ? BuildingCornerShape.Corner : BuildingCornerShape.ClockwiseCorner;
+            selected = entry == fromLeft ? variants.Corner : variants.ClockwiseCorner;
         }
 
-        variants.Apply(shape, ref visual);
+        if (visual.Material != selected.Material || visual.Mesh != selected.Mesh)
+        {
+            visual = selected;
+        }
     }
 }

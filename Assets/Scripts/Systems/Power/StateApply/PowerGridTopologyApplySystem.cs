@@ -145,9 +145,13 @@ internal struct ApplyPowerGridTopologyJob : IJob
             var connection = ConnectionLookup[participant];
             bool isPole = PowerPoleLookup.HasComponent(participant);
             Entity selectedPole = isPole ? participant : connection.PowerPole;
-            if (!isPole)
+            if (!isPole &&
+                !DisabledLookup.HasComponent(participant) &&
+                !DemolitionLookup.HasComponent(participant) &&
+                ConnectionDecisionLookup.TryGetComponent(participant, out var decision))
             {
-                selectedPole = GetParticipantSelectedPole(participant, connection.PowerPole);
+                // Ready는 활성 참가자의 연결 결정이 모두 enable된 뒤에만 게시된다.
+                selectedPole = decision.PowerPole;
             }
             Entity grid = Entity.Null;
             if (!gridsByPole.TryGetValue(selectedPole, out grid))
@@ -164,24 +168,6 @@ internal struct ApplyPowerGridTopologyJob : IJob
                 ECB.SetComponent(participant, new PowerGridConnection { PowerPole = selectedPole, Grid = grid });
             }
         }
-    }
-
-    private Entity GetParticipantSelectedPole(Entity participant, Entity previousPole)
-    {
-        if (DisabledLookup.HasComponent(participant))
-        {
-            return previousPole;
-        }
-        if (DemolitionLookup.HasComponent(participant))
-        {
-            return previousPole;
-        }
-        if (!ConnectionDecisionLookup.TryGetComponent(participant, out var decision))
-        {
-            return previousPole;
-        }
-        // Ready는 활성 참가자의 연결 결정이 모두 enable된 뒤에만 게시된다.
-        return decision.PowerPole;
     }
 
     private void DeleteUnusedGrids(NativeParallelHashSet<Entity> retainedGrids)

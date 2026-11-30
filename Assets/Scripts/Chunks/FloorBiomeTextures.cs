@@ -40,6 +40,7 @@ internal sealed class FloorBiomeTextures : IDisposable
         foreach (FloorBiomeElement biome in biomes)
         {
             int firstLayer = sources.Count;
+            double totalWeight = 0;
             for (int index = 0; index < biome.VariantCount; index++)
             {
                 var variant = variants[biome.VariantStart + index];
@@ -58,9 +59,16 @@ internal sealed class FloorBiomeTextures : IDisposable
                     return false;
                 }
                 sources.Add((texture, sprite.rect));
+                totalWeight += variant.Weight;
             }
             _biomeLayers.Add((firstLayer, biome.VariantCount));
-            AppendVariantIntervals(variants, biome, intervals);
+
+            double cumulativeWeight = 0;
+            for (int index = 0; index < biome.VariantCount; index++)
+            {
+                cumulativeWeight += variants[biome.VariantStart + index].Weight;
+                intervals.Add((float)(cumulativeWeight / totalWeight));
+            }
         }
 
         if (sources.Count > SystemInfo.maxTextureArraySlices || sources.Count > SystemInfo.maxTextureSize)
@@ -93,23 +101,6 @@ internal sealed class FloorBiomeTextures : IDisposable
         Material.SetInteger(WorldSeedProperty, unchecked((int)seed));
         error = null;
         return true;
-    }
-
-    private static void AppendVariantIntervals(DynamicBuffer<FloorVariantElement> variants, FloorBiomeElement biome,
-        List<float> intervals)
-    {
-        double totalWeight = 0;
-        for (int index = 0; index < biome.VariantCount; index++)
-        {
-            totalWeight += variants[biome.VariantStart + index].Weight;
-        }
-
-        double cumulativeWeight = 0;
-        for (int index = 0; index < biome.VariantCount; index++)
-        {
-            cumulativeWeight += variants[biome.VariantStart + index].Weight;
-            intervals.Add((float)(cumulativeWeight / totalWeight));
-        }
     }
 
     private void CopySprites(List<(Texture2D Texture, Rect PixelRect)> sources)

@@ -121,7 +121,11 @@ public partial struct BuildingPlacementCommandSystem : ISystem
             var pending = orderedRequests[requestIndex];
             Entity entity = pending.Entity;
             var request = pending.Request;
-            if (request.ReceiptSequence == 0 || HasDuplicateReceipt(orderedRequests.AsArray(), requestIndex))
+            ulong receiptSequence = request.ReceiptSequence;
+            if (receiptSequence == 0 ||
+                (requestIndex > 0 && orderedRequests[requestIndex - 1].Request.ReceiptSequence == receiptSequence) ||
+                (requestIndex + 1 < orderedRequests.Length &&
+                    orderedRequests[requestIndex + 1].Request.ReceiptSequence == receiptSequence))
             {
                 // 접수 계약을 우회한 입력에는 Query/Entity 기반 임의 우선순위를 부여하지 않는다.
                 Debug.LogError("Building placement request rejected: missing or duplicate receipt sequence. Use BuildingPlacementRequestUtility.Submit.");
@@ -249,16 +253,5 @@ public partial struct BuildingPlacementCommandSystem : ISystem
             !manager.HasComponent<PostTransformMatrix>(prefab);
         BuildingLifecycleUtility.RecordVisualTransform(ref ecb, belt, manager.GetComponentData<LocalTransform>(belt),
             candidate.FootprintSize, candidate.Direction, textureHeightToWidth, fitFootprint);
-    }
-
-    private static bool HasDuplicateReceipt(NativeArray<PendingPlacement> requests, int index)
-    {
-        ulong receipt = requests[index].Request.ReceiptSequence;
-        if (index > 0 && requests[index - 1].Request.ReceiptSequence == receipt)
-        {
-            return true;
-        }
-
-        return index + 1 < requests.Length && requests[index + 1].Request.ReceiptSequence == receipt;
     }
 }

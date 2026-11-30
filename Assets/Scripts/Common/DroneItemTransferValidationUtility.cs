@@ -32,8 +32,8 @@ public static class DroneItemTransferValidationUtility
         var observation = manager.GetComponentData<DroneWorkerObservation>(action.Worker);
         if (request.WorkerObservationRevision == 0 || observation.Revision != request.WorkerObservationRevision ||
             !math.all(math.isfinite(observation.Position))) return false;
-        if (!DroneItemTransferUtility.CargoHasSingleType(manager, action.Worker, assignment.ItemType)) return false;
         var cargo = manager.GetComponentData<DroneCargoState>(action.Worker);
+        if (cargo.Quantity < 0 || (cargo.Quantity > 0 && cargo.ItemType != assignment.ItemType)) return false;
         var cargoOrigin = cargo.Origin;
         if (cargo.Quantity != 0 && cargoOrigin != DroneCargoOriginEnum.Supply &&
             cargoOrigin != DroneCargoOriginEnum.Recovery && cargoOrigin != DroneCargoOriginEnum.DemolitionRecovery) return false;

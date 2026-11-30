@@ -252,7 +252,12 @@ internal sealed class GameSnapshotArchive
             throw new InvalidDataException("필수 저장 목록이 없습니다.");
         }
         int count = Reading ? 0 : values.Count;
-        Count(ref count);
+        Value(ref count);
+        if (count < 0 || count > MaxEntries)
+        {
+            throw new InvalidDataException("저장 목록의 길이가 범위를 벗어났습니다.");
+        }
+
         if (Reading)
         {
             values = new List<T>(Math.Min(count, 256));
@@ -268,12 +273,4 @@ internal sealed class GameSnapshotArchive
         }
     }
 
-    public void Count(ref int count)
-    {
-        Value(ref count);
-        if (count < 0 || count > MaxEntries)
-        {
-            throw new InvalidDataException("저장 목록의 길이가 범위를 벗어났습니다.");
-        }
-    }
 }

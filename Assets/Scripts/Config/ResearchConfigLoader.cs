@@ -464,10 +464,9 @@ public static class ResearchConfigLoader
             ValidateSpeedBonus(building.BeltTransport, maximumBonuses.BeltSpeed, GameConstants.MaxBeltSpeed);
         }
 
-        var definitions = new Dictionary<int, ResearchDefinitionElement>();
+        var validatedBuildingUnlocks = new HashSet<(int ResearchId, int BuildingId)>();
         foreach (var definition in data.Definitions)
         {
-            definitions.Add(definition.StableId, definition);
             for (int i = 0; i < definition.RewardCount; i++)
             {
                 var reward = data.Rewards[definition.RewardStart + i];
@@ -482,6 +481,7 @@ public static class ResearchConfigLoader
                     {
                         throw new ArgumentException($"Building reward ID {reward.BuildingId} has no matching BuildingConfig.RequiredResearch.");
                     }
+                    validatedBuildingUnlocks.Add((definition.StableId, reward.BuildingId));
                 }
             }
         }
@@ -496,24 +496,11 @@ public static class ResearchConfigLoader
             {
                 continue;
             }
-            if (!definitions.TryGetValue(building.RequiredResearch, out var definition) || !HasBuildingReward(data, definition, building.BuildingId))
+            if (!validatedBuildingUnlocks.Contains((building.RequiredResearch, building.BuildingId)))
             {
                 throw new ArgumentException($"Building ID {building.BuildingId} refers to missing research or a mismatched unlock reward.");
             }
         }
-    }
-
-    private static bool HasBuildingReward(ResearchConfigData data, ResearchDefinitionElement definition, int buildingId)
-    {
-        for (int i = 0; i < definition.RewardCount; i++)
-        {
-            var reward = data.Rewards[definition.RewardStart + i];
-            if (reward.Type == ResearchRewardTypeEnum.BuildingUnlock && reward.BuildingId == buildingId)
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static DynamicBuffer<TElement> GetRegistryBuffer<TRegistry, TElement>(EntityManager manager)

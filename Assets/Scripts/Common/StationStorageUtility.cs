@@ -50,19 +50,6 @@ public static class StationStorageUtility
             ? manager.GetComponentData<FuelStorageSlots>(owner).Start : total;
     }
 
-    public static bool IsTransportSlotAllowed(EntityManager manager, Entity owner, DroneTransportAreaEnum area,
-        ItemTypeEnum type, int slot, int total, int dedicated)
-    {
-        if (manager.HasComponent<FuelStorageSlots>(owner))
-        {
-            var fuel = manager.GetComponentData<FuelStorageSlots>(owner);
-            if (area == DroneTransportAreaEnum.Input)
-                return slot >= fuel.Start && slot < fuel.Start + fuel.Count && fuel.Allows(type);
-            total = fuel.Start;
-        }
-        return IsItemSlotAllowed(slot, total, dedicated, type);
-    }
-
     public static int ReadDedicatedCount(EntityManager manager, Entity storage)
     {
         return manager.HasComponent<DroneStationStorage>(storage)
@@ -129,7 +116,20 @@ public static class StationStorageUtility
 
         internal bool AllowsTransport(DroneTransportAreaEnum area, ItemTypeEnum type, int slot)
         {
-            return IsTransportSlotAllowed(_manager, _storage, area, type, slot, SlotCount, DedicatedSlotCount);
+            int nonFuelSlotCount = SlotCount;
+            int dedicatedSlotCount = DedicatedSlotCount;
+            if (_manager.HasComponent<FuelStorageSlots>(_storage))
+            {
+                var fuel = _manager.GetComponentData<FuelStorageSlots>(_storage);
+                if (area == DroneTransportAreaEnum.Input)
+                {
+                    return slot >= fuel.Start && slot < fuel.Start + fuel.Count && fuel.Allows(type);
+                }
+
+                nonFuelSlotCount = fuel.Start;
+            }
+
+            return IsItemSlotAllowed(slot, nonFuelSlotCount, dedicatedSlotCount, type);
         }
 
         internal DynamicBuffer<StorageSlotElement> StoredItems
@@ -147,12 +147,6 @@ public static class StationStorageUtility
 
         internal int FreeAfterReservations(int slot, ItemTypeEnum type, int free, Entity worker = default)
         {
-            ReadReservations();
-            return _hasReservations ? DroneDemolitionStorageUtility.FreeQuantity(_reservations, slot, type, free, worker) : free;
-        }
-
-        private void ReadReservations()
-        {
             if (!_readReservations)
             {
                 _hasReservations = _manager.HasBuffer<DroneStationReservedSlotElement>(_storage);
@@ -162,6 +156,8 @@ public static class StationStorageUtility
                 }
                 _readReservations = true;
             }
+
+            return _hasReservations ? DroneDemolitionStorageUtility.FreeQuantity(_reservations, slot, type, free, worker) : free;
         }
 
         internal bool HasInputSlots

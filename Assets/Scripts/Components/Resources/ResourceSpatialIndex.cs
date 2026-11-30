@@ -26,14 +26,6 @@ public struct ResourceSpatialIndex : IComponentData
     {
         return Map.TryGetValue(position, out resourceEntity);
     }
-
-    /// <summary>
-    /// 해당 좌표에 자원 노드가 존재하는지 여부를 반환.
-    /// </summary>
-    public bool HasResourceAt(int2 position)
-    {
-        return Map.ContainsKey(position);
-    }
 }
 
 /// <summary>

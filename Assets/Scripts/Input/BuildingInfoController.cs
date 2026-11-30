@@ -93,7 +93,16 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             _feedbackToken = WorldUiRequestFeedbackRelay.Register(_world, ReceiveFeedback);
         }
 
-        ResetBuildingDisplay();
+        GeneralSlots.Clear();
+        InputSlots.Clear();
+        ProductSlots.Clear();
+        DroneSlots.Clear();
+        Recipes.Clear();
+        HasPowerGridSection = false;
+        GridDisplay = default;
+        HasDroneStationTarget = false;
+        IsSelectedDroneDocked = false;
+        StationChargingSummary = string.Empty;
         Tasks.Clear();
         ItemTypes.Clear();
         HasCrafting = false;
@@ -271,7 +280,9 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
 
     private void ReadDrone(EntityManager manager, Entity drone)
     {
-        FindDroneStation(manager, drone);
+        HasDroneStationTarget = TryGetDroneStation(manager, drone, out _, out bool docked);
+        IsSelectedDroneDocked = docked;
+
         if (manager.HasComponent<DroneBatteryState>(drone))
         {
             using var maximum = manager.CreateEntityQuery(typeof(DroneBatteryConfig));

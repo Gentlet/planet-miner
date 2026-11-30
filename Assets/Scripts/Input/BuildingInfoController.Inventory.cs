@@ -51,20 +51,6 @@ public sealed partial class BuildingInfoController
     internal bool IsSelectedDroneDocked { get; private set; }
     internal string StationChargingSummary { get; private set; }
 
-    private void ResetBuildingDisplay()
-    {
-        GeneralSlots.Clear();
-        InputSlots.Clear();
-        ProductSlots.Clear();
-        DroneSlots.Clear();
-        Recipes.Clear();
-        HasPowerGridSection = false;
-        GridDisplay = default;
-        HasDroneStationTarget = false;
-        IsSelectedDroneDocked = false;
-        StationChargingSummary = string.Empty;
-    }
-
     private void ReadInventorySlots(EntityManager manager, Entity entity)
     {
         if (manager.HasBuffer<StorageSlotElement>(entity))
@@ -321,12 +307,6 @@ public sealed partial class BuildingInfoController
             var product = outputs[index];
             output.Add(new BuildingInfoSlot(product.ItemType, product.Amount));
         }
-    }
-
-    private void FindDroneStation(EntityManager manager, Entity drone)
-    {
-        HasDroneStationTarget = TryGetDroneStation(manager, drone, out _, out bool docked);
-        IsSelectedDroneDocked = docked;
     }
 
     private static bool TryGetDroneStation(EntityManager manager, Entity drone, out Entity station, out bool docked)
