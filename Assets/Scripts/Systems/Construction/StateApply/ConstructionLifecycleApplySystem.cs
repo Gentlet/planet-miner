@@ -130,11 +130,6 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
     [ReadOnly] public ComponentTypeHandle<BuildingFootprint> BuildingFootprintHandle;
     [ReadOnly] public BufferTypeHandle<ConstructionMaterialRequirementElement> ConstructionMaterialRequirementElementHandle;
 
-    private struct RegistryReadContext
-    {
-        public BuildingLifecycleUtility.SpawnRegistryReadContext Spawn;
-    }
-
     public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
     {
         var entities = chunk.GetNativeArray(EntityHandle);
@@ -143,7 +138,7 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
         var directionValues = chunk.GetNativeArray(ref DirectionHandle);
         var buildingFootprintValues = chunk.GetNativeArray(ref BuildingFootprintHandle);
         var constructionMaterialRequirementElementValues = chunk.GetBufferAccessorRO(ref ConstructionMaterialRequirementElementHandle);
-        var registryRead = new RegistryReadContext();
+        var registryRead = new BuildingLifecycleUtility.SpawnRegistryReadContext();
         var enumerator = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
         while (enumerator.NextEntityIndex(out int index))
         {
@@ -187,7 +182,7 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
         in GridPosition pos,
         in Direction dir,
         in BuildingFootprint footprint,
-        in DynamicBuffer<ConstructionMaterialRequirementElement> requirements, ref RegistryReadContext registryRead)
+        in DynamicBuffer<ConstructionMaterialRequirementElement> requirements, ref BuildingLifecycleUtility.SpawnRegistryReadContext registryRead)
     {
         // 1. 현장 수명 동안 최신 월드 실물의 차단을 재검사한다.
         if ((site.Flags & ConstructionSiteFlags.Cancelled) != 0)
@@ -228,7 +223,7 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
             in PrefabBufferLookup,
             in ConfigBufferLookup,
             in PrefabPostTransforms,
-            ref registryRead.Spawn
+            ref registryRead
         );
 
         if (building == Entity.Null)
