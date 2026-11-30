@@ -56,6 +56,11 @@ public static class ConstructionSupplyReservationUtility
         return math.max(0, required - delivered - math.max(0, reserved - ownQuantity));
     }
 
+    internal static int ReservedDeliveryLimit(EntityManager manager, Entity site, ItemTypeEnum type, int ownQuantity)
+    {
+        return math.min(ownQuantity, RemainingIncludingOwn(manager, site, type, ownQuantity));
+    }
+
     public static void Release(EntityManager manager, Entity site, ItemTypeEnum type, int quantity)
     {
         if (site == Entity.Null) return;

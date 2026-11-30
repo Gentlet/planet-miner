@@ -574,8 +574,16 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
                     ? RecoverWorldItem(manager, assignment, ecb, sites) : 0;
                 break;
             case DroneActionKindEnum.SupplyConstructionSite:
-                moved = SupplySite(manager, request.Action.Assignment, assignment, plan.MaximumQuantity);
+            {
+                if (!DroneSchedulingUtility.IsSite(manager, assignment.Destination)) break;
+                var reservation = manager.GetComponentData<ConstructionSupplyReservation>(request.Action.Assignment);
+                int limit = ConstructionSupplyReservationUtility.ReservedDeliveryLimit(
+                    manager, assignment.Destination, assignment.ItemType, reservation.RemainingQuantity);
+                int cargoQuantity = manager.GetComponentData<DroneCargoState>(assignment.Worker).Quantity;
+                moved = math.min(plan.MaximumQuantity, math.min(limit, cargoQuantity));
+                DroneItemTransferUtility.RecordDelivered(manager, assignment.Destination, assignment.ItemType, moved);
                 break;
+            }
             case DroneActionKindEnum.StoreCargo:
                 moved = StoreCargo(manager, requestEntity, request.Action.Assignment, assignment, registry, plan.MaximumQuantity, slotBudgets, inputBudgets);
                 break;
@@ -681,17 +689,6 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             manager.SetComponentEnabled<BeltMovementState>(assignment.Source, false);
         ecb.DestroyEntity(assignment.Source);
         return 1;
-    }
-
-    private static int SupplySite(EntityManager manager, Entity entity, in DroneTaskAssignment assignment, int maximum)
-    {
-        if (!DroneSchedulingUtility.IsSite(manager, assignment.Destination)) return 0;
-        var reservation = manager.GetComponentData<ConstructionSupplyReservation>(entity);
-        int limit = math.min(reservation.RemainingQuantity, ConstructionSupplyReservationUtility.RemainingIncludingOwn(
-            manager, assignment.Destination, assignment.ItemType, reservation.RemainingQuantity));
-        int moved = math.min(maximum, math.min(limit, manager.GetComponentData<DroneCargoState>(assignment.Worker).Quantity));
-        DroneItemTransferUtility.RecordDelivered(manager, assignment.Destination, assignment.ItemType, moved);
-        return moved;
     }
 
     private static int StoreCargo(EntityManager manager, Entity requestEntity, Entity assignmentEntity,

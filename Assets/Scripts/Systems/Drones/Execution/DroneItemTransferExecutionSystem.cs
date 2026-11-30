@@ -106,8 +106,8 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
                 if (DroneSchedulingUtility.IsSite(manager, assignment.Destination))
                 {
                     var reservation = manager.GetComponentData<ConstructionSupplyReservation>(request.Action.Assignment);
-                    int supplyLimit = math.min(reservation.RemainingQuantity, ConstructionSupplyReservationUtility.RemainingIncludingOwn(
-                        manager, assignment.Destination, assignment.ItemType, reservation.RemainingQuantity));
+                    int supplyLimit = ConstructionSupplyReservationUtility.ReservedDeliveryLimit(
+                        manager, assignment.Destination, assignment.ItemType, reservation.RemainingQuantity);
                     decision.MaximumQuantity = math.min(supplyLimit, cargo.Quantity);
                 }
                 break;
