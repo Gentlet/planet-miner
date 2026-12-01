@@ -1,0 +1,134 @@
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using PlanetMiner.Tests;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+/// <summary>
+/// 역할·목적: 건물 설정 초기 게시와 중복 생성 방지에 대한 NUnit EditMode 회귀 검증.
+/// 입력·검사: 초기 게시의 유일성과 무효/중복 건축 자재의 입력 거부, 사전 등록 실패 시 원본 보존을 검사한다.
+/// 수명: EcsWorldTestFixture가 각 사례의 독립 World를 준비하고 종료 시 해제한다.
+/// </summary>
+public class Phase3BuildingRuntimeConfigTests : EcsWorldTestFixture
+{
+    public override void SetUp()
+    {
+        base.SetUp();
+        PrepareProductFluidDefinitions();
+    }
+
+    [TestCase(ItemTypeEnum.None, 1)]
+    [TestCase((ItemTypeEnum)255, 1)]
+    [TestCase(ItemTypeEnum.Iron, 0)]
+    [TestCase(ItemTypeEnum.Iron, -1)]
+    public void InvalidConstructionMaterial_PublicationRejectsAndPreregisteredInitStops(ItemTypeEnum itemType, int quantity)
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(
+            BuildingConfigLoader.DefaultResourcePath, out var configs, out var materials, itemIds: RegisteredItemIds()));
+        Assert.IsNotEmpty(materials);
+        var validMaterial = materials[0];
+        var invalidMaterial = validMaterial;
+        invalidMaterial.ItemType = itemType;
+        invalidMaterial.Quantity = quantity;
+        materials[0] = invalidMaterial;
+
+        // 공개 API가 무효 행을 부분 게시하지 않고 거부하는지 확인한다.
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigLoader.*Construction material"));
+        Assert.AreEqual(Entity.Null, BuildingConfigLoader.PublishConfig(_entityManager, configs, materials));
+        using var query = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        Assert.AreEqual(0, query.CalculateEntityCount());
+
+        // 초기화 전 사전 등록된 입력도 같은 검사로 중단하고 원본을 보존해야 한다.
+        materials[0] = validMaterial;
+        Entity entity = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+        Assert.AreNotEqual(Entity.Null, entity);
+        var preregisteredMaterials = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity);
+        preregisteredMaterials[0] = invalidMaterial;
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigLoader.*Construction material"));
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(entity, query.GetSingletonEntity());
+        var preservedMaterials = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity);
+        Assert.AreEqual(materials.Count, preservedMaterials.Length);
+        Assert.AreEqual(itemType, preservedMaterials[0].ItemType);
+        Assert.AreEqual(quantity, preservedMaterials[0].Quantity);
+    }
+
+    [Test]
+    public void DuplicateConstructionMaterial_RejectsPublicationAndPreregisteredInput()
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(
+            BuildingConfigLoader.DefaultResourcePath, out var configs, out var materials, itemIds: RegisteredItemIds()));
+        var material = materials[0];
+        material.Quantity = int.MaxValue;
+        materials[0] = material;
+        var duplicate = material;
+        duplicate.Quantity = 1;
+        materials.Add(duplicate);
+
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigLoader.*Duplicate construction material"));
+        Assert.AreEqual(Entity.Null, BuildingConfigLoader.PublishConfig(_entityManager, configs, materials));
+        using var query = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        Assert.AreEqual(0, query.CalculateEntityCount());
+
+        materials.RemoveAt(materials.Count - 1);
+        Entity entity = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+        Assert.AreNotEqual(Entity.Null, entity);
+        _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity).Add(duplicate);
+
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigLoader.*Duplicate construction material"));
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(entity, query.GetSingletonEntity());
+        var preservedMaterials = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity);
+        Assert.AreEqual(materials.Count + 1, preservedMaterials.Length);
+        Assert.AreEqual(int.MaxValue, preservedMaterials[0].Quantity);
+        var preservedDuplicate = preservedMaterials[preservedMaterials.Length - 1];
+        Assert.AreEqual(duplicate.BuildingId, preservedDuplicate.BuildingId);
+        Assert.AreEqual(duplicate.ItemType, preservedDuplicate.ItemType);
+        Assert.AreEqual(1, preservedDuplicate.Quantity);
+    }
+
+    [Test]
+    public void ConstructionMaterialUniqueness_IsScopedToBuildingId()
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(
+            BuildingConfigLoader.DefaultResourcePath, out var configs, out var materials, itemIds: RegisteredItemIds()));
+        var extraConfig = configs.Find(config => config.BuildingId == materials[0].BuildingId);
+        extraConfig.BuildingId = 11009998;
+        configs.Add(extraConfig);
+        var extraMaterial = materials[0];
+        extraMaterial.BuildingId = extraConfig.BuildingId;
+        materials.Add(extraMaterial);
+
+        Entity entity = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+
+        Assert.AreNotEqual(Entity.Null, entity);
+        Assert.IsTrue(BuildingConfigLoader.ValidatePublishedConfig(_entityManager, entity));
+        Assert.AreEqual(materials.Count, _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity).Length);
+    }
+
+    [Test]
+    public void PreregisteredRuntimeConfig_RejectsUnknownBuildingId()
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(
+            BuildingConfigLoader.DefaultResourcePath, out var configs, out var materials, itemIds: RegisteredItemIds()));
+        Entity entity = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+        var runtime = _entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity);
+        var entry = runtime[0];
+        entry.BuildingId = 11099999;
+        runtime[0] = entry;
+
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigLoader.*invalid or duplicate buildingId 11099999"));
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(11099999, _entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity, true)[0].BuildingId);
+    }
+}

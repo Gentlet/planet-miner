@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using NUnit.Framework;
+using PlanetMiner.Tests;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+public class SimulationOverviewTests : EcsWorldTestFixture
+{
+    private World _previous;
+    private GameObject _object;
+    private Entity _registry;
+    private Material _sourceMaterial;
+    private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    public override void SetUp()
+    {
+        base.SetUp();
+        _previous = World.DefaultGameObjectInjectionWorld;
+        World.DefaultGameObjectInjectionWorld = _world;
+        _world.GetOrCreateSystemManaged<ItemConfigInitSystem>().Update();
+        PrepareProductFluidDefinitions();
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+        _world.GetOrCreateSystemManaged<RecipeInitSystem>().Update();
+        _registry = ResearchConfigInitializationSystem.Initialize(_entityManager);
+        _object = new GameObject("simulation overview test");
+        _object.SetActive(false);
+    }
+
+    public override void TearDown()
+    {
+        var visuals = _object.GetComponent<WorldTaskVisualView>();
+        if (visuals != null)
+        {
+            Invoke(visuals, "OnDisable");
+        }
+        UnityEngine.Object.DestroyImmediate(_object);
+        World.DefaultGameObjectInjectionWorld = _previous;
+        base.TearDown();
+        if (_sourceMaterial != null)
+        {
+            UnityEngine.Object.DestroyImmediate(_sourceMaterial);
+        }
+    }
+
+    [Test]
+    public void SharedChildLayout_UsesMaximumParentDepthAndDefinitionOrderWithoutDuplicates()
+    {
+        var a = new ResearchUiNode { Id = 14000001 };
+        var d = new ResearchUiNode { Id = 14000004 };
+        d.Parents.AddRange(new[] { 14000002, 14000003 });
+        var b = new ResearchUiNode { Id = 14000002 };
+        b.Parents.Add(14000001);
+        var c = new ResearchUiNode { Id = 14000003 };
+        c.Parents.Add(14000001);
+        var nodes = new List<ResearchUiNode> { a, d, b, c };
+        var visible = new List<ResearchUiNode>();
+        Assert.IsTrue(ResearchTreeLayoutUtility.TryArrange(nodes, 14000001, visible));
+        Assert.AreEqual(4, visible.Count);
+        Assert.AreEqual(2, d.Depth);
+        Assert.AreEqual(1, b.Depth);
+        Assert.AreEqual(0, b.Row);
+        Assert.AreEqual(1, c.Row);
+        Assert.IsTrue(ResearchTreeLayoutUtility.TryArrange(nodes, 14000003, visible));
+        Assert.AreEqual(2, visible.Count);
+        Assert.AreEqual(1, d.Depth);
+    }
+
+    [Test]
+    public void BrowsingAndRootChanges_DoNotSelectResearchAndOwnedStartResultIsConsumedOnce()
+    {
+        var controller = _object.AddComponent<ResearchPanelController>();
+        _object.SetActive(true);
+        controller.Refresh();
+        controller.SelectRoot(14000002);
+        controller.ViewNode(14000004);
+        Assert.IsFalse(controller.Find(14000004).Available, "그래프 밖 선행 조건도 완료되어야 한다.");
+        Assert.AreEqual(Entity.Null, controller.StartViewed());
+        Assert.AreEqual(0, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
+        controller.ViewNode(14000002);
+        StringAssert.Contains("계획 총량", controller.Find(controller.ViewedId).Materials);
+        StringAssert.Contains("남은 재료/실제 소비량이 아닙니다", controller.Find(controller.ViewedId).Materials);
+        Entity own = controller.StartViewed();
+        controller.SelectRoot(14000001);
+        controller.ViewNode(14000004);
+        Entity other = ResearchSelectionRequestUtility.Submit(_entityManager, 14000002);
+        Assert.AreEqual(0, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
+        RunSelection();
+        Assert.AreEqual(14000002, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<WorldUiRequestResultConsumptionSystem>());
+        Assert.IsFalse(_entityManager.Exists(own));
+        Assert.IsTrue(_entityManager.Exists(other));
+        StringAssert.Contains("Selected", controller.Feedback);
+        Assert.AreEqual(14000002, controller.ActiveId);
+        Assert.IsTrue(RequestResultUtility.TryConsumeResult<ResearchSelectionRequest, ResearchSelectionResult>(_entityManager, other, out _));
+        Assert.IsFalse(RequestResultUtility.TryConsumeResult<ResearchSelectionRequest, ResearchSelectionResult>(_entityManager, own, out _));
+    }
+
+    [Test]
+    public void NodeDetails_KeepGraphAndScrollWhileRootChangeRebuildsWithoutStartingResearch()
+    {
+        _object.AddComponent<Camera>().orthographic = true;
+        _object.AddComponent<CameraMovementController>();
+        var input = _object.AddComponent<WorldInputController>();
+        var serialized = new UnityEditor.SerializedObject(input);
+        serialized.FindProperty("_inputActions").objectReferenceValue =
+            UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.InputSystem.InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        var controller = _object.AddComponent<ResearchPanelController>();
+        var view = _object.AddComponent<SimulationOverviewView>();
+        var hudSettings = UnityEditor.AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/UI Toolkit/V2HudPanelSettings.asset");
+        Assert.IsNotNull(hudSettings);
+        var serializedView = new UnityEditor.SerializedObject(view);
+        serializedView.FindProperty("_panelSettings").objectReferenceValue = hudSettings;
+        serializedView.ApplyModifiedPropertiesWithoutUndo();
+        _object.SetActive(true);
+        if (!input.IsReady)
+        {
+            Invoke(input, "OnEnable");
+        }
+        controller.Refresh();
+        if (typeof(SimulationOverviewView).GetField("_panel", PrivateInstance).GetValue(view) == null)
+        {
+            Invoke(view, "OnEnable");
+        }
+        view.ShowPage(1);
+        var scroll = (ScrollView)typeof(SimulationOverviewView).GetField("_graphScroll", PrivateInstance).GetValue(view);
+        scroll.horizontalScroller.highValue = 1000f;
+        scroll.verticalScroller.highValue = 1000f;
+        scroll.scrollOffset = new Vector2(40f, 20f);
+        var before = scroll.scrollOffset;
+        object graph = typeof(SimulationOverviewView).GetField("_graph", PrivateInstance).GetValue(view);
+        int layout = controller.LayoutVersion;
+        controller.ViewNode(14000004);
+        Assert.AreEqual(layout, controller.LayoutVersion);
+        Assert.AreSame(graph, typeof(SimulationOverviewView).GetField("_graph", PrivateInstance).GetValue(view));
+        Assert.AreEqual(before, scroll.scrollOffset);
+        Assert.AreEqual(0, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
+        controller.SelectRoot(14000002);
+        Assert.Greater(controller.LayoutVersion, layout);
+        Assert.AreEqual(Vector2.zero, scroll.scrollOffset);
+        Invoke(view, "OnDisable");
+        Invoke(controller, "OnDisable");
+        Invoke(input, "OnDisable");
+    }
+
+    [Test]
+    public void WorkMarkers_FollowPublishedCancellationAndItemOwnershipWithoutChangingGameState()
+    {
+        Entity site = Entities.CreateStorage(int2.zero, new int2(2, 1), slotCount: 1);
+        _entityManager.AddComponentData(site, new ConstructionSite(targetBuildingId: TestBuildingIds.Storage));
+        Entity building = Entities.CreateStorage(new int2(5, 0), new int2(2, 3), slotCount: 1);
+        Entity item = WorldItem(new int2(8, 0));
+        Entity demolish = Root(DroneLogisticsTaskKindEnum.BuildingDemolition, building, ItemTypeEnum.None);
+        Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemTypeEnum.Iron);
+        var records = new List<WorldTaskVisualRecord>();
+        using var all = _entityManager.CreateEntityQuery(new EntityQueryDesc());
+        int before = all.CalculateEntityCount();
+        WorldTaskVisualView.ReadRecords(_entityManager, records);
+        Assert.AreEqual(3, records.Count);
+        Assert.AreEqual(before, all.CalculateEntityCount());
+        using var ecb = new EntityCommandBuffer(Allocator.TempJob);
+        ecb.SetComponent(site, new ConstructionSite(targetBuildingId: TestBuildingIds.Storage, flags: ConstructionSiteFlags.Cancelled));
+        WorldTaskVisualView.ReadRecords(_entityManager, records);
+        Assert.AreEqual(3, records.Count);
+        ecb.Playback(_entityManager);
+        InventoryTestUtility.Add(_entityManager, building, _entityManager.GetComponentData<ItemIdentity>(item).Type);
+        _entityManager.DestroyEntity(item);
+        var task = _entityManager.GetComponentData<DroneLogisticsTask>(demolish);
+        task.State = DroneLogisticsTaskStateEnum.Cancelled;
+        _entityManager.SetComponentData(demolish, task);
+        WorldTaskVisualView.ReadRecords(_entityManager, records);
+        Assert.AreEqual(0, records.Count);
+        Assert.IsTrue(_entityManager.Exists(site));
+        Assert.IsFalse(_entityManager.Exists(item));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron));
+        Assert.IsTrue(_entityManager.Exists(building));
+    }
+
+    [Test]
+    public void ReadOnlyTaskList_SelectsActualTargetAndClearsSelectionWhenRecoveryItemIsStored()
+    {
+        Entity item = WorldItem(int2.zero);
+        Entity root = Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemTypeEnum.Iron);
+        var selector = _object.AddComponent<WorldSelectionController>();
+        var controller = _object.AddComponent<TaskOverviewController>();
+        _object.SetActive(true);
+        if (typeof(TaskOverviewController).GetField("_selection", PrivateInstance).GetValue(controller) == null)
+        {
+            Invoke(controller, "OnEnable");
+        }
+        controller.Refresh();
+        Assert.AreEqual(1, controller.Rows.Count);
+        Assert.IsTrue(controller.SelectTarget(root));
+        Assert.AreEqual(item, selector.Selected);
+        using var requests = _entityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+        Assert.AreEqual(0, requests.CalculateEntityCount());
+        Entity storage = Entities.CreateStorage(new int2(2, 0), new int2(1), slotCount: 1);
+        InventoryTestUtility.Add(_entityManager, storage, _entityManager.GetComponentData<ItemIdentity>(item).Type);
+        _entityManager.DestroyEntity(item);
+        Invoke(selector, "LateUpdate");
+        Assert.AreEqual(Entity.Null, selector.Selected);
+        Assert.IsFalse(_entityManager.Exists(item));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemTypeEnum.Iron));
+        Assert.AreEqual(DroneLogisticsTaskStateEnum.Open, _entityManager.GetComponentData<DroneLogisticsTask>(root).State);
+    }
+
+    [TestCase(TestBuildingIds.Miner, DirectionEnum.Up, 0f, 3.5f, 5.5f)]
+    [TestCase(TestBuildingIds.Miner, DirectionEnum.Right, 0f, 3.5f, 5.5f)]
+    [TestCase(TestBuildingIds.Miner, DirectionEnum.Up, 1.25f, 3.5f, 6f)]
+    [TestCase(TestBuildingIds.Miner, DirectionEnum.Right, 1.25f, 3.7f, 5.3f)]
+    [TestCase(TestBuildingIds.Belt, DirectionEnum.Up, 0f, 3.5f, 5.5f)]
+    [TestCase(TestBuildingIds.Belt, DirectionEnum.Right, 0f, 3.5f, 5.5f)]
+    public void Ghost_UsesSpawnedPrefabPoseAndDoesNotFollowItsCameraOwner(
+        int buildingId, DirectionEnum direction, float textureHeightToWidth, float expectedBottom, float expectedTop)
+    {
+        var origin = new int2(3, 4);
+        var footprint = new int2(2, 2);
+        Entities.SetBuildingFootprint(buildingId, footprint);
+        Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(GridPosition), typeof(BuildingFootprint), typeof(Direction));
+        _entityManager.SetComponentData(site, new ConstructionSite(targetBuildingId: buildingId));
+        _entityManager.SetComponentData(site, new GridPosition(origin));
+        _entityManager.SetComponentData(site, new BuildingFootprint(footprint));
+        _entityManager.SetComponentData(site, new Direction(direction));
+        Entity prefab = _entityManager.CreateEntity(typeof(Prefab), typeof(Unity.Transforms.LocalTransform), typeof(Unity.Rendering.MaterialMeshInfo));
+        _entityManager.SetComponentData(prefab, Unity.Transforms.LocalTransform.Identity);
+        Mesh mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        _sourceMaterial = new Material(Shader.Find("Sprites/Default"));
+        Color original = _sourceMaterial.color;
+        _entityManager.AddSharedComponent(prefab, new Unity.Rendering.RenderMeshArray(new[] { _sourceMaterial }, new[] { mesh }));
+        _entityManager.SetComponentData(prefab, Unity.Rendering.MaterialMeshInfo.FromRenderMeshArrayIndices(0, 0));
+        Entity db = _entityManager.CreateEntity(typeof(BuildingPrefabDatabase));
+        _entityManager.AddBuffer<BuildingPrefabElement>(db)
+            .Add(new BuildingPrefabElement(prefab, buildingId, textureHeightToWidth));
+        var view = _object.AddComponent<WorldTaskVisualView>();
+        _object.SetActive(true);
+        if (typeof(WorldTaskVisualView).GetField("_lineMaterial", PrivateInstance).GetValue(view) == null)
+        {
+            Invoke(view, "OnEnable");
+        }
+        view.Refresh();
+        var pool = (System.Collections.IList)typeof(WorldTaskVisualView).GetField("_pool", PrivateInstance).GetValue(view);
+        Assert.AreEqual(1, pool.Count);
+        var visual = pool[0];
+        var root = (GameObject)visual.GetType().GetField("Root").GetValue(visual);
+        var rendered = root.GetComponentsInChildren<MeshRenderer>();
+        Assert.AreEqual(1, rendered.Length);
+        Assert.AreSame(mesh, root.GetComponentInChildren<MeshFilter>().sharedMesh);
+        Assert.AreEqual(0, root.GetComponentsInChildren<Collider>().Length);
+        Vector3 position = rendered[0].transform.position;
+
+        BuildingPlacementRequestUtility.SubmitSpawn(_entityManager, new SpawnBuildingRequest(buildingId, origin, direction));
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingLifecycleApplySystem>());
+        Simulation.Playback(_world.GetOrCreateSystemManaged<EndBuildingEntityCommandBufferSystem>());
+        using var completed = _entityManager.CreateEntityQuery(typeof(BuildingIdentity), typeof(Unity.Transforms.LocalTransform));
+        Assert.AreEqual(1, completed.CalculateEntityCount());
+        var building = completed.GetSingletonEntity();
+        var pose = _entityManager.GetComponentData<Unity.Transforms.LocalTransform>(building);
+        Assert.AreEqual(footprint, _entityManager.GetComponentData<BuildingFootprint>(building).Size);
+        var postTransform = _entityManager.GetComponentData<Unity.Transforms.PostTransformMatrix>(building).Value;
+        var completedVisual = Matrix4x4.TRS(pose.Position, pose.Rotation, Vector3.one * pose.Scale) * (Matrix4x4)postTransform;
+        Assert.AreEqual(completedVisual.GetColumn(3).x, position.x, 0.0001f, "예정 그래픽과 완공 메시의 X 중심이 같아야 한다.");
+        Assert.AreEqual(completedVisual.GetColumn(3).y, position.y, 0.0001f, "예정 그래픽과 완공 메시의 Y 중심이 같아야 한다.");
+        Assert.Less(Quaternion.Angle(completedVisual.rotation, rendered[0].transform.rotation), 0.001f);
+        Assert.Less(Vector3.Distance(completedVisual.lossyScale, rendered[0].transform.lossyScale), 0.0001f);
+        var ghostBounds = rendered[0].bounds;
+        float overlapPerSide = buildingId == TestBuildingIds.Belt
+            ? 0f
+            : math.max(0f, BuildingFootprintUtility.VisualOverlapPerSide);
+        Assert.AreEqual(2.5f - overlapPerSide, ghostBounds.min.x, 0.0001f);
+        Assert.AreEqual(4.5f + overlapPerSide, ghostBounds.max.x, 0.0001f);
+        Assert.AreEqual(expectedBottom - overlapPerSide, ghostBounds.min.y, 0.0001f);
+        Assert.AreEqual(expectedTop + overlapPerSide, ghostBounds.max.y, 0.0001f);
+        var outline = root.GetComponentsInChildren<LineRenderer>()[0];
+        Assert.AreEqual(new Vector3(2.5f, 3.5f, -0.3f), outline.GetPosition(0));
+        Assert.AreEqual(new Vector3(4.5f, 5.5f, -0.3f), outline.GetPosition(2));
+
+        _object.transform.position += new Vector3(20f, 30f, 0f);
+        Assert.AreEqual(position, rendered[0].transform.position);
+        Assert.AreEqual(original, _sourceMaterial.color);
+        var flags = _entityManager.GetComponentData<ConstructionSite>(site);
+        flags.Flags = ConstructionSiteFlags.Cancelled;
+        _entityManager.SetComponentData(site, flags);
+        view.Refresh();
+        Assert.IsFalse(root.activeSelf);
+        Assert.IsTrue(_entityManager.Exists(site));
+        Invoke(view, "OnDisable");
+    }
+
+    private Entity WorldItem(int2 position)
+    {
+        Entity item = _entityManager.CreateEntity(typeof(ItemIdentity), typeof(GridPosition));
+        _entityManager.SetComponentData(item, new ItemIdentity(ItemTypeEnum.Iron));
+
+        _entityManager.SetComponentData(item, new GridPosition(position));
+        return item;
+    }
+
+    private Entity Root(DroneLogisticsTaskKindEnum kind, Entity target, ItemTypeEnum type)
+    {
+        Entity root = _entityManager.CreateEntity(typeof(DroneLogisticsTask));
+        _entityManager.SetComponentData(root, new DroneLogisticsTask
+        {
+            Kind = kind, Target = target, ItemType = type, State = DroneLogisticsTaskStateEnum.Open, CreationSequence = (ulong)root.Index + 1
+        });
+        return root;
+    }
+
+    private void RunSelection()
+    {
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<ResearchSelectionCommandSystem>());
+        Simulation.Playback(_world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>());
+    }
+
+    private static void Invoke(object target, string method)
+    {
+        target.GetType().GetMethod(method, PrivateInstance).Invoke(target, null);
+    }
+}

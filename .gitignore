@@ -108,13 +108,8 @@ InitTestScene*.unity*
 FixTests/*
 .serena
 
-# Keep development documentation, automation, agent settings, and tests local.
-/Docs/
-/Tools/Codex/
+# Local Codex settings, test results, and logs
 /.codex/
-/AGENTS.md
-/Assets/Editor/Tests/
-/Assets/Editor/Tests.meta
 /TestResults/
 Assets/Logs
 Assets/Logs.meta

@@ -1,0 +1,1143 @@
+using PlanetMiner.Tests;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using NUnit.Framework;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+/// <summary>가상 입력과 실제 카메라/UI 트리로 입력 전달 경계를 검사한다. Player 조작/화면 검증은 아니다.</summary>
+public class WorldInputPipelineTests
+{
+    private GameObject _cameraObject;
+    private Camera _camera;
+    private CameraMovementController _movement;
+    private WorldInputController _input;
+    private InputActionAsset _sourceActions;
+    private Mouse _mouse;
+    private Keyboard _keyboard;
+    private World _world;
+    private World _previousWorld;
+    private WorldInputTestWindow _window;
+    private GameObject _uiObject;
+    private PanelSettings _panelSettings;
+    private InputSettings _previousInputSettings;
+    private HideFlags _previousInputSettingsFlags;
+    private bool _previousEventMerging;
+    private object _inputFixture;
+
+    [SetUp]
+    public void SetUp()
+    {
+        // 공식 격리 런타임을 사용해야 EditMode에서도 Player와 같은 버튼 프레임을 검증할 수 있다.
+        // predefined Editor 어셈블리는 autoReferenced=false인 TestFramework를 직접 참조할 수 없다.
+        System.Type fixtureType = System.Type.GetType(
+            "UnityEngine.InputSystem.InputTestFixture, Unity.InputSystem.TestFramework", true);
+        _inputFixture = System.Activator.CreateInstance(fixtureType);
+        Invoke(_inputFixture, "Setup");
+        _previousInputSettings = InputSystem.settings;
+        _previousInputSettingsFlags = _previousInputSettings.hideFlags;
+        _previousEventMerging = _previousInputSettings.disableRedundantEventsMerging;
+        _previousWorld = World.DefaultGameObjectInjectionWorld;
+        _world = new World("World input pipeline test");
+        World.DefaultGameObjectInjectionWorld = _world;
+        _mouse = InputSystem.AddDevice<Mouse>();
+        _keyboard = InputSystem.AddDevice<Keyboard>();
+        InputActionAsset sourceActions = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+        Assert.IsNotNull(sourceActions);
+        // 격리 런타임마다 Action 상태를 새로 만들어 원본 에셋의 이전 입력 상태를 공유하지 않는다.
+        _sourceActions = Object.Instantiate(sourceActions);
+        _sourceActions.hideFlags = HideFlags.HideAndDontSave;
+
+        _cameraObject = new GameObject("World input camera");
+        _cameraObject.SetActive(false);
+        _camera = _cameraObject.AddComponent<Camera>();
+        _camera.orthographic = true;
+        _camera.orthographicSize = 5f;
+        _camera.pixelRect = new Rect(0, 0, Screen.width, Screen.height);
+        _cameraObject.transform.position = new Vector3(0, 0, -10);
+        _movement = _cameraObject.AddComponent<CameraMovementController>();
+        _input = _cameraObject.AddComponent<WorldInputController>();
+        var serialized = new SerializedObject(_input);
+        serialized.FindProperty("_inputActions").objectReferenceValue = _sourceActions;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        _cameraObject.SetActive(true);
+        // EditMode에서는 MonoBehaviour의 런타임 갱신을 자동 실행하지 않고 필요한 진입점을 호출한다.
+        if (!_movement.CanProcessInput)
+        {
+            Invoke(_movement, "OnEnable");
+        }
+
+        if (!_input.IsReady)
+        {
+            Invoke(_input, "OnEnable");
+        }
+        Invoke(_input, "OnApplicationFocus", true);
+        StepMouse(_camera.pixelRect.center, false);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (_window != null)
+        {
+            _window.Close();
+        }
+
+        if (_uiObject != null)
+        {
+            Object.DestroyImmediate(_uiObject);
+        }
+
+        if (_panelSettings != null)
+        {
+            Object.DestroyImmediate(_panelSettings);
+        }
+
+        if (_input != null)
+        {
+            Invoke(_input, "OnDisable");
+        }
+
+        if (_cameraObject != null)
+        {
+            Object.DestroyImmediate(_cameraObject);
+        }
+
+        if (_sourceActions != null)
+        {
+            _sourceActions.Disable();
+            Object.DestroyImmediate(_sourceActions);
+            _sourceActions = null;
+        }
+
+        if (_mouse != null)
+        {
+            InputSystem.RemoveDevice(_mouse);
+        }
+
+        if (_keyboard != null)
+        {
+            InputSystem.RemoveDevice(_keyboard);
+        }
+        World.DefaultGameObjectInjectionWorld = _previousWorld;
+        if (_world != null && _world.IsCreated)
+        {
+            _world.Dispose();
+        }
+
+        if (_inputFixture != null)
+        {
+            Invoke(_inputFixture, "TearDown");
+            _inputFixture = null;
+        }
+    }
+
+    [Test]
+    public void PointerPipeline_PublishesFinalZoomCoordinatesAndCancelsWhenWorldEnds()
+    {
+        Vector2 pointer = _camera.WorldToScreenPoint(new Vector3(-0.51f, 0.49f, 0));
+        StepMouse(pointer, true);
+        Assert.IsTrue(_input.CurrentFrame.HasWorldPosition);
+        Assert.AreEqual(new int2(-1, 0), _input.CurrentFrame.GridCell);
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+        Vector3 beforeZoom = _input.CurrentFrame.WorldPosition;
+
+        StepMouse(pointer, true, 1f);
+        Assert.AreEqual(4f, _camera.orthographicSize, 0.0001f);
+        Assert.Less(Vector3.Distance(beforeZoom, _input.CurrentFrame.WorldPosition), 0.0001f);
+        Assert.AreEqual(new int2(-1, 0), _input.CurrentFrame.GridCell);
+
+        _world.Dispose();
+        _world = new World("Replacement input world");
+        World.DefaultGameObjectInjectionWorld = _world;
+        StepMouse(pointer, true);
+        Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+        Assert.AreEqual(WorldPointerButtonStateEnum.Cancelled, _input.CurrentFrame.Primary);
+        StepMouse(pointer, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(pointer, false);
+        StepMouse(pointer, true);
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+        _world.Dispose();
+        StepMouse(pointer, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.Cancelled, _input.CurrentFrame.Primary);
+        StepMouse(pointer, false);
+        QueueMouse(pointer, true);
+        InputSystem.Update();
+        _world = new World("World after input without a world");
+        World.DefaultGameObjectInjectionWorld = _world;
+        Invoke(_input, "LateUpdate");
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(pointer, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(pointer, false);
+        StepMouse(pointer, true);
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+    }
+
+    [Test]
+    public void FocusLoss_CancelsOnceAndRequiresAReleasedButtonBeforeNewPress()
+    {
+        Vector2 pointer = _camera.pixelRect.center;
+        StepMouse(pointer, true);
+        int cancellations = 0;
+        _input.FrameReady += frame =>
+        {
+            if (frame.Primary == WorldPointerButtonStateEnum.Cancelled)
+            {
+                cancellations++;
+            }
+        };
+
+        Invoke(_input, "OnApplicationFocus", false);
+        Invoke(_input, "LateUpdate");
+        Assert.AreEqual(1, cancellations);
+        Invoke(_input, "OnApplicationFocus", true);
+        StepMouse(pointer, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(pointer, false);
+        StepMouse(pointer, true);
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+    }
+
+    [Test]
+    public void CameraMovement_NormalizesDiagonalBoostAndKeepsThePointerAnchorAtZoomLimits()
+    {
+        Vector2 pointer = _camera.ViewportToScreenPoint(new Vector3(0.8f, 0.75f, 0));
+        _movement.ApplyInput(Vector2.one, true, 0, pointer, 1f);
+        Assert.AreEqual(16f, ((Vector2)_camera.transform.position).magnitude, 0.0001f);
+        Assert.AreEqual(-10f, _camera.transform.position.z);
+        Assert.IsTrue(WorldPointerUtility.TryGetWorldPosition(_camera, pointer, out Vector3 anchor));
+        _movement.ApplyInput(Vector2.zero, false, 100, pointer, 0f);
+        Assert.AreEqual(2f, _camera.orthographicSize);
+        Assert.IsTrue(WorldPointerUtility.TryGetWorldPosition(_camera, pointer, out Vector3 afterNear));
+        Assert.Less(Vector3.Distance(anchor, afterNear), 0.0001f);
+        _movement.ApplyInput(Vector2.zero, false, -100, pointer, 0f);
+        Assert.AreEqual(20f, _camera.orthographicSize);
+        Assert.IsTrue(WorldPointerUtility.TryGetWorldPosition(_camera, pointer, out Vector3 afterFar));
+        Assert.Less(Vector3.Distance(anchor, afterFar), 0.0001f);
+        Assert.IsTrue(WorldPointerUtility.TryGetGridCell(new Vector3(-0.5f, 0.5f, 0), out int2 boundary));
+        Assert.AreEqual(new int2(0, 1), boundary);
+    }
+
+    [Test]
+    public void DisablingInput_ReleasesOnlyItsOwnActionsAndReenableDoesNotRepeatOldPress()
+    {
+        InputAction sharedMove = _sourceActions.FindAction("Player/Move", true);
+        bool wasEnabled = sharedMove.enabled;
+        sharedMove.Enable();
+        try
+        {
+            Assert.IsTrue(InputSystem.settings.disableRedundantEventsMerging);
+            Assert.AreEqual(_previousEventMerging, _previousInputSettings.disableRedundantEventsMerging);
+            using (var otherReader = new WorldInputEventScope())
+            {
+                StepMouse(_camera.pixelRect.center, true);
+                _input.enabled = false;
+                Invoke(_input, "OnDisable");
+                var settings = _input.GetSettings();
+                settings.Camera.MoveSpeed = 6f;
+                settings.BindingOverrides = new[] { Override("Player/Sprint", "<Keyboard>/leftShift", "<Keyboard>/leftCtrl") };
+                Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+                Assert.IsTrue(InputSystem.settings.disableRedundantEventsMerging);
+            }
+
+            Assert.AreSame(_previousInputSettings, InputSystem.settings);
+            Assert.AreEqual(_previousEventMerging, InputSystem.settings.disableRedundantEventsMerging);
+            Assert.IsTrue(sharedMove.enabled);
+            Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+            _input.enabled = true;
+            if (!_input.IsReady)
+            {
+                Invoke(_input, "OnEnable");
+            }
+            Invoke(_input, "OnApplicationFocus", true);
+            StepMouse(_camera.pixelRect.center, true);
+            Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+            Assert.AreEqual(6f, _input.GetSettings().Camera.MoveSpeed);
+            Assert.AreEqual("<Keyboard>/leftCtrl", Binding("Player/Sprint", "<Keyboard>/leftShift").EffectivePath);
+            Assert.IsTrue(sharedMove.enabled);
+        }
+        finally
+        {
+            if (!wasEnabled)
+            {
+                sharedMove.Disable();
+            }
+        }
+    }
+
+    [Test]
+    public void RuntimeSettings_RebindActualMovementAndBoost_UpdateZoomAndCancelAcceptedPointer()
+    {
+        string originalOverrides = _sourceActions.SaveBindingOverridesAsJson();
+        var settings = _input.GetSettings();
+        settings.Camera.MoveSpeed = 6f;
+        settings.Camera.SpeedBoostMultiplier = 3f;
+        settings.Camera.ZoomSpeed = 0.5f;
+        settings.Camera.MinOrthographicSize = 3f;
+        settings.Camera.MaxOrthographicSize = 12f;
+        settings.BindingOverrides = new[]
+        {
+            Override("Player/Move", "<Keyboard>/w", "<Keyboard>/i"),
+            Override("Player/Sprint", "<Keyboard>/leftShift", "<Keyboard>/leftCtrl")
+        };
+        settings.BindingOverrides[0].BindingId = System.Guid.Parse(settings.BindingOverrides[0].BindingId).ToString("B").ToUpperInvariant();
+        StepMouse(_camera.pixelRect.center, true);
+        Assert.IsTrue(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+        Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+        Assert.AreEqual(WorldPointerButtonStateEnum.Cancelled, _input.CurrentFrame.Primary);
+        StepMouse(_camera.pixelRect.center, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(_camera.pixelRect.center, false);
+
+        Vector3 start = _cameraObject.transform.position;
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W, Key.LeftShift));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0.5f);
+        Assert.AreEqual(start, _cameraObject.transform.position);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.I, Key.LeftCtrl));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0.5f);
+        Assert.AreEqual(start.y + 9f, _cameraObject.transform.position.y, 0.0001f);
+
+        QueueMouse(_camera.pixelRect.center, false, 1f);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreEqual(4.5f, _camera.orthographicSize, 0.0001f);
+        _movement.ApplyInput(Vector2.zero, false, 100f, _camera.pixelRect.center, 0f);
+        Assert.AreEqual(3f, _camera.orthographicSize);
+        _movement.ApplyInput(Vector2.zero, false, -100f, _camera.pixelRect.center, 0f);
+        Assert.AreEqual(12f, _camera.orthographicSize);
+        Assert.AreEqual(originalOverrides, _sourceActions.SaveBindingOverridesAsJson());
+
+        // 호출자/조회 스냅샷의 편집이 이미 적용된 키를 바꾸지 않는다.
+        settings.BindingOverrides[0] = Override("Player/Move", "<Keyboard>/w", "<Keyboard>/k");
+        var snapshot = _input.GetSettings();
+        snapshot.BindingOverrides[0] = settings.BindingOverrides[0];
+        Assert.AreEqual("<Keyboard>/i", Binding("Player/Move", "<Keyboard>/w").EffectivePath);
+
+        // 설정 적용 전에 같은 입력 갱신에서 끝난 클릭은 새 설정의 클릭으로 다시 공개하지 않는다.
+        QueueMouse(_camera.pixelRect.center, true);
+        QueueMouse(_camera.pixelRect.center, false);
+        InputSystem.Update();
+        Assert.IsTrue(_input.TryApplySettings(_input.GetSettings(), out error), error);
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(_camera.pixelRect.center, true);
+        Assert.IsTrue(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+    }
+
+    [TestCase("binding")]
+    [TestCase("duplicate")]
+    [TestCase("camera")]
+    public void InvalidRuntimeSettings_PreserveLiveBindingsCameraAndAcceptedGesture(string invalidPart)
+    {
+        var settings = _input.GetSettings();
+        settings.Camera.MoveSpeed = 12f;
+        var first = Override("Player/Move", "<Keyboard>/w", "<Keyboard>/i");
+        settings.BindingOverrides = new[]
+        {
+            first,
+            Override("Player/Sprint", "<Keyboard>/leftShift", "<Mouse>/position")
+        };
+        if (invalidPart == "duplicate")
+        {
+            settings.BindingOverrides[1] = first;
+        }
+        if (invalidPart == "camera")
+        {
+            settings.Camera.ZoomSpeed = float.NaN;
+        }
+        string before = JsonUtility.ToJson(_input.GetSettings());
+        InputSettings sharedSettings = InputSystem.settings;
+        StepMouse(_camera.pixelRect.center, true);
+        Assert.IsFalse(_input.TryApplySettings(settings, out string error));
+        Assert.IsNotEmpty(error);
+        Assert.IsTrue(_input.IsReady);
+        Assert.AreEqual(before, JsonUtility.ToJson(_input.GetSettings()));
+        Assert.AreSame(sharedSettings, InputSystem.settings);
+        StepMouse(_camera.pixelRect.center, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.Held, _input.CurrentFrame.Primary);
+        Vector3 start = _cameraObject.transform.position;
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0.25f);
+        Assert.AreEqual(start.y + 2f, _cameraObject.transform.position.y, 0.0001f);
+    }
+
+    [Test]
+    public void TwoControllers_KeepIndependentOverridesAndSharedInputSettingsLifetime()
+    {
+        var otherObject = new GameObject("Second world input camera");
+        otherObject.SetActive(false);
+        var otherCamera = otherObject.AddComponent<Camera>();
+        otherCamera.orthographic = true;
+        otherCamera.orthographicSize = 5f;
+        var otherMovement = otherObject.AddComponent<CameraMovementController>();
+        var other = otherObject.AddComponent<WorldInputController>();
+        var serialized = new SerializedObject(other);
+        serialized.FindProperty("_inputActions").objectReferenceValue = _sourceActions;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        InputSettings sharedSettings = InputSystem.settings;
+        try
+        {
+            Assert.AreNotSame(_previousInputSettings, sharedSettings);
+            Assert.IsTrue(sharedSettings.disableRedundantEventsMerging);
+            Assert.AreEqual(_previousInputSettingsFlags, _previousInputSettings.hideFlags);
+            Assert.AreEqual(_previousEventMerging, _previousInputSettings.disableRedundantEventsMerging);
+            otherObject.SetActive(true);
+            // OnEnable 준비가 없는 활성 대상에는 프로필만 보관하고 Action을 먼저 활성화하지 않는다.
+            Invoke(other, "OnDisable");
+            Assert.IsTrue(other.isActiveAndEnabled);
+            Assert.IsTrue(other.TryApplySettings(other.GetSettings(), out string stagedError), stagedError);
+            Assert.IsFalse(other.IsReady);
+            if (!otherMovement.CanProcessInput)
+            {
+                Invoke(otherMovement, "OnEnable");
+            }
+            if (!other.IsReady)
+            {
+                Invoke(other, "OnEnable");
+            }
+            Invoke(other, "OnApplicationFocus", true);
+            var settings = _input.GetSettings();
+            settings.BindingOverrides = new[] { Override("Player/Move", "<Keyboard>/w", "<Keyboard>/i") };
+            Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+            Vector3 firstStart = _cameraObject.transform.position;
+            Vector3 otherStart = otherObject.transform.position;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W));
+            InputSystem.Update();
+            Invoke(_input, "ProcessFrame", 0.25f);
+            Invoke(other, "ProcessFrame", 0.25f);
+            Assert.AreEqual(firstStart, _cameraObject.transform.position);
+            Assert.AreEqual(otherStart.y + 2f, otherObject.transform.position.y, 0.0001f);
+            _input.enabled = false;
+            Invoke(_input, "OnDisable");
+            Assert.IsTrue(other.IsReady);
+            Assert.AreSame(sharedSettings, InputSystem.settings);
+            Invoke(other, "ProcessFrame", 0.25f);
+            Assert.AreEqual(otherStart.y + 4f, otherObject.transform.position.y, 0.0001f);
+        }
+        finally
+        {
+            Invoke(other, "OnDisable");
+            Object.DestroyImmediate(otherObject);
+        }
+        Assert.AreSame(_previousInputSettings, InputSystem.settings);
+        Assert.AreEqual(_previousInputSettingsFlags, InputSystem.settings.hideFlags);
+        Assert.AreEqual(_previousEventMerging, InputSystem.settings.disableRedundantEventsMerging);
+        Assert.IsTrue(sharedSettings == null);
+    }
+
+    [Test]
+    public void RuntimeSettings_DisableDuringActionEnabled_RejectsHandoffAndReleasesCandidate()
+    {
+        string before = JsonUtility.ToJson(_input.GetSettings());
+        var settings = _input.GetSettings();
+        settings.Camera.MoveSpeed = 6f;
+        settings.BindingOverrides = new[] { Override("Player/Move", "<Keyboard>/w", "<Keyboard>/i") };
+        InputAction candidate = null;
+        System.Action<object, InputActionChange> disableDuringEnable = (changed, change) =>
+        {
+            if (candidate != null)
+            {
+                return;
+            }
+            if (change != InputActionChange.ActionEnabled)
+            {
+                return;
+            }
+            candidate = changed as InputAction;
+            Assert.IsNotNull(candidate);
+            _input.enabled = false;
+            Invoke(_input, "OnDisable");
+        };
+        InputSystem.onActionChange += disableDuringEnable;
+        try
+        {
+            Assert.IsFalse(_input.TryApplySettings(settings, out string error));
+            Assert.IsNotEmpty(error);
+            Assert.IsNotNull(candidate);
+            Assert.IsFalse(candidate.enabled);
+            Assert.IsFalse(_input.IsReady);
+            Assert.AreEqual(before, JsonUtility.ToJson(_input.GetSettings()));
+            Assert.AreSame(_previousInputSettings, InputSystem.settings);
+        }
+        finally
+        {
+            InputSystem.onActionChange -= disableDuringEnable;
+        }
+        Assert.IsTrue(_input.TryApplySettings(settings, out string stagedError), stagedError);
+        Assert.IsFalse(_input.IsReady);
+        _input.enabled = true;
+        if (!_input.IsReady)
+        {
+            Invoke(_input, "OnEnable");
+        }
+        Assert.AreEqual("<Keyboard>/i", Binding("Player/Move", "<Keyboard>/w").EffectivePath);
+    }
+
+    [Test]
+    public void ConstructionKeys_ArePublishedFromActionsAndCanBeRebound()
+    {
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R, Key.Delete, Key.Digit2, Key.LeftShift));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsTrue(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Rotate));
+        Assert.IsTrue(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.RangeDemolish));
+        Assert.AreEqual(2, _input.CurrentFrame.Construction.SelectedSlot);
+        Assert.IsTrue(_input.CurrentFrame.Construction.SettingsModifier);
+        var settings = _input.GetSettings();
+        settings.BindingOverrides = new[] { Override("Construction/Rotate", "<Keyboard>/r", "<Keyboard>/t") };
+        Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsFalse(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Rotate));
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.T));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsTrue(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Rotate));
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.LeftCtrl, Key.C));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsTrue(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Copy));
+    }
+
+    private WorldInputBindingDescriptor Binding(string action, string defaultPath)
+    {
+        foreach (var binding in _input.GetRebindableBindings())
+        {
+            if (binding.ActionName == action && binding.DefaultPath == defaultPath)
+            {
+                return binding;
+            }
+        }
+        throw new System.InvalidOperationException("Required test binding is missing: " + defaultPath);
+    }
+
+    private WorldInputBindingOverride Override(string action, string defaultPath, string newPath)
+    {
+        return new WorldInputBindingOverride { BindingId = Binding(action, defaultPath).BindingId, OverridePath = newPath };
+    }
+
+    [UnityTest]
+    public IEnumerator RegisteredUi_RejectsPressBeforeUiClosesAndCancelsTransitInOneInputUpdate()
+    {
+        _camera.pixelRect = new Rect(0, 0, Screen.width, Screen.height);
+        _panelSettings = Object.Instantiate(AssetDatabase.LoadAssetAtPath<PanelSettings>(
+            "Assets/UI Toolkit/PanelSettings.asset"));
+        _panelSettings.scaleMode = PanelScaleMode.ConstantPixelSize;
+        _panelSettings.scale = 1;
+        _uiObject = new GameObject("Registered input UI");
+        _uiObject.SetActive(false);
+        UIDocument document = _uiObject.AddComponent<UIDocument>();
+        document.panelSettings = _panelSettings;
+        WorldInputUiBlocker blocker = _uiObject.AddComponent<WorldInputUiBlocker>();
+        var serialized = new SerializedObject(blocker);
+        serialized.FindProperty("_worldInput").objectReferenceValue = _input;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        _uiObject.SetActive(true);
+        Invoke(blocker, "OnEnable");
+        ConfigureUiRoot(document.rootVisualElement);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+
+        Vector2 uiPoint = new Vector2(50, Screen.height - 50);
+        Vector2 worldPoint = new Vector2(Screen.width * 0.75f, Screen.height * 0.25f);
+        Assert.IsTrue(blocker.ReadState(uiPoint).BlocksPointer);
+        Assert.IsFalse(blocker.ReadState(worldPoint).BlocksPointer);
+        StepMouse(worldPoint, false);
+        float sizeBeforeUiWheel = _camera.orthographicSize;
+        QueueMouse(uiPoint, true, 1);
+        QueueMouse(worldPoint, true);
+        InputSystem.Update();
+        _uiObject.SetActive(false);
+        Invoke(blocker, "OnDisable");
+        Invoke(_input, "LateUpdate");
+        Assert.IsTrue(_input.CurrentFrame.HasWorldPosition);
+        Assert.AreEqual(sizeBeforeUiWheel, _camera.orthographicSize);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(worldPoint, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(worldPoint, false);
+        StepMouse(worldPoint, true);
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+
+        QueueMouse(worldPoint, false);
+        QueueMouse(worldPoint, true);
+        InputSystem.Update();
+        Invoke(_input, "LateUpdate");
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Held));
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Released));
+        StepMouse(worldPoint, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.Held, _input.CurrentFrame.Primary);
+
+        _uiObject.SetActive(true);
+        Invoke(blocker, "OnEnable");
+        ConfigureUiRoot(document.rootVisualElement);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        QueueMouse(uiPoint, true);
+        QueueMouse(worldPoint, true);
+        InputSystem.Update();
+        Invoke(_input, "LateUpdate");
+        Assert.AreEqual(WorldPointerButtonStateEnum.Cancelled, _input.CurrentFrame.Primary);
+        StepMouse(worldPoint, true);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        float size = _camera.orthographicSize;
+        StepMouse(uiPoint, false, 1);
+        Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+        Assert.AreEqual(size, _camera.orthographicSize);
+
+        QueueMouse(worldPoint, false, 1);
+        QueueMouse(uiPoint, false);
+        InputSystem.Update();
+        Invoke(_input, "LateUpdate");
+        Assert.AreEqual(size, _camera.orthographicSize);
+
+        // 일반 UI는 키보드 이동을 허용하고 텍스트 입력과 모달은 같은 입력 경로 전체를 막는다.
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.D, Key.LeftShift));
+        InputSystem.Update();
+        Vector3 beforeMovement = _camera.transform.position;
+        Invoke(_input, "ProcessFrame", 0.25f);
+        Assert.AreEqual(beforeMovement.x + 4f, _camera.transform.position.x, 0.0001f);
+
+        var textField = new TextField();
+        document.rootVisualElement.Add(textField);
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        textField.Focus();
+        yield return null;
+        Assert.IsTrue(blocker.ReadState(worldPoint).BlocksAllInput);
+        beforeMovement = _camera.transform.position;
+        Invoke(_input, "ProcessFrame", 0.25f);
+        Assert.AreEqual(beforeMovement, _camera.transform.position);
+
+        textField.Blur();
+        var modal = new VisualElement();
+        modal.AddToClassList(WorldInputUiBlocker.ModalUiClass);
+        modal.AddToClassList("input-test-panel");
+        document.rootVisualElement.Add(modal);
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        yield return null;
+        Assert.IsTrue(blocker.ReadState(worldPoint).BlocksAllInput);
+        Invoke(_input, "ProcessFrame", 0.25f);
+        Assert.AreEqual(beforeMovement, _camera.transform.position);
+    }
+
+    [UnityTest]
+    public IEnumerator UiPipeline_BlocksUiOriginAndCancelledDragsAndHonorsTextFocusAndHiddenModals()
+    {
+        _window = ScriptableObject.CreateInstance<WorldInputTestWindow>();
+        _window.position = new Rect(100, 100, 500, 350);
+        VisualElement root = _window.rootVisualElement;
+        root.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>(
+            "Assets/Editor/Tests/Fixtures/WorldInputTest.uss"));
+        var panel = new VisualElement();
+        panel.AddToClassList("input-test-panel");
+        panel.AddToClassList(WorldInputUiBlocker.BlockingUiClass);
+        var field = new TextField();
+        panel.Add(field);
+        root.Add(panel);
+        var modalParent = new VisualElement();
+        modalParent.AddToClassList("input-test-hidden");
+        var modal = new VisualElement();
+        modal.AddToClassList(WorldInputUiBlocker.ModalUiClass);
+        modal.AddToClassList("input-test-panel");
+        modalParent.Add(modal);
+        root.Add(modalParent);
+        _window.Show();
+        yield return null;
+
+        Vector2 inside = panel.worldBound.center;
+        Vector2 outside = root.worldBound.max - new Vector2(5, 5);
+        WorldInputUiState ui = WorldInputUiBlocker.ReadPanelState(root, inside);
+        Assert.IsTrue(ui.BlocksPointer);
+        Assert.IsFalse(ui.BlocksAllInput);
+        var gesture = new WorldPointerGesture();
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, gesture.Advance(!ui.BlocksPointer, true, true, false));
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, gesture.Advance(true, false, true, false));
+        gesture.Advance(true, false, false, true);
+        Assert.That(gesture.Advance(true, true, true, false).HasFlag(WorldPointerButtonStateEnum.Pressed));
+        Assert.AreEqual(WorldPointerButtonStateEnum.Cancelled, gesture.Advance(!ui.BlocksPointer, false, true, false));
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, gesture.Advance(true, false, true, false));
+
+        field.Focus();
+        yield return null;
+        Assert.IsTrue(WorldInputUiBlocker.ReadPanelState(root, outside).BlocksAllInput);
+        field.Blur();
+        modalParent.RemoveFromClassList("input-test-hidden");
+        yield return null;
+        Assert.IsTrue(WorldInputUiBlocker.ReadPanelState(root, outside).BlocksAllInput);
+        modalParent.AddToClassList("input-test-hidden");
+        panel.SetEnabled(false);
+        yield return null;
+        Assert.IsFalse(WorldInputUiBlocker.ReadPanelState(root, outside).BlocksAllInput);
+        Assert.IsTrue(WorldInputUiBlocker.ReadPanelState(root, inside).BlocksPointer);
+
+        root.Clear();
+        var clip = new VisualElement();
+        clip.AddToClassList("input-test-clip");
+        var clippedRegion = new VisualElement();
+        clippedRegion.AddToClassList("input-test-clipped-region");
+        clippedRegion.AddToClassList(WorldInputUiBlocker.BlockingUiClass);
+        clip.Add(clippedRegion);
+        root.Add(clip);
+        yield return null;
+        Vector2 visiblePoint = clip.worldBound.position + new Vector2(10, 10);
+        Vector2 clippedPoint = clip.worldBound.position + new Vector2(150, 10);
+        Assert.IsTrue(WorldInputUiBlocker.ReadPanelState(root, visiblePoint).BlocksPointer);
+        Assert.IsFalse(WorldInputUiBlocker.ReadPanelState(root, clippedPoint).BlocksPointer);
+        clippedRegion.AddToClassList(WorldInputUiBlocker.ModalUiClass);
+        Assert.IsTrue(WorldInputUiBlocker.ReadPanelState(root, outside).BlocksAllInput);
+        clippedRegion.AddToClassList("input-test-outside-clip");
+        yield return null;
+        Assert.IsFalse(WorldInputUiBlocker.ReadPanelState(root, outside).BlocksAllInput);
+    }
+
+    [UnityTest]
+    public IEnumerator DropdownOnPanelRoot_BlocksOutsidePressUntilThePointerIsReleased()
+    {
+        var document = CreateConstructionBlockingUi(out var blocker);
+        yield return null;
+        var root = document.rootVisualElement;
+        PrepareRuntimeUiForInput(root);
+        var region = root.Q<VisualElement>(className: WorldInputUiBlocker.BlockingUiClass);
+        var panel = root.panel;
+        Vector2 outside = new Vector2(Screen.width * 0.75f, Screen.height * 0.25f);
+        StepMouse(outside, false);
+        Assert.IsFalse(blocker.ReadState(outside).BlocksPointer);
+
+        var menu = new GenericDropdownMenu();
+        menu.AddItem("품목", false, () => { });
+        menu.DropDown(region.worldBound, region, DropdownMenuSizeMode.Fixed);
+        Invoke(panel, "UpdateForRepaint");
+        Assert.AreSame(panel, menu.contentContainer.panel);
+        Assert.IsFalse(root.Contains(menu.contentContainer), "The dropdown must exercise the panel-level overlay.");
+        Assert.IsTrue(blocker.ReadState(outside).BlocksPointer);
+        Assert.IsFalse(blocker.ReadState(outside).BlocksAllInput);
+
+        QueueMouse(outside, true);
+        InputSystem.Update();
+        Invoke(menu, "Hide", false);
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary,
+            "The dismissal press must remain suppressed after the dropdown detaches.");
+        StepMouse(outside, false);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(outside, true);
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+        StepMouse(outside, false);
+    }
+
+    [UnityTest]
+    public IEnumerator MouseConstructionBinding_RespectsUiAndPressHistoryWithoutBlockingKeyboard()
+    {
+        var document = CreateConstructionBlockingUi(out var blocker);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        var tools = CreateBuildingTools();
+        tools.SelectBuilding(TestBuildingIds.Belt);
+        Assert.IsTrue(tools.CanRotate);
+        var settings = _input.GetSettings();
+        settings.BindingOverrides = new[] { Override("Construction/Rotate", "<Keyboard>/r", "<Mouse>/middleButton") };
+        Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+        Vector2 ui = new Vector2(50, Screen.height - 50);
+        Vector2 world = new Vector2(Screen.width * 0.75f, Screen.height * 0.25f);
+        StepMouse(world, false);
+        DirectionEnum before = SelectedDirection(tools);
+        QueueConstructionMouse(ui, true);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreEqual(before, SelectedDirection(tools), "UI middle click must not rotate the selected building.");
+        QueueConstructionMouse(world, false);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        QueueConstructionMouse(ui, true);
+        QueueConstructionMouse(world, true);
+        InputSystem.Update();
+        _uiObject.SetActive(false);
+        Invoke(blocker, "OnDisable");
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreEqual(before, SelectedDirection(tools), "Closing UI and moving must retain the blocked press history.");
+        QueueConstructionMouse(world, false);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        QueueConstructionMouse(world, true);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreNotEqual(before, SelectedDirection(tools), "A fresh world middle click must rotate.");
+        QueueConstructionMouse(world, false);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        settings.BindingOverrides = System.Array.Empty<WorldInputBindingOverride>();
+        Assert.IsTrue(_input.TryApplySettings(settings, out error), error);
+        _uiObject.SetActive(true);
+        Invoke(blocker, "OnEnable");
+        ConfigureUiRoot(document.rootVisualElement);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        Assert.IsTrue(blocker.ReadState(ui).BlocksPointer, "The re-enabled fixture must still block pointer input.");
+        before = SelectedDirection(tools);
+        QueueConstructionMouse(ui, false);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreNotEqual(before, SelectedDirection(tools), "Keyboard commands remain allowed over ordinary UI.");
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        settings.BindingOverrides = new[] { Override("Construction/Copy", "<Keyboard>/leftCtrl", "<Mouse>/middleButton") };
+        Assert.IsTrue(_input.TryApplySettings(settings, out error), error);
+        StepMouse(world, false);
+        QueueConstructionMouse(ui, true);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.C));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsFalse(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Copy),
+            "A Mouse modifier is still a pointer contribution when the Keyboard part triggers the composite.");
+        QueueConstructionMouse(ui, false);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.RightCtrl, Key.C));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsTrue(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Copy),
+            "An alternative pure Keyboard composite must remain available over ordinary UI.");
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        tools.CancelTool();
+        settings.BindingOverrides = new[] { Override("Construction/SettingsModifier", "<Keyboard>/leftShift", "<Mouse>/middleButton") };
+        Assert.IsTrue(_input.TryApplySettings(settings, out error), error);
+        StepMouse(world, false);
+        int2 cell = _input.CurrentFrame.GridCell;
+        var manager = _world.EntityManager;
+        Entity storage = manager.CreateEntity(typeof(BuildingIdentity), typeof(BuildingFootprint), typeof(GridPosition),
+            typeof(Direction), typeof(StorageFilter), typeof(EditableStorageFilter));
+        TestEntityFactory.SetBuildingIdentity(manager, storage, TestBuildingIds.Storage);
+        manager.SetComponentData(storage, new BuildingFootprint(1, 1));
+        manager.SetComponentData(storage, new GridPosition(cell));
+        manager.SetComponentData(storage, new Direction(DirectionEnum.Up));
+        manager.SetComponentData(storage, new StorageFilter(StorageFilterMode.AllowAll));
+        QueueConstructionMouse(ui, true);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        QueueConstructionMouse(world, true);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.RightShift));
+        InputSystem.QueueStateEvent(_mouse, new MouseState { position = world }
+            .WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Middle)
+            .WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsTrue(_input.CurrentFrame.Construction.SettingsModifier,
+            "A new Keyboard alternative must work while the blocked Mouse alternative remains held.");
+        Assert.AreEqual("설정을 복사했습니다", tools.Status);
+        using var demolition = manager.CreateEntityQuery(typeof(DroneTaskRequest));
+        Assert.AreEqual(0, demolition.CalculateEntityCount(), "Settings copy must not fall through to demolition.");
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        QueueConstructionMouse(world, true);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsFalse(_input.CurrentFrame.Construction.SettingsModifier,
+            "Releasing Keyboard must not revive the still-blocked Mouse modifier.");
+    }
+
+    [UnityTest]
+    public IEnumerator DisabledConstructionController_RejectsLiveToolbarCallbacksAndDoesNotRestoreSelection()
+    {
+        var tools = CreateBuildingTools();
+        var toolbar = _cameraObject.AddComponent<BuildingToolbarView>();
+        var hudSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/UI Toolkit/V2HudPanelSettings.asset");
+        Assert.IsNotNull(hudSettings);
+        var serializedToolbar = new SerializedObject(toolbar);
+        serializedToolbar.FindProperty("_panelSettings").objectReferenceValue = hudSettings;
+        serializedToolbar.ApplyModifiedPropertiesWithoutUndo();
+        if (typeof(BuildingToolbarView).GetField("_rootObject", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(toolbar) == null)
+        {
+            Invoke(toolbar, "OnEnable");
+        }
+        yield return null;
+        try
+        {
+            var ui = (GameObject)typeof(BuildingToolbarView).GetField("_rootObject", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(toolbar);
+            Button button = ui.GetComponent<UIDocument>().rootVisualElement.Q<Button>();
+            Assert.IsNotNull(button);
+            Assert.IsNotEmpty(tools.Catalog);
+            string displayName = tools.Catalog[0].Config.DisplayName.ToString();
+            StringAssert.EndsWith("  " + displayName, button.text);
+            ClickToolbarButton(button);
+            Assert.AreEqual(displayName, tools.Status);
+            Assert.AreEqual(BuildingToolModeEnum.Building, tools.Mode, "The fixture must actually invoke the live button callback.");
+            tools.enabled = false;
+            Invoke(tools, "OnDisable");
+            ClickToolbarButton(button);
+            Assert.AreEqual(BuildingToolModeEnum.None, tools.Mode, "Toolbar callbacks must not select a disabled controller.");
+            Assert.AreEqual(0, tools.Preview.Count);
+            tools.BeginCopyRange();
+            Assert.AreEqual(BuildingToolModeEnum.None, tools.Mode);
+            tools.BeginDemolitionRange();
+            Assert.AreEqual(BuildingToolModeEnum.None, tools.Mode);
+            tools.enabled = true;
+            if (typeof(WorldConstructionController).GetField("_input", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(tools) == null)
+            {
+                Invoke(tools, "OnEnable");
+            }
+            Assert.AreEqual(BuildingToolModeEnum.None, tools.Mode);
+            tools.SelectBuilding(TestBuildingIds.Storage);
+            Assert.AreEqual(BuildingToolModeEnum.Building, tools.Mode, "An active controller must still accept selection.");
+        }
+        finally
+        {
+            Invoke(toolbar, "OnDisable");
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator SyntheticMousePressBinding_UsesThePhysicalButtonUiHistory()
+    {
+        var document = CreateConstructionBlockingUi(out var blocker);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        var tools = CreateBuildingTools();
+        tools.SelectBuilding(TestBuildingIds.Belt);
+        Assert.IsTrue(tools.CanRotate);
+        var settings = _input.GetSettings();
+        settings.BindingOverrides = new[] { Override("Construction/Rotate", "<Keyboard>/r", "<Mouse>/press") };
+        Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+        Vector2 ui = new Vector2(50, Screen.height - 50);
+        Vector2 world = new Vector2(Screen.width * 0.75f, Screen.height * 0.25f);
+        Assert.IsTrue(blocker.ReadState(ui).BlocksPointer);
+        StepMouse(world, false);
+        DirectionEnum before = SelectedDirection(tools);
+        QueueMouse(ui, true);
+        QueueMouse(world, true);
+        InputSystem.Update();
+        _uiObject.SetActive(false);
+        Invoke(blocker, "OnDisable");
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreEqual(before, SelectedDirection(tools), "Synthetic press must retain the physical UI-start history.");
+        StepMouse(world, true);
+        Assert.AreEqual(before, SelectedDirection(tools));
+        StepMouse(world, false);
+        StepMouse(world, true);
+        Assert.AreNotEqual(before, SelectedDirection(tools), "A new world press must work after release.");
+    }
+
+    [UnityTest]
+    public IEnumerator UiCoverWithoutMouseEvents_KeepsHeldContributionsBlockedUntilRelease()
+    {
+        var document = CreateConstructionBlockingUi(out var blocker);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        CreateBuildingTools();
+        var settings = _input.GetSettings();
+        settings.BindingOverrides = new[]
+        {
+            Override("Construction/SettingsModifier", "<Keyboard>/leftShift", "<Mouse>/middleButton"),
+            Override("Construction/Copy", "<Keyboard>/leftCtrl", "<Mouse>/middleButton")
+        };
+        Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+        Vector2 point = new Vector2(50, Screen.height - 50);
+        var root = document.rootVisualElement;
+        root.style.display = DisplayStyle.None;
+        yield return null;
+        Assert.IsFalse(blocker.ReadState(point).BlocksPointer);
+        StepMouse(point, false);
+        QueueConstructionMouse(point, true);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsTrue(_input.CurrentFrame.Construction.SettingsModifier);
+        int mouseEvents = 0;
+        System.Action<InputEventPtr, InputDevice> observeMouse = (inputEvent, device) =>
+        {
+            if (ReferenceEquals(device, _mouse))
+            {
+                mouseEvents++;
+            }
+        };
+        InputSystem.onEvent += observeMouse;
+        try
+        {
+            root.style.display = DisplayStyle.Flex;
+            yield return null;
+            PrepareRuntimeUiForInput(root);
+            Assert.IsTrue(blocker.ReadState(point).BlocksPointer);
+            InputSystem.Update();
+            Invoke(_input, "ProcessFrame", 0f);
+            Assert.IsFalse(_input.CurrentFrame.HasWorldPosition, "The actual pointer must be covered by UI in this input update.");
+            Assert.IsFalse(_input.CurrentFrame.Construction.SettingsModifier);
+            root.style.display = DisplayStyle.None;
+            yield return null;
+            Assert.IsFalse(blocker.ReadState(point).BlocksPointer);
+            InputSystem.Update();
+            Invoke(_input, "ProcessFrame", 0f);
+            Assert.IsTrue(_input.CurrentFrame.HasWorldPosition);
+            Assert.AreEqual(0, mouseEvents, "The UI-cover transition must not rely on a Mouse event.");
+            Assert.IsFalse(_input.CurrentFrame.Construction.SettingsModifier, "Hiding UI must not revive the held Mouse modifier.");
+        }
+        finally
+        {
+            InputSystem.onEvent -= observeMouse;
+        }
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.C));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsFalse(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Copy));
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.RightShift, Key.RightCtrl, Key.C));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsTrue(_input.CurrentFrame.Construction.SettingsModifier);
+        Assert.IsTrue(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Copy), "Keyboard alternatives must remain usable.");
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsFalse(_input.CurrentFrame.Construction.SettingsModifier);
+        QueueConstructionMouse(point, false);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        QueueConstructionMouse(point, true);
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.IsTrue(_input.CurrentFrame.Construction.SettingsModifier, "A fresh press must work after release.");
+    }
+
+    private UIDocument CreateConstructionBlockingUi(out WorldInputUiBlocker blocker)
+    {
+        _panelSettings = Object.Instantiate(AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/UI Toolkit/PanelSettings.asset"));
+        _panelSettings.scaleMode = PanelScaleMode.ConstantPixelSize;
+        _panelSettings.scale = 1;
+        _uiObject = new GameObject("Construction binding UI");
+        _uiObject.SetActive(false);
+        var document = _uiObject.AddComponent<UIDocument>();
+        document.panelSettings = _panelSettings;
+        blocker = _uiObject.AddComponent<WorldInputUiBlocker>();
+        blocker.Initialize(_input);
+        _uiObject.SetActive(true);
+        Invoke(blocker, "OnEnable");
+        ConfigureUiRoot(document.rootVisualElement);
+        return document;
+    }
+
+    private static void ClickToolbarButton(Button button)
+    {
+        typeof(Clickable).GetMethod("SimulateSingleClick", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .Invoke(button.clickable, new object[] { null, 0 });
+    }
+
+    private WorldConstructionController CreateBuildingTools()
+    {
+        _world.GetOrCreateSystemManaged<ItemConfigInitSystem>().Update();
+        _world.GetOrCreateSystemManaged<FluidConfigInitializationSystem>().Update();
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+        _world.GetOrCreateSystem<BuildingSpatialSyncSystem>();
+        _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
+        _world.GetOrCreateSystem<ItemSpatialSyncSystem>();
+        var tools = _cameraObject.AddComponent<WorldConstructionController>();
+        if (typeof(WorldConstructionController).GetField("_input", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(tools) == null)
+        {
+            Invoke(tools, "OnEnable");
+        }
+        return tools;
+    }
+
+    private static DirectionEnum SelectedDirection(WorldConstructionController tools)
+    {
+        var selected = (PlacementRequestCandidateElement)typeof(WorldConstructionController)
+            .GetField("_selected", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(tools);
+        return selected.Direction;
+    }
+
+    private void QueueConstructionMouse(Vector2 position, bool middlePressed)
+    {
+        var state = new MouseState { position = position };
+        if (middlePressed)
+        {
+            state = state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Middle);
+        }
+        InputSystem.QueueStateEvent(_mouse, state);
+    }
+
+    private void StepMouse(Vector2 position, bool pressed, float scroll = 0)
+    {
+        QueueMouse(position, pressed, scroll);
+        InputSystem.Update();
+        Invoke(_input, "LateUpdate");
+    }
+
+    private void QueueMouse(Vector2 position, bool pressed, float scroll = 0)
+    {
+        var state = new MouseState { position = position, scroll = new Vector2(0, scroll) };
+        if (pressed)
+        {
+            state = state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left);
+        }
+        InputSystem.QueueStateEvent(_mouse, state);
+    }
+
+    private static void ConfigureUiRoot(VisualElement root)
+    {
+        root.Clear();
+        root.styleSheets.Clear();
+        root.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>(
+            "Assets/Editor/Tests/Fixtures/WorldInputTest.uss"));
+        var panel = new VisualElement();
+        panel.AddToClassList("input-test-panel");
+        panel.AddToClassList(WorldInputUiBlocker.BlockingUiClass);
+        root.Add(panel);
+    }
+
+    private static void PrepareRuntimeUiForInput(VisualElement root)
+    {
+        Assert.IsNotNull(root.panel, "Runtime UI panel must be attached before preparing input.");
+
+        // worldClip은 렌더 데이터에서 읽으므로 EditMode에서도 이 패널의 Repaint 준비를 실행한다.
+        // Unity 6.6에서 protected로 바뀐 동일 메서드를 이전 버전의 public 메서드와 함께 조회한다.
+        MethodInfo prepareRepaint = root.panel.GetType().GetMethod("UpdateForRepaint",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        Assert.IsNotNull(prepareRepaint, "This Unity version must expose the panel repaint preparation method.");
+        prepareRepaint.Invoke(root.panel, null);
+
+        var pickedElements = new List<VisualElement>();
+        Vector2 uiPoint = new Vector2(50, 50);
+        root.panel.PickAll(uiPoint, pickedElements);
+        VisualElement blockingElement = root.Q<VisualElement>(className: WorldInputUiBlocker.BlockingUiClass);
+        Assert.IsNotNull(blockingElement);
+        Assert.AreEqual(200f, blockingElement.worldBound.width, 0.001f);
+        Assert.AreEqual(100f, blockingElement.worldBound.height, 0.001f);
+        Assert.That(pickedElements, Does.Contain(blockingElement), "The fixture UI point must hit its blocking region.");
+
+        PropertyInfo worldClip = typeof(VisualElement).GetProperty("worldClip",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(worldClip);
+        Rect clip = (Rect)worldClip.GetValue(blockingElement);
+        Assert.IsTrue(math.all(math.isfinite(new float4(clip.x, clip.y, clip.width, clip.height))),
+            "Runtime UI clipping must be produced before checking input.");
+        Assert.IsTrue(clip.Contains(uiPoint), "The fixture UI point must be inside the produced clip.");
+    }
+
+    private static void Invoke(object target, string method, params object[] arguments)
+    {
+        target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .Invoke(target, arguments);
+    }
+
+    public class WorldInputTestWindow : EditorWindow
+    {
+    }
+}

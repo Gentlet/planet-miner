@@ -1,0 +1,890 @@
+using System.Collections.Generic;
+using System.Collections;
+using System.IO;
+using NUnit.Framework;
+using PlanetMiner.Tests;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine.TestTools;
+
+public sealed partial class GameWorldSaveTests
+{
+    private const int TestWaterId = 16000001;
+    private const int TestSteamId = 16000002;
+
+    private static void UpdateFluidTransferPhases(World world)
+    {
+        world.GetExistingSystemManaged<FluidTransferDecisionSystem>().Update();
+        world.GetExistingSystemManaged<FluidTransferReservationSystem>().Update();
+        world.GetExistingSystemManaged<FluidTransferExecutionSystem>().Update();
+        world.GetExistingSystemManaged<FluidTransportApplySystem>().Update();
+    }
+
+    [UnityTest]
+    public IEnumerator FluidTransferUsesOnlyDecisionStockAndFreeSpace()
+    {
+        using var setup = Prepare();
+        yield return WaitUntilReady(setup);
+        World world = BeginDroneScenario(setup);
+        var manager = world.EntityManager;
+        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
+        RunDroneTicksUntil(world, () => sources.CalculateEntityCount() == 1);
+        var intakeCell = new int2(4, 5);
+        var waterCell = new int2(5, 5);
+        var crafterCell = new int2(6, 5);
+        var steamCell = new int2(8, 5);
+        var springs = new WaterSourceWorldState();
+        springs.Cells.Add(intakeCell);
+        springs.Cells.Add(new int2(5, 4));
+        manager.SetComponentData(sources.GetSingletonEntity(), springs);
+        SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, waterCell, DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.Crafter, crafterCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, steamCell, DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.PowerPole, new int2(6, 3), DirectionEnum.Up);
+        TickDroneWorld(world);
+
+        Entity intake = At<WaterIntakeState>(manager, intakeCell);
+        Entity crafter = At<CrafterState>(manager, crafterCell);
+        Entity waterPipe = At<FluidPipeConnections>(manager, waterCell);
+        Entity steamPipe = At<FluidPipeConnections>(manager, steamCell);
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(crafter, 13000006));
+        TickDroneWorld(world);
+        var crafting = manager.GetComponentData<CrafterState>(crafter);
+        Assert.AreEqual(13000006, crafting.SelectedRecipeId);
+        crafting.IsCraftingActive = true;
+        crafting.Progress = 1;
+        manager.SetComponentData(crafter, crafting);
+        manager.SetComponentData(intake, new WaterIntakeState { ElapsedSeconds = 0.95 });
+
+        using var configuration = manager.CreateEntityQuery(typeof(FluidConfig));
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(configuration.GetSingletonEntity());
+        double Stored(Entity building, int fluid, FluidInventoryMode mode) =>
+            FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(building, true), fluid, mode);
+
+        TickDroneWorld(world);
+        Assert.AreEqual(6, Stored(intake, TestWaterId, FluidInventoryMode.Output));
+        Assert.AreEqual(2, Stored(crafter, TestSteamId, FluidInventoryMode.Output));
+        Assert.AreEqual(0, state.Topology.NetworkByBuilding[waterPipe].Amount);
+        Assert.AreEqual(0, state.Topology.NetworkByBuilding[steamPipe].Amount);
+
+        TickDroneWorld(world);
+        Assert.Greater(state.Topology.NetworkByBuilding[waterPipe].Amount, 0);
+        Assert.Greater(state.Topology.NetworkByBuilding[steamPipe].Amount, 0);
+        Assert.AreEqual(0, Stored(crafter, TestWaterId, FluidInventoryMode.Input));
+        TickDroneWorld(world);
+        Assert.Greater(Stored(crafter, TestWaterId, FluidInventoryMode.Input), 0);
+
+        // 기존 공간 0.25만 확보한다. 착수 뒤 새로 생긴 2와 망 출고로 생긴 0.25는 다음 틱의 입고 예산이다.
+        var inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Input, 99.75);
+        var water = state.Topology.NetworkByBuilding[waterPipe];
+        water.Amount = 2;
+        double intakeBefore = Stored(intake, TestWaterId, FluidInventoryMode.Output);
+        TickDroneWorld(world);
+        Assert.IsTrue(manager.GetComponentData<CrafterState>(crafter).IsCraftingActive);
+        Assert.AreEqual(98, Stored(crafter, TestWaterId, FluidInventoryMode.Input));
+        Assert.AreEqual(1.75, water.Amount);
+        Assert.AreEqual(intakeBefore, Stored(intake, TestWaterId, FluidInventoryMode.Output));
+        TickDroneWorld(world);
+        Assert.That(Stored(intake, TestWaterId, FluidInventoryMode.Output), Is.EqualTo(intakeBefore - 0.25).Within(1e-9));
+        Assert.That(Stored(crafter, TestWaterId, FluidInventoryMode.Input), Is.EqualTo(98.4).Within(1e-6));
+
+        inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Input, 0);
+        FluidInventoryUtility.SetAmount(ref inventory, TestSteamId, FluidInventoryMode.Output, 0.5);
+        var steam = state.Topology.NetworkByBuilding[steamPipe];
+        steam.Amount = 0.25;
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(crafter, 13000006));
+        TickDroneWorld(world);
+        Assert.IsTrue(manager.HasComponent<CrafterRecipeInputHold>(crafter));
+        Assert.AreEqual(0, Stored(crafter, TestWaterId, FluidInventoryMode.Input));
+        Assert.Greater(steam.Amount, 0.25, "The input hold must leave already stored output eligible for transfer.");
+        TickDroneWorld(world);
+        Assert.IsFalse(manager.HasComponent<CrafterRecipeInputHold>(crafter));
+        Assert.Greater(Stored(crafter, TestWaterId, FluidInventoryMode.Input), 0);
+    }
+
+    [UnityTest]
+    public IEnumerator WaterIntakeUsesDecisionSpaceBeforeTransfer()
+    {
+        using var setup = Prepare();
+        yield return WaitUntilReady(setup);
+        World world = BeginDroneScenario(setup);
+        var manager = world.EntityManager;
+        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
+        RunDroneTicksUntil(world, () => sources.CalculateEntityCount() == 1);
+        var intakeCell = new int2(4, 5);
+        var pipeCell = new int2(5, 5);
+        var springs = new WaterSourceWorldState();
+        springs.Cells.Add(intakeCell);
+        manager.SetComponentData(sources.GetSingletonEntity(), springs);
+        SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
+        TickDroneWorld(world);
+
+        Entity intake = At<WaterIntakeState>(manager, intakeCell);
+        double Output() => FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(intake, true),
+            TestWaterId, FluidInventoryMode.Output);
+        manager.SetComponentData(intake, new WaterIntakeState { ElapsedSeconds = 0.95 });
+        TickDroneWorld(world);
+        Assert.AreEqual(6, Output(), "An intake can produce before a pipe is connected.");
+
+        SpawnBuilding(manager, 11000012, pipeCell, DirectionEnum.Up);
+        TickDroneWorld(world);
+        var inventory = manager.GetBuffer<FluidInventoryElement>(intake);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Output, 7);
+        manager.SetComponentData(intake, new WaterIntakeState { ElapsedSeconds = 0.95 });
+        TickDroneWorld(world);
+        Assert.That(Output(), Is.EqualTo(5.8).Within(1e-6));
+        Assert.AreEqual(0.95, manager.GetComponentData<WaterIntakeState>(intake).ElapsedSeconds);
+        TickDroneWorld(world);
+        Assert.That(Output(), Is.EqualTo(11).Within(1e-6));
+        Assert.AreEqual(0, manager.GetComponentData<WaterIntakeState>(intake).ElapsedSeconds);
+    }
+
+    [UnityTest]
+    public IEnumerator CrafterSharesFluidDirectionRatesAndUsesRecipeAmountsAndStacks()
+    {
+        using var setup = Prepare();
+        yield return WaitUntilReady(setup);
+        World world = BeginDroneScenario(setup);
+        var manager = world.EntityManager;
+        var crafterCell = new int2(8, 5);
+        var waterCell = new int2(7, 5);
+        var steamCell = new int2(10, 5);
+        var upperCell = new int2(8, 7);
+        var lowerCell = new int2(9, 4);
+        SpawnBuilding(manager, TestBuildingIds.Crafter, crafterCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000014, new int2(5, 5), DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.PowerPole, new int2(6, 3), DirectionEnum.Up);
+        foreach (int2 cell in new[] { waterCell, waterCell + new int2(0, 1), steamCell, upperCell, lowerCell })
+        {
+            SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
+        }
+        TickDroneWorld(world);
+        Entity crafter = At<CrafterState>(manager, crafterCell);
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(crafter, 13000006));
+        TickDroneWorld(world);
+        Assert.AreEqual(13000006, manager.GetComponentData<CrafterState>(crafter).SelectedRecipeId);
+        TickDroneWorld(world);
+
+        using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
+        Entity fluidConfig = owner.GetSingletonEntity();
+        var topology = manager.GetComponentObject<FluidNetworkWorldState>(fluidConfig).Topology;
+        FluidNetwork NetworkAt(int2 cell) => topology.NetworkByBuilding[At<FluidPipeConnections>(manager, cell)];
+        var water = NetworkAt(waterCell);
+        water.FluidId = TestWaterId;
+        water.Amount = 1;
+        var steam = NetworkAt(steamCell);
+        steam.FluidId = TestSteamId;
+        steam.Amount = 1;
+        var inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Output, 3);
+        FluidInventoryUtility.SetAmount(ref inventory, TestSteamId, FluidInventoryMode.Output, 3);
+
+        using var registry = manager.CreateEntityQuery(typeof(RecipeRegistry));
+        var recipes = manager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity());
+        int recipeIndex = 0;
+        while (recipes[recipeIndex].Id != 13000006)
+        {
+            recipeIndex++;
+        }
+        var recipe = recipes[recipeIndex];
+        recipe.FluidIngredients.Add(new FluidRecipeAmount { FluidId = TestSteamId, Amount = 2 });
+        recipe.FluidOutputs.Add(new FluidRecipeAmount { FluidId = TestWaterId, Amount = 2 });
+        recipes[recipeIndex] = recipe;
+
+        world.SetTime(new Unity.Core.TimeData(world.Time.ElapsedTime + 0.1, 0.1f));
+        double Amount(int fluidId, FluidInventoryMode mode) =>
+            FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(crafter, true), fluidId, mode);
+        UpdateFluidTransferPhases(world);
+
+        Assert.That(Amount(TestWaterId, FluidInventoryMode.Input), Is.EqualTo(0.2).Within(0.000001));
+        Assert.That(Amount(TestSteamId, FluidInventoryMode.Input), Is.EqualTo(0.2).Within(0.000001));
+        Assert.That(Amount(TestWaterId, FluidInventoryMode.Output), Is.EqualTo(2.6).Within(0.000001));
+        Assert.That(Amount(TestSteamId, FluidInventoryMode.Output), Is.EqualTo(3).Within(0.000001));
+        Assert.That(NetworkAt(upperCell).Amount, Is.EqualTo(0.2).Within(0.000001));
+        Assert.That(NetworkAt(lowerCell).Amount, Is.EqualTo(0.2).Within(0.000001));
+        Assert.AreEqual(TestWaterId, NetworkAt(upperCell).FluidId);
+
+        inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Input, 2);
+        FluidInventoryUtility.SetAmount(ref inventory, TestSteamId, FluidInventoryMode.Input, 2);
+        UpdateFluidTransferPhases(world);
+        Assert.That(Amount(TestWaterId, FluidInventoryMode.Output) + Amount(TestSteamId, FluidInventoryMode.Output),
+            Is.EqualTo(5.2).Within(0.000001));
+        Assert.Less(Amount(TestSteamId, FluidInventoryMode.Output), 3);
+
+        inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Input, 1.9);
+        double previousOutput = Amount(TestWaterId, FluidInventoryMode.Output);
+        UpdateFluidTransferPhases(world);
+        Assert.That(Amount(TestWaterId, FluidInventoryMode.Input), Is.EqualTo(2).Within(0.000001));
+        Assert.AreEqual(previousOutput, Amount(TestWaterId, FluidInventoryMode.Output));
+
+        recipe.FluidIngredients.Clear();
+        recipe.FluidIngredients.Add(new FluidRecipeAmount { FluidId = TestWaterId, Amount = 0.1 });
+        recipes = manager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity());
+        recipes[recipeIndex] = recipe;
+        inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Input, 0);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Output, 0);
+        foreach (int2 cell in new[] { upperCell, lowerCell })
+        {
+            var network = NetworkAt(cell);
+            network.Amount = 0;
+            network.FluidId = 0;
+        }
+        water.Amount = 64;
+        UpdateFluidTransferPhases(world);
+        Assert.That(Amount(TestWaterId, FluidInventoryMode.Input), Is.LessThan(0.1));
+        UpdateFluidTransferPhases(world);
+        double inputAfterTopUp = Amount(TestWaterId, FluidInventoryMode.Input);
+        Assert.AreEqual(0.1, inputAfterTopUp);
+        Assert.That(water.Amount + inputAfterTopUp, Is.EqualTo(64).Within(1e-12));
+        inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Output, 0.2);
+        double waterBeforeOutput = water.Amount;
+        UpdateFluidTransferPhases(world);
+        Assert.Greater(water.Amount, waterBeforeOutput, "A rounding remainder must allow the connected network to receive output.");
+
+        // 틱 후반의 재입고를 막아 제작 시작 시 실제로 소비한 양을 확인한다.
+        var transport = world.GetExistingSystemManaged<FluidTransportApplySystem>();
+        transport.Enabled = false;
+        TickDroneWorld(world);
+        transport.Enabled = true;
+        Assert.IsTrue(manager.GetComponentData<CrafterState>(crafter).IsCraftingActive);
+        Assert.AreEqual(0, Amount(TestWaterId, FluidInventoryMode.Input));
+
+        recipe.FluidIngredients.Clear();
+        recipe.FluidIngredients.Add(new FluidRecipeAmount { FluidId = TestWaterId, Amount = 101 });
+        recipe.FluidOutputs.Clear();
+        recipe.FluidOutputs.Add(new FluidRecipeAmount { FluidId = TestSteamId, Amount = 2 });
+        recipes = manager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity());
+        recipes[recipeIndex] = recipe;
+        inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Input, 199.8);
+        FluidInventoryUtility.SetAmount(ref inventory, TestSteamId, FluidInventoryMode.Output, 99);
+        var definitions = manager.GetBuffer<FluidDefinitionElement>(fluidConfig, true);
+        Assert.IsFalse(FluidInventoryUtility.CanApplyOutputs(inventory, recipe.FluidOutputs, definitions));
+        FluidInventoryUtility.SetAmount(ref inventory, TestSteamId, FluidInventoryMode.Output, 98);
+        Assert.IsTrue(FluidInventoryUtility.CanApplyOutputs(inventory, recipe.FluidOutputs, definitions));
+        UpdateFluidTransferPhases(world);
+        Assert.That(Amount(TestWaterId, FluidInventoryMode.Input), Is.EqualTo(200).Within(0.000001));
+    }
+
+    [UnityTest]
+    public IEnumerator FluidTankPublishesEveryOuterFaceAndOneSharedCapacity()
+    {
+        using var setup = Prepare();
+        yield return WaitUntilReady(setup);
+        World world = BeginDroneScenario(setup);
+        var manager = world.EntityManager;
+        var origin = new int2(10, 12);
+        SpawnBuilding(manager, 11000014, origin, DirectionEnum.Right);
+        foreach (int2 cell in new[] { new int2(10, 14), new int2(11, 14), new int2(12, 12), new int2(12, 13),
+                     new int2(10, 11), new int2(11, 11), new int2(9, 12), new int2(9, 13) })
+        {
+            SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
+        }
+        TickDroneWorld(world);
+
+        using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(owner.GetSingletonEntity());
+        Entity tank = At<FluidBuilding>(manager, origin);
+        int tankIndex = state.Members.FindIndex(member => member.Building == tank);
+        Assert.GreaterOrEqual(tankIndex, 0);
+        Assert.AreEqual(8, state.Connections.FindAll(edge => edge.First == tankIndex || edge.Second == tankIndex).Count);
+        Assert.AreEqual(80, state.Topology.NetworkByBuilding[tank].Capacity);
+    }
+
+    [UnityTest]
+    public IEnumerator FluidProductionUsesSavedSceneAndRestoresCommittedAmounts()
+    {
+        using var original = Prepare();
+        yield return WaitUntilReady(original);
+        World world = BeginDroneScenario(original);
+        var manager = world.EntityManager;
+        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
+        RunDroneTicksUntil(world, () => sources.CalculateEntityCount() == 1);
+        Entity sourcesEntity = sources.GetSingletonEntity();
+        var springState = sources.GetSingleton<WaterSourceWorldState>();
+        Assert.AreEqual(2, springState.Cells.Length);
+        Assert.AreNotEqual(springState.Cells[0], springState.Cells[1]);
+        foreach (int2 cell in springState.Cells)
+        {
+            Assert.That(cell.x, Is.InRange(-16, 31));
+            Assert.That(cell.y, Is.InRange(-16, 31));
+        }
+
+        // 수량 검증용 생산 라인은 주 시설과 기존 전신주 범위 안의 고정 위치를 사용한다.
+        var intakeCell = new int2(4, 5);
+        var waterPipeCell = new int2(5, 5);
+        var steamCrafterCell = new int2(6, 5);
+        var steamPipeCell = new int2(8, 5);
+        var ironCrafterCell = new int2(9, 5);
+        springState.Cells.Clear();
+        springState.Cells.Add(intakeCell);
+        springState.Cells.Add(new int2(4, 4));
+        manager.SetComponentData(sourcesEntity, springState);
+
+        SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, waterPipeCell, DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.Crafter, steamCrafterCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, steamPipeCell, DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.Crafter, ironCrafterCell, DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.PowerPole, new int2(6, 3), DirectionEnum.Up);
+        TickDroneWorld(world);
+
+        Entity steamCrafter = At<CrafterState>(manager, steamCrafterCell);
+        Entity ironCrafter = At<CrafterState>(manager, ironCrafterCell);
+        Assert.AreNotEqual(Entity.Null, steamCrafter);
+        Assert.AreNotEqual(Entity.Null, ironCrafter);
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(steamCrafter, 13000006));
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(ironCrafter, 13000007));
+        TickDroneWorld(world);
+        Assert.AreEqual(13000006, manager.GetComponentData<CrafterState>(steamCrafter).SelectedRecipeId);
+        Assert.AreEqual(13000007, manager.GetComponentData<CrafterState>(ironCrafter).SelectedRecipeId);
+        var ironInventory = manager.GetBuffer<StorageSlotElement>(ironCrafter);
+        ironInventory[0] = new StorageSlotElement(ItemTypeEnum.Iron, 8);
+        RunDroneTicksUntil(world, () => manager.GetBuffer<ProductSlotElement>(ironCrafter).Length > 0);
+        Assert.AreEqual(ItemTypeEnum.Iron_Stick, manager.GetBuffer<ProductSlotElement>(ironCrafter)[0].ItemType);
+
+        var siteCell = new int2(6, 8);
+        var candidate = new PlacementRequestCandidateElement(11000012, new int2(1), siteCell)
+        {
+            Settings = new PlannedBuildingSettings
+            {
+                HasPipeConnections = true,
+                PipeConnections = new FluidPipeConnections { UseManualFaces = true, OpenFaces = 2 }
+            }
+        };
+        BuildingPlacementRequestUtility.Submit(manager, new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), new[] { candidate });
+        TickDroneWorld(world);
+        Assert.AreNotEqual(Entity.Null, At<ConstructionSite>(manager, siteCell));
+
+        Entity intake = At<FluidBuilding>(manager, intakeCell);
+        Entity waterPipe = At<FluidPipeConnections>(manager, waterPipeCell);
+        using var fluidConfig = manager.CreateEntityQuery(typeof(FluidConfig));
+        var fluidState = manager.GetComponentObject<FluidNetworkWorldState>(fluidConfig.GetSingletonEntity());
+        ulong connectionOrder = fluidState.ConnectionOrders[(intake, waterPipe)];
+        DroneTaskRequestUtility.SubmitCreate(manager, DroneLogisticsTaskKindEnum.BuildingDemolition, intake, ItemTypeEnum.None);
+        RunDroneTicksUntil(world, () => manager.HasComponent<PendingBuildingDemolition>(intake) &&
+            manager.GetComponentData<PendingBuildingDemolition>(intake).Task != Entity.Null);
+        Assert.AreEqual(connectionOrder, fluidState.ConnectionOrders[(intake, waterPipe)]);
+        var intakeInventory = manager.GetBuffer<FluidInventoryElement>(intake);
+        FluidInventoryUtility.SetAmount(ref intakeInventory, TestWaterId, FluidInventoryMode.Output, 6);
+        var waterNetwork = fluidState.Topology.NetworkByBuilding[waterPipe];
+        waterNetwork.Amount = 0;
+        waterNetwork.FluidId = 0;
+        UpdateFluidTransferPhases(world);
+        Assert.AreEqual(0, waterNetwork.Amount);
+
+        var snapshot = GameWorldCapture.Capture(manager);
+        Assert.That(snapshot.Fluids.Networks.Count, Is.EqualTo(2));
+        Assert.That(snapshot.Fluids.Connections.Count, Is.GreaterThanOrEqualTo(4));
+        using var bytes = new MemoryStream();
+        GameWorldBinarySnapshot.Write(bytes, snapshot, System.DateTimeOffset.UnixEpoch);
+        bytes.Position = 0;
+        var decoded = GameWorldBinarySnapshot.Read(bytes, out _);
+        using var restored = Prepare();
+        yield return WaitUntilReady(restored);
+        ((GameLoadWorldPreparation)restored).VerifyMigrationSnapshot(decoded);
+        var restoredWorld = PreparedWorld(restored);
+        var restoredManager = restoredWorld.EntityManager;
+        var restoredState = GameWorldCapture.Capture(restoredManager);
+        Entity restoredSite = At<ConstructionSite>(restoredManager, siteCell);
+        var restoredSettings = restoredManager.GetComponentData<PlannedBuildingSettings>(restoredSite);
+        Assert.IsTrue(restoredSettings.HasPipeConnections && restoredSettings.PipeConnections.UseManualFaces);
+        Assert.AreEqual(2, restoredSettings.PipeConnections.OpenFaces);
+        CollectionAssert.AreEquivalent(snapshot.Fluids.WaterSources, restoredState.Fluids.WaterSources);
+        foreach (var oldNetwork in snapshot.Fluids.Networks)
+        {
+            var newNetwork = restoredState.Fluids.Networks.Find(row => row.Order == oldNetwork.Order);
+            Assert.AreEqual(oldNetwork.FluidId, newNetwork.FluidId);
+            Assert.That(newNetwork.Amount, Is.EqualTo(oldNetwork.Amount).Within(0.000001));
+        }
+        Entity restoredIntake = At<FluidBuilding>(restoredManager, intakeCell);
+        Entity restoredPipe = At<FluidPipeConnections>(restoredManager, waterPipeCell);
+        using var restoredConfig = restoredManager.CreateEntityQuery(typeof(FluidConfig));
+        var restoredFluids = restoredManager.GetComponentObject<FluidNetworkWorldState>(restoredConfig.GetSingletonEntity());
+        Assert.AreEqual(connectionOrder, restoredFluids.ConnectionOrders[(restoredIntake, restoredPipe)]);
+
+        Entity demolition = restoredManager.GetComponentData<PendingBuildingDemolition>(restoredIntake).Task;
+        DroneTaskRequestUtility.SubmitCancel(restoredManager, demolition);
+        using var startGate = restoredManager.CreateEntityQuery(typeof(GameSessionStartPending));
+        restoredManager.DestroyEntity(startGate.GetSingletonEntity());
+        RunDroneTicksUntil(restoredWorld, () => !restoredManager.HasComponent<PendingBuildingDemolition>(restoredIntake));
+        Assert.IsTrue(restoredManager.Exists(restoredIntake));
+        Assert.AreEqual(connectionOrder, restoredFluids.ConnectionsByBuilding[restoredIntake][0].Order);
+        Assert.Greater(restoredFluids.Topology.NetworkByBuilding[restoredPipe].Amount, 0,
+            "Water should flow on the tick the cancellation is published.");
+    }
+
+    [UnityTest]
+    public IEnumerator FluidPumpTransfersOnlyItsAllocatedPowerShare()
+    {
+        using var setup = Prepare();
+        yield return WaitUntilReady(setup);
+        World world = BeginDroneScenario(setup);
+        var manager = world.EntityManager;
+        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
+        RunDroneTicksUntil(world, () => sources.CalculateEntityCount() == 1);
+        var intakeCell = new int2(4, 5);
+        var inputCell = new int2(4, 6);
+        var pumpCell = new int2(4, 7);
+        var outputCell = new int2(4, 8);
+        var water = new WaterSourceWorldState();
+        water.Cells.Add(intakeCell);
+        water.Cells.Add(new int2(5, 5));
+        manager.SetComponentData(sources.GetSingletonEntity(), water);
+        SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, inputCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000013, pumpCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, outputCell, DirectionEnum.Up);
+        TickDroneWorld(world);
+        using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(owner.GetSingletonEntity());
+        Entity pump = At<FluidPumpWorkPreparation>(manager, pumpCell);
+        Entity input = At<FluidPipeConnections>(manager, inputCell);
+        Entity output = At<FluidPipeConnections>(manager, outputCell);
+        RunDroneTicksUntil(world, () => state.Topology.NetworkByBuilding[input].Amount >= 2);
+        Assert.AreNotSame(state.Topology.NetworkByBuilding[input], state.Topology.NetworkByBuilding[output]);
+        Assert.AreEqual(0, state.Topology.NetworkByBuilding[output].Amount);
+
+        // 같은 이송 시스템에 이미 확정된 반전력을 게시한다. 발전망 계산의 자체 검증과 분리한다.
+        manager.SetComponentData(pump, new PowerDemand { RequestedEnergy = 0.5f });
+        manager.SetComponentEnabled<PowerDemand>(pump, true);
+        manager.SetComponentData(pump, new PowerSupplyResult { SupplyRatio = 0.5f, AllocatedEnergy = 0.25f });
+        UpdateFluidTransferPhases(world);
+        Assert.That(state.Topology.NetworkByBuilding[output].Amount, Is.EqualTo(0.6).Within(0.000001));
+        Assert.That(state.Topology.NetworkByBuilding[input].Amount, Is.EqualTo(1.4).Within(0.000001));
+
+        // 정산 전 재고가 같다면 승인된 양쪽 값을 그대로 반영해야 한다. 증가량만 다시 한도로 쓰면 정상 이송이 막힌다.
+        var inputNetwork = state.Topology.NetworkByBuilding[input];
+        var outputNetwork = state.Topology.NetworkByBuilding[output];
+        double initialAmount = System.Math.Pow(2, 77);
+        double transfer = System.Math.Pow(2, 24);
+        inputNetwork.Amount = inputNetwork.Capacity = initialAmount;
+        outputNetwork.Amount = 9.8e-10;
+        outputNetwork.Capacity = 2 * transfer;
+        var pumpConfig = manager.GetComponentData<FluidBuilding>(pump);
+        pumpConfig.Config.MaximumTransferPerSecond = transfer * 16;
+        manager.SetComponentData(pump, pumpConfig);
+        world.SetTime(new Unity.Core.TimeData(world.Time.ElapsedTime + 0.0625, 0.0625f));
+        manager.SetComponentData(pump, new PowerDemand { RequestedEnergy = 0.3125f });
+        manager.SetComponentData(pump, new PowerSupplyResult { SupplyRatio = 1, AllocatedEnergy = 0.3125f });
+        UpdateFluidTransferPhases(world);
+        Assert.AreEqual(initialAmount - transfer, inputNetwork.Amount);
+        Assert.AreEqual(transfer, outputNetwork.Amount);
+    }
+
+    [UnityTest]
+    public IEnumerator PendingFluidStorageStopsOnlyTransfersThroughItsOwnConnections()
+    {
+        using var setup = Prepare();
+        yield return WaitUntilReady(setup);
+        World world = BeginDroneScenario(setup);
+        var manager = world.EntityManager;
+        var inletCell = new int2(7, 4);
+        var sidePipeCell = new int2(6, 4);
+        var pumpCell = new int2(7, 6);
+        var outletCell = new int2(7, 7);
+        SpawnBuilding(manager, 11000012, sidePipeCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000014, inletCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000013, pumpCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000014, outletCell, DirectionEnum.Up);
+        TickDroneWorld(world);
+
+        Entity inlet = At<FluidBuilding>(manager, inletCell);
+        Entity outlet = At<FluidBuilding>(manager, outletCell);
+        Entity pump = At<FluidPumpWorkPreparation>(manager, pumpCell);
+        Entity sidePipe = At<FluidBuilding>(manager, sidePipeCell);
+        using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(owner.GetSingletonEntity());
+        var source = state.Topology.NetworkByBuilding[inlet];
+        var target = state.Topology.NetworkByBuilding[outlet];
+        Assert.AreSame(source, state.Topology.NetworkByBuilding[sidePipe]);
+        Assert.AreNotSame(source, target);
+        source.FluidId = TestWaterId;
+        source.Amount = 4;
+        world.SetTime(new Unity.Core.TimeData(world.Time.ElapsedTime + 0.0625, 0.0625f));
+        manager.SetComponentData(pump, new PowerDemand { RequestedEnergy = 1 });
+        manager.SetComponentEnabled<PowerDemand>(pump, true);
+        manager.SetComponentData(pump, new PowerSupplyResult { SupplyRatio = 1, AllocatedEnergy = 1 });
+        var preparation = world.GetExistingSystemManaged<FluidPumpWorkPreparationSystem>();
+
+        foreach (Entity pending in new[] { outlet, inlet })
+        {
+            manager.AddComponent<PendingBuildingDemolition>(pending);
+            preparation.Update();
+            UpdateFluidTransferPhases(world);
+            Assert.IsFalse(manager.GetComponentData<FluidPumpWorkPreparation>(pump).CanTransfer);
+            Assert.AreEqual(4, source.Amount);
+            Assert.AreEqual(0, target.Amount);
+            manager.RemoveComponent<PendingBuildingDemolition>(pending);
+        }
+
+        // 승인 취소 후 기존 접속으로 다시 이송한다. 같은 망의 다른 구성원은 이 펌프의 접속이 아니다.
+        manager.AddComponent<PendingBuildingDemolition>(sidePipe);
+        preparation.Update();
+        UpdateFluidTransferPhases(world);
+        double expected = manager.GetComponentData<FluidBuilding>(pump).Config.MaximumTransferPerSecond * 0.0625;
+        Assert.IsTrue(manager.GetComponentData<FluidPumpWorkPreparation>(pump).CanTransfer);
+        Assert.AreEqual(4 - expected, source.Amount);
+        Assert.AreEqual(expected, target.Amount);
+    }
+
+    [Test]
+    public void FluidTopologyUsesConnectedSupplyOrderAndDiscardsOnlyRemovedCapacity()
+    {
+        var waterPipe = StorageMember(1, 0, 32);
+        var tank = StorageMember(2, 3, 64);
+        var steamPipe = StorageMember(3, 3, 2);
+        var firstBridge = StorageMember(4, 1, 2);
+        var secondBridge = StorageMember(5, 2, 2);
+        var water = new FluidNetwork { FluidId = TestWaterId, Amount = 48, Capacity = 96, FirstConnectionOrder = 1 };
+        water.Members.Add(waterPipe);
+        water.Members.Add(tank);
+        var steam = new FluidNetwork { FluidId = TestSteamId, Amount = 2, Capacity = 2, FirstConnectionOrder = 2 };
+        steam.Members.Add(steamPipe);
+        var members = new[] { waterPipe, firstBridge, secondBridge, steamPipe };
+        var links = new[]
+        {
+            new FluidStorageConnection(0, 1, new int2(0, 0), DirectionEnum.Right),
+            new FluidStorageConnection(1, 2, new int2(1, 0), DirectionEnum.Right),
+            new FluidStorageConnection(2, 3, new int2(2, 0), DirectionEnum.Right)
+        };
+        var supplies = new Dictionary<(Entity Member, int FluidId), ulong>
+        {
+            [(waterPipe.Building, TestWaterId)] = 20,
+            [(steamPipe.Building, TestSteamId)] = 10
+        };
+        ulong order = 20;
+        var drained = FluidNetworkTopology.Rebuild(members, links, new[] { water, steam }, supplies, 64, ref order);
+        Assert.AreEqual(16, drained.NetworkByBuilding[waterPipe.Building].Amount);
+        Assert.AreSame(drained.NetworkByBuilding[steamPipe.Building], drained.NetworkByBuilding[firstBridge.Building]);
+        Assert.AreEqual(1, drained.BlockedConnections.Count);
+        Assert.AreEqual(0, drained.BlockedConnections[0].First);
+
+        var depleted = drained.NetworkByBuilding[steamPipe.Building];
+        depleted.Amount = 0;
+        depleted.FluidId = 0;
+        var recovered = FluidNetworkTopology.Rebuild(members, links, drained.Networks, supplies, 64, ref order);
+        Assert.AreEqual(0, recovered.BlockedConnections.Count);
+        Assert.AreEqual(1, recovered.Networks.Count);
+        Assert.AreEqual(16, recovered.Networks[0].Amount);
+    }
+
+    [Test]
+    public void FluidNetworkSplitDoesNotPublishUnrepresentableShares()
+    {
+        const double tankCapacity = 1152921504606846976d;
+        var pipe = StorageMember(1, 0, 2);
+        var demolished = StorageMember(2, 1, 2);
+        var tank = new FluidStorageMember(new Entity { Index = 3, Version = 1 }, new int2(2, 0), new int2(2), tankCapacity);
+        var oldNetwork = new FluidNetwork
+        {
+            Amount = tankCapacity, Capacity = tankCapacity + 4, FluidId = TestWaterId, FirstConnectionOrder = 1
+        };
+        oldNetwork.Members.AddRange(new[] { pipe, demolished, tank });
+
+        var supplies = new Dictionary<(Entity Member, int FluidId), ulong>();
+        ulong order = 1;
+        var split = FluidNetworkTopology.Rebuild(new[] { pipe, tank }, System.Array.Empty<FluidStorageConnection>(),
+            new[] { oldNetwork }, supplies, 64, ref order);
+        Assert.AreEqual(2, split.Networks.Count);
+        Assert.AreEqual(0, split.NetworkByBuilding[pipe.Building].Amount);
+        Assert.AreEqual(0, split.NetworkByBuilding[pipe.Building].FluidId);
+        Assert.AreEqual(tankCapacity, split.NetworkByBuilding[tank.Building].Amount);
+    }
+
+    [Test]
+    public void FluidNetworkSplitKeepsSmallMemberWithinItsCapacity()
+    {
+        const double tankCapacity = 18014398509481988d;
+        var tank = StorageMember(1, 0, tankCapacity);
+        var pipe = StorageMember(2, 1, 2);
+        var oldNetwork = new FluidNetwork
+        {
+            Amount = tankCapacity, Capacity = tankCapacity + 2, FluidId = TestWaterId, FirstConnectionOrder = 1
+        };
+        oldNetwork.Members.AddRange(new[] { tank, pipe });
+        var supplies = new Dictionary<(Entity Member, int FluidId), ulong>();
+        ulong order = 1;
+        var link = new FluidStorageConnection(0, 1, tank.Origin, DirectionEnum.Right);
+        var unchanged = FluidNetworkTopology.Rebuild(new[] { tank, pipe }, new[] { link },
+            new[] { oldNetwork }, supplies, 64, ref order);
+        Assert.AreEqual(tankCapacity, unchanged.Networks[0].Amount);
+
+        var split = FluidNetworkTopology.Rebuild(new[] { pipe }, System.Array.Empty<FluidStorageConnection>(),
+            new[] { oldNetwork }, supplies, 64, ref order);
+        Assert.AreEqual(2, split.NetworkByBuilding[pipe.Building].Amount);
+    }
+
+    [TestCase(1, 0d)]
+    [TestCase(2, 256d)]
+    public void FluidNetworkMergePublishesRepresentableStockAfterCollectingRoundoff(int pipeCount, double expectedGain)
+    {
+        const double tankCapacity = 1152921504606846976d;
+        var first = new FluidNetwork { Amount = tankCapacity, Capacity = tankCapacity, FluidId = TestWaterId, FirstConnectionOrder = 1 };
+        var previous = new List<FluidNetwork> { first };
+        var members = new List<FluidStorageMember> { StorageMember(1, 0, tankCapacity) };
+        first.Members.Add(members[0]);
+        var links = new List<FluidStorageConnection>();
+        for (int i = 1; i <= pipeCount; i++)
+        {
+            var member = StorageMember(i + 1, i, 192);
+            var pipeNetwork = new FluidNetwork { Amount = 192, Capacity = 192, FluidId = TestWaterId, FirstConnectionOrder = (ulong)i + 1 };
+            pipeNetwork.Members.Add(member);
+            previous.Add(pipeNetwork);
+            members.Add(member);
+            links.Add(new FluidStorageConnection(i - 1, i, members[i - 1].Origin, DirectionEnum.Right));
+        }
+        var supplies = new Dictionary<(Entity Member, int FluidId), ulong>();
+        ulong order = (ulong)previous.Count;
+        var merged = FluidNetworkTopology.Rebuild(members, links, previous, supplies, 64, ref order);
+        Assert.AreEqual(1, merged.Networks.Count);
+        Assert.AreEqual(expectedGain, merged.Networks[0].Amount - tankCapacity);
+        Assert.AreEqual(expectedGain, merged.Networks[0].Capacity - tankCapacity);
+    }
+
+    [Test]
+    public void FluidNetworkKeepsSupplyPriorityThroughConnectedMemberWithZeroShare()
+    {
+        const double tankCapacity = 1152921504606846976d;
+        var waterPipe = StorageMember(1, 2, 2);
+        var tank = new FluidStorageMember(new Entity { Index = 2, Version = 1 }, int2.zero, new int2(2), tankCapacity);
+        var bridge = StorageMember(3, 3, 2);
+        var steamPipe = StorageMember(4, 4, 2);
+        var water = new FluidNetwork
+        {
+            Amount = tankCapacity, Capacity = tankCapacity + 2, FluidId = TestWaterId, FirstConnectionOrder = 1
+        };
+        water.Members.AddRange(new[] { waterPipe, tank });
+        var steam = new FluidNetwork { Amount = 2, Capacity = 2, FluidId = TestSteamId, FirstConnectionOrder = 2 };
+        steam.Members.Add(steamPipe);
+        var links = new[]
+        {
+            new FluidStorageConnection(0, 1, waterPipe.Origin, DirectionEnum.Left),
+            new FluidStorageConnection(0, 2, waterPipe.Origin, DirectionEnum.Right),
+            new FluidStorageConnection(2, 3, bridge.Origin, DirectionEnum.Right)
+        };
+        var supplies = new Dictionary<(Entity Member, int FluidId), ulong>
+        {
+            [(waterPipe.Building, TestWaterId)] = 10,
+            [(steamPipe.Building, TestSteamId)] = 20
+        };
+        ulong order = 20;
+        var connected = FluidNetworkTopology.Rebuild(new[] { waterPipe, tank, bridge, steamPipe }, links,
+            new[] { water, steam }, supplies, 64, ref order);
+        Assert.AreSame(connected.NetworkByBuilding[tank.Building], connected.NetworkByBuilding[bridge.Building]);
+        Assert.AreEqual(TestWaterId, connected.NetworkByBuilding[bridge.Building].FluidId);
+        Assert.AreEqual(TestSteamId, connected.NetworkByBuilding[steamPipe.Building].FluidId);
+    }
+
+    [Test]
+    public void FluidTransferSharesSupplyAndDoesNotReusePumpArrivals()
+    {
+        var source = new FluidTransferBalance { FluidId = TestWaterId, Amount = 6, RemainingSend = 6 };
+        var consumer = new FluidTransferBalance { FluidId = TestWaterId, RemainingReceive = 8 };
+        var middle = new FluidTransferBalance { RemainingReceive = 8 };
+        var remote = new FluidTransferBalance { RemainingReceive = 8 };
+        var balances = new List<FluidTransferBalance> { source, consumer, middle, remote };
+        var requests = new List<FluidTransferRequest>
+        {
+            new FluidTransferRequest { Source = source, Target = consumer, RemainingLimit = 4, ConnectionOrder = 1 },
+            new FluidTransferRequest { Source = source, Target = middle, RemainingLimit = 6, ConnectionOrder = 2 },
+            new FluidTransferRequest { Source = middle, Target = remote, RemainingLimit = 6, ConnectionOrder = 3 }
+        };
+        FluidTransferAllocation.Allocate(requests, balances);
+        Assert.AreEqual(3, consumer.Received);
+        Assert.AreEqual(3, middle.Received);
+        Assert.AreEqual(0, remote.Received);
+    }
+
+    private static FluidStorageMember StorageMember(int entityIndex, int x, double capacity)
+    {
+        return new FluidStorageMember(new Entity { Index = entityIndex, Version = 1 }, new int2(x, 0), new int2(1), capacity);
+    }
+
+    [TestCase(1.5)]
+    [TestCase(0.25)]
+    public void IndependentFluidSupplyContinuesWhenANearlyFullNetworkCannotRepresentItsSharedAmount(double independentStock)
+    {
+        double space = System.Math.Pow(2, -52);
+        var shared = new FluidTransferBalance { EndpointIndex = 0, FluidId = TestWaterId, Amount = 2 - space, RemainingReceive = space };
+        var independent = new FluidTransferBalance { EndpointIndex = 1, RemainingReceive = 2 };
+        var balances = new List<FluidTransferBalance> { shared, independent };
+        var requests = new List<FluidTransferRequest>();
+        for (int i = 0; i < 3; i++)
+        {
+            double stock = i < 2 ? 1.5 : independentStock;
+            var source = new FluidTransferBalance
+            {
+                EndpointIndex = balances.Count, FluidId = TestWaterId, Amount = stock, RemainingSend = stock
+            };
+            balances.Add(source);
+            requests.Add(new FluidTransferRequest
+            {
+                Source = source, Target = i < 2 ? shared : independent,
+                RemainingLimit = 0.25, ConnectionOrder = (ulong)i + 1
+            });
+        }
+        // 같은 제작기의 다른 출력은 저장소와 유체가 달라도 출고율을 공유한다.
+        var direction = new FluidTransferBudget { Remaining = 1 };
+        requests[0].DirectionBudget = direction;
+        var otherOutput = new FluidTransferBalance { EndpointIndex = 5, FluidId = TestSteamId, Amount = 1.5, RemainingSend = 1.5 };
+        var otherTank = new FluidTransferBalance { EndpointIndex = 6, RemainingReceive = 2 };
+        balances.Add(otherOutput);
+        balances.Add(otherTank);
+        requests.Add(new FluidTransferRequest
+        {
+            Source = otherOutput, Target = otherTank, RemainingLimit = 0.25, DirectionBudget = direction, ConnectionOrder = 4
+        });
+        var approved = new List<FluidTransferReservationElement>();
+        FluidTransferAllocation.Allocate(requests, balances, approved);
+
+        Assert.AreEqual(2 - space, shared.Amount);
+        Assert.AreEqual(1.5, requests[0].Source.Amount);
+        Assert.AreEqual(1.5, requests[1].Source.Amount);
+        Assert.AreEqual(1.5, otherOutput.Amount);
+        Assert.AreEqual(0, otherTank.Amount);
+        Assert.AreEqual(1, direction.Remaining);
+        Assert.AreEqual(0.25, independent.Amount);
+        Assert.AreEqual(independentStock - 0.25, requests[2].Source.Amount);
+        Assert.AreEqual(1, approved.Count);
+        Assert.AreEqual(independentStock, approved[0].SourceBefore);
+        Assert.AreEqual(independentStock - 0.25, approved[0].SourceAfter);
+        Assert.AreEqual(0, approved[0].TargetBefore);
+        Assert.AreEqual(0.25, approved[0].TargetAfter);
+    }
+
+    [Test]
+    public void FluidEqualSharesKeepDrainedNetworkNonnegative()
+    {
+        var source = new FluidTransferBalance { FluidId = TestWaterId, Amount = 1.2, RemainingSend = 1.2 };
+        var balances = new List<FluidTransferBalance> { source };
+        var requests = new List<FluidTransferRequest>();
+        for (int i = 0; i < 10; i++)
+        {
+            var target = new FluidTransferBalance { FluidId = TestWaterId, RemainingReceive = 0.2 };
+            balances.Add(target);
+            requests.Add(new FluidTransferRequest { Source = source, Target = target, ConnectionOrder = (ulong)i, RemainingLimit = 0.2 });
+        }
+        FluidTransferAllocation.Allocate(requests, balances);
+        Assert.That(source.Amount, Is.GreaterThanOrEqualTo(0).And.LessThan(0.0000000001));
+    }
+
+    [TestCase(1e30, 0)]
+    [TestCase(6, 1e30)]
+    public void FluidTransferWaitsWhenOnlyOneBalanceCanRepresentTheTransfer(double sourceAmount, double targetAmount)
+    {
+        var source = new FluidTransferBalance { FluidId = TestWaterId, Amount = sourceAmount, RemainingSend = sourceAmount };
+        var target = new FluidTransferBalance { Amount = targetAmount, RemainingReceive = 1e20 };
+        var request = new FluidTransferRequest { Source = source, Target = target, RemainingLimit = 1.2 };
+        FluidTransferAllocation.Allocate(new List<FluidTransferRequest> { request }, new List<FluidTransferBalance> { source, target });
+        Assert.AreEqual(sourceAmount, source.Amount);
+        Assert.AreEqual(targetAmount, target.Amount);
+        Assert.AreEqual(0, source.Sent);
+        Assert.AreEqual(0, target.Received);
+        Assert.AreEqual(0, target.FluidId);
+    }
+
+    [Test]
+    public void LargeFluidBalancesTransferOnlyTheQuantityBothSidesCanRepresent()
+    {
+        const double largeAmount = 1152921504606846976d; // 2^60
+        var source = new FluidTransferBalance { FluidId = TestWaterId, Amount = largeAmount, RemainingSend = largeAmount };
+        var target = new FluidTransferBalance { Amount = largeAmount, RemainingReceive = 1024 };
+        var budget = new FluidTransferBudget { Remaining = 300 };
+        var request = new FluidTransferRequest { Source = source, Target = target, RemainingLimit = 300, DirectionBudget = budget };
+        FluidTransferAllocation.Allocate(new List<FluidTransferRequest> { request }, new List<FluidTransferBalance> { source, target });
+        Assert.AreEqual(256, largeAmount - source.Amount);
+        Assert.AreEqual(256, target.Amount - largeAmount);
+        Assert.AreEqual(44, budget.Remaining);
+    }
+
+    [Test]
+    public void LargeTransferCannotHideNewFluidInTheRoundedSum()
+    {
+        const long largeAmount = 1152921504606846976L; // 2^60
+        var source = new FluidTransferBalance { FluidId = TestWaterId, Amount = largeAmount, RemainingSend = largeAmount };
+        var target = new FluidTransferBalance { Amount = 129, RemainingReceive = 2d * largeAmount };
+        var request = new FluidTransferRequest { Source = source, Target = target, RemainingLimit = largeAmount };
+        FluidTransferAllocation.Allocate(new List<FluidTransferRequest> { request }, new List<FluidTransferBalance> { source, target });
+        // 정수로 더해 합계의 double 반올림에 가려지는 차이를 드러낸다.
+        Assert.AreEqual(largeAmount + 129, (long)source.Amount + (long)target.Amount);
+    }
+
+    [UnityTest]
+    public IEnumerator LegacyPumpConnectionsRestoreItsDirectionAndSurviveResaving()
+    {
+        using var setup = Prepare();
+        yield return WaitUntilReady(setup);
+        World world = BeginDroneScenario(setup);
+        var manager = world.EntityManager;
+        var pumpCell = new int2(12, 10);
+        var inputCell = new int2(11, 10);
+        var outputCell = new int2(13, 10);
+        SpawnBuilding(manager, 11000013, pumpCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, inputCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, outputCell, DirectionEnum.Up);
+        TickDroneWorld(world);
+
+        var snapshot = GameWorldCapture.Capture(manager);
+        SavedBuilding AtSavedCell(GameWorldSnapshot save, int2 cell) =>
+            save.Buildings.Find(building => math.all(GameWorldSnapshot.ReadCell(building.Origin) == cell));
+        string pumpId = AtSavedCell(snapshot, pumpCell).Id;
+        string inputId = AtSavedCell(snapshot, inputCell).Id;
+        string outputId = AtSavedCell(snapshot, outputCell).Id;
+        snapshot.Fluids.LegacyPorts = new List<(string, string, int)> { (pumpId, inputId, 0), (pumpId, outputId, 1) };
+        snapshot.Fluids.Connections.Add(new SavedFluidConnection
+        {
+            BuildingId = pumpId, StorageId = inputId, Order = ++snapshot.Fluids.ConnectionSequence
+        });
+        snapshot.Fluids.Connections.Add(new SavedFluidConnection
+        {
+            BuildingId = pumpId, StorageId = outputId, Order = ++snapshot.Fluids.ConnectionSequence
+        });
+
+        using var loaded = Prepare();
+        yield return WaitUntilReady(loaded);
+        ((GameLoadWorldPreparation)loaded).VerifyMigrationSnapshot(snapshot);
+        var restored = PreparedWorld(loaded).EntityManager;
+        Entity pump = At<FluidBuilding>(restored, pumpCell);
+        using var config = restored.CreateEntityQuery(typeof(FluidConfig));
+        var state = restored.GetComponentObject<FluidNetworkWorldState>(config.GetSingletonEntity());
+        Assert.IsTrue(FluidPumpConnectionUtility.TryGetNetworks(restored, state, pump, out var source, out var target, out ulong order));
+        Assert.AreSame(state.Topology.NetworkByBuilding[At<FluidPipeConnections>(restored, inputCell)], source);
+        Assert.AreSame(state.Topology.NetworkByBuilding[At<FluidPipeConnections>(restored, outputCell)], target);
+        Assert.AreEqual(snapshot.Fluids.ConnectionSequence, order);
+        Assert.AreEqual(DirectionEnum.Right, restored.GetComponentData<Direction>(pump).dir);
+        Assert.AreEqual(DirectionEnum.Up, AtSavedCell(snapshot, pumpCell).Direction);
+
+        using var bytes = new MemoryStream();
+        GameWorldBinarySnapshot.Write(bytes, GameWorldCapture.Capture(restored), System.DateTimeOffset.UnixEpoch);
+        bytes.Position = 0;
+        Assert.AreEqual(DirectionEnum.Right, AtSavedCell(GameWorldBinarySnapshot.Read(bytes, out _), pumpCell).Direction);
+    }
+
+    [Test]
+    public void FluidNetworkSpanAllowsSixtyFourCellsAndBlocksSixtyFive()
+    {
+        var members = new List<FluidStorageMember>();
+        var links = new List<FluidStorageConnection>();
+        for (int x = 0; x < 64; x++)
+        {
+            members.Add(StorageMember(x + 1, x, 2));
+            if (x > 0) links.Add(new FluidStorageConnection(x - 1, x, new int2(x - 1, 0), DirectionEnum.Right));
+        }
+        ulong order = 0;
+        var supplies = new Dictionary<(Entity Member, int FluidId), ulong>();
+        var accepted = FluidNetworkTopology.Rebuild(members, links, new List<FluidNetwork>(), supplies, 64, ref order);
+        Assert.IsFalse(accepted.Networks[0].ExceedsSpan);
+        members.Add(StorageMember(65, 64, 2));
+        links.Add(new FluidStorageConnection(63, 64, new int2(63, 0), DirectionEnum.Right));
+        var blocked = FluidNetworkTopology.Rebuild(members, links, accepted.Networks, supplies, 64, ref order);
+        Assert.IsTrue(blocked.Networks[0].ExceedsSpan);
+    }
+}
