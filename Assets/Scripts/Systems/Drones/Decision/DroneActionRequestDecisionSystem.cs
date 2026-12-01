@@ -156,7 +156,7 @@ public partial struct DroneActionRequestDecisionSystem : ISystem
             {
                 return;
             }
-            if (collection && (battery.CurrentCharge <= 0f || cargo.Origin != DroneCargoOriginEnum.None || cargo.Quantity != 0))
+            if (collection && (battery.AvailableFlightCharge <= 0d || cargo.Origin != DroneCargoOriginEnum.None || cargo.Quantity != 0))
             {
                 return;
             }

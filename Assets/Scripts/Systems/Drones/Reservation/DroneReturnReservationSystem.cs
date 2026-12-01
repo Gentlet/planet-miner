@@ -75,7 +75,7 @@ public partial struct DroneReturnReservationSystem : ISystem
                 Entity entity = Workers[i];
                 var decision = Decisions[entity];
                 if (decision.Purpose != DroneFlightPurposeEnum.NormalReturn &&
-                    !(decision.Purpose == DroneFlightPurposeEnum.WaitingForStation && Batteries[entity].CurrentCharge > 0f))
+                    !(decision.Purpose == DroneFlightPurposeEnum.WaitingForStation && Batteries[entity].AvailableFlightCharge > 0d))
                 {
                     continue;
                 }

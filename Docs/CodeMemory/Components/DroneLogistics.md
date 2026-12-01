@@ -51,7 +51,7 @@ Construction은 BuildingStateApply 마지막에서 현재 월드 실물의 `Item
 
 ## DroneBatteryState
 
-가용 배터리 CurrentCharge(float)와 이미 충전됐지만 표현 단위 미만인 FractionalCharge(double)를 같은 배터리 원본으로 소유한다. 충전 정산이 잔량을 누적/게시하고 이동과 역할 전환은 잔량을 보존한다. 최대 배터리와 전력 예산은 복제하지 않는다. DroneSpawnUtility가 호출자의 명시적 최대치로 새 개체를 초기화하고 기존 값은 역할 초기화로 충전하지 않는다. 최대치 설정과 Identity 전환은 Task 9.3에서 연결했고 이동 소비는 9.10에 연결했고 정박 증가량은 DroneChargingExecutionSystem이 반영한다. 생성 초기 구성과 EndSimulation 공개·Ready 전제는 [드론 생성 명세](../../Specifications/DroneCreation.md)를 따른다.
+가용 배터리 CurrentCharge(float)와 이미 충전됐지만 표현 단위 미만인 FractionalCharge(double)를 같은 배터리 원본으로 소유한다. 충전 정산이 FractionalCharge를 누적/게시하고 이동과 역할 전환은 이를 보존한다. 건설 비행과 정상 귀환은 실제 이동 비용을 차감하고 CurrentCharge에 내림해 게시한다. 다음 구간은 버림분 FlightChargeRemainder까지 사용할 수 있다. 충전 정산은 실제 확보한 전력과 기존 잔량을 합산해 다음 표시 단위를 채운다. 최대 배터리와 전력 예산은 복제하지 않는다. DroneSpawnUtility가 호출자의 명시적 최대치로 새 개체를 초기화하고 기존 값은 역할 초기화로 충전하지 않는다. 최대치 설정과 Identity 전환은 Task 9.3에서 연결했고 이동 소비는 9.10에 연결했고 정박 증가량은 DroneChargingExecutionSystem이 반영한다. 생성 초기 구성과 EndSimulation 공개·Ready 전제는 [드론 생성 명세](../../Specifications/DroneCreation.md)를 따른다.
 
 ## DroneStationStorage
 

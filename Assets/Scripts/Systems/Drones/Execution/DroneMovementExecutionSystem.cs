@@ -160,16 +160,19 @@ public partial struct DroneMovementExecutionSystem : ISystem
             float2 origin = transform.Position.xy;
             float speed = emergencyReturn ? Config.EmergencySpeed : Config.Speed;
             double timeBudget = carriedDistance + math.max(0d, (double)DeltaTime) * speed;
-            double poweredDistance = emergencyReturn ? double.PositiveInfinity : (double)battery.CurrentCharge / Config.EnergyPerDistance;
+            bool preservePrecision = decision.IsConstructionFlight || normalReturn || battery.FlightChargeRemainder > 0d;
+            double available = preservePrecision ? battery.AvailableFlightCharge : battery.CurrentCharge;
+            double poweredDistance = emergencyReturn ? double.PositiveInfinity : available / Config.EnergyPerDistance;
             // 계획이 승인한 구간은 같은 float 비용으로 정산한다. 잔량을 거리로 역산할 때 생기는 반올림으로 도착을 막지 않는다.
-            bool fundedLeg = !returning && PlannedEnergyCost(origin, decision.Target) <= battery.CurrentCharge;
+            bool fundedLeg = !emergencyReturn && PlannedEnergyCost(origin, decision.Target) <= available;
             double budget = fundedLeg ? timeBudget : math.min(timeBudget, poweredDistance);
             float2 next = PositionWithinBudget(origin, decision.Target, budget, out double moved);
-            float nextCharge = battery.CurrentCharge;
+            double nextCharge = available;
             if (!emergencyReturn)
             {
                 double cost = fundedLeg ? PlannedEnergyCost(origin, next) : moved * Config.EnergyPerDistance;
-                nextCharge = (float)math.max(0d, (double)battery.CurrentCharge - cost);
+                nextCharge = math.max(0d, available - cost);
+                if (!preservePrecision) nextCharge = (float)nextCharge;
             }
             // 반올림된 중간 좌표로 우회하면 현재 구간이나 수집 후 납품에 필요한 전력이 모자랄 수 있다.
             if (fundedLeg && math.any(next != origin) && math.any(next != decision.Target) &&
@@ -177,7 +180,7 @@ public partial struct DroneMovementExecutionSystem : ISystem
             {
                 next = origin;
                 moved = 0d;
-                nextCharge = battery.CurrentCharge;
+                nextCharge = available;
             }
             double cellX = math.floor((double)next.x);
             double cellY = math.floor((double)next.y);
@@ -193,8 +196,8 @@ public partial struct DroneMovementExecutionSystem : ISystem
             if (math.any(next != decision.Target))
             {
                 // 연료 한도까지 이동한 뒤 남은 전력으로 다음 좌표를 기록할 수 없으면 다음 틱부터 비상 귀환한다.
-                if (normalReturn && poweredDistance <= timeBudget &&
-                    math.all(PositionWithinBudget(next, decision.Target, (double)nextCharge / Config.EnergyPerDistance, out _) == next))
+                if (normalReturn && !fundedLeg && poweredDistance <= timeBudget &&
+                    math.all(PositionWithinBudget(next, decision.Target, nextCharge / Config.EnergyPerDistance, out _) == next))
                 {
                     movement.IsNormalReturn = false;
                 }
@@ -207,7 +210,12 @@ public partial struct DroneMovementExecutionSystem : ISystem
                     }
                 }
             }
-            battery.CurrentCharge = nextCharge;
+            if (!emergencyReturn)
+            {
+                battery.CurrentCharge = preservePrecision
+                    ? PowerFrameUtility.RoundEnergyDown(nextCharge, MaximumCharge) : (float)nextCharge;
+                battery.FlightChargeRemainder = nextCharge - battery.CurrentCharge;
+            }
             transform.Position = new float3(next, transform.Position.z);
             position.Value = new int2((int)cellX, (int)cellY);
             var post = PostTransforms.TryGetComponent(entity, out var postTransform) ? postTransform.Value : float4x4.identity;

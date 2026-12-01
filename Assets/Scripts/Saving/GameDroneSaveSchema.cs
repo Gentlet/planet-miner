@@ -144,6 +144,12 @@ internal static class GameDroneSaveSchema
         {
             throw new InvalidDataException("드론 역할에 지원하지 않는 상태가 있습니다.");
         }
+        if (row.TryGet<DroneBatteryState>(out var battery) &&
+            (!math.isfinite(battery.FlightChargeRemainder) || battery.FlightChargeRemainder < 0d ||
+             (battery.FlightChargeRemainder > 0d && PowerFrameUtility.RoundEnergyDown(battery.AvailableFlightCharge, float.MaxValue) != battery.CurrentCharge)))
+        {
+            throw new InvalidDataException("드론의 비행 배터리 잔량이 유효하지 않습니다.");
+        }
         if (row.TryGet<DroneMovementState>(out var movement))
         {
             if (!math.isfinite(movement.PendingDistance) || movement.PendingDistance < 0d)

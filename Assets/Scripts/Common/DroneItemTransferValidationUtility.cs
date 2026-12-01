@@ -117,7 +117,7 @@ public static class DroneItemTransferValidationUtility
         {
             return false;
         }
-        if (!(manager.GetComponentData<DroneBatteryState>(assignment.Worker).CurrentCharge > 0f))
+        if (!(manager.GetComponentData<DroneBatteryState>(assignment.Worker).AvailableFlightCharge > 0d))
         {
             return false;
         }

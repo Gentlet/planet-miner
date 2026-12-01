@@ -18,7 +18,7 @@
 | 화물 | DroneCargoState의 품목, 수량, 출처와 자동 회수 차단 여부 | Task Lifecycle이 실제 인계 성공량으로 변경한다. |
 | 예약 | 개별 `ConstructionSupplyReservation`과 현장 `ReservedQuantity`, 미공개 예약 기록. | 공급 예정량을 관리한다. 공급원 재고·일반 보관 공간의 영속 예약을 새로 만들지 않는다. |
 | 드론 자체 상태 | 활동 원본은 DroneActivityState이며 비정박 이동/충전 경유 대기/최소 비상 귀환은 Movement가, 정박 충전/대기는 Charging Execution이 작성한다. 정박은 DroneDocked, 수납은 수행자를 삭제하고 정거장 Drone 수량을 추가한다. 정상 귀환/정거장 전환과 수요 기반 출고는 [귀환/출고 계약](DroneReturnAndDispatch.md)을 따르며 실제 충전은 [충전 계약](DroneCharging.md)을 따른다. | 작업 상태를 복제하지 않고 수행자의 활동·보관 전환을 관리한다. |
-| 배터리/관측 | 현재량 원본은 `DroneBatteryState`의 가용 `CurrentCharge`와 충전된 미세 잔량 `FractionalCharge`다. 경로/배차는 가용값을 읽고 충전 정산은 잔량을 보존한다. DroneSpawnUtility가 호출자의 EndSimulation ECB에 최초 현재량과 입력 위치/Revision 1/CanAcceptTask=false 관측을 기록하고 기존 배터리는 보존한다. | 지속 이동 소비는 Movement Execution, 관측은 다음 Preparation이 소유한다. 정박 배터리 증가는 DroneChargingExecutionSystem이 소유하고 다음 틱 판단에 반영한다. 실제 결과를 관측과 배차 자격에 연결하며 관측값만으로 배터리를 만들지 않는다. |
+| 배터리/관측 | `DroneBatteryState`는 공개 잔량 `CurrentCharge`, 다음 비행에 쓸 수 있는 `FlightChargeRemainder`, 충전 후 아직 게시되지 않은 `FractionalCharge`를 보존한다. 건설 경로와 정상 귀환에서는 공개 잔량과 비행 잔량의 합을 사용한다. 충전 정산은 실제 충전량을 CurrentCharge에 게시하고 표현 단위 미만의 충전량을 보존한다. DroneSpawnUtility가 호출자의 EndSimulation ECB에 최초 현재량과 입력 위치/Revision 1/CanAcceptTask=false 관측을 기록하고 기존 배터리는 보존한다. | 지속 이동 소비는 Movement Execution, 관측은 다음 Preparation이 소유한다. 정박 배터리 증가는 DroneChargingExecutionSystem이 소유하고 다음 틱 판단에 반영한다. 실제 결과를 관측과 배차 자격에 연결하며 관측값만으로 배터리를 만들지 않는다. |
 
 `Pending → Reserved → Assigned → PickingUp → Delivering → Completed`는 후보·예약·배정·행동의 흐름을 설명하는 말이다. 이를 `DroneLogisticsTask.State` 하나에 합치지 않는다. Movement가 공개 배정으로 비행하고 도착 Apply가 `AwaitingCollection/AwaitingDelivery`를 EndSimulation에 기록한다. 자동 픽업은 [픽업 계약](DronePickup.md)에 연결했고 자동 납품은 [납품 계약](DroneDelivery.md)에 연결했다. 수납은 화물의 `StoreCargo`와 구분한다.
 

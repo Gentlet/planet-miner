@@ -25,9 +25,9 @@ internal struct DroneFlightPlan
 {
     public DroneRouteEvaluationStatusEnum Status;
     public float Distance;
-    public float RemainingCharge;
-    // 충전 없이 수집점에 닿는 계획은 납품지 또는 첫 충전소까지 갈 전력을 수집점에 남겨야 한다.
-    public float RequiredChargeAtTarget;
+    public double RemainingCharge;
+    // 다음 목표에서 남겨야 할 전력이다. 수집 후 바로 건설지에 납품하면 납품 비행과 현장에서의 귀환 비용을 포함한다.
+    public double RequiredChargeAtTarget;
     public float2 NextPosition;
     public Entity ChargingStation;
 
@@ -39,10 +39,30 @@ internal struct DroneFlightPlan
 }
 
 /// <summary>직선 자유 비행/충전 경유 거리와 필요 에너지를 같은 규칙으로 계획한다. 계획의 최대 충전량을 실물 배터리에 쓰지 않는다.</summary>
-internal static class DroneFlightPlanningUtility
+internal static partial class DroneFlightPlanningUtility
 {
-    public static DroneFlightPlan Plan(float2 origin, float2 goal, float charge, float maximum,
-        float rate, NativeList<DroneFlightStation> stations)
+    // 한 구간의 비용은 거리와 소모율로 정한다. 창고에서는 충전하지 않으므로 다음 구간과 복귀 예비량까지 double로 합산한다.
+    internal static bool CoversCharge(double available, double flightCost, float returnCharge) =>
+        flightCost + returnCharge <= available;
+
+    public static float ConstructionReturnCharge(float2 site, NativeList<DroneFlightStation> stations, float rate)
+    {
+        float nearestSquared = float.PositiveInfinity;
+        for (int i = 0; i < stations.Length; i++)
+        {
+            if (stations[i].CanDock) nearestSquared = math.min(nearestSquared, math.distancesq(site, stations[i].Position));
+        }
+        return math.isfinite(nearestSquared) ? math.sqrt(nearestSquared) * rate : float.PositiveInfinity;
+    }
+
+    public static DroneFlightPlan Plan(float2 origin, float2 goal, double charge, float maximum,
+        float rate, NativeList<DroneFlightStation> stations, float returnCharge = 0f)
+    {
+        return PlanLeg(origin, goal, charge, maximum, rate, stations, returnCharge, trySingleStop: returnCharge > 0f);
+    }
+
+    internal static DroneFlightPlan PlanLeg(float2 origin, float2 goal, double charge, float maximum,
+        float rate, NativeList<DroneFlightStation> stations, float returnCharge = 0f, bool trySingleStop = false)
     {
         var result = new DroneFlightPlan
         {
@@ -51,36 +71,47 @@ internal static class DroneFlightPlanningUtility
             RemainingCharge = charge
         };
         float direct = math.distance(origin, goal);
-        if (direct * rate <= charge)
+        float directCost = direct * rate;
+        if (CoversCharge(charge, directCost, returnCharge))
         {
             result.Status = DroneRouteEvaluationStatusEnum.Reachable;
             result.Distance = direct;
-            result.RemainingCharge = math.max(0f, charge - direct * rate);
+            result.RemainingCharge = charge - directCost;
+            result.RequiredChargeAtTarget = returnCharge;
             return result;
         }
+
+        // 마지막 충전소에서 현장까지 가는 데도 최소한 복귀 예비량만큼의 전력이 든다.
+        if (!CoversCharge(maximum, returnCharge, returnCharge))
+        {
+            result.Status = DroneRouteEvaluationStatusEnum.Unreachable;
+            return result;
+        }
+        if (trySingleStop && TrySingleStop(origin, goal, charge, maximum, rate, stations, returnCharge, out var shortRoute))
+            return shortRoute;
 
         int count = stations.Length + 2;
         using var distances = new NativeArray<float>(count, Allocator.Temp);
         using var previous = new NativeArray<int>(count, Allocator.Temp);
         using var visited = new NativeArray<byte>(count, Allocator.Temp);
-        SearchRoutes(origin, goal, true, charge, maximum, rate, stations, float.PositiveInfinity, distances, previous, visited);
+        SearchRoutes(origin, goal, true, charge, maximum, rate, stations, float.PositiveInfinity, distances, previous, visited, returnCharge);
         if (previous[1] < 0) return result;
         int first = FindFirstHop(1, previous);
         int last = previous[1];
-        float lastCharge = last == 0 ? charge : maximum;
+        double lastCharge = last == 0 ? charge : maximum;
         float lastDistance = math.distance(Position(last, origin, goal, stations), goal);
         result.Status = DroneRouteEvaluationStatusEnum.Reachable;
         result.Distance = distances[1];
-        result.RemainingCharge = math.max(0f, lastCharge - lastDistance * rate);
+        result.RemainingCharge = lastCharge - lastDistance * rate;
         result.NextPosition = Position(first, origin, goal, stations);
         result.ChargingStation = first >= 2 ? stations[first - 2].Entity : Entity.Null;
         return result;
     }
 
     // 목표 노드를 생략하면 한도보다 짧은 정거장별 최단 구간을 구한다.
-    private static void SearchRoutes(float2 origin, float2 goal, bool includeGoal, float charge, float maximum,
+    private static void SearchRoutes(float2 origin, float2 goal, bool includeGoal, double charge, float maximum,
         float rate, NativeList<DroneFlightStation> stations, float exclusiveDistanceLimit,
-        NativeArray<float> distances, NativeArray<int> previous, NativeArray<byte> visited)
+        NativeArray<float> distances, NativeArray<int> previous, NativeArray<byte> visited, float returnCharge = 0f)
     {
         int count = distances.Length;
         for (int i = 0; i < count; i++)
@@ -105,13 +136,13 @@ internal static class DroneFlightPlanningUtility
             if (node < 0 || node == 1) return;
             visited[node] = 1;
             float2 position = Position(node, origin, goal, stations);
-            float available = node == 0 ? charge : maximum;
+            double available = node == 0 ? charge : maximum;
             for (int next = firstDestination; next < count; next++)
             {
                 if (visited[next] != 0 || next == node) continue;
                 if (next >= 2 && !stations[next - 2].CanDock) continue;
                 float distance = math.distance(position, Position(next, origin, goal, stations));
-                if (distance * rate > available) continue;
+                if (!CoversCharge(available, distance * rate, next == 1 ? returnCharge : 0f)) continue;
                 float total = distances[node] + distance;
                 if (total < exclusiveDistanceLimit && total < distances[next])
                 {
@@ -133,13 +164,33 @@ internal static class DroneFlightPlanningUtility
     }
 
     public static DroneFlightPlan PlanViaSource(float2 origin, float2 source, float2 destination,
-        float charge, float maximum, float rate, NativeList<DroneFlightStation> stations)
+        double charge, float maximum, float rate, NativeList<DroneFlightStation> stations,
+        float returnCharge = 0f, DroneFlightSearchCache cache = default)
     {
-        var first = Plan(origin, source, charge, maximum, rate, stations);
+        if (returnCharge <= 0f)
+            return SearchViaSource(origin, source, destination, charge, maximum, rate, stations, 0f, default, default);
+        if (TryShortRouteViaSource(origin, source, destination, charge, maximum, rate, stations, returnCharge, out var shortRoute))
+            return shortRoute;
+        if (TryGetReverseBounds(origin, source, destination, charge, maximum, rate, stations, returnCharge,
+                cache.Reverse, out var bounds))
+        {
+            var plan = SearchViaSource(origin, source, destination, charge, maximum, rate, stations, returnCharge, cache, bounds);
+            if (plan.Status == DroneRouteEvaluationStatusEnum.Reachable && plan.Distance <= bounds.UpperDistance) return plan;
+        }
+        return SearchViaSource(origin, source, destination, charge, maximum, rate, stations, returnCharge, cache, default);
+    }
+
+    private static DroneFlightPlan SearchViaSource(float2 origin, float2 source, float2 destination,
+        double charge, float maximum, float rate, NativeList<DroneFlightStation> stations,
+        float returnCharge, DroneFlightSearchCache cache, in ReverseBounds bounds)
+    {
+        var first = PlanLeg(origin, source, charge, maximum, rate, stations);
         var best = new DroneFlightPlan { Status = DroneRouteEvaluationStatusEnum.WaitingForEnergy };
         if (first.Status == DroneRouteEvaluationStatusEnum.Reachable)
         {
-            var second = Plan(source, destination, first.RemainingCharge, maximum, rate, stations);
+            var second = bounds.Routes.IsCreated
+                ? PlanFromPickup(source, destination, first.RemainingCharge, maximum, rate, stations, returnCharge, bounds)
+                : PlanLeg(source, destination, first.RemainingCharge, maximum, rate, stations, returnCharge);
             if (second.Status == DroneRouteEvaluationStatusEnum.Reachable)
             {
                 best = first;
@@ -147,7 +198,7 @@ internal static class DroneFlightPlanningUtility
                 best.RemainingCharge = second.RemainingCharge;
                 if (first.ChargingStation == Entity.Null)
                 {
-                    best.RequiredChargeAtTarget = math.distance(source, second.NextPosition) * rate;
+                    best.RequiredChargeAtTarget = (double)(math.distance(source, second.NextPosition) * rate) + second.RequiredChargeAtTarget;
                 }
                 if (best.ChargingStation == Entity.Null && second.ChargingStation != Entity.Null &&
                     math.all(second.NextPosition == source))
@@ -157,6 +208,14 @@ internal static class DroneFlightPlanningUtility
                 }
             }
         }
+        if (!CoversCharge(maximum, returnCharge, returnCharge))
+        {
+            if (best.Status != DroneRouteEvaluationStatusEnum.Reachable) best.Status = DroneRouteEvaluationStatusEnum.Unreachable;
+            return best;
+        }
+        if (bounds.Routes.IsCreated && best.Status == DroneRouteEvaluationStatusEnum.Reachable &&
+            best.Distance <= bounds.UpperDistance && bounds.BestBeforePickup > bounds.UpperDistance) return best;
+
         NativeArray<float> prefixDistances = default;
         NativeArray<int> prefixPrevious = default;
         try
@@ -168,6 +227,7 @@ internal static class DroneFlightPlanningUtility
                 if (!station.CanDock) continue;
                 float limit = best.Status == DroneRouteEvaluationStatusEnum.Reachable ? best.Distance : float.PositiveInfinity;
                 float prefixDistance = math.distance(origin, station.Position);
+                if (bounds.Excludes(prefixDistance, i)) continue;
                 var firstStation = station;
                 if (!(prefixDistance * rate <= charge))
                 {
@@ -184,14 +244,15 @@ internal static class DroneFlightPlanningUtility
                     int node = i + 2;
                     if (prefixPrevious[node] < 0) continue;
                     prefixDistance = prefixDistances[node];
+                    if (bounds.Excludes(prefixDistance, i)) continue;
                     firstStation = stations[FindFirstHop(node, prefixPrevious) - 2];
                 }
                 if (prefixDistance >= limit) continue;
-                var toSource = Plan(station.Position, source, maximum, maximum, rate, stations);
+                var toSource = cache.PlanSegment(station.Position, source, maximum, maximum, rate, stations);
                 if (toSource.Status != DroneRouteEvaluationStatusEnum.Reachable) continue;
                 float throughSourceDistance = prefixDistance + toSource.Distance;
                 if (throughSourceDistance >= limit) continue;
-                var toDestination = Plan(source, destination, toSource.RemainingCharge, maximum, rate, stations);
+                var toDestination = cache.PlanSegment(source, destination, toSource.RemainingCharge, maximum, rate, stations, returnCharge);
                 if (toDestination.Status != DroneRouteEvaluationStatusEnum.Reachable) continue;
                 float distance = throughSourceDistance + toDestination.Distance;
                 if (best.Status == DroneRouteEvaluationStatusEnum.Reachable && !(distance < best.Distance)) continue;
@@ -236,21 +297,21 @@ internal static class DroneFlightPlanningUtility
         SelectReturnStation(origin, stations, true, false, Entity.Null, charge, maximum, energyPerDistance, out plan);
 
     public static int PlanReturn(float2 origin, NativeList<DroneFlightStation> stations,
-        float charge, float maximum, float energyPerDistance, out DroneFlightPlan plan,
-        Entity excludedDestination = default, bool allowChargingOnlyFallback = true)
+        double flightCharge, float maximum, float energyPerDistance, out DroneFlightPlan plan,
+        bool allowChargingOnlyFallback, Entity excludedDestination = default)
     {
         int destination = SelectReturnStation(origin, stations, true, true, excludedDestination,
-            charge, maximum, energyPerDistance, out plan);
-        if (destination < 0 && allowChargingOnlyFallback && charge < maximum)
+            flightCharge, maximum, energyPerDistance, out plan);
+        if (destination < 0 && allowChargingOnlyFallback)
         {
             destination = SelectReturnStation(origin, stations, true, false, excludedDestination,
-                charge, maximum, energyPerDistance, out plan);
+                flightCharge, maximum, energyPerDistance, out plan);
         }
         return destination;
     }
 
     private static int SelectReturnStation(float2 origin, NativeList<DroneFlightStation> stations,
-        bool evaluateEnergy, bool requireStorage, Entity excludedDestination, float charge, float maximum,
+        bool evaluateEnergy, bool requireStorage, Entity excludedDestination, double charge, float maximum,
         float energyPerDistance, out DroneFlightPlan selectedPlan)
     {
         Entity network = Entity.Null;
@@ -279,7 +340,7 @@ internal static class DroneFlightPlanningUtility
 
     private static int SelectReturnCandidate(float2 origin, NativeList<DroneFlightStation> stations,
         Entity network, bool selectSameNetwork, bool evaluateEnergy, bool requireStorage, Entity excludedDestination,
-        float charge, float maximum, float energyPerDistance, out DroneFlightPlan selectedPlan)
+        double charge, float maximum, float energyPerDistance, out DroneFlightPlan selectedPlan)
     {
         selectedPlan = default;
         int selected = -1;

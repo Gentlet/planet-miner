@@ -16,11 +16,13 @@ internal struct DroneStationActivationPlan
 {
     public Entity Drone, Station, Task;
     public float2 Origin, Source, Destination;
-    public float Charge;
+    public double Charge;
+    public float ReturnCharge;
     public int Quantity;
     public int StockSlot;
     public int StockOrdinal;
     public bool ViaSource;
+    public bool RequiresReturnCharge;
 }
 
 /// <summary>자동 출고의 현재 수요/공간/경로 입력을 준비한다. 배정이나 실물 수량을 선점하지 않는다.</summary>
@@ -314,8 +316,10 @@ internal static class DroneStationAutomationUtility
         Entity demolitionConfig = default)
     {
         if (manager.HasComponent<PreparingStationDemolition>(station) || manager.HasComponent<DroneStationRelocation>(drone)) return;
-        float charge = manager.HasComponent<DroneBatteryState>(drone) ? manager.GetComponentData<DroneBatteryState>(drone).CurrentCharge : maximum;
-        if (charge <= 0f || capacity <= 0) return;
+        var battery = manager.HasComponent<DroneBatteryState>(drone)
+            ? manager.GetComponentData<DroneBatteryState>(drone) : new DroneBatteryState { CurrentCharge = maximum };
+        double charge = battery.AvailableFlightCharge;
+        if (charge <= 0d || capacity <= 0) return;
         float2 origin = manager.HasComponent<DroneWorker>(drone)
             ? manager.GetComponentData<LocalTransform>(drone).Position.xy : (float2)manager.GetComponentData<GridPosition>(station).Value;
         Entity network = DroneTaskNetworkUtility.FindWorkerNetwork(networks, new float3(origin, 0));
@@ -391,9 +395,11 @@ internal static class DroneStationAutomationUtility
                 {
                     continue;
                 }
+                bool construction = task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply;
                 plans.Add(new DroneStationActivationPlan { Drone = drone, Station = station, Task = taskEntity,
-                        StockSlot = stockSlot, StockOrdinal = stockOrdinal,
-                    Origin = origin, Source = from, Destination = to, Charge = charge, Quantity = quantity, ViaSource = true });
+                    StockSlot = stockSlot, StockOrdinal = stockOrdinal, RequiresReturnCharge = construction,
+                    Origin = origin, Source = from, Destination = to,
+                    Charge = charge, Quantity = quantity, ViaSource = true });
             }
         }
     }
@@ -441,9 +447,10 @@ internal static class DroneStationAutomationUtility
     {
         var assignment = manager.GetComponentData<DroneTaskAssignment>(assignmentEntity);
         if (DroneSchedulingUtility.IsTerminal(assignment.State)) return;
+        var battery = manager.GetComponentData<DroneBatteryState>(worker);
         var plan = new DroneStationActivationPlan { Drone = worker, Station = station, StockSlot = -1,
             Origin = manager.GetComponentData<LocalTransform>(worker).Position.xy,
-            Charge = manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge };
+            Charge = battery.AvailableFlightCharge };
         if (assignment.State == DroneTaskAssignmentStateEnum.Retargeting)
         {
             if (!dockedRetargets.TryGetValue(worker, out var candidate))
@@ -458,6 +465,7 @@ internal static class DroneStationAutomationUtility
             {
                 return;
             }
+            plan.RequiresReturnCharge = candidate.NextAction == DroneActionKindEnum.SupplyConstructionSite;
             plans.Add(plan);
             return;
         }
@@ -470,6 +478,8 @@ internal static class DroneStationAutomationUtility
             return;
         }
         if (!DroneTargetPointUtility.TryGetTargetPoint(manager, assignment.Destination, out plan.Destination)) return;
+        plan.RequiresReturnCharge = manager.HasComponent<ConstructionSite>(assignment.Destination) &&
+            (manager.GetComponentData<ConstructionSite>(assignment.Destination).Flags & ConstructionSiteFlags.Cancelled) == 0;
         plans.Add(plan);
     }
 }

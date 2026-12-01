@@ -13,7 +13,8 @@ internal static class GameWorldBinarySnapshot
     private const ushort FluidPortSchemaVersion = 6;
     internal const ushort ReturnDistanceSchemaVersion = 9;
     internal const ushort FlightLegSchemaVersion = 10;
-    internal const ushort CurrentSchemaVersion = FlightLegSchemaVersion;
+    internal const ushort FlightChargeSchemaVersion = 11;
+    internal const ushort CurrentSchemaVersion = FlightChargeSchemaVersion;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte

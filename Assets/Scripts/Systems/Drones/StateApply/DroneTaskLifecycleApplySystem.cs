@@ -834,7 +834,7 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             // 계획/최종 인계 상한이 해당 확보 잔량이므로 실제 성공량은 이를 넘지 않는다.
             DroneTransportReservationUtility.TryRecordDelivery(ref progress, ref reservation, moved);
             bool waitingForSpace = hasCargo && reservation.RemainingQuantity > 0 &&
-                manager.GetComponentData<DroneBatteryState>(assignment.Worker).CurrentCharge > 0f &&
+                manager.GetComponentData<DroneBatteryState>(assignment.Worker).AvailableFlightCharge > 0d &&
                 DroneSchedulingUtility.CanReceiveStorageItem(manager, assignment.Destination, assignment.ItemType, registry, assignment.DestinationArea);
             if (waitingForSpace)
             {

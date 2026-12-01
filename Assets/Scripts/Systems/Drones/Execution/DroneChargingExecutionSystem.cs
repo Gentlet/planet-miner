@@ -51,11 +51,11 @@ public partial struct DroneChargingExecutionSystem : ISystem
                 var battery = Batteries[preparation.Drone];
                 double energyBudget = math.min(remainingEnergy, preparation.RequestedEnergy * supplyRatio);
                 double newCharge = math.min(preparation.DesiredCharge, energyBudget * Config.ChargePerSecond / Config.PowerPerDrone);
-                float currentChargeBefore = battery.CurrentCharge;
+                double availableBefore = battery.AvailableFlightCharge;
                 double fractionalChargeBefore = battery.FractionalCharge;
                 DroneBatteryUtility.AddFundedCharge(ref battery, newCharge, Maximum);
                 remainingEnergy -= energyBudget;
-                bool storedChargeIncreased = (double)battery.CurrentCharge - currentChargeBefore + battery.FractionalCharge - fractionalChargeBefore > 0d;
+                bool storedChargeIncreased = battery.AvailableFlightCharge - availableBefore + battery.FractionalCharge - fractionalChargeBefore > 0d;
                 Batteries[preparation.Drone] = battery;
                 Activities[preparation.Drone] = new DroneActivityState
                 {

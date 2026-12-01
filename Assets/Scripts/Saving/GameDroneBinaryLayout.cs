@@ -7,6 +7,10 @@ internal static class GameDroneBinaryLayout
     {
         archive.Value(ref value.CurrentCharge);
         archive.Value(ref value.FractionalCharge);
+        if (archive.SchemaVersion >= GameWorldBinarySnapshot.FlightChargeSchemaVersion)
+        {
+            archive.Value(ref value.FlightChargeRemainder);
+        }
     }
 
     internal static void Fields(GameSnapshotArchive archive, ref DroneWorkerObservation value)

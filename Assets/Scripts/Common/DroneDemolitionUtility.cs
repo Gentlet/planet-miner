@@ -285,7 +285,7 @@ public static class DroneDemolitionUtility
         if (site != Entity.Null && !DroneTargetPointUtility.TryGetTargetPoint(manager, site, out source)) return false;
         if (!flightReads.TryReadStations(manager)) return false;
 
-        float charge = manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge;
+        double charge = manager.GetComponentData<DroneBatteryState>(worker).AvailableFlightCharge;
         var plan = arrived || site == Entity.Null
             ? DroneFlightPlanningUtility.Plan(source, destination, charge, flightReads.MaximumCharge,
                 flightReads.EnergyPerDistance, flightReads.Stations)

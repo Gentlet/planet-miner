@@ -540,7 +540,7 @@ public static class DroneSchedulingUtility
         {
             var movement = manager.GetComponentData<DroneMovementState>(assignment.Worker);
             if ((!docked && !movement.IsNormalReturn && (movement.ChargingStation != Entity.Null || movement.ReturnStation != Entity.Null)) ||
-                manager.GetComponentData<DroneBatteryState>(assignment.Worker).CurrentCharge <= 0f)
+                manager.GetComponentData<DroneBatteryState>(assignment.Worker).AvailableFlightCharge <= 0d)
             {
                 return false;
             }

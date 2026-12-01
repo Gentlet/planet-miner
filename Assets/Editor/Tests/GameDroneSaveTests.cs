@@ -518,8 +518,9 @@ public sealed partial class GameWorldSaveTests
             using var workers = manager.CreateEntityQuery(typeof(DroneWorker));
             Entity worker = workers.GetSingletonEntity();
             const double pendingDistance = 0.0001234567890123d;
-            float charge = normalReturn ? 0.5f : 0f;
-            manager.SetComponentData(worker, new DroneBatteryState { CurrentCharge = charge });
+            double flightCharge = normalReturn ? 0.5d + 1e-10d : 0d;
+            float charge = (float)flightCharge;
+            manager.SetComponentData(worker, new DroneBatteryState { CurrentCharge = charge, FlightChargeRemainder = flightCharge - charge });
             manager.SetComponentData(worker, new DroneMovementState
             {
                 ReturnStation = ReadSingleton<GameBootstrapState>(manager).MainFacility,
@@ -534,6 +535,7 @@ public sealed partial class GameWorldSaveTests
             var movement = loaded.GetComponentData<DroneMovementState>(restoredWorker);
             Assert.AreEqual(pendingDistance, movement.PendingDistance);
             Assert.AreEqual(normalReturn, movement.IsNormalReturn);
+            Assert.AreEqual(flightCharge, loaded.GetComponentData<DroneBatteryState>(restoredWorker).AvailableFlightCharge);
             Assert.AreEqual(charge, loaded.GetComponentData<DroneBatteryState>(restoredWorker).CurrentCharge);
             Assert.AreEqual(ReadSingleton<GameBootstrapState>(loaded).MainFacility, movement.ReturnStation);
 
@@ -545,6 +547,8 @@ public sealed partial class GameWorldSaveTests
             var legacyRow = GameDroneLegacyJson.Read(legacy).Entities.Single(row => row.Kind == SavedDroneKindEnum.Worker);
             Assert.IsTrue(legacyRow.TryGet<DroneMovementState>(out var legacyMovement));
             Assert.AreEqual(0d, legacyMovement.PendingDistance);
+            Assert.IsTrue(legacyRow.TryGet<DroneBatteryState>(out var legacyBattery));
+            Assert.AreEqual(0d, legacyBattery.FlightChargeRemainder);
 
             var workerRow = saved.Entities.Single(row => row.Kind == SavedDroneKindEnum.Worker);
             Assert.IsTrue(workerRow.TryGet<DroneMovementState>(out var damaged));
@@ -552,6 +556,15 @@ public sealed partial class GameWorldSaveTests
             {
                 damaged.PendingDistance = invalid;
                 workerRow.Fields[typeof(DroneMovementState)] = damaged;
+                Assert.Throws<InvalidDataException>(() => GameDroneSave.ValidateFileStructure(saved));
+            }
+            damaged.PendingDistance = pendingDistance;
+            workerRow.Fields[typeof(DroneMovementState)] = damaged;
+            Assert.IsTrue(workerRow.TryGet<DroneBatteryState>(out var damagedBattery));
+            foreach (double invalid in new[] { -1d, double.NaN, double.PositiveInfinity, double.MaxValue, 10d })
+            {
+                damagedBattery.FlightChargeRemainder = invalid;
+                workerRow.Fields[typeof(DroneBatteryState)] = damagedBattery;
                 Assert.Throws<InvalidDataException>(() => GameDroneSave.ValidateFileStructure(saved));
             }
         }
@@ -571,22 +584,31 @@ public sealed partial class GameWorldSaveTests
     public void EarlierBinaryMovementRecordsKeepTheirDistanceAndNextFieldAligned()
     {
         const double pendingDistance = 0.00123d;
-        for (ushort version = 4; version <= 9; version++)
+        for (ushort version = 4; version <= 10; version++)
         {
             using var bytes = new MemoryStream();
             using var writer = new BinaryWriter(bytes, System.Text.Encoding.UTF8, leaveOpen: true);
+            writer.Write(25.5f);   // CurrentCharge
+            writer.Write(1e-10d);  // FractionalCharge
             writer.Write(0);       // ChargingStation
             writer.Write(3);       // ReturnStation
             writer.Write(true);    // IsNormalReturn
-            if (version == 9) writer.Write(pendingDistance);
+            if (version >= 9) writer.Write(pendingDistance);
+            if (version >= 10) writer.Write((int)DroneFlightPurposeEnum.None);
             writer.Write(true);    // movementResult 존재 플래그
             bytes.Position = 0;
             using var reader = new BinaryReader(bytes);
+            var archive = new GameSnapshotArchive(reader, version);
+            var battery = new DroneBatteryState();
+            GameDroneBinaryLayout.Fields(archive, ref battery);
+            Assert.AreEqual(25.5d, battery.AvailableFlightCharge);
+            Assert.AreEqual(0d, battery.FlightChargeRemainder);
+            Assert.AreEqual(1e-10d, battery.FractionalCharge);
             var movement = new DroneMovementState();
-            GameDroneBinaryLayout.Fields(new GameSnapshotArchive(reader, version), ref movement);
+            GameDroneBinaryLayout.Fields(archive, ref movement);
             Assert.AreEqual(new Entity { Index = 3 }, movement.ReturnStation);
             Assert.IsTrue(movement.IsNormalReturn);
-            Assert.AreEqual(version == 9 ? pendingDistance : 0d, movement.PendingDistance);
+            Assert.AreEqual(version >= 9 ? pendingDistance : 0d, movement.PendingDistance);
             Assert.AreEqual(DroneFlightPurposeEnum.None, movement.PendingLeg.Purpose);
             Assert.IsTrue(reader.ReadBoolean());
             Assert.AreEqual(bytes.Length, bytes.Position);

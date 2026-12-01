@@ -178,6 +178,40 @@ public class DroneReturnTests : EcsWorldTestFixture
         Assert.AreEqual(40, Charge(worker));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void NearFullWorker_NewReachableChargingDock_ReplacesUnreachableReturnTarget(bool exactAt144Hz)
+    {
+        var farAnchor = new int2(120, 0);
+        Entity far = Station(farAnchor, 1, bounds: DroneStationRangeUtility.GetActivityBounds(
+            farAnchor, new int2(1, 1), DirectionEnum.Up, 1));
+        FillDroneStorage(far);
+        float charge = math.asfloat(math.asuint(100f) - 1u);
+        float originX = exactAt144Hz ? 100.5f - charge : 0.45f;
+        Entity worker = Worker(new float3(originX, 0.5f, 0f), charge);
+        Tick(0f);
+        Assert.AreEqual(far, _entityManager.GetComponentData<DroneMovementState>(worker).ReturnStation);
+
+        var nearAnchor = new int2(exactAt144Hz ? 100 : -100, 0);
+        Entity near = Station(nearAnchor, 1, bounds: DroneStationRangeUtility.GetActivityBounds(
+            nearAnchor, new int2(1, 1), DirectionEnum.Up, 1));
+        FillDroneStorage(near);
+        float deltaTime = exactAt144Hz ? 1f / 144f : 0.25f;
+        Tick(exactAt144Hz ? deltaTime : 1f / 60f);
+        var decision = _entityManager.GetComponentData<DroneMovementDecision>(worker);
+        Assert.AreEqual(DroneFlightPurposeEnum.NormalReturn, decision.Purpose);
+        Assert.AreEqual(near, decision.Station);
+        for (int i = 0; i < (exactAt144Hz ? 3602 : 110) && !_entityManager.HasComponent<DroneDocked>(worker); i++)
+        {
+            Tick(deltaTime);
+            Assert.AreNotEqual(DroneFlightPurposeEnum.EmergencyReturn,
+                _entityManager.GetComponentData<DroneMovementDecision>(worker).Purpose);
+        }
+        Assert.IsTrue(_entityManager.HasComponent<DroneDocked>(worker));
+        Assert.AreEqual(near, _entityManager.GetComponentData<DroneDocked>(worker).Station);
+        Assert.AreEqual(exactAt144Hz ? 0f : charge - 99.95f, Charge(worker), exactAt144Hz ? 0f : 0.0001f);
+    }
+
     [Test]
     public void EqualDistanceStations_UsePlacementStamp_AndReplaceDisappearedDestination()
     {

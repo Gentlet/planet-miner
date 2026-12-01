@@ -3,6 +3,7 @@ using NUnit.Framework;
 using PlanetMiner.Tests;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Profiling;
 using Unity.Transforms;
 
 /// <summary>실제 전력 배분과 정박/충전/재배차의 틱 경계를 연결한다.</summary>
@@ -214,6 +215,173 @@ public class DroneChargingTests : EcsWorldTestFixture
         Until(() => Assignment(worker) != Entity.Null);
     }
 
+    [TestCase(0, 3, 0, 10, 0)]
+    [TestCase(0, 3, 4, 6, 8)]
+    [TestCase(0, 4, 8, 8, 0)]
+    [TestCase(8192, 3, 4, 6, 8)]
+    public void DockedConstructionWorker_ExactRoundTripCharge_DeliversAndReturns(int stationX, int pickupX, int pickupY, int siteX, int siteY)
+    {
+        SetGeneration(0f);
+        SetMainStationRange(1);
+        using var settings = _entityManager.CreateEntityQuery(typeof(DroneMovementConfig));
+        var config = settings.GetSingleton<DroneMovementConfig>();
+        config.Speed = 4f;
+        config.EnergyPerDistance = 1f;
+        _entityManager.SetComponentData(settings.GetSingletonEntity(), config);
+        Entity station = SpawnStation(x: stationX);
+        Entity worker = Park(station, 5f);
+        int2 anchor = _entityManager.GetComponentData<GridPosition>(station).Value;
+        var size = _entityManager.GetComponentData<BuildingFootprint>(station);
+        var direction = _entityManager.GetComponentData<Direction>(station);
+        Entity source = Storage(anchor + new int2(pickupX, pickupY), 1);
+        _entityManager.SetComponentData(source, size);
+        _entityManager.SetComponentData(source, direction);
+        Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(GridPosition), typeof(BuildingFootprint), typeof(Direction));
+        _entityManager.SetComponentData(site, new ConstructionSite(targetBuildingId: TestBuildingIds.Storage));
+        _entityManager.SetComponentData(site, new GridPosition(anchor + new int2(siteX, siteY)));
+        _entityManager.SetComponentData(site, size);
+        _entityManager.SetComponentData(site, direction);
+        _entityManager.AddComponentData(site, new PlacementStamp(2, 0));
+        _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site).Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 1));
+        float2 pickup = new float2(pickupX, pickupY);
+        float2 delivery = new float2(siteX, siteY);
+        float returnCharge = math.length(delivery) * config.EnergyPerDistance;
+        double totalCost = (double)(math.length(pickup) * config.EnergyPerDistance) +
+            math.distance(pickup, delivery) * config.EnergyPerDistance + returnCharge;
+        float exactBudget = (float)totalCost;
+        Assert.AreEqual(totalCost, (double)exactBudget);
+        float belowBudget = math.asfloat(math.asint(exactBudget) - 1);
+        _entityManager.SetComponentData(worker, new DroneBatteryState { CurrentCharge = belowBudget });
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.ConstructionSupply, site, ItemTypeEnum.Iron);
+        for (int i = 0; i < 12; i++)
+        {
+            Tick(1f / 60f);
+            Assert.IsTrue(_entityManager.HasComponent<DroneDocked>(worker));
+        }
+        Assert.AreEqual(Entity.Null, Assignment(worker));
+        Assert.AreEqual(1, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemTypeEnum.Iron));
+        _entityManager.SetComponentData(worker, new DroneBatteryState { CurrentCharge = exactBudget });
+        using var allocations = RecordConstructionCacheAllocations();
+        bool departed = false;
+        bool pickedUp = false;
+        bool delivered = false;
+        for (int i = 0; i < 450; i++)
+        {
+            Tick(1f / 60f);
+            bool docked = _entityManager.HasComponent<DroneDocked>(worker);
+            departed |= !docked;
+            pickedUp |= _entityManager.GetComponentData<DroneCargoState>(worker).Quantity == 1;
+            if (!delivered && _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site)[0].DeliveredQuantity == 1)
+            {
+                delivered = true;
+                Assert.AreEqual(returnCharge, Charge(worker), 0.0001f);
+            }
+            var purpose = _entityManager.GetComponentData<DroneMovementDecision>(worker).Purpose;
+            Assert.AreNotEqual(DroneFlightPurposeEnum.EmergencyReturn, purpose);
+            Assert.AreNotEqual(DroneFlightPurposeEnum.ChargingStop, purpose);
+            if (departed && docked) break;
+        }
+        Assert.IsTrue(pickedUp);
+        Assert.IsTrue(delivered);
+        Assert.IsTrue(_entityManager.HasComponent<DroneDocked>(worker), DescribeMovement(worker));
+        Assert.AreEqual(station, _entityManager.GetComponentData<DroneDocked>(worker).Station);
+        Assert.AreEqual(0f, Charge(worker), 0.0001f);
+        Assert.Greater(allocations.Count, 0);
+    }
+
+    [Test]
+    public void StorageImport_WithActiveConstructionSite_DeliversWithoutAllocatingConstructionRouteCache()
+    {
+        SetGeneration(0f);
+        Entity station = SpawnStation();
+        Entity worker = Park(station, 50f);
+        Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(GridPosition));
+        _entityManager.SetComponentData(site, new ConstructionSite(targetBuildingId: TestBuildingIds.Storage));
+        _entityManager.SetComponentData(site, new GridPosition(new int2(4, 2)));
+        Storage(new int2(1, 1), 1);
+        Entity destination = Storage(new int2(1, 2));
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport,
+            destination, ItemTypeEnum.Iron, 1);
+        using var allocations = RecordConstructionCacheAllocations();
+        bool departed = false;
+        for (int i = 0; i < 100 && DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemTypeEnum.Iron) == 0; i++)
+        {
+            Tick(0.1f);
+            departed |= !_entityManager.HasComponent<DroneDocked>(worker);
+        }
+        Assert.IsTrue(departed);
+        Assert.AreEqual(1, DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemTypeEnum.Iron));
+        Assert.AreEqual(0, allocations.Count);
+    }
+
+    private static ProfilerRecorder RecordConstructionCacheAllocations()
+    {
+        var recorder = ProfilerRecorder.StartNew(DroneFlightSearchCache.AllocationMarker, 16,
+            ProfilerRecorderOptions.StartImmediately | ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+        Assert.IsTrue(recorder.Valid);
+        return recorder;
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void StorageImport_ExactChargeAfterNormalReturn_DeliversWithoutStationPower(bool resumeAssignment)
+    {
+        SetGeneration(0f);
+        SetMainStationRange(1);
+        Entity station = SpawnStation();
+        int2 anchor = _entityManager.GetComponentData<GridPosition>(station).Value;
+        int2 size = _entityManager.GetComponentData<BuildingFootprint>(station).Size;
+        Entity source = Entities.CreateStorage(anchor + new int2(3, 2), size, slotCount: 1);
+        Entity destination = Entities.CreateStorage(anchor + new int2(7, 10), size, slotCount: 1);
+        Entities.CreateStoredItem(source, ItemTypeEnum.Iron);
+        Assert.IsTrue(DroneTargetPointUtility.TryGetTargetPoint(_entityManager, station, out float2 home));
+        Assert.IsTrue(DroneTargetPointUtility.TryGetTargetPoint(_entityManager, source, out float2 pickup));
+        Assert.IsTrue(DroneTargetPointUtility.TryGetTargetPoint(_entityManager, destination, out float2 delivery));
+        double required = (double)math.distance(home, pickup) + math.distance(pickup, delivery);
+        const float initialCharge = 16f;
+        float2 start = home + new float2((float)(initialCharge - required), 0f);
+        Assert.GreaterOrEqual(start.x, anchor.x + size.x);
+        Entity worker = Worker(new float3(start, 0f), initialCharge);
+        Until(() => _entityManager.HasComponent<DroneDocked>(worker), 2f);
+        var battery = _entityManager.GetComponentData<DroneBatteryState>(worker);
+        Assert.Less((double)battery.CurrentCharge, required);
+        Assert.AreEqual(required, battery.AvailableFlightCharge);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport,
+            destination, ItemTypeEnum.Iron, 1);
+        Until(() => Assignment(worker) != Entity.Null);
+        Entity assignment = Assignment(worker);
+        Assert.IsFalse(_entityManager.HasComponent<DroneDocked>(worker));
+        if (resumeAssignment)
+        {
+            // 원점의 정거장을 충전 경유지로 선택하게 해 실제 배정과 잔량을 보존한 정박 상태를 만든다.
+            using var settings = _entityManager.CreateEntityQuery(typeof(DroneMovementConfig));
+            var config = settings.GetSingleton<DroneMovementConfig>();
+            var higherCost = config;
+            higherCost.EnergyPerDistance *= 2f;
+            _entityManager.SetComponentData(settings.GetSingletonEntity(), higherCost);
+            Until(() => _entityManager.HasComponent<DroneDocked>(worker));
+            Assert.AreEqual(assignment, Assignment(worker));
+            Assert.AreEqual(station, _entityManager.GetComponentData<DroneDocked>(worker).Station);
+            _entityManager.SetComponentData(settings.GetSingletonEntity(), config);
+            Until(() => !_entityManager.HasComponent<DroneDocked>(worker));
+            Assert.AreEqual(assignment, Assignment(worker));
+            Assert.AreEqual(required, _entityManager.GetComponentData<DroneBatteryState>(worker).AvailableFlightCharge);
+        }
+        bool pickedUp = false;
+        for (int i = 0; i < 400 && DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemTypeEnum.Iron) == 0; i++)
+        {
+            Tick(1f / 60f);
+            pickedUp |= _entityManager.GetComponentData<DroneCargoState>(worker).Quantity == 1;
+            Assert.AreEqual(0f, Supply(station).AllocatedEnergy);
+            var purpose = _entityManager.GetComponentData<DroneMovementDecision>(worker).Purpose;
+            Assert.AreNotEqual(DroneFlightPurposeEnum.ChargingStop, purpose);
+            Assert.AreNotEqual(DroneFlightPurposeEnum.EmergencyReturn, purpose);
+        }
+        Assert.IsTrue(pickedUp);
+        Assert.AreEqual(0, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemTypeEnum.Iron));
+    }
+
     [Test]
     public void PowerRecovery_ChangesWaitingToCharging_WithoutLosingDockOrBattery()
     {
@@ -322,6 +490,36 @@ public class DroneChargingTests : EcsWorldTestFixture
         Assert.IsFalse(_entityManager.HasComponent<DroneDocked>(worker));
         Assert.Greater(_entityManager.GetComponentData<CrafterState>(crafter).Progress, 0f);
         Assert.Less(_entityManager.GetComponentData<CrafterState>(crafter).Progress, 1f);
+    }
+
+    [Test]
+    public void ChargingAfterFlightPreservesEnergyAcrossFloatBoundaries()
+    {
+        const float maximum = 100f;
+        float nearFull = math.asfloat(math.asuint(maximum) - 1u);
+        double remaining = (double)nearFull - 0.6f;
+        float published = PowerFrameUtility.RoundEnergyDown(remaining, maximum);
+        double unit = (double)maximum - nearFull;
+        var battery = new DroneBatteryState
+        {
+            CurrentCharge = published,
+            FlightChargeRemainder = remaining - published,
+            FractionalCharge = unit / 16d
+        };
+        foreach (double funded in new[] { 0d, unit / 2d, unit, unit / 8d })
+        {
+            double totalBefore = battery.AvailableFlightCharge + battery.FractionalCharge;
+            DroneBatteryUtility.AddFundedCharge(ref battery, funded, maximum);
+            Assert.AreEqual(totalBefore + funded, battery.AvailableFlightCharge + battery.FractionalCharge);
+            Assert.IsTrue(DroneBatteryUtility.IsValid(battery, maximum));
+        }
+        double missing = maximum - battery.AvailableFlightCharge - battery.FractionalCharge;
+        DroneBatteryUtility.AddFundedCharge(ref battery, missing, maximum);
+        Assert.AreEqual(maximum, battery.CurrentCharge);
+        Assert.AreEqual(0d, battery.FlightChargeRemainder);
+        Assert.AreEqual(0d, battery.FractionalCharge);
+        battery.FlightChargeRemainder = unit / 8d;
+        Assert.IsFalse(DroneBatteryUtility.IsValid(battery, maximum));
     }
 
     [Test]
@@ -434,6 +632,19 @@ public class DroneChargingTests : EcsWorldTestFixture
             if (configs[i].BuildingId != TestBuildingIds.MainFacility) continue;
             var row = configs[i];
             row.Power.Generation.MaximumGeneration = value;
+            configs[i] = row;
+        }
+    }
+
+    private void SetMainStationRange(int chunks)
+    {
+        using var buildings = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        var configs = _entityManager.GetBuffer<BuildingConfigElement>(buildings.GetSingletonEntity());
+        for (int i = 0; i < configs.Length; i++)
+        {
+            var row = configs[i];
+            if (row.BuildingId != TestBuildingIds.MainFacility) continue;
+            row.DroneStation.RangeInChunks = chunks;
             configs[i] = row;
         }
     }

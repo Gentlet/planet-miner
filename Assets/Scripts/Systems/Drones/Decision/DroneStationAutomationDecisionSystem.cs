@@ -135,7 +135,7 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
                 }
                 if (!docked && manager.GetComponentData<DroneMovementState>(worker).ChargingStation != station) continue;
             }
-            if (docked && linked && manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge > 0f)
+            if (docked && linked && manager.GetComponentData<DroneBatteryState>(worker).AvailableFlightCharge > 0d)
             {
                 DroneStationAutomationUtility.PrepareResume(manager, worker, station, assignment, dockedRetargets, plans);
                 continue;
@@ -163,7 +163,7 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
                     var origin = manager.GetComponentData<LocalTransform>(worker).Position.xy;
                     var depart = new DroneStationRequest { Drone = worker, Station = station, Operation = DroneStationOperation.Activate };
                     int target = DroneFlightPlanningUtility.PlanReturn(origin, flights, maximum, maximum,
-                        config.EnergyPerDistance, out _, station, allowChargingOnlyFallback: false);
+                        config.EnergyPerDistance, out _, allowChargingOnlyFallback: false, excludedDestination: station);
                     if (target >= 0 && flights[target].Entity != station &&
                         eligibility.Validate(depart, maximum, true) == DroneStationRequestStatus.Applied)
                     {
@@ -203,26 +203,42 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         }
         using var resultIndexes = new NativeArray<int>(plans.Length, Allocator.TempJob);
         using var outcomes = new NativeArray<DroneFlightPlan>(plans.Length, Allocator.TempJob);
-        JobHandle indexed = default;
-        if (plans.Length > 1)
-        {
-            indexed = new IndexActivationRoutesJob
-            {
-                Plans = plans.AsArray(),
-                ResultIndexes = resultIndexes
-            }.Schedule();
-        }
         if (plans.Length > 0)
         {
+            var constructionRoutes = DroneRouteKindEnum.None;
+            foreach (var plan in plans)
+            {
+                if (!plan.RequiresReturnCharge) continue;
+                constructionRoutes = plan.ViaSource ? DroneRouteKindEnum.ViaSource : DroneRouteKindEnum.Direct;
+                if (plan.ViaSource) break;
+            }
+            using var searchCache = constructionRoutes == DroneRouteKindEnum.ViaSource
+                ? new DroneFlightSearchCache(flights.Length, sites.Length, maximum, config.EnergyPerDistance, Allocator.TempJob) : default;
+            var planBatch = plans.AsArray();
+            JobHandle indexed = default;
+            if (planBatch.Length == 1)
+            {
+                var plan = planBatch[0];
+                if (plan.RequiresReturnCharge)
+                {
+                    plan.ReturnCharge = DroneFlightPlanningUtility.ConstructionReturnCharge(plan.Destination, flights, config.EnergyPerDistance);
+                    planBatch[0] = plan;
+                }
+            }
+            else
+            {
+                indexed = new IndexActivationRoutesJob
+                {
+                    Plans = planBatch, Stations = flights, Rate = config.EnergyPerDistance,
+                    ResultIndexes = resultIndexes, HasConstruction = constructionRoutes != DroneRouteKindEnum.None
+                }.Schedule();
+            }
             new EvaluateActivationRoutesJob
             {
-                Plans = plans.AsArray(),
-                ResultIndexes = resultIndexes,
-                Stations = flights,
-                Results = outcomes,
-                Maximum = maximum,
-                Rate = config.EnergyPerDistance
-            }.Schedule(plans.Length, 32, indexed).Complete();
+                Plans = planBatch, ResultIndexes = resultIndexes, Stations = flights,
+                Results = outcomes, SearchCache = searchCache,
+                Maximum = maximum, Rate = config.EnergyPerDistance
+            }.Schedule(planBatch.Length, 32, indexed).Complete();
         }
         using var activated = new NativeHashSet<Entity>(math.max(1, plans.Length), Allocator.Temp);
         var plannedStock = new NativeHashMap<int3, int>(math.max(1, plans.Length), Allocator.Temp);
@@ -299,45 +315,63 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
     private readonly struct ActivationRouteKey : IEquatable<ActivationRouteKey>
     {
         private readonly uint2 _origin, _source, _destination;
-        private readonly uint _charge;
-        private readonly bool _viaSource;
+        private readonly ulong _charge;
+        private readonly bool _viaSource, _requiresReturnCharge;
 
         public ActivationRouteKey(in DroneStationActivationPlan plan)
         {
             _origin = math.asuint(plan.Origin);
             _source = plan.ViaSource ? math.asuint(plan.Source) : default;
             _destination = math.asuint(plan.Destination);
-            _charge = math.asuint(plan.Charge);
+            _charge = math.asulong(plan.Charge);
             _viaSource = plan.ViaSource;
+            _requiresReturnCharge = plan.RequiresReturnCharge;
         }
 
         public bool Equals(ActivationRouteKey other) =>
             math.all(_origin == other._origin) && math.all(_source == other._source) &&
-            math.all(_destination == other._destination) && _charge == other._charge && _viaSource == other._viaSource;
+            math.all(_destination == other._destination) && _charge == other._charge && _viaSource == other._viaSource &&
+            _requiresReturnCharge == other._requiresReturnCharge;
 
         public override bool Equals(object obj) => obj is ActivationRouteKey other && Equals(other);
 
         public override int GetHashCode() => (int)math.hash(new uint4(math.hash(_origin), math.hash(_source),
-            math.hash(_destination), _charge ^ (_viaSource ? 1u : 0u)));
+            math.hash(_destination), (uint)(_charge ^ (_charge >> 32)) ^ (_viaSource ? 1u : 0u) ^ (_requiresReturnCharge ? 2u : 0u)));
     }
 
     [BurstCompile]
     private struct IndexActivationRoutesJob : IJob
     {
-        [ReadOnly] public NativeArray<DroneStationActivationPlan> Plans;
+        public NativeArray<DroneStationActivationPlan> Plans;
         [WriteOnly] public NativeArray<int> ResultIndexes;
+        public bool HasConstruction;
+        [ReadOnly] public NativeList<DroneFlightStation> Stations;
+        public float Rate;
 
         public void Execute()
         {
             // 평가 입력만 공유한다. 출고 후보의 순서, 작업과 정거장별 차감은 원래 계획을 사용한다.
             using var routes = new NativeHashMap<ActivationRouteKey, int>(Plans.Length, Allocator.Temp);
+            using var siteCharges = HasConstruction ? new NativeHashMap<uint2, float>(16, Allocator.Temp) : default;
             for (int i = 0; i < Plans.Length; i++)
             {
-                var key = new ActivationRouteKey(Plans[i]);
+                var plan = Plans[i];
+                var key = new ActivationRouteKey(plan);
                 if (!routes.TryGetValue(key, out int first))
                 {
                     first = i;
                     routes.Add(key, first);
+                    if (plan.RequiresReturnCharge)
+                    {
+                        uint2 position = math.asuint(plan.Destination);
+                        if (!siteCharges.TryGetValue(position, out float returnCharge))
+                        {
+                            returnCharge = DroneFlightPlanningUtility.ConstructionReturnCharge(plan.Destination, Stations, Rate);
+                            siteCharges.Add(position, returnCharge);
+                        }
+                        plan.ReturnCharge = returnCharge;
+                        Plans[i] = plan;
+                    }
                 }
                 ResultIndexes[i] = first;
             }
@@ -351,6 +385,7 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         [ReadOnly] public NativeArray<int> ResultIndexes;
         [ReadOnly] public NativeList<DroneFlightStation> Stations;
         public NativeArray<DroneFlightPlan> Results;
+        public DroneFlightSearchCache SearchCache;
         public float Maximum, Rate;
         public void Execute(int index)
         {
@@ -360,8 +395,8 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
             }
             var plan = Plans[index];
             Results[index] = plan.ViaSource
-                ? DroneFlightPlanningUtility.PlanViaSource(plan.Origin, plan.Source, plan.Destination, plan.Charge, Maximum, Rate, Stations)
-                : DroneFlightPlanningUtility.Plan(plan.Origin, plan.Destination, plan.Charge, Maximum, Rate, Stations);
+                ? DroneFlightPlanningUtility.PlanViaSource(plan.Origin, plan.Source, plan.Destination, plan.Charge, Maximum, Rate, Stations, plan.ReturnCharge, SearchCache)
+                : DroneFlightPlanningUtility.Plan(plan.Origin, plan.Destination, plan.Charge, Maximum, Rate, Stations, plan.ReturnCharge);
         }
     }
 }

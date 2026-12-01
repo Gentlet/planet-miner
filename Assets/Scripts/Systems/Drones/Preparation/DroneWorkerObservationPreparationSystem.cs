@@ -33,7 +33,7 @@ public partial struct DroneWorkerObservationPreparationSystem : ISystem
             in DroneBatteryState battery, in DroneWorkerAssignment link, in DroneMovementState movement,
             in DroneCargoState cargo, ref DroneWorkerObservation observation)
         {
-            bool canAccept = battery.CurrentCharge > 0f && link.Assignment == Entity.Null &&
+            bool canAccept = battery.AvailableFlightCharge > 0d && link.Assignment == Entity.Null &&
                 (movement.IsNormalReturn || (movement.ChargingStation == Entity.Null && movement.ReturnStation == Entity.Null)) &&
                 cargo.Origin == DroneCargoOriginEnum.None && cargo.Quantity == 0 && !Docks.HasComponent(entity) &&
                 !Relocations.HasComponent(entity);

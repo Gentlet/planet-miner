@@ -79,7 +79,8 @@ public struct DroneMovementDecision : IComponentData
     public bool Ready;
     public DroneFlightPurposeEnum Purpose;
     public float2 Target;
-    public float RequiredChargeAtTarget;
+    public double RequiredChargeAtTarget;
+    public bool IsConstructionFlight;
     public Entity Station;
     // 이관 이동을 계획한 최종 수납처. 같은 틱 Reservation이 목적지를 교체하면 이전 구간을 실행하지 않는다.
     public Entity RelocationDestination;
