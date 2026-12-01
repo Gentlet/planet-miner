@@ -6,7 +6,7 @@ using Unity.Mathematics;
 using Unity.Transforms;
 
 /// <summary>
-/// 완공 건물/시작 실물의 공통 생성 API를 사용하며, 검증이 끝난 전체 지급만 같은 EndBuilding에 기록한다.
+/// 시작 품목의 원형과 슬롯 수용량을 검증한다. 공통 생성 API로 만든 주 시설과 시작 재고의 슬롯 수량을 같은 EndBuilding에 기록한다.
 /// 건물/현장과 아직 공개되지 않은 직접 Spawn도 검사한다. 자원과 기존 실물은 변경하지 않는다.
 /// </summary>
 [UpdateInGroup(typeof(BuildingStateApplyGroup))]

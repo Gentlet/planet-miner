@@ -118,12 +118,12 @@ public partial struct DroneTaskReservationSystem : ISystem
         NativeList<DroneTaskCandidateDecisionElement> selectedTransport)
     {
         using var candidates = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
-        var legacyCandidates = manager.GetBuffer<DroneTaskCandidateDecisionElement>(_candidates, true);
-        for (int i = 0; i < legacyCandidates.Length; i++)
+        var taskCandidates = manager.GetBuffer<DroneTaskCandidateDecisionElement>(_candidates, true);
+        for (int i = 0; i < taskCandidates.Length; i++)
         {
-            if (legacyCandidates[i].Assignment == Entity.Null)
+            if (taskCandidates[i].Assignment == Entity.Null)
             {
-                candidates.Add(legacyCandidates[i]);
+                candidates.Add(taskCandidates[i]);
             }
         }
         var transportPlans = manager.GetBuffer<DroneTransportPlanDecisionElement>(_candidates, true);

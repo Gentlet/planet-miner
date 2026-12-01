@@ -1,12 +1,12 @@
 # Architecture V2 C# 파일 색인
 
-2026-10-06 도메인 그룹 분리 후 모든 등재 경로를 현재 파일과 대조하고 새 그룹·ECB·공개 대기 예약·통합 테스트를 추가했다. 경로는 저장소 루트 기준이다. 주요 파일의 탐색 색인이며 전체 C# 파일을 빠짐없이 나열하거나 모든 본문을 재감사한 목록은 아니다. 역할·타입 목록은 테스트 실행 결과가 아니다. 위쪽 설계·흐름은 [README.md](README.md)를, 폴더 분류 기준은 [AGENTS.md](../../../AGENTS.md)를 참조한다.
+2026-10-06 도메인 그룹 분리 후 모든 등재 경로를 현재 파일과 대조하고 새 그룹·ECB·공개 대기 예약·통합 테스트를 추가했다. 경로는 저장소 루트 기준이다. 주요 파일의 탐색 색인이며 전체 C# 파일을 빠짐없이 나열하거나 모든 본문을 재감사한 목록은 아니다. 역할·타입 목록은 테스트 실행 결과가 아니다. 위쪽 설계·흐름은 [README.md](../../../AGENTS.md#상세-문서와-적용-범위)를, 폴더 분류 기준은 [AGENTS.md](../../../AGENTS.md)를 참조한다.
 
 2026-10-04 공사 운송·Progress 제거와 취소/완공의 단계 분리를 반영했다. 현장 취소 요청은 ConstructionCancelCommandSystem이 Command에서 처리하고 Lifecycle Apply는 완공만 담당한다. `TransferOwnershipRequest`의 같은 틱 처리 표시도 제거되었다.
 
 ## 공통, 데이터, 설정, Phase
 
-현재 인계 계획은 같은 틱 건물 종료 실물/수량/슬롯을 사용하고 드론 단계 중 새 수집품·공간은 추가하지 않는다. 마지막 납품·회수에 따른 완공은 다음 건물 틱이다. 실제 관측 원본 Writer·수행자 이동은 후속이다.
+현재 인계 계획은 같은 틱 건물 종료 실물/수량/슬롯을 사용하고 드론 단계 중 새 수집품·공간은 추가하지 않는다. 마지막 납품·회수에 따른 완공은 다음 건물 틱이다. 실제 이동 상태는 DroneMovementExecutionSystem이 작성하고, 수행자 관측은 다음 드론 판단 전에 DroneWorkerObservationPreparationSystem이 준비한다.
 
 | 파일 | 현재 역할 |
 | --- | --- |
@@ -14,7 +14,6 @@
 | `Assets/Scripts/Common/BeltEntryUtility.cs` | 출고/라우팅/예약의 벨트 입구 점유/간격 판정과 분배기/합류기의 방향별 대표 벨트 선택을 공유한다. 후보 경합은 Reservation이 중재한다. |
 | `Assets/Scripts/Common/GameConstants.cs` | 청크 크기, 아이템 최소 간격 `0.25f`, 간격·델타타임에서 파생한 벨트 속도 상한, 슬롯/타일 홉/델타타임 상한을 정의한다. |
 | `Assets/Scripts/Common/BuildingInputSlotUtility.cs` | 재료 목록의 요구량/최대 스택으로 건물 공통 품목 전용 입력 슬롯을 계산하고 실패 사유를 반환한다. Crafter 레시피 변경에서 사용한다. |
-| `Assets/Scripts/Common/StoredItemBufferUtility.cs` | 보관 실물 존재/소비 가능 수량을 조회하고 사전 검증된 재료를 역순 선소비한다. 수량 계산/소비는 삭제 요청 존재/비활성 조건을 사용한다. |
 | `Assets/Scripts/Common/BeltItemPlacementUtility.cs` | 승인된 실물의 벨트 입구 위치/방향/이동 상태를 반영한다. 소유권 이전과 커서/결정 소비는 호출자가 수행한다. |
 | `Assets/Scripts/Components/Common/NativeContainerFence.cs` | 인덱스별 독립 값에 Writer/Reader 누적과 완료/초기화 구현을 공유한다. |
 | `Assets/Scripts/Systems/Synchronization/ClearSpatialMapJob.cs` | 다섯 닫힌 HashMap 타입의 Clear IJob과 generic 등록을 제공한다. |
@@ -49,7 +48,7 @@
 | `Assets/Scripts/Components/Belts/BeltComponents.cs` | `BeltComponent`, `BeltMovementState` 정의. |
 | `Assets/Scripts/Components/Belts/BeltDecisions.cs` | `BeltMovementDecision` 정의. |
 | `Assets/Scripts/Components/Belts/BeltSpatialIndex.cs` | `BeltInfo`, `BeltSpatialIndex`, `BeltSpatialIndexFence` 정의. |
-| `Assets/Scripts/Components/Buildings/BuildingComponents.cs` | `BuildingTypeEnum`, `BuildingType`, `BuildingFootprint`, `IndestructibleBuilding`, `PendingBuildingDemolition` 정의. |
+| `Assets/Scripts/Components/Buildings/BuildingComponents.cs` | `BuildingIdentity`, `BuildingFootprint`, 보관 역할 태그, `IndestructibleBuilding`, `PendingBuildingDemolition`을 정의한다. |
 | `Assets/Scripts/Components/Buildings/BuildingConfigComponents.cs` | `BuildingConfig`, `BuildingConfigElement`, `BuildingConstructionMaterialElement` 정의. |
 | `Assets/Scripts/Components/Buildings/BuildingRequests.cs` | `SpawnBuildingRequest`, `DemolishBuildingRequest` 정의. |
 | `Assets/Scripts/Components/Buildings/BuildingRuntimeConfigComponents.cs` | `BuildingRuntimeConfig`, `BuildingRuntimeConfigElement` 정의. |
@@ -67,9 +66,9 @@
 | `Assets/Scripts/Components/Construction/ConstructionComponents.cs` | 현장/자재 요구 데이터. Reservation/Publish/Lifecycle이 예약·실제 도착량을 정산하고 Construction이 현재 월드 Owner/GridPosition·활성 Destroy로 차단을 갱신한다. |
 | `Assets/Scripts/Components/Construction/ConstructionRequests.cs` | 현장 취소 요청 `CancelConstructionRequest`만 정의한다. |
 | `Assets/Scripts/Components/Construction/ConstructionSupplyReservation.cs` | Reservation이 일반 해제·확보하고 Publish가 최종 재검사 후 공개한다. |
-| `Assets/Scripts/Components/DroneLogistics/DroneTaskComponents.cs` | DroneTaskExecutionSystem/DroneTaskAssignmentPublishSystem이 작업·배정을 생성하고 DroneTaskLifecycleApplySystem이 행동 성공분과 진행·종료 상태를 반영한다. 실물 이전은 ItemOwnershipApplySystem의 공통 API에 위임한다. |
+| `Assets/Scripts/Components/DroneLogistics/DroneTaskComponents.cs` | DroneTaskExecutionSystem/DroneTaskAssignmentPublishSystem이 작업·배정을 생성하고 DroneTaskLifecycleApplySystem이 행동 성공분과 진행·종료 상태를 반영한다. 행동 성공량은 월드 실물 수명과 슬롯·드론 화물 수량에 반영한다. |
 | `Assets/Scripts/Components/DroneLogistics/DroneWorkerComponents.cs` | 수행자 표시·관측·배정 연결·적재 출처. 등록/생성/이동 기능은 없다. |
-| `Assets/Scripts/Components/DroneLogistics/DroneCapacityState.cs` | World 공통 최대 적재량. Decision 후보·Reservation 승인·Execution 경로 검사·Publish 공개에서 읽으며 초기화·연구 Writer는 후속이다. |
+| `Assets/Scripts/Components/DroneLogistics/DroneCapacityState.cs` | World 공통 최대 적재량. Decision 후보·Reservation 승인·Execution 경로 검사·Publish 공개에서 읽으며 DroneConfigInitializationSystem이 초기화하며 적재량 연구 Writer는 후속이다. |
 | `Assets/Scripts/Components/DroneLogistics/DroneRouteContracts.cs` | Decision의 생성 의도를 Execution이 EndSimulation에 실체화한 경로 요청과 같은 엔티티의 외부 결과. 실제 경로 계산기는 없다. |
 | `Assets/Scripts/Components/DroneLogistics/DroneActionContracts.cs` | 행동 식별 값·World 접수 번호를 가진 인계 요청과 실제 인계 결과. 배정 행동 번호는 중복 거절 기준이다. |
 | `Assets/Scripts/Components/DroneLogistics/DroneActionReceiptSequence.cs` | World 행동 접수 순번 원본. 외부 입력 Submit만 발급한다. |
@@ -91,11 +90,11 @@
 | `Assets/Scripts/Systems/Construction/StateApply/ConstructionLifecycleApplySystem.cs` | 남은 현장의 바닥 정리 상태와 실제 도착 자재로 완공 여부를 판단한다. 취소는 Command에서 먼저 확정된다. |
 | `Assets/Scripts/Common/ConstructionSiteWorldItemUtility.cs` | 현재 활성·비취소 현장의 회전 footprint를 캡처해 내부 월드 생성/방출을 읽기 검사한다. 원본·공간 인덱스를 변경하지 않는다. |
 | `Assets/Scripts/Components/Construction/PlacementComponents.cs` | `PlacementFlags`, `PlacementValidationCode`, `PlacementValidationResult`, `PlacementCandidate` 정의. |
-| `Assets/Scripts/Components/Items/ItemComponents.cs` | `ItemTypeEnum`, `ItemIdentity`, `ItemOwnership` 정의. |
+| `Assets/Scripts/Components/Items/ItemComponents.cs` | 월드와 벨트 아이템의 `ItemTypeEnum`과 `ItemIdentity`를 정의한다. |
 | `Assets/Scripts/Components/Items/ItemConfigComponents.cs` | `ItemConfigElement`, `ItemRegistry` 정의. |
 | `Assets/Scripts/Components/Items/StartingItemConfigComponents.cs` | 시작 지급 정의의 singleton 태그와 품목/개수 버퍼. 실물이나 지급 완료 상태가 아니다. |
 | `Assets/Scripts/Config/StartingItemConfigLoader.cs` | 시작 아이템 Resources/JSON의 엄격 검증과 1회 ECS 정의 게시. 빈 목록 허용/중복 거부/전체 검증 후 게시를 적용한다. |
-| `Assets/Scripts/Components/Items/ItemRequests.cs` | `ItemSpawnDestination`, `SpawnItemRequest`, `DestroyItemRequest`, `TransferOwnershipRequest` 정의. |
+| `Assets/Scripts/Components/Items/ItemRequests.cs` | 생성 목적지 `ItemSpawnDestination`과 `SpawnItemRequest`, `DestroyItemRequest`를 정의한다. |
 | `Assets/Scripts/Components/Items/ItemSpatialIndex.cs` | `ItemSpatialIndex`, `ItemSpatialIndexFence` 정의. |
 | `Assets/Scripts/Components/Prefabs/PrefabDatabaseReadiness.cs` | `PrefabDatabaseReady`, `SimulationFatalError` 정의. |
 | `Assets/Scripts/Components/Prefabs/PrefabDatabaseComponents.cs` | `BuildingPrefabDatabase`, `BuildingPrefabElement`, `ItemPrefabDatabase`, `ItemPrefabElement`, `ResourcePrefabDatabase`, `ResourcePrefabElement`, `DronePrefabDatabase`, `DronePrefab` 정의. |
@@ -105,7 +104,7 @@
 | `Assets/Scripts/Components/Production/Crafting/RecipeConfigComponents.cs` | `RecipeIngredientElement`, `RecipeOutputElement`, `RecipeConfigElement`, `RecipeRegistry` 정의. |
 | `Assets/Scripts/Components/Production/Mining/MinerComponents.cs` | `MinerState` 정의. |
 | `Assets/Scripts/Components/Production/Mining/MinerDecisions.cs` | `MinerDecision` 정의. |
-| `Assets/Scripts/Components/Production/ProductComponents.cs` | `ProductItemElement` 정의. |
+| `Assets/Scripts/Components/Production/ProductComponents.cs` | 출력 슬롯 번호, 품목과 수량을 담는 `ProductSlotElement`를 정의한다. |
 | `Assets/Scripts/Components/Production/ProductResults.cs` | `ProductResult` 정의. |
 | `Assets/Scripts/Components/Resources/ResourceComponents.cs` | `ResourceNode` 정의. |
 | `Assets/Scripts/Components/Resources/ResourceConfigComponents.cs` | `ResourceConfig` 정의. |
@@ -114,7 +113,7 @@
 | `Assets/Scripts/Components/Routing/RoutingDecisions.cs` | `RoutingTransferDecision` 정의. |
 | `Assets/Scripts/Components/Storage/BuildingInputSlotElement.cs` | `BuildingInputSlotElement` 정의. |
 | `Assets/Scripts/Components/Storage/BuildingItemDecisions.cs` | `BuildingItemInputDecision`, `BuildingItemOutputDecision` 정의. |
-| `Assets/Scripts/Components/Storage/StorageComponents.cs` | `Storage`, `StoredItemElement` 정의. |
+| `Assets/Scripts/Components/Storage/StorageComponents.cs` | `Storage`, 슬롯별 품목/수량의 `StorageSlotElement`, 연료 구간의 `FuelStorageSlots`를 정의한다. |
 | `Assets/Scripts/Components/Storage/StorageFilterComponents.cs` | `StorageFilterMode`, `FixedBitSet`, `StorageFilter` 정의. |
 | `Assets/Scripts/Components/World/ChunkLifecycleComponents.cs` | `GeneratedChunkTracker`, `GeneratedChunkReadyElement`, `GeneratedChunkCompletedElement` 정의. |
 | `Assets/Scripts/Components/World/ChunkRequests.cs` | `ChunkLoadRequestQueue`, `ChunkLoadRequestElement` 정의. |
@@ -152,6 +151,10 @@
 | `Assets/Scripts/Components/DroneLogistics/DroneMovementComponents.cs` | 이동 설정/상태/판단/도착 결과와 내부 경로 평가 판단을 구분한다. |
 | `Assets/Scripts/Common/DroneTargetPointUtility.cs` | 이동/실물 인계/격리 입력의 회전 footprint 중심과 월드 격자 목표점을 공유한다. |
 | `Assets/Scripts/Common/DroneFlightPlanningUtility.cs` | 직선 구간과 충전 경유 거리/에너지, 비상 귀환 정거장과 현장 외부 셀을 평가한다. |
+| `Assets/Scripts/Common/DroneFlightPlanningUtility.Reverse.cs` | 건설 배송과 복귀를 위한 역방향 도달 비용 및 후보 범위를 평가한다. |
+| `Assets/Scripts/Common/DroneFlightPlanningUtility.ShortRoutes.cs` | 건설 배송의 직행 및 소수 충전 경유 후보를 평가한다. |
+| `Assets/Scripts/Common/DroneFlightSearchCache.cs` | 같은 판단의 정거장·현장 경로 탐색에 필요한 임시 저장을 소유한다. |
+| `Assets/Scripts/Common/DroneReverseRoutes.cs` | 현장과 복귀 조건별 역방향 충전 경로를 구성하고 재사용한다. |
 | `Assets/Scripts/Systems/Drones/Preparation/DroneWorkerObservationPreparationSystem.cs` | 마지막 확정 위치/배터리/수행자 상태로 다음 판단의 관측을 준비한다. |
 | `Assets/Scripts/Components/DroneLogistics/DroneAutomaticActionRequest.cs` | 자동 픽업/납품 Producer가 생성한 요청/결과의 수명 표식이다. |
 | `Assets/Scripts/Systems/Drones/Decision/DroneActionRequestDecisionSystem.cs` | 공개 도착의 픽업/정상 납품 의도를 Burst Job으로 판단하고 기존 API로 요청을 접수하며 자기 결과만 소비한다. |
@@ -175,7 +178,7 @@
 | --- | --- |
 | `Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs` | SubScene 로딩 이후 세 DB를 검증하고 게임 시작 허용 또는 중단을 게시한다. |
 | `Assets/Scripts/Systems/Initialization/ItemConfigInitSystem.cs` | Resources/Config의 스택 설정을 읽어 `ItemRegistry`와 아이템 버퍼를 한 번 게시한다. |
-| `Assets/Scripts/Systems/Initialization/StartingItemConfigInitializationSystem.cs` | 시작 아이템 정의의 초기화/사전 등록 검증/공통 Fatal을 소유한다. 실물 지급과 새 게임 부트스트랩은 후속이다. |
+| `Assets/Scripts/Systems/Initialization/StartingItemConfigInitializationSystem.cs` | 시작 아이템 정의의 초기화/사전 등록 검증/공통 Fatal을 소유한다. 실물 지급은 새 게임의 GameBootstrapInitializationSystem과 생성·정산 경계를 따른다. |
 | `Assets/Scripts/Systems/Initialization/RecipeInitSystem.cs` | `RecipeRegistry`와 레시피·재료·출력 버퍼를 한 번 게시한다. 입력 검증 실패는 설정 미게시·오류 로그·즉시 SimulationFatalError로 처리한다. |
 | `Assets/Scripts/Systems/Command/CrafterRecipeCommandSystem.cs` | 새 입력 슬롯 계산 검증 후 진행도·슬롯 수·품목 배정·필터를 갱신하고 잔여 재료를 스택 구분을 유지해 Product로 옮긴다. Decision 데이터는 수정하지 않는다. |
 | `Assets/Scripts/Systems/Buildings/Decision/BeltMovementDecisionSystem.cs` | 벨트 속도, 프레임 시간, 같은/다음 타일의 아이템 간격을 이용해 `PlannedProgress`를 계산한다. |
@@ -188,7 +191,7 @@
 | `Assets/Scripts/Systems/Buildings/Reservation/BuildingStorageInputReservationSystem.cs` | 현재 버퍼와 프레임 내 예약 수를 합산하여 품목별 저장 슬롯을 하나씩 확정한다. |
 | `Assets/Scripts/Systems/Power/Reservation/PowerGridTopologyReservationSystem.cs` | 생존/설정/공개 망 검증과 Reservation 마지막의 연결 집합·분리 유지권 우선·병합 대표 계획. 정상 망 변경의 ECB 기록은 없다. |
 | `Assets/Scripts/Systems/Power/Decision/PowerGridConnectionDecisionSystem.cs` | PowerDecision에서 선택용 원본을 독립 검증하고 전체 회전 footprint의 최소 거리/설치 순서로 전신주를 매 틱 선택한다. Entity 목록·RO Lookup의 병렬 Job이며 토폴로지 준비 결과에 의존하지 않고 공개 연결은 쓰지 않는다. |
-| `Assets/Scripts/Systems/Buildings/Preparation/BuildingPowerDemandPreparationSystem.cs` | Preparation에서 소비 역할/수요 초기화와 기존 Miner/Crafter 결정에 따른 요청을 준비한다. 연구/충전 수요는 후속까지 0이다. |
+| `Assets/Scripts/Systems/Buildings/Preparation/BuildingPowerDemandPreparationSystem.cs` | Preparation에서 소비 역할을 초기화하고 채굴·제작·연구의 작업 준비와 정거장 드론 충전 수요를 합산해 요청을 게시한다. |
 | `Assets/Scripts/Systems/Power/Decision/PowerSupplyDecisionSystem.cs` | 전력 소유의 공급/예약/발전 계획을 독립 초기화하고 정격·잔량/보관 Coal 실물로 가용량을 준비한다. |
 | `Assets/Scripts/Systems/Power/Reservation/PowerBudgetReservationSystem.cs` | Topology 뒤 현재 대표·준비된 수요/가용량으로 예산을 배정한다. 기초 우선·정격 기준 동일 가동률/연료 한도와 임시 집계·예산 이하 float를 적용한다. |
 | `Assets/Scripts/Systems/Power/Execution/PowerSupplyExecutionSystem.cs` | 계획/예약의 준비와 실제 소비할 연료를 확인한 뒤 생산 전에 SupplyResult를 한 번 게시한다. 전체 연료 조건 확인 후 석탄을 전환/차감하며 배정량은 이번 틱 소비다. |
@@ -200,7 +203,6 @@
 | `Assets/Scripts/Systems/Buildings/StateApply/CrafterStateApplySystem.cs` | `CrafterStateDecision.NextStatus`를 적용하고 결정을 비활성화한다. |
 | `Assets/Scripts/Systems/Buildings/StateApply/EndBuildingEntityCommandBufferSystem.cs` | 건물 단계 마지막에서 물류·생산·실물/건물 수명주기·완공의 구조 변경을 확정한다. |
 | `Assets/Scripts/Systems/Items/StateApply/ItemLifecycleApplySystem.cs` | 생산 결과/Spawn·Destroy를 처리하고 최종 World Spawn의 현장 내부 위치를 다시 거부한다. 예정 월드 기록을 만들지 않는다. |
-| `Assets/Scripts/Systems/Items/StateApply/ItemOwnershipApplySystem.cs` | 일반 Transfer 요청 적용과 공통 이전 API를 소유한다. CanTransferItem은 예정 Owner를 포함한 자격을 조회한다. TryTransferItem은 성공 실물의 버퍼/Owner/위치/벨트 상태를 반영하고 렌더 구조 변경을 호출자의 ECB에 기록한다. 직접 이전 API는 새 Transfer 요청을 만들지 않는다. |
 | `Assets/Scripts/Systems/Synchronization/BeltSpatialSyncSystem.cs` | 벨트 셀 인덱스를 비우고 현재 벨트 엔티티에서 재구축한다. |
 | `Assets/Scripts/Systems/Synchronization/BuildingSpatialSyncSystem.cs` | footprint의 모든 점유 셀을 건물 인덱스로 재구축한다. |
 | `Assets/Scripts/Systems/Synchronization/PowerGridConnectionSyncSystem.cs` | 공개 연결 맵/Fence의 수명 소유자. Query의 공개 연결을 Clear/재등록하며 망 유효성 Lookup을 추가하지 않는다. |
@@ -237,15 +239,7 @@
 | `Assets/Editor/Tests/TestSupport/TestSimulationDriver.cs` | 시간·개별 시스템·ECB 경계 지원. 자원 생성/채굴 및 제작기 생성·물류의 실제 정렬 Command→Preparation→Power→Building→Synchronization 테스트 그룹을 구성한다. |
 
 
-## 2026-10-15 Power 페이즈 변경
-
-- Phases/SimulationPreparationGroup.cs와 Phases/Power/*Group.cs: 작업 의도 준비와 전력 도메인 순서.
-- Systems/Buildings/Preparation/PowerSupplyResetPreparationSystem.cs: 공급 초기화와 비공개 검증 Reset Job 예약.
-- Systems/Power/StateApply/EndPowerEntityCommandBufferSystem.cs: 공급 Writer 완료와 전력 ECB 공개.
-- Common/PowerFuelUtility.cs: 정수 전환 계획과 실제 소비할 Coal의 소유/중복·에너지 한도 검사. Common/ItemLifecycleUtility.RecordDestroy를 공유한다.
-- Miner/Crafter Execution은 확정 공급을 읽는다. 연구/충전은 후속이며 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드와 최신 runtime/Editor DLL을 확인했다. 관련 선택 EditMode 157/157, 실패·생략·불확정 0이다. Play Mode·베이킹·Player 빌드·성능은 미수행이다.
-
-## 2026-10-15 준비/실행 분리와 공통 실패
+## 전력 준비와 검증 소스
 
 | 소스 | 현재 책임 |
 | --- | --- |
@@ -254,16 +248,17 @@
 | Assets/Scripts/Systems/Buildings/Preparation/MinerWorkPreparationSystem.cs | 공간 Reader/Fence와 채굴 자격의 단독 Writer. |
 | Assets/Scripts/Systems/Buildings/Preparation/CrafterWorkPreparationSystem.cs | 재료/진행 자격의 단독 Writer. |
 | Assets/Scripts/Systems/Buildings/Preparation/BuildingPowerDemandPreparationSystem.cs | 준비 자격을 소비하는 요청 Writer. 기존 실행 Decision을 읽지 않음. |
-| Assets/Scripts/Systems/Buildings/Decision/MinerDecisionSystem.cs | 준비/공급으로 실행 결정. 기존 GUID로 Building에 복귀. |
-| Assets/Scripts/Systems/Buildings/Decision/CrafterDecisionSystem.cs | 준비/공급으로 실행·완료 출력·상태 후보. 기존 GUID로 Building에 복귀. |
+| Assets/Scripts/Systems/Buildings/Decision/MinerDecisionSystem.cs | 준비 자격과 공급으로 채굴 실행을 판단한다. |
+| Assets/Scripts/Systems/Buildings/Decision/CrafterDecisionSystem.cs | 준비 자격과 공급으로 제작 실행, 완료 출력 및 상태 후보를 정한다. |
 | Assets/Scripts/Systems/Buildings/Preparation/PowerSupplyResetPreparationSystem.cs | 틱 시작 공급 초기화와 내부 검증 Reset Job 예약. |
 | Assets/Scripts/Common/PowerValidationUtility.cs | 설정 버퍼 존재 판정과 첫 오류 기록. Lookup 생성/묶음 없음. |
 | Assets/Scripts/Phases/Power/PowerSimulationGroup.cs | 전력 단계 구성만 담당. |
 | Assets/Scripts/Systems/Initialization/PowerValidationInitializationSystem.cs | 비공개 검증 자료/접근 핸들의 수명과 첫 오류 인계 관리. Fatal 게시자는 EndPower다. |
 | Assets/Scripts/Common/SimulationFailureUtility.cs | 공통 Fatal 게시와 중단 범위 검사. 기본 NextTick, Power RemainingDomains. |
+| Assets/Scripts/Common/PowerFuelUtility.cs | 슬롯별 연료 전환 수량과 소비 후 에너지 잔량을 계획한다. |
+| Assets/Scripts/Systems/Power/StateApply/EndPowerEntityCommandBufferSystem.cs | 공급과 연료 Writer 완료 및 전력 ECB 공개 경계. |
 
-이번 준비/결정 분리·공통 Fatal·Job 의존성 변경은 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드·최신 runtime/Editor DLL과 관련 선택 EditMode 170/170(실패·생략·불확정 0)으로 확인했다. Play Mode·베이킹·Player 빌드·성능은 미수행이다.
-
+[이전 전력망 검증 기록](../../Development/V2DomainVerificationHistory.md#전력망-검증)
 
 ### 드론 충전 소스
 

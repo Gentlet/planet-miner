@@ -86,10 +86,10 @@
 
 - **종류·부착 대상·목적:** `IRequestComponent`를 구현한 일반 일회성 요청 컴포넌트; 독립 요청 엔티티에 `TargetCrafter`, `NewRecipeId`를 넣어 레시피 변경·해제를 요청한다. [정의](../../../Assets/Scripts/Components/Production/Crafting/CrafterRequests.cs).
 - **생성 경로:** `BuildingInfoSettingsView.ApplyRecipe`는 `HasRecipe`와 선택한 `RecipeId`를 담은 `PlannedBuildingSettings`를 `BuildingInfoController.SubmitSettings`에 전달한다. 제출 자격을 확인한 뒤 `BuildingSettingsUtility.Submit`이 유효한 설정으로 별도 요청 엔티티를 생성한다. Command 전에 존재하는 요청은 `CrafterRecipeCommandSystem`이 처리한다. [설정 UI](../../../Assets/Scripts/Input/BuildingInfoSettingsView.cs) / [Controller](../../../Assets/Scripts/Input/BuildingInfoController.cs) / [요청 생성](../../../Assets/Scripts/Common/BuildingSettingsUtility.cs)
-- **Consumer·준비 검사:** `CrafterRecipeCommandSystem`(Command)이 의존성을 완료한 뒤 메인 스레드에서 처리한다. 음수 ID는 0으로 바꾼다. 철거 승인이 공개된 제작기의 요청은 진행·입력 재고를 보존한 채 EndCommand에 소비한다. 대상이 유효 Crafter여야 하고 Storage·필터·입력 슬롯·Stored/Product 버퍼가 필요하다. 양수 ID인데 Item/Recipe 설정이 준비되지 않았다면 **요청을 유지**한다. 해제(0)는 설정이 없어도 처리한다. [소비 시스템](../../../Assets/Scripts/Systems/Command/CrafterRecipeCommandSystem.cs).
-- **성공 처리:** 새 슬롯을 먼저 계산하고, 성공한 경우에만 진행/활성 제작을 초기화한다. 남은 Stored 실물을 기존 최대 출력 슬롯보다 뒤의 `baseSlot + 기존 입력 SlotIndex`로 옮기고 Stored를 비운다. 이어 `Storage.SlotCount`, 품목별 입력 슬롯, Whitelist, 두 레시피 ID와 Status를 함께 갱신한다. 같은 ID 요청도 이 처리 절차를 거치며 별도 무변경 분기는 없다. 슬롯 계산은 같은 품목 요구량을 합산한 `ceil(요구량/MaxStack)`을 사용한다. [슬롯 계산](../../../Assets/Scripts/Common/BuildingInputSlotUtility.cs).
+- **Consumer 및 준비 검사:** `CrafterRecipeCommandSystem`(Command)이 의존성을 완료한 뒤 메인 스레드에서 처리한다. 음수 ID는 0으로 바꾼다. 철거 승인이 공개된 제작기의 요청은 진행과 입력 재고를 보존한 채 EndCommand에 소비한다. 대상이 유효한 제작기여야 하며 보관, 필터, 입력 슬롯, `StorageSlotElement`와 `ProductSlotElement`가 필요하다. 양수 ID인데 Item/Recipe 설정이 준비되지 않았다면 요청을 유지한다. 해제(0)는 설정이 없어도 처리한다. [소비 시스템](../../../Assets/Scripts/Systems/Command/CrafterRecipeCommandSystem.cs)
+- **성공 처리:** 새 슬롯을 계산한 뒤 성공한 경우에만 제작 진행과 활성 상태를 초기화한다. 양수 수량이 남은 입력 슬롯의 품목과 수량을 1번 또는 마지막 출력 슬롯 바로 다음 번호부터 연속해서 출력 후속 슬롯에 기록한다. 기존 입력 버퍼를 비운 뒤 `Storage.SlotCount`, 품목별 입력 슬롯, Whitelist, 두 레시피 ID와 Status를 함께 갱신한다. 같은 ID 요청도 같은 절차를 거친다. 입력 슬롯 계산은 같은 품목 요구량을 합산한 `ceil(요구량/MaxStack)`을 사용한다. [슬롯 계산](../../../Assets/Scripts/Common/BuildingInputSlotUtility.cs)
 - **실패·소비·ECB:** 잘못된 대상은 변경 없이 소비한다. 입력 구성 누락·알 수 없는 레시피·슬롯 계산 실패는 오류를 기록하고 기존 진행/슬롯/버퍼를 보존한 채 소비한다. 기존 컴포넌트/버퍼 변경은 Command에서 직접 적용하고 요청 삭제는 EndCommand ECB에 기록한다. 해당 ECB 시스템이 없는 독립 실행 경로에서는 임시 ECB를 즉시 재생한다.
-- **결합·종료:** 잔여 실물은 동일 Crafter가 계속 소유하므로 Product 버퍼 이관 자체는 소유권 이전 요청을 만들지 않는다. 이미 선소비한 재료는 되돌리지 않는다. 처리 완료/거부 요청은 삭제되고, 설정 대기 요청은 이후 Command까지 살아 있으며 World 종료 시 사라진다.
+- **결합과 종료:** 잔여 입력 수량은 같은 제작기의 출력 슬롯으로 옮긴다. 이미 선소비한 재료는 되돌리지 않는다. 처리 완료 및 거부 요청은 삭제하고 설정 대기 요청은 다음 Command에서 다시 확인한다.
 
 ## RecipeRegistry
 
@@ -138,4 +138,4 @@
 
 ## ProductSlotElement
 
-비어 있지 않은 생산품 슬롯의 번호·품목·수량이다. 번호순이며 슬롯 0은 주생산품이다. 건물 Apply가 승인 생산 결과를 더하고, 벨트 출고 또는 드론 픽업이 수량을 차감한다. 철거는 남은 수량으로 월드 실물을 생성한다. [수량과 공개 경계](../../Specifications/ItemInventory.md)
+비어 있지 않은 생산품 슬롯의 번호, 품목과 수량이다. 번호순이며 슬롯 0은 주생산품이다. 건물 Apply가 승인 생산 결과를 더하고 벨트 출고 또는 드론 픽업이 수량을 차감한다. 철거 승인 뒤에는 연결된 반출이 원본 수량을 먼저 비우고, 철거 확정은 빈 재고를 확인한 뒤 진행한다. [수량과 공개 경계](../../Specifications/ItemInventory.md) / [철거 계약](../../Specifications/DroneDemolition.md#승인과-재고-회수)

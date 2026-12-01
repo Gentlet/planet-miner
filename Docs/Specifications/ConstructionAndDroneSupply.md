@@ -30,9 +30,9 @@ Play Mode는 실제 V2 장면/Default World에서 수행자/관측/경로 결과
 
 점유 크기는 현재 제품 BuildingDefinitions.json의 건물 ID별 정의에 있는 명시적 양수 footprint를 사용한다. 배치 후보는 사전 검사에 사용한 Config 크기를 전달하며 Command가 일치 여부를 확인한다. 승인 크기는 현장→완공까지 보존하고 방향은 각 점유 Reader가 한 번 적용한다. 프리팹 DB는 건물 ID에 대응하는 프리팹을 보관한다.
 
-현장은 승인한 건물 ID와 역할·티어를 보존한다. 완공은 현장 ID로 정의와 프리팹을 찾고, 철거 환급은 완공 건물 ID의 자재 비용을 사용한다. 현재 제품 테이블에는 역할별 1티어가 있다. [현재 티어·표시 이름 명세](BuildingTierAndDisplayName.md).
+현장은 승인한 건물 ID를 `ConstructionSite.TargetBuildingId`에 보존한다. 역할과 티어는 해당 정의에서 조회한다. 완공은 현장 ID로 정의와 프리팹을 찾고, 철거 환급은 완공 건물 ID의 자재 비용을 사용한다. [현재 티어와 표시 이름 명세](BuildingTierAndDisplayName.md)
 
-2026-10-08 사용자 확정: 건물 배치는 플레이어만 요청한다. 입력 단계에서 가능 여부를 사전 확인한 뒤 Submit으로 접수하며, 같은 틱의 서로 다른 배치 요청은 실제 접수 순서에서 앞 요청의 최종 승인을 우선한다. 새 현장 생성과 기존 벨트 방향 변경에 같은 규칙을 적용한다. 새 플레이어 배치에서 벨트만 방향을 선택한다. 미리보기와 Command는 기본 방향(Up)이 아닌 비벨트 배치를 거부한다. [저장 복원](GameSaveAndStartup.md)은 기존 건물과 공사 현장의 저장된 방향을 사용한다.
+2026-10-08에 확정한 배치 순서를 따른다. 플레이어 입력은 가능 여부를 사전 확인한 뒤 Submit으로 접수한다. 같은 틱에 겹친 요청은 실제 접수 순서에서 앞선 유효 요청의 승인을 우선하며, 새 현장 생성과 기존 벨트 방향 변경에 같은 규칙을 적용한다. 현재 새 배치는 벨트와 `Fluid.CanRotate`가 설정된 유체 설비에서 방향을 선택할 수 있다. 그 외 배치는 기본 방향 Up을 사용한다. [저장 복원](GameSaveAndStartup.md)은 기존 건물과 공사 현장의 저장된 방향을 사용한다.
 
 Submit은 요청/후보를 함께 준비하고 World 접수번호를 부여한다. Command는 기존 점유와 앞 요청의 최종 승인 셀을 함께 확인한다. RequestTick·Query/Entity 순서는 접수 순서를 대체하지 않는다. 플레이어 입력은 [월드 건설 입력](WorldConstructionInput.md)의 컨트롤러/최소 선택 바/미리보기에서 이 API를 사용한다. 해제 시 축 정렬 직선/복사 묶음을 Strict로 접수하며 MainFacility는 플레이어 권위 배치에서 거부한다. Bootstrap/직접 Spawn은 유지하고 실제 화면/조작은 사용자 수동 확인으로 구분한다.
 
@@ -46,7 +46,7 @@ Placement는 현장·자재 요구만 생성하며 드론 작업/생성 순번�
 
 DroneTaskCandidateDecisionElement는 매 Decision에 다시 만드는 한 틱 판단 결과다. DroneTaskPendingPublicationElement는 선택 당시 Candidate 스냅샷·승인 Quantity·미공개 CommittedQuantity·PublicationQueued를 보관한다. PublicationQueued는 ECB 기록 완료이고 실제 공개는 EndSimulation이다. 미공개 예약은 다음 Reservation 정산까지 보존하며 공개 기록은 다음 Reservation에서 제거한다. Decision의 후보 Clear가 예약 근거를 삭제하지 않는다.
 
-DroneWorker는 수행자 표시만 맡고 공통 적재량은 DroneCapacityState singleton이 소유한다. [초기화 계약](DroneCapacityInitializationPlan.md)의 DroneConfigInitializationSystem이 시작 값을 게시한다. 공통 적재량의 연구 증가와 별개로, 제품 초기화가 없는 격리 World에서 값 부재/0 이하면 신규 배정은 대기하지만 무효 작업/예약 정리는 수행한다.
+DroneWorker는 수행자 표시만 맡고 공통 적재량은 DroneCapacityState singleton이 소유한다. [초기화 계약](../CodeMemory/Components/DroneLogistics.md#드론-공통-설정-초기화)의 DroneConfigInitializationSystem이 시작 값을 게시한다. 공통 적재량의 연구 증가와 별개로, 제품 초기화가 없는 격리 World에서 값 부재/0 이하면 신규 배정은 대기하지만 무효 작업/예약 정리는 수행한다.
 
 행동 신호의 DroneActionRequestUtility.Submit은 외부 수동 입력과 공개 도착을 읽는 Drone Decision의 자동 접수 모두에 World 공통 ReceiptSequence를 발급한다. 배정 내부 Action.Sequence는 중복 거절에 따로 사용한다. 인계 Decision은 초기 자격을, 인계 Execution OrderFirst는 건물 종료 상태의 슬롯별 수량과 공간 상한을 준비한다. 바닥 회수만 대상 실물 ID를 기록한다. Lifecycle은 접수 순서대로 현재 재고·화물·대상 자격을 재검사해 성공 수량을 정산한다.
 

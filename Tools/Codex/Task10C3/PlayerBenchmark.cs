@@ -13,7 +13,7 @@ using UnityEngine;
 using UnityEngine.Profiling;
 using Debug = UnityEngine.Debug;
 
-// Copied into the isolated benchmark project by Run-PlayerBenchmark.ps1.
+// Copied into the isolated benchmark project by Build-PlayerBenchmark.ps1.
 public sealed class PlayerBenchmark : MonoBehaviour
 {
     private const int DronesPerBlock = 10;

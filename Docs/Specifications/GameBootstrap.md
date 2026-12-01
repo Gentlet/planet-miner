@@ -8,6 +8,16 @@ World의 정상 부트스트랩 기록이 있으면 그 주 시설을 재사용�
 
 전체 품목의 프리팹/MaxStack/슬롯 수용량을 먼저 검사한다. 부족하면 새 주 시설이나 시작 아이템을 생성하지 않으며 부분 지급/초과분 바닥 방출은 하지 않는다. 시작 정의는 읽기 전용으로 보존한다. 실제 엔진 오류까지 현재 틱 전체 rollback을 보장하는 계약은 아니다.
 
+## 시작 아이템 설정
+
+`StartingItemConfigInitializationSystem`은 시작 지급 정의를 한 번 게시한다. TableBuilder의 `StartingItemConfig.xml`은 `ItemConfig.xml`에 등록된 아이템 ID(구분 120)를 검증해 제품 JSON을 생성한다. 기본 Resources 입력은 등록된 양수 `itemId`를 사용한다. 직접 JSON 파싱은 기존 `itemType`의 정식 이름도 허용하며 앞뒤 공백과 대소문자를 무시한다. 숫자 enum과 별칭은 거부한다.
+
+최상위에 `items` 배열이 있어야 한다. 빈 배열은 의도적으로 허용한다. 각 항목의 `quantity`는 양수 Int32 정수 토큰이며 0, 소수, 문자열과 중복 품목은 거부한다. 제품 초기화는 게시된 아이템 설정을 기준으로 ID를 확인하고, 프리팹 DB 조회와 아이템 생성은 실제 부트스트랩이 담당한다.
+
+전체 설정을 검증한 뒤 `StartingItemConfig` 태그와 `StartingItemConfigElement` 버퍼를 같은 엔티티에 게시한다. 유효한 기존 singleton은 보존하고, 명시적인 게시 API는 기존 구성을 덮어쓰지 않는다. 초기화 실패는 공통 `SimulationFatalError`로 기록하며 이번 게시 호출이 만들다 실패한 엔티티만 회수한다. 게시한 정의는 World 수명 동안 읽기 전용이다.
+
+[설정 파서](../../Assets/Scripts/Config/StartingItemConfigLoader.cs) / [초기화](../../Assets/Scripts/Systems/Initialization/StartingItemConfigInitializationSystem.cs)
+
 ## 소유자와 공개 순서
 
 | 시점 | 소유자와 책임 |
@@ -45,8 +55,4 @@ GameBootstrapTests는 실제 GameSimulation 계층과 공통 Init/Spawn/Power/Dr
 
 독립 검수에서 공통 생성기가 생성 없이 소비하는 None/ConstructionSite와 명시 footprint 불일치 요청을 Bootstrap이 점유로 오인하는 경계 문제를 보완했다. 기존 직접 Spawn의 거부/소비 계약은 유지하고 실제 유효 Spawn 충돌만 차단한다. 같은 기존 API를 사용하는 회귀 4개가 수정 전 4/4 실패하고 수정 후 모두 통과했다. 보존된 근거는 Logs/Task922/owner-fix-red-result.json과 owner-final-test-summary.json이다.
 
-## 이전 실물 보관 구조의 검수 기록
-
-부트스트랩은 같은 EndBuilding의 직접 Spawn뿐 아니라 정상 완공할 다른 MainFacility도 중복 입력으로 검사한다. ConstructionCompletionUtility가 완공 소유자와 실제 도착 자재 충족/활성 삭제 예정 실물을 제외한 월드 좌표 수집/바닥 차단 판정을 공유한다. 취소/비활성/자재 미충족/바닥 차단 현장은 실제 완공 후보가 아니므로 위치가 원점 밖이면 기존 대기를 유지한다. 활성 Destroy 실물은 기존 완공 규칙대로 바닥 차단에서 제외한다. 부트스트랩은 살아 있고 삭제 예정이 아닌 월드 아이템의 위치를 Job 수명 안에서 읽는다.
-
-MainFacility의 정상적인 빈 건축 자재 설정과 원점 밖 배치 요청을 같은 틱에 실행한 회귀는 수정 전 주 시설 2개로 실패했다. 수정 후 부트스트랩은 시설/지급/완료 기록을 만들지 않고 Fatal을 기록하며, 기존 완공 소유자가 만들 한 주 시설은 보존한다. 보완 후 부트스트랩 27/27, 기존 완공 8/8/바닥 정리 13/13/건설 전체 흐름 5/5/건물 수명 11/11/배치 24/24로 최신 선택 EditMode 88/88을 확인했다. 실패/생략/불확정은 0이다. 관련 회귀의 낡은 철거 fixture 1개는 현재 필요한 실행 확인을 기존 테스트 지원 도구로 제공하도록 보완했으며 실제 드론 수행 증거와 구분한다. 이후 아이템 후보/충돌 검사 이름만 명확히 정리했으며 동작 변경 없는 이름 정리에는 컴파일을 다시 확인하고 테스트를 반복 합산하지 않는다. 위 134/134는 이번 보완 전의 별도 실행 기록이다.
+[이전 초기 지급 검수 이력](../Development/V2DomainVerificationHistory.md#초기-지급-검수)

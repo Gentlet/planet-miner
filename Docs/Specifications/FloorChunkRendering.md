@@ -16,7 +16,7 @@ V2 메인 장면의 Main Camera가 바닥 텍스처를 청크 메시 위에 표�
 
 설정 로더는 누락 Sprite로 설정 게시를 실패 처리한다. 표시 준비에서 머티리얼, 텍스처 형식 또는 바이옴 Sprite를 사용할 수 없으면 해당 World의 바닥 표시 오류를 한 번 기록하고 소유한 리소스를 정리한다. World 교체나 컨트롤러 재활성화가 표시 준비를 다시 시작한다.
 
-검증은 통제한 카메라/World에서 구성된 메시, 렌더 수명 및 생성 완료 상태 소비를 확인한다. 저장 장면 연결과 초기 자동 검증은 [Task 문서](../architecture%20v2%20plan/Architecture%20V2%20Tasks.md)에 기록한다. 꼭짓점 경계 타일 도입 전 C2-10 Editor Play에서 화면비 변경, 청크 경계와 건물·자원 정렬, 시야 복귀 시 바닥 재표시를 확인했다. [당시 C2 실행 기록](../architecture%20v2%20plan/V2%20Editor%20Play%20Results.md)
+검증은 통제한 카메라/World에서 구성된 메시, 렌더 수명 및 생성 완료 상태 소비를 확인한다. 저장 장면 연결과 초기 자동 검증은 [Task 문서](../architecture%20v2%20plan/V2%20Transition%20History.md)에 기록한다. 꼭짓점 경계 타일 도입 전 C2-10 Editor Play에서 화면비 변경, 청크 경계와 건물·자원 정렬, 시야 복귀 시 바닥 재표시를 확인했다. [당시 C2 실행 기록](../architecture%20v2%20plan/V2%20Editor%20Play%20Results.md)
 
 Sprite 기반 렌더러에 네 바이옴을 추가했을 때의 검증은 EditMode 28/28건과 TableBuilder의 JSON 생성물 9개 일치였다. [이전 렌더러 EditMode 결과](../../Logs/Codex/FourFloorBiomes/OriginalFinal.json)
 

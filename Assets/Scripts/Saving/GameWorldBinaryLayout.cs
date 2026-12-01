@@ -1,4 +1,7 @@
-/// <summary>월드 스냅샷의 바이너리 버전 1 필드 순서다.</summary>
+/// <summary>
+/// 월드, 건물/아이템, 연구/공사 섹션의 바이너리 필드 순서다.
+/// 벨트 진입 방향은 읽는 스냅샷이 해당 필드를 기록한 버전인지에 따라 해석한다.
+/// </summary>
 internal static class GameWorldBinaryLayout
 {
     internal static void World(GameSnapshotArchive archive, ref GameWorldSnapshot value)

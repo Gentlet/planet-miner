@@ -71,7 +71,7 @@ Job은 Requirement/선택된 후보 배열/무효화 의도/배정 존재 RO와 
 
 ## 목표량 중재 검증 (Task 9.6)
 
-기존 DroneTaskPlanningTests를 확장한다. 여러 수행자의 3+2 확보, 반복 틱 미인계 반환/재계획, 후속 소비자 대역을 통한 인계와 부분 반환, 실제 ItemOwnership 공통 API의 부분 보관 성공분과 단일 작업 실적 귀속을 검사한다. 현재 제품 자동 배차/비행/행동 신호를 실행한 것으로 해석하지 않는다.
+이전 개별 실물 보관 구조에서는 DroneTaskPlanningTests를 확장해 여러 수행자의 3+2 확보와 반복 틱 미인계 반환/재계획을 검사했다. 당시 소비자 대역의 인계와 부분 반환, ItemOwnership API를 사용한 부분 보관의 성공량과 작업별 귀속을 확인했다. 이 실행은 당시 구조의 기록이며 현재 슬롯 수량 인계 및 제품 자동 배차, 이동과 행동 신호의 검증과 구분한다.
 
 Unity 6000.4.11f1/CLI 1.0.0-beta.14의 원본 프로젝트에서 C# 재컴파일 completed/failed false/errors 없음/compilationFailed false, Editor ready/비컴파일/비리로드와 최신 runtime/Editor 어셈블리를 확인했다. 최종 관련 선택 EditMode는 142/142(실패/생략/불확정 0)다. Planning 9/StationLifecycle 18/Request 18/Scheduling 40/Retargeting 18/ItemTransfer 33/LifecycleIntegration 6이며 앞선 124/124나 과거 실행과 합산하지 않는다. 초기 보관 성공 테스트의 창고 전용 CountInventory를 수행자에 사용한 assertion은 화물 버퍼 검사로 고쳤다.
 

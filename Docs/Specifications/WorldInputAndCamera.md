@@ -67,7 +67,7 @@ V2 장면은 건설 선택 바/정보 패널/연구·작업 뷰에 [공용 HUD �
 
 화면 공간의 기본 드롭다운은 Unity가 패널 루트에 표시한다. WorldInputUiBlocker는 문서의 일반 차단 영역에 더해 패널 루트에 붙은 GenericDropdownMenu의 보이는 영역을 읽는다. 선택과 닫기 클릭의 포인터/휠 차단만 추가하며 키보드 전체 차단은 모달/텍스트 포커스 규칙을 따른다. 팝업을 닫은 누름도 기존 이벤트 차단 이력이 버튼 해제까지 유지한다.
 
-Unity 6000.4.11f1의 공개 IResolvedStyle에는 계산된 overflow/clip 경계가 없다. WorldInputUiBlocker는 UI Toolkit의 비공개 worldClip getter를 캐시된 delegate로 읽으며 Input/link.xml이 해당 getter를 보존한다. 스타일 값을 별도 원본으로 추측하지 않는다. Unity 버전을 변경할 때 이 API 연결과 clipping 통합 사례를 다시 확인한다. 이 경로의 EditMode 검증과 Player/IL2CPP 검증을 구분한다.
+UI Toolkit의 공개 `IResolvedStyle`은 계산된 조상 clip 경계를 제공하지 않는다. `WorldInputUiBlocker`는 비공개 `worldClip` getter를 캐시된 delegate로 읽으며 `Input/link.xml`이 Player의 스트리핑에서 getter를 보존한다. Unity 버전을 변경할 때 이 API 연결과 clipping 통합 사례를 다시 확인한다. 이 경로의 EditMode 검증과 Player/IL2CPP 검증은 각각의 기록을 따른다.
 
 ## 검증
 
@@ -79,7 +79,7 @@ Unity 6000.4.11f1의 공개 IResolvedStyle에는 계산된 overflow/clip 경계�
 
 사용자는 V2 Test Scene에서 WASD/방향키/Shift/휠 줌과 창 전환 후 복귀를 직접 조작했고 문제없다고 확인했다. 이 결과는 **명시된 조작 항목에 대한 사용자 보고에 따른 수동 확인**이며 AI가 새 Play Mode 검증을 실행했다는 뜻은 아니다. 재활성화 후 기존 마우스 Primary 누름의 재접수 방지는 자동 EditMode에서 확인했으며, 컴포넌트 재활성화에 관한 사용자 수동 확인은 미확인이다. 설정 화면/파일 저장/Player/IL2CPP/전체 EditMode/성능은 이번 확인 범위에 포함하지 않는다.
 
-원본 근거는 [최종 컴파일 결과](../../Logs/Codex/Task10B1Settings/compile-final-status.json), [입력 통합 테스트 결과](../../Logs/Codex/Task10B1Settings/input-v3-result.json), [Task 진행 상태와 완료 기록](<../architecture v2 plan/Architecture V2 Tasks.md>)을 따른다. 이번 문서 위치/검증 기록 정리는 실행 코드/장면/Input Actions를 바꾸지 않으며 새 Unity 검증을 수행하지 않는다.
+원본 근거는 [최종 컴파일 결과](../../Logs/Codex/Task10B1Settings/compile-final-status.json), [입력 통합 테스트 결과](../../Logs/Codex/Task10B1Settings/input-v3-result.json), [Task 진행 상태와 완료 기록](../architecture%20v2%20plan/V2%20Transition%20History.md)을 따른다. 이번 문서 위치/검증 기록 정리는 실행 코드/장면/Input Actions를 바꾸지 않으며 새 Unity 검증을 수행하지 않는다.
 
 ### 기존 검증 구성과 과거 기록
 
@@ -105,6 +105,6 @@ RegisteredUi 테스트는 UI 트리 구성/재구성, 텍스트 입력 추가, �
 
 ## 정보 선택과 영역별 운반 연결
 
-WorldInteractionController는 기존 건설 처리 뒤 소비되지 않은 프레임만 WorldSelectionController에 전달한다. BuildingInfoController/View는 원본 정보와 설정/아이템 작업 요청을 연결한다. 주 시설도 정보 선택 대상이며 건설 선택/복사 제한과 구분한다. 실제 조작 검증은 별도 미완료 상태로 유지하며 [정보 계약](BuildingInfoAndItemOperations.md)을 따른다.
+WorldInteractionController는 기존 건설 처리 뒤 소비되지 않은 프레임만 WorldSelectionController에 전달한다. BuildingInfoController/View는 원본 정보와 설정/아이템 작업 요청을 연결한다. 주 시설도 정보 선택 대상이며 건설 선택/복사 제한과 구분한다. 저장된 V2 장면에서 합성 입력과 UI Toolkit 포인터 이벤트로 정보 선택과 패널 조작을 확인했다. 사용자 직접 조작은 별도 확인 항목이다. 실행 범위는 [건물 정보 검증 기록](BuildingInfoAndItemOperations.md#2026-11-24-슬롯레시피필터-및-전력-표시-검증)을 따른다.
 
 연구/전체 작업 버튼은 기존 WorldInputUiBlocker에 등록된 SimulationOverviewView에 연결한다. 노드 조회/작업 대상 선택은 읽기 전용이며 시작 버튼만 연구 선택 요청을 발행한다. [연구/작업 표시 계약](ResearchAndTaskPresentation.md)을 따른다.

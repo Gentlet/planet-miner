@@ -4,7 +4,7 @@
 
 ## 지원 범위와 입력
 
-- `DroneTaskRequestUtility.SubmitCreate`는 기존 공급/회수/일반 보관 운반과 연구 자동 회수 재접수의 호환 경로다. 영역을 지정하는 명시 운반은 `SubmitTransport`로 접수하며 일반 보관/제작기·발전기·연구 입력의 반입·반출과 Miner/Crafter 생산품 반출을 [영역별 계약](BuildingInfoAndItemOperations.md)에 따라 지원한다. 수량은 양수 일회성 목표이고 자동 상대는 기존 창고류로 제한한다. 공급은 현재 미충족 요구가 있어야 하고 회수는 현재 월드 Owner/품목/회수 사유가 유효해야 한다.
+- `DroneTaskRequestUtility.SubmitCreate`는 공급/회수/일반 보관 운반과 연구 자동 회수 재접수의 호환 경로다. 영역을 지정하는 운반은 `SubmitTransport`로 접수하며 일반 보관 및 제작기/발전기/연구 입력의 반입과 반출, Miner/Crafter 생산품 반출을 지원한다. 수량은 양수 일회성 목표이고 자동 상대는 기존 창고류로 제한한다. 공급은 현재 미충족 요구를 확인한다. 일반 월드 회수는 활성 삭제 예정이 아닌 실물의 품목, 위치와 회수 사유를 확인하고 벨트가 있는 셀은 제외한다. 철거 연계 벨트 선회수는 철거 계약을 따른다. [영역별 운반](BuildingInfoAndItemOperations.md) / [일반 월드 회수](DroneWorldItemRecovery.md) / [철거 선회수](DroneDemolition.md#승인과-재고-회수)
 - BuildingDemolition은 일반 완공 건물/ItemType=None/Quantity=0의 철거를 [철거 계약](DroneDemolition.md)으로 지원한다. 일반 바닥의 단일/일회 범위 요청은 [월드 회수 계약](DroneWorldItemRecovery.md)을 따른다. SubmitRecoveryRange는 접수 시 선택한 실물마다 기존 Create 핸들을 반환하며 이후 유입품을 자동 추가하지 않는다. 일반 반입과 반출의 요청/계획은 [작업 계획 명세](DroneTaskPlanning.md)를 따르며 실제 운반은 픽업/납품 계약을 따른다. 지원하지 않는 Kind/Operation은 Unsupported, 대상/요구/회수 자격이 맞지 않으면 Rejected로 소비한다. 미지원 요청을 빈 작업이나 성공 결과로 남기지 않는다.
 - `SubmitCancel`은 Open root와 비종료 배정이 남은 Closed root를 대상으로 한다. 종류/대상/품목/일반 운반 수량 변경은 취소 후 새 생성 요청이며 공급 작업 취소는 공사 현장 취소와 다르다. 현장/요구량/아이템/배터리/화물 원본을 취소 요청이 변경하지 않는다. 철거는 확인 공개 전 취소 시 다음 Command가 건물 중단을 해제하며 ExecutionConfirmed 이후에는 거부한다.
 - 외부 접수는 시뮬레이션 전 메인 스레드다. 건물 Command의 기존 입력 어댑터도 같은 접수 API를 사용하고 자기 결과만 소비한다. 요청용 World Sequence는 실제 작업 CreationSequence와 독립이며 0/소진을 접수 전에 거부한다. 실제 새 작업을 기록할 때만 기존 Execution 소유자가 CreationSequence를 사용한다.

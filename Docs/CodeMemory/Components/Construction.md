@@ -51,16 +51,16 @@ ConstructionSite.Progress와 도착 비율 기획은 제거했다. Progress 제�
 - **생성:** `WorldConstructionController`가 배치 제스처를 마칠 때 `BuildingPlacementRequestUtility.Submit`에 헤더와 후보 묶음을 함께 전달하며 테스트도 같은 API를 사용한다. 후보 자체는 현장 또는 건물에 부착하는 버퍼가 아니다. 이 연결은 실제 화면 조작 검증 완료를 뜻하지 않는다. [입력 Producer](../../../Assets/Scripts/Input/WorldConstructionController.cs).
 - **읽기:** Command는 이 버퍼를 임시 `PlacementCandidate` 배열로 변환한다. 미리보기와 Command는 ID의 설정 행에서 역할과 티어를 얻으며 미등록 ID는 거절한다. 크기는 Config에서 읽어 미리보기/사전 검사에 사용한 스냅샷이며 Config와 다르면 InvalidFootprint로 거절한다. 개별 크기 덮어쓰기는 지원하지 않는다. 이 변환에는 Tick이 포함되지 않으며, 승인 이후 원본 후보의 RequestTick을 읽어 Stamp를 정한다. 기본 크기의 유효성 및 방향 회전은 배치 검증 유틸리티가 처리한다.
 - **후보 순서:** 버퍼의 앞선 유효 후보가 해당 묶음의 점유 셀을 선점한다. 승인 현장의 Stamp.Order는 후보의 원래 인덱스다. 개별 Tick이 양수이면 요청 헤더/시스템 Tick보다 우선하지만 후보 처리 순서를 Tick으로 정렬하지는 않는다.
-- **소비·결과:** 유효한 후보는 현장의 BuildingType/Footprint/GridPosition/Direction/ConstructionSite/PlacementStamp 및 두 버퍼로 변환된다. 기존 벨트와 요청의 BuildingId 및 원점이 같고 회전 footprint에 다른 점유가 없으면 방향만 바꾼다. 다른 ID가 점유한 셀의 배치는 거절한다. 버퍼는 개별 Remove/Clear로 소비하지 않고 요청 엔티티와 함께 EndCommand에 제거된다.
+- **소비·결과:** 새 현장을 만드는 유효 후보는 `ConstructionSite`, 위치와 점유 구성, 품목별 `ConstructionMaterialRequirementElement` 버퍼로 변환된다. 기존 벨트와 요청의 BuildingId 및 원점이 같고 회전 footprint에 다른 점유가 없으면 방향만 바꾼다. 다른 ID가 점유한 셀의 배치는 거절한다. 후보 버퍼는 요청 엔티티와 함께 EndCommand에 제거된다.
 - **근거:** [정의·변환 연산자](../../../Assets/Scripts/Components/Construction/BuildingPlacementRequests.cs), [후보 해석·Stamp 발급](../../../Assets/Scripts/Systems/Command/BuildingPlacementCommandSystem.cs), [순차 검증](../../../Assets/Scripts/Common/BuildingPlacementValidationUtility.cs), [테스트 후보](../../../Assets/Editor/Tests/Phase7PlacementCommandTests.cs).
 
 ## ConstructionSite
 
 불러오기에서는 공개 전 World에서 승인된 현장 설정과 위치, 요구량/실제 납품량/예약 합계를 구성한다. 개별 배정의 예약 잔량과 미인계 확보 기록을 함께 복원하고 합계를 대조한다. [저장 명세](../../Specifications/GameSaveAndStartup.md)
 
-- **종류·부착 대상·목적:** 일반 IComponentData. 현장 엔티티에 목표 건물 TargetBuildingId·TargetBuildingType·TargetTier와 AwaitingItemClearance/Cancelled 플래그를 보관한다. 역할과 티어를 받는 생성자는 목표 건물 ID도 필수 인자로 받는다. 진행도·자재 도착 비율 필드는 없다.
-- **생성·결합:** 배치 Command가 승인 후보에 BuildingType(ConstructionSite), Footprint/GridPosition/Direction/PlacementStamp/LocalTransform, 품목별 요구·도착·예약 수량 버퍼를 추가한다. 승인된 정의에서 ID·역할·티어를 기록하며 바닥 아이템이 있으면 정리 대기 플래그로 시작한다. EndCommand에서 실체화되며 Storage는 붙이지 않는다.
-- **Writer·Reader:** Cancel Job은 Cancelled로 중복 반환을 막는다. Completion Job은 남은 현장의 회전 footprint와 현재 Owner=Null/GridPosition을 비교해 AwaitingItemClearance를 매 틱 설정·해제한다. 활성 Destroy는 제외한다. 새 월드 생성/드론 방출은 현장 밖만 허용하므로 예정 위치 버퍼를 읽지 않는다.
+- **종류와 부착:** 현장 엔티티의 일반 `IComponentData`다. 목표 건물의 `TargetBuildingId`와 `Flags`를 보관한다. 역할과 티어는 해당 건물 정의에서 조회한다.
+- **생성 및 결합:** 배치 Command는 승인된 ID로 `ConstructionSite`를 만들고 `BuildingFootprint`, `GridPosition`, `Direction`, `PlacementStamp`, `LocalTransform`을 함께 기록한다. 건물 설정 요청값이 있으면 `PlannedBuildingSettings`도 기록한다. 요구량/도착량/예약량은 한 `ConstructionMaterialRequirementElement` 버퍼에 품목별로 보관한다. 바닥 아이템이 있으면 `AwaitingItemClearance`로 시작하며, 새 현장은 EndCommand에 공개된다.
+- **Writer와 Reader:** Cancel Job은 반환을 기록한 현장에 `Cancelled`를 설정해 중복 처리를 막는다. Completion Job은 `ItemIdentity`와 `GridPosition`이 있는 실물에서 활성 `DestroyItemRequest`를 제외하고, 회전 footprint에 남은 아이템을 기준으로 `AwaitingItemClearance`를 설정하거나 해제한다. 새 월드 생성/드론 방출의 현장 외부 제한은 각 실행 경계를 따른다.
 - **완공 조건:** 취소 현장은 제외한다. 월드 아이템이 footprint에 있으면 차단 플래그를 설정하고 완공을 보류한다. 없으면 플래그를 해제하고 모든 IsSatisfied를 검사한다. 요구 버퍼가 비어 있으면 자재 검사는 통과하며 진행도 조건은 없다. 지난 틱 드론이 마지막 실물을 회수했다면 이번 틱에 완공할 수 있다. 이번 드론 회수는 다음 틱에 판정하며 건물 처리 중 활성 Destroy는 현재 검사에서 제외한다.
 - **완공·실패:** 공통 Spawn에 목표 BuildingId / 기본 크기 / PlacementStamp를 전달한다. 해당 ID의 정의와 프리팹으로 새 건물을 만든 경우에만 도착 수량과 현장 삭제를 EndBuilding에 기록한다. 생성 실패 시 현장과 자재를 보존한다.
 - **수명:** 취소 시 도착 수량을 현장 위치의 월드 아이템으로 반환하며 반환과 현장 삭제는 EndCommand에서 확정한다. 완공의 자재/현장 삭제는 EndBuilding, 공간 인덱스 반영은 Synchronization이다. 미충족 현장은 남아 다음 틱의 완공 검사를 받는다.
@@ -80,8 +80,8 @@ ConstructionSite.Progress와 도착 비율 기획은 제거했다. Progress 제�
 
 - **종류·부착 대상·목적:** 일반 IComponentData이자 IRequestComponent. 별도 요청 엔티티의 TargetSite로 진행 중 현장 취소를 요청한다. 완공 건물 철거 요청과 구분한다.
 - **생성:** `BuildingToolWorld.RequestTarget`이 취소 대상 현장을 선택하면 `CancelConstructionRequest`를 별도 엔티티에 생성하며 테스트도 같은 요청 컴포넌트를 사용한다. Consumer는 Command의 ConstructionCancelCommandSystem이다. 소비 시스템 실행 전에 실체화된 요청은 현재 Command에서 처리하며 이후 생성된 요청은 다음 Command에서 대상 유효성을 재검증한다. 이 연결은 실제 화면 조작 검증 완료를 뜻하지 않는다. [입력 Producer](../../../Assets/Scripts/Input/BuildingToolWorld.cs).
-- **처리 순서:** 단일 워커 Job이 Null/현장 부재/이미 Cancelled이면 요청만 소비한다. 유효하면 Cancelled를 직접 설정해 중복 반환을 막으며 EndCommand에서 삭제된 현장은 이후 완공 대상에 포함되지 않는다. 이미 완공된 건물은 보호한다.
-- **실물 반환:** 현장 Stored 버퍼를 읽고 Owner를 WorldItem, 렌더 표시와 GridPosition/LocalTransform을 현장 좌표로 되돌리는 ECB 명령을 기록한다. 활성 Destroy 대상은 반환에서 제외한다. 기존 실물 반환이며 미도착 요구량을 새로 생성해 환급하지 않는다.
+- **처리 순서:** 단일 워커 Job이 요청 삭제를 먼저 기록한다. 대상이 없거나 이미 취소됐으면 요청만 소비한다. 유효한 현장은 반환 기록에 성공한 뒤 `Cancelled`를 설정하고 현장 삭제를 기록한다. 현장 삭제는 EndCommand에 공개된다.
+- **도착 수량 반환:** 품목별 양수 `DeliveredQuantity`를 모아 반환에 필요한 원형을 모두 검증한다. 성공하면 현장 셀에 회수 표시가 붙은 새 월드 아이템을 생성한다. 반환을 준비하지 못하면 요청만 소비하고 현장과 기존 도착 수량을 유지한다. 미도착 요구량은 반환하지 않는다.
 - **반영·종료:** 반환과 현장·요청 삭제는 EndCommand에서 확정되고 Synchronization이 공간 인덱스를 갱신한다. 취소 시스템과 배치 시스템 사이에 조기 인덱스 갱신이나 중간 ECB 재생을 넣지 않는다. 같은 틱의 재배치는 기존 점유로 거부하며 갱신 이후 새 요청부터 변경된 점유를 검증한다. 요청은 재사용하지 않으며 거부된 배치는 자동 재시도하지 않는다.
 - **기존 운송 제거와 드론 연결:** 기존 공사 운송의 Close Job과 운송 기록은 제거했다. 현장 취소로 대상이 사라지면 DroneTaskDecisionSystem이 무효화 의도를 작성하고 DroneTaskReservationSystem이 남은 개별 예약을 0으로 정산한다. 현장과 요구 버퍼가 남아 있는 경우에만 현장 합계를 해제한다. DroneTaskLifecycleApplySystem은 빈 적재 배정의 종료 상태·수행자 연결을 정리하며, 해당 배정의 적재품이 남으면 배정과 수행자 연결을 유지한 채 Retargeting으로 전환한다.
 - **근거:** [정의](../../../Assets/Scripts/Components/Construction/ConstructionRequests.cs), [취소 Command/Job](../../../Assets/Scripts/Systems/Command/ConstructionCancelCommandSystem.cs), [취소 회귀](../../../Assets/Editor/Tests/Phase7ConstructionCancelTests.cs), [실제 그룹의 취소·재배치](../../../Assets/Editor/Tests/Phase7EndToEndConstructionPipelineTests.cs).

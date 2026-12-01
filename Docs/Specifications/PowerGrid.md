@@ -36,14 +36,14 @@ Command → EndCommand → Preparation
 | Command/EndCommand | 철거 승인과 레시피 변경을 확정한다. 승인 철거는 이번 틱 전력 후보에서 제외한다. |
 | Preparation | PowerSupplyResetPreparationSystem은 공급/검증 scratch를 초기화한다. MinerWorkPreparationSystem/CrafterWorkPreparationSystem이 전력 외 작업 자격을 준비하고 BuildingPowerDemandPreparationSystem이 요청과 소비 역할을 작성한다. 준비 enable은 완료이며 정상 작업 불가도 준비 완료다. |
 | PowerDecision | 일반 참가자의 전체 회전 footprint 공급 전신주를 매 틱 선택한다. 발전 가용량은 정격 한도와 이전 잔량·연료 구간의 전환 가능 에너지로 제한한다. 계획·활성을 먼저 초기화한다. |
-| PowerReservation | 토폴로지 연결 집합·유지권·대표를 준비한 뒤 망별 예산을 배분한다. 발전기별 기준 잔량·전환 실물 개수·소비 후 잔량도 작성한다. |
-| PowerExecution | 계획·예약의 준비 완료와 실제 소비할 연료 수량/잔량/실물을 확인한다. 전체 발전기의 소비 조건 확인 후 연료를 전환/차감하고 공급을 게시한다. 연결/범위·수요·망 총량은 다시 계산하지 않는다. |
+| PowerReservation | 토폴로지의 연결 집합, 유지권과 대표를 준비한 뒤 망별 예산을 배분한다. 발전기별 기준 에너지 잔량, 슬롯별 연료 품목과 차감 수량, 소비 후 잔량을 작성한다. |
+| PowerExecution | 계획/예약 준비와 현재 연료 슬롯의 범위, 품목, 수량 및 에너지 잔량을 확인한다. 전체 발전기 검증 뒤 슬롯 수량을 차감하고 잔량과 공급을 게시한다. 연결, 범위, 수요와 망 총량은 다시 계산하지 않는다. |
 | PowerStateApply/EndPower | 망 생성·병합·분리·빈 망 삭제와 연결 변경을 같은 ECB에 기록한다. EndPower가 공급·연료 수량 Writer와 ECB Producer를 완료한 뒤 Building이 실행된다. |
 | Building | MinerDecisionSystem/CrafterDecisionSystem이 준비 자격과 공급으로 실행/완료 출력·상태 후보를 작성한다. 입출고·채굴/제작·수명주기를 기존 경계에서 수행한다. 진행은 공급률과 배정/요청 에너지 비율 중 작은 값으로 제한하고, 무전력 신규 제작은 재료를 소비하지 않는다. 이미 완료된 결과의 확정/출고는 전력 때문에 막지 않는다. |
-| Drone | EndBuilding의 재고/건물을 읽는다. 후속 충전은 사전 수요와 공급을 사용하며 실행하지 못한 예산도 환급하지 않는다. |
+| Drone | EndBuilding의 재고/건물을 읽는다. 드론 충전은 사전 수요와 공급을 사용하며 실행하지 못한 예산도 환급하지 않는다. |
 | EndSimulation/Synchronization | 드론 결과와 최종 인덱스를 공개한다. 전력 연료 정산은 다시 실행하지 않는다. |
 
-EndBuilding의 새 건물과 새 입고 석탄은 N+1부터 공급 계산에 참여한다. EndPower에서 비워진 보관 공간은 N Building 입고에 사용하지만 그 입고가 N 전력 예산을 늘리지는 않는다. 새 귀환 드론은 후속 충전 수요에 다음 틱부터 참여한다.
+EndBuilding의 새 건물과 새 입고 석탄은 N+1부터 공급 계산에 참여한다. EndPower에서 비워진 보관 공간은 N Building 입고에 사용하지만 그 입고가 N 전력 예산을 늘리지는 않는다. 정박을 공개한 드론은 다음 틱 Preparation부터 충전 수요에 참여할 수 있다.
 
 ### 전력망 현황 표시
 
@@ -69,7 +69,7 @@ EndBuilding의 새 건물과 새 입고 석탄은 N+1부터 공급 계산에 참
 
 Power 검증 실패는 내부 검증 결과에 첫 메시지를 기록하고 EndPower에서 공통 Fatal을 RemainingDomains로 게시한다. 정상 공급/연료/망 변경을 확정하지 않으며 BuildingSimulationGroup/DroneSimulationGroup은 같은 틱 실행을 건너뛴다. 이미 EndCommand에서 확정한 변경은 롤백하지 않는다. EndBuilding에서 새로 발생한 Fatal은 기존 다음 틱 전체 차단 계약을 유지한다. 실패 월드는 폐기하며 자동 복구/재개를 제공하지 않는다.
 
-관련 EditMode는 실제 생성·완공·철거 경계, 준비 누락·소비 연료 부족/실물 오류, 부분 공급·무전력 착수/완료, 새 석탄의 다음 틱 사용과 전환 공간 재사용, 연료 확정 소비와 도메인 중단을 검증한다. 실제 연구·드론 충전·이동·Play Mode·베이킹·Player 빌드·성능은 별도 후속이다.
+전력 EditMode의 범위는 실제 생성/완공/철거 경계, 준비 누락과 연료 소비 조건, 부분 공급과 무전력 착수/완료, 다음 틱 연료 사용과 소비로 빈 슬롯의 재사용, 공급 확정 및 도메인 중단이다. 연구와 드론 충전의 실행 검증은 [연구 계약](../CodeMemory/Components/Research.md)과 [충전 계약](DroneCharging.md)에 기록한다. Play Mode, 베이킹, Player 빌드와 성능은 각 실행 환경의 검증 기록을 따른다.
 
 
 ## 준비/결정과 Job 의존성
@@ -80,105 +80,7 @@ Preparation 이름을 유지한다. MinerWorkPreparation은 자원/출력 조건
 
 PowerSimulationGroup은 단계 구성만 맡고 PowerValidationInitializationSystem이 Native 검증 결과와 마지막 접근 핸들의 수명을 소유한다. 생성 → Preparation Reset → Job/해제 핸들 등록 → EndPower 완료/공통 Fatal·ECB 게시 → 종료 시 완료/Dispose 순서다. Entity 목록은 필요한 처리에만 비동기 수집하며 해제를 의존성에 포함한다. 예산 Reservation과 연료 Execution은 로컬 Ready로 검사 완료를 전달하고 StateApply는 토폴로지/선택의 준비 여부만 확인한다. 공급 결과 초기화는 Preparation의 단독 책임이다. 중간 EntityManager 검증/CompleteDependencyBeforeRO나 Lookup 묶음은 없고 기존 Fence·ECB Producer 계약을 유지한다.
 
-## Task 8.1 검증 근거와 한계
-
-2026-10-12 Unity Editor 재컴파일은 completed/failed false/errors 없음, 리로드 종료와 runtime/editor DLL 최신성을 확인했다. 선택 EditMode는 Phase8PowerContractTests 26/26, Phase3BuildingRuntimeConfigTests 1/1, Phase7BuildingAuthoringPrefabTests 24/24, PrefabDatabaseInitializationTests 19/19로 총 70/70 통과했다.
-
-이는 설정/게시/초기화 실패·Tier 분리·순수 범위와 기존 준비 관문의 검증이다. 위 실제 틱 실행·연료 전환·생산/충전·설치/철거 사례, Play Mode·베이킹·Player 빌드·성능은 실행하지 않았다. 각 후속 Task가 실제 GameSimulationGroup/ECB 경계에서 검증한다.
-
-2026-10-12 후속 사용자 지시로 독립 ECS 타입 4개와 전력 프레임 Tick 필드를 제거하여 현재 계약은 10개다. 기존 시간 정책·프레임 초기화·보관 버퍼 재검사·일시 집계/정산으로 역할을 정리했다. 이번 정의 정리는 Editor 컴파일만 확인했으며 위 70사례는 최초 구현 검증 기록으로 유지한다. 실제 초기화/정산 Writer는 여전히 후속이다.
-
-## 폐기한 Task 8.1~8.2 재구현의 과거 검증
-
-2026-10-13 재구현 당시 Editor 컴파일과 선택 EditMode Phase8PowerTopologyTests 5/5, Phase8PowerContractTests 26/26, Phase7BuildingLifecycleTests 11/11로 42/42를 확인했다. 이후 소유권 통합·Lookup 정리는 CLI의 STATUS_PIPELINE_LOAD_PENDING으로 새 컴파일/선택 테스트를 시작하지 못했다.
-
-사용자 요청으로 해당 재구현 코드·전용 테스트를 다시 롤백했다. 위 성공 결과는 폐기한 구현의 과거 기록이며 현재 기본 정의나 다음 재구현의 실행 증거로 사용하지 않는다. 실제 망 제거/분리·공급·연료/생산/충전, Play Mode·베이킹·Player 빌드·성능은 후속이다.
-
-롤백에서는 추가 파일 8개 제거와 수정 C# 5개의 136a44f74 대비 Git 정규화 해시 일치, 기존 전력 전용 그룹 삭제 유지, git diff --check 통과를 확인했다. 롤백 이후 재컴파일도 STATUS_PIPELINE_LOAD_PENDING으로 시작되지 못했다.
-
-## 2026-10-13 새 구현의 검증 상태
-
-현재 Unity 참조와 Entities 소스 생성기를 사용한 Temp/PowerGridValidation의 별도 런타임/Editor C# 빌드는 각각 오류 0·경고 0으로 통과했다. Unity Editor 컴파일/리로드·Burst 실행·테스트 실행 성공을 뜻하지 않는다. CLI 재컴파일은 Pipeline 연결 오류로 시작하지 못했으며 선택 EditMode도 미실행이다.
-
-새 Phase8PowerTopologyTests 5사례는 기존 GameSimulationGroup/건물 하위 그룹과 ECB 경계의 직접 Spawn·현장 완공→다음 틱 참여·중복 생성 방지, 기존 망 유지와 병합 공개, 다른 Tier의 OR/공급 범위 중첩 분리, 무효 참조 Fatal과 이전 결정 초기화, 공유 인덱스 Reader/재할당/빈 맵 수명을 다룬다. 기존 설정 테스트는 실제 망 생성/병합 경계를 다루지 않아 이 핵심 흐름 검증을 추가했다.
-
-같은 날 연결 복구 후 Unity 컴파일 상태 up_to_date/failed false/errors 없음/compilationFailed false와 Editor ready·비컴파일·비리로드·Play stopped, runtime/Editor DLL 최신성을 확인했다. 선택 EditMode는 Phase8PowerTopologyTests 5/5, Phase8PowerContractTests 26/26, Phase7BuildingLifecycleTests 11/11, Phase7ConstructionCompletionTests 8/8로 이번 실행 총 50/50, 실패·생략·불확정 0이다. 위 최초 연결 실패와 미실행 상태를 해소했으며 Task 8.2 완료를 기록한다. 폐기한 구현의 과거 수치와 합산하지 않는다. Play Mode·베이킹·Player 빌드·성능·실제 공급/연료/생산/충전과 망 제거/분리는 이 검증 범위에 포함하지 않는다.
-
-## 명명·페이즈 책임 분리 검증 (2026-10-13)
-
-시스템/파일을 PowerGridTopologyReservationSystem으로 바꾸고 기존 meta GUID를 유지했다. 준비에서 정상 망 변경의 ECB 기록을 제거하여 BuildingStateApply의 PowerGridTopologyApplySystem으로 옮겼다. Reservation Job과 Apply Job은 각 단계의 ECS 의존성을 따르고 Apply 기록 핸들만 EndBuilding Producer에 등록한다. 기존 같은 틱 계획·EndBuilding 공개·다음 틱 신규 참여 계약은 유지한다.
-
-분리 후 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false, Editor ready·비컴파일·비리로드·Play stopped와 runtime/Editor DLL 최신성을 확인했다. 이번 선택 EditMode는 전력 토폴로지 6/6·공통 건물 생성 11/11·공사 완공 8/8로 25/25, 실패·생략·불확정 0이다. 전력 설정 26사례는 이번 변경의 대상이 아니어서 재실행하지 않았다. 앞선 50사례와 합산하지 않는다.
-
-기존 병합 사례에 Reservation만 실행하고 ECB를 재생해도 망 변경이 없는지, Apply 기록도 Playback 전에는 공개되지 않는지 검사를 추가했다. 준비 후 공개 연결이 바뀌는 단계 사이의 실패는 기존 사례가 다루지 않아 망 생성/삭제/덮어쓰기 없이 Fatal로 중단하는 회귀 1사례를 추가했다. Play Mode·베이킹·Player 빌드·성능·실제 공급/연료/생산/충전과 제거/분리는 미수행이다.
-
-## Task 8.3 검증 (2026-10-13)
-
-1A·2A·3A와 빈 망/런타임 참조 정리를 구현했다. 기존 토폴로지 6사례에 7사례를 추가하여 실제 DemolishBuildingRequest의 Command/EndCommand/EndBuilding 경계에서 끝/다리/이전 대표 제거, 마지막/중복 제거·같은 셀 재설치, Disabled 해제/재활성화, 동시 분리·병합의 유지권 우선, 일반/Disabled 참가자 참조 정리, 입력 실패 시 기존 상태 보존을 검사한다. 일반 소비자 참조 입력은 fixture가 직접 준비하며 제품 등록/공급 전신주 검색을 구현한 것은 아니다.
-
-Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드/Play stopped와 runtime/Editor DLL 최신성을 확인했다. 관련 선택 EditMode는 Phase8PowerTopologyTests 13/13, Phase7BuildingDemolishTests 19/19로 이번 실행 32/32, 실패·생략·불확정 0이다. 과거 25/50사례와 합산하지 않는다. Play Mode·베이킹·Player 빌드·성능과 공급/연료/생산/충전은 미검증이다. 현재 매 틱 전체 쌍 비교의 IJob 구조를 유지하며 병렬화/변경 감지 최적화는 별도 개선이다.
-
-후속 사용자 지시로 PowerGridConnectionSnapshot과 CollectConnections를 제거했다. Apply Job에는 참가자 Entity 목록과 읽기 전용 PowerGridConnection/PowerPole ComponentLookup을 전달하여 현재 값을 조회한다. Disabled 포함/Prefab 제외, 변경분만 기록, 자기 참조 보존·무효 선택 해제, 같은 ECB와 의존성 등록 계약은 유지한다. 연결 값/분류 배열의 매 틱 복사를 제거했으며 성능 향상을 측정한 것은 아니다. 변경 후 Unity 컴파일 완료와 동일한 선택 EditMode 13/13·19/19(32/32, 실패·생략·불확정 0)를 확인했다. 이전 실행과 합산하지 않는다.
-
-## Task 8.4 구현·검증 (2026-10-13)
-
-확정한 1A·2A·3A·4A를 적용했다. 기존 토폴로지 테스트의 GameSimulationGroup·Reservation·Apply·EndBuilding·Synchronization fixture에 공급 선택 Writer를 연결하고, 기존 13사례가 다루지 않는 일반 참가자의 공급 선택 통합 흐름 8사례를 추가했다. 다섯 실제 생성/완공 경로의 1×1·2×2·3×3·회전 비정사각형/경계/범위 밖, 중첩 범위의 전체 셀 최소 거리/설치 동률, 새 전신주의 다음 틱 참여와 기존 유효 선택 변경, 비활성 상태의 선택 제외/재활성화, 실제 철거의 같은 틱 재연결/최종 단절과 준비 후 범위 변경 실패의 보존을 확인했다.
-
-Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드/Play stopped와 runtime/Editor DLL 최신성을 확인했다. 선택 EditMode는 Phase8PowerTopologyTests 21/21, Phase7BuildingLifecycleTests 11/11, Phase7ConstructionCompletionTests 8/8, Phase7BuildingDemolishTests 19/19로 이번 59/59, 실패·생략·불확정 0이다. 과거 실행 수치를 합산하지 않는다. Play Mode·베이킹·Player 빌드·성능과 실제 전력 배분/발전/연료/생산/충전은 미검증이다.
-
-## 공급 선택 Decision 이관·검증 (2026-10-14)
-
-공급 선택은 수량/슬롯 선점이나 경합 중재 없이 전신주 대상을 판단하므로 PowerGridConnectionDecisionSystem으로 이름/파일을 변경하고 BuildingDecisionGroup으로 이관했다. meta GUID를 보존하고 테스트/Apply/문서 참조를 갱신했다. 토폴로지 Lookup과 준비 완료 검사를 제거하고 선택에 필요한 전신주의 필수 구성/설정만 독립 검증한다. 망 준비·유지권과 공개 망 유효성은 기존 Reservation/Apply가 계속 소유한다.
-
-기존 중첩/재선택 테스트를 실제 Decision → Reservation 순서로 실행하고 새 전신주의 토폴로지가 Null인 상태에서도 선택이 완료되는지 확인했다. 기존 토폴로지 실패 보존 사례에는 실제 선택 참가자를 추가하여 선택 준비가 완료되어도 Apply가 후속 토폴로지 실패 시 기존 연결을 보존하는지 검사했다. 토폴로지 선행 검증을 제거하면서 전신주 GridPosition 누락이 Job Lookup 예외로 이어질 수 있어, Decision 자체가 입력을 거부하고 기존 연결을 보존하는 회귀 1사례를 추가했다.
-
-변경 후 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false, Editor ready·비컴파일·비리로드·Play stopped와 runtime/Editor DLL 최신성을 확인했다. 이번 선택 EditMode는 Phase8PowerTopologyTests 22/22·Phase7BuildingDemolishTests 19/19로 41/41, 실패·생략·불확정 0이다. 이전 59사례 실행과 합산하지 않는다. Play Mode·베이킹·Player 빌드·성능은 미수행이다.
-
-## Task 8.5 구현·검증 (2026-10-14)
-
-사용자 확정 1A·2A·3A·4A를 구현하고 공통 생성/완공의 역할·필수 프레임 상태를 연결했다. 기존 fixture에 필요한 경우 새 전력 시스템과 실제 Miner/Crafter Decision·ResourceSpatialSync를 추가하여 같은 GameSimulationGroup/ECB 경계에서 검증했다. 기존 22사례에 없던 공급 핵심/실패 흐름 16사례를 추가했다. 실제 작업 수요·완료 출력 대기·공통 dt 상한·생성 다음 틱 참여, 무발전/무수요/부족/충분, 정격/Tier 동일 가동률과 연료 제한, 기초 우선, 공개 Grid 변경 전의 새 망/병합/분리, 미전환 석탄 제외와 float 예산 한도, 게시 전 연료/대표/수요 변화의 전체 결과 거부, 토폴로지 준비 실패·필수 예약 누락 초기화 보호·비활성/실제 철거를 확인했다.
-
-연구/충전 요청은 fixture가 직접 제공했다. 실제 Producer·실물 연료 전환/차감·생산 진행/실제 사용량·Play Mode 입력/렌더를 실행한 증거가 아니다. 기존 소비 도메인의 진행/선소비 코드를 변경하지 않았다.
-
-Unity CLI 연결은 Pipeline 서버 대기 상태였으며 사용자가 서버를 시작한 뒤 복구했다. 저장소 검증 래퍼의 기존 CompileOnly 모드 선택 오류로 개별 CLI 검증 경로를 사용했다. 최초 Native 맵 using 변수 갱신 컴파일 오류 두 곳은 누적 메서드로 수정하고 이후 runtime/Editor 컴파일을 확인했다. 최종 상태는 completed/failed false/errors 없음/compilationFailed false, ready·비컴파일·비리로드·Play stopped이며 두 DLL의 최신성을 확인했다.
-
-최종 선택 EditMode는 Phase8PowerTopologyTests 38/38, Phase7BuildingLifecycleTests 11/11, Phase7ConstructionCompletionTests 8/8, Phase7BuildingDemolishTests 19/19로 이번 76/76, 실패·생략·불확정 0이다. 중간 36사례 실행이나 이전 41/59사례와 합산하지 않는다. Play Mode·베이킹·Player 빌드·성능은 미수행이다.
-
-## Power 페이즈 분리·Task 8.6~8.7 검증 (2026-10-15)
-
-Preparation의 작업 의도/수요 → Power의 선택·망·가용량/배분·석탄 전환/확정 소비·EndPower 공개 → Building/Drone 작업을 연결했다. 원래 시스템 meta GUID를 보존하여 이동했고 일반 아이템 수명주기는 EndBuilding을 유지한다. 소비 이후 정산/PowerUsageResult는 제거했다.
-
-Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드와 최신 runtime/Editor DLL을 확인했다. 관련 선택 EditMode 157/157, 실패·생략·불확정 0이다. Play Mode·베이킹·Player 빌드·성능은 미수행이다.
-
-이번 실행은 전력 70(Topology 44·Contract 26), 생산 33(Miner 5·EndToEnd 3·Crafter Execution 6·Input 19), 생성/완공/철거 54(Lifecycle 11·Completion 8·Demolish 19·ItemCreationDemolition 16)다. 실제 GameSimulationGroup/EndPower 경계에서 부분 공급·무전력 재료 보존·조기 완료 잔여분 소비·전환 공간의 같은 틱 입고·새 입고의 다음 틱 발전·철거 반환·전역 손상 시 연료/게시 보존과 같은 틱 Building/Drone 차단을 검사했다. 기존 생산/철거 fixture는 새 그룹 순서와 명시적인 전력 입력으로 갱신했으며 전력 입력 대체 fixture를 실제 Power 통합 증거로 확대하지 않는다. 연구/충전 수요의 fixture 입력은 실제 Producer가 아니다. 과거 실행은 합산하지 않는다.
-
-## 준비/실행 결정 분리·공통 Fatal·Job 연결 검증 (2026-10-15)
-
-Preparation 이름을 유지하고 준비 컴포넌트 두 개와 Building의 실행 결정을 분리했다. 기존 생산 Decision GUID를 보존해 Building으로 복귀시켰다. PowerFrameState 대신 공통 Fatal의 중단 범위와 비공개 검증 scratch를 사용한다. 입력 수집/검증·배분·소비·공개를 Job 의존성으로 연결하고 EndPower에서 완료한다.
-
-이번 준비/결정 분리·공통 Fatal·Job 의존성 변경은 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드·최신 runtime/Editor DLL과 관련 선택 EditMode 170/170(실패·생략·불확정 0)으로 확인했다.
-
-관련 선택 실행은 PowerTopology 47·PowerContract 26, Miner 5·생산 EndToEnd 3·Crafter Execution 6·Input 19, 생성 11·완공 8·철거 19·아이템 생성/철거 16, 공유 자원 생성/채굴 fixture 10으로 총 170사례다. 이전 157/76 등의 실행과 합산하지 않는다.
-
-기존 흐름 안에서 준비 단계가 실행/완료 출력 결정을 덮어쓰지 않는 것을 검사했다. 추가로 중복 연료 참조의 전체 소비 거부, EndBuilding Fatal의 같은 틱 Drone 완주/다음 틱 차단, 활성 전신주 0개에서 미준비 선택을 빈 망으로 오인해 공개 망/참조를 삭제하지 않는 회귀를 확인했다. 기존 Owner 손상·부분 공급·무전력 신규 재료 보존·완료 출력·같은 틱 전환 공간 입고·새 연료 다음 틱 사용과 실제 생성/완공/철거는 유지했다.
-
-공유 자원 fixture는 현재 지원 반경 상한 2와 명시적인 격리 전력 입력에 맞췄으며 제품의 생성 범위/게임 설정은 바꾸지 않았다. Editor는 Edit Mode인데 일시정지 플래그가 남아 테스트 시작이 지연되어 Editor API로 확인 후 해제했다. Play Mode·베이킹·Player 빌드·성능은 미수행이며 Job 이관을 성능 측정 결과로 해석하지 않는다.
-
-## 검증 소유자와 Job 입력 분리 (2026-10-15)
-
-PowerSimulationGroup의 필드·메모리 관리·완료·오류 게시 코드를 제거했다. PowerValidationInitializationSystem이 OnCreate 생성, Preparation의 Reset 요청, GetDependency/Register 접근 추적, EndPower의 완료/오류 인계, OnDestroy 완료/해제를 소유한다. OnUpdate는 초기화 이후 비활성화하며 저장 자료는 World 수명으로 유지한다. 공통 Fatal 게시자는 EndPower이고 중단 범위·소비/공개 시점은 유지한다.
-
-PowerReadContext를 제거하고 각 Job에 필요한 Lookup을 직접 전달한다. 공유 검증 함수도 필요한 Lookup만 명시적 인자로 받는다. 당시 소비자/발전기 입력 검증을 별도 Job으로 나눴으나 아래 Writer 경계 정리에서 반복 구성 검사와 함께 제거했다. 공통 Lookup 생성기는 없다. 내부 검증 자료의 접근 순서와 ECB Producer/Fence 계약은 유지하며 병렬성/성능을 측정한 결과로 해석하지 않는다.
-
-이번 소유자/Lookup 분리 변경은 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드·최신 runtime/Editor DLL과 관련 선택 EditMode 170/170(실패·생략·불확정 0)으로 확인했다. Play Mode·베이킹·Player 빌드·성능은 미수행이다.
-
-## 검수 지적 보완 (2026-10-15)
-
-예산 검증의 조기 반환이 후속 배분을 허용하던 경로를 호출별 Ready로 차단했다. 선택된 전신주 삭제/토폴로지 컴포넌트 제거를 발전기·소비자 검증 경로에서 각각 확인하는 4사례와 미준비 발전 계획·수요 2사례를 추가했다. 배분 예외 없음, 예약 미게시, 발전 계획·연료·공급·공개 연결 보존을 검사한다. 공급 결과 중복 초기화는 제거했으며 기존 누락 예약 테스트도 Preparation Reset부터 실행한다. 건물 구성 문서의 석탄 전환·생산 전력 반영 범위도 현재 구현에 맞췄다.
-
-이번 보완은 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false, Editor ready/비컴파일/비리로드, 최신 runtime/Editor DLL을 확인했다. 선택 EditMode는 Phase8PowerTopologyTests 53/53, Phase8PowerContractTests 26/26, Phase4MinerPipelineTests 5/5, Phase5CrafterExecutionTests 6/6, Phase5CrafterInputPipelineTests 19/19, Phase4EndToEndPipelineTests 3/3으로 총 112/112(실패·생략·불확정 0)이다. 이전 170/170과 별도 실행이며 Play Mode·베이킹·Player 빌드·성능은 미수행이다.
-
-이번 선택 실행은 전력 73(Topology 47·Contract 26), 채굴/제작 33, 생성/완공/철거 54, 공유 자원 fixture 10으로 170사례다. 이전 실행과 합산하지 않는다. 기존 같은 틱 Power 차단·EndBuilding 오류의 다음 틱 차단·확정 소비·부분 공급·무전력 재료 보존·완료 출력·망 병합/분리·미준비 보존과 반복 World 정리 흐름을 유지했다. 소유권 이동/Lookup 필드 대입만 확인하는 별도 테스트는 추가하지 않았다.
+[이전 전력망 검증 이력](../Development/V2DomainVerificationHistory.md#전력망-검증)
 
 ## Writer와 검사 경계 (2026-10-15)
 
@@ -193,9 +95,11 @@ PowerReadContext를 제거하고 각 Job에 필요한 Lookup을 직접 전달한
 | FuelEnergyState / 연료 슬롯 수량 | 생성 시 잔량 0. Power Execution이 잔량과 슬롯 수량을 갱신한다. EndPower 뒤 Building/Drone이 입출고한다. | 가용량은 현재 수량과 잔량으로 계산하며, Execution이 계획을 검증한 뒤 해당 수량을 소비한다. |
 | PowerGridConnection·PowerGrid | StateApply가 EndPower에 기록한다. | Topology Reservation이 이전 공개 망을 읽어 유지권을 계산한다. 그 이후에는 같은 틱 원본 변경이 없으므로 Execution/StateApply가 다시 전체 검사하지 않는다. |
 
-구성 불변식은 생성/변경 Writer가 유지한다. 소유 버퍼의 일반 Owner·참조 유일성은 기존 WorldInvariantValidationSystem의 Editor/Development Build 검사 대상이며 매 전력 단계에서 전체 버퍼를 순회하지 않는다. Topology의 이전 공개 망 검사는 유지권/삭제 대상 Entity를 안전하게 계획하는 한 지점에 남긴다. 단계 사이에 위치·연결·수요·필수 컴포넌트를 임의로 수정하는 외부 경로는 지원 계약이 아니며 해당 Writer가 추가되면 준비 시점과 의존성 경계를 다시 설계해야 한다.
+구성 불변식은 생성/변경 Writer가 유지한다. 슬롯의 품목과 수량 정합성은 Editor/Development Player의 `WorldInvariantValidationSystem`이 별도로 검사한다. Power Execution은 소비 계획에 들어간 연료 슬롯을 검증하며, Topology는 이전 공개 망의 유지권과 삭제 대상을 계획할 때 연결을 검사한다. 단계 사이에 위치, 연결, 수요나 필수 컴포넌트를 변경하는 Writer를 추가할 때는 준비 시점과 의존성 경계를 다시 설계해야 한다.
 
-Preparation/Decision의 소비자·발전기·선택 전체 검증 Job을 제거했다. 예산 검증 Lookup은 22개에서 9개, Execution은 26개에서 9개, StateApply 수집은 14개에서 2개로 줄었다. 준비 누락을 차단하는 Ready, 실제 소비 에너지/수량, 소비할 아이템의 Owner/종류/중복·Destroy와 전체 소비 전 검사, 기존 Fatal 범위·Fence·ECB Producer 등록은 유지한다. 성능 개선을 측정한 결과는 아니다.
+### 2026-10-15 개별 실물 보관 구조의 검증
+
+당시 Preparation/Decision의 소비자, 발전기, 선택 전체 검증 Job을 제거했다. 예산 검증 Lookup은 22개에서 9개, Execution은 26개에서 9개, StateApply 수집은 14개에서 2개로 줄었다. 당시 개별 아이템의 Owner, 품목, 중복 및 Destroy 검사와 전체 소비 전 검증을 유지했다. 이 기록은 이전 보관 구조의 검증이며 성능 개선 측정 결과와 구분한다.
 
 테스트는 중간 Writer가 없는 구간에 공개 연결·위치·수요를 임의로 바꾸고 재검증을 요구하던 4사례를 제거했다. 공급 Reset 검사는 필수 컴포넌트 임의 제거 대신 정상 Preparation의 단독 초기화를 확인한다. 예산 준비 누락/무효 대표 6사례를 유지하고 소비 직전 준비 누락 2사례를 추가했다. 연료 Owner/중복 실패 사례는 실제 전환이 필요한 Miner 수요와 두 발전기를 사용해 어느 쪽도 부분 소비하지 않는지 검사한다.
 

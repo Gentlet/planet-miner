@@ -9,7 +9,7 @@ using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 using Unity.Entities;
 
-/// <summary>현행 슬롯의 형식 3 JSON과 타입 기반 드론 스냅샷 사이의 변환 경계다.</summary>
+/// <summary>Editor에서 이전 저장의 형식 3 JSON과 타입 기반 드론 스냅샷을 변환한다.</summary>
 internal static class GameDroneLegacyJson
 {
     private static readonly IContractResolver ComponentFields = new ComponentFieldResolver();

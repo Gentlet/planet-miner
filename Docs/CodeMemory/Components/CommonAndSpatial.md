@@ -33,7 +33,7 @@ Reader Job은 `Fence.State.GetReaderDependency()`를 자기 시스템 의존성�
 | Index | Map 값 | 등록 조건 | 주요 조회 단계 |
 | --- | --- | --- | --- |
 | BeltSpatialIndex | `BeltInfo` | BeltComponent + GridPosition + Direction | Decision, Reservation, Execution, StateApply, Presentation |
-| BuildingSpatialIndex | `BuildingInfo` | BuildingType + BuildingFootprint + GridPosition + Direction | 배치 Command, 입고 Decision, Presentation |
+| BuildingSpatialIndex | `BuildingInfo` | `BuildingIdentity` 또는 `ConstructionSite`, 그리고 `BuildingFootprint` / `GridPosition` / `Direction` | 배치 Command, 입고 Decision, Presentation |
 | ItemSpatialIndex | `Entity` 여러 개 | `ItemIdentity`와 `GridPosition`을 가진 월드 실물, 활성 `DestroyItemRequest` 제외 | 배치 Command, 물류 Decision/Reservation |
 | ResourceSpatialIndex | `Entity` 한 개 | ResourceNode + GridPosition | 배치 Command, 채굴 Preparation |
 
@@ -60,8 +60,8 @@ SynchronizationGroup은 GameSimulationGroup의 OrderLast이며 최종 EndSimulat
 ## BuildingSpatialIndex
 
 - **종류와 부착:** 일반 `IComponentData`, BuildingSpatialSyncSystem이 만든 싱글톤에 BuildingSpatialIndexFence와 함께 부착된다.
-- **목적과 필드:** `NativeParallelHashMap<int2, BuildingInfo> Map`. BuildingInfo는 엔티티·건물 타입·티어·방향을 가진 비컴포넌트 struct다. 하나의 다중 셀 건물은 모든 점유 셀에서 같은 엔티티로 조회된다.
-- **생성·갱신:** OnCreate에서 용량 1024로 생성한다. Synchronization에서 BuildingType/BuildingFootprint/GridPosition/Direction을 읽고 회전된 유효 크기의 모든 셀에 TryAdd한다. 용량은 Footprint 면적 합으로 산정한다. 완공 건물과 ConstructionSite가 모두 대상이다.
+- **목적과 필드:** `NativeParallelHashMap<int2, BuildingInfo> Map`. `BuildingInfo`는 엔티티, `BuildingId`, 방향, 원점을 담는 비컴포넌트 struct다. 다중 셀 건물은 모든 점유 셀에서 같은 엔티티로 조회된다.
+- **생성 및 갱신:** OnCreate에서 용량 1024로 생성한다. Synchronization은 완공 건물과 공사 현장의 좌표 및 방향을 읽고 회전된 footprint의 각 셀을 등록한다. 완공 건물의 ID는 `BuildingIdentity`에서 읽고, 공사 현장의 맵 항목에는 `BuildingId = 0`을 기록한다. 현장의 목표 ID는 `ConstructionSite.TargetBuildingId`가 보관한다. 필요한 맵 용량은 footprint 면적의 합으로 산정한다.
 - **Reader와 단계:** BuildingPlacementCommandSystem이 Command에서 점유를 조회하고 BuildingPlacementValidationUtility에 맵을 넘긴다. BuildingItemInputDecisionSystem이 Decision에서 벨트 종단의 다음 셀에 입고 가능한 건물이 있는지 조회한다. BeltCornerPresentationSystem은 Presentation에서 출고 건물과 합류기 연결을 읽어 벨트 외형을 선택한다.
 - **수명과 결합:** 매 Synchronization에 Clear 후 재등록한다. 점유 원본은 건물 컴포넌트이며 맵 자체가 배치 예약이나 구조 변경을 수행하지 않는다. OnDestroy에서 Fence 완료 후 Dispose한다.
 - **근거:** [정의](../../../Assets/Scripts/Components/Buildings/BuildingSpatialIndex.cs#L30), [소유 시스템과 점유 등록](../../../Assets/Scripts/Systems/Synchronization/BuildingSpatialSyncSystem.cs), [입고 조회](../../../Assets/Scripts/Systems/Buildings/Decision/BuildingItemInputDecisionSystem.cs), [배치 조회](../../../Assets/Scripts/Systems/Command/BuildingPlacementCommandSystem.cs#L42).
@@ -80,8 +80,8 @@ SynchronizationGroup은 GameSimulationGroup의 OrderLast이며 최종 EndSimulat
 - **종류와 부착:** 일반 `IComponentData`, ItemSpatialSyncSystem이 만든 싱글톤에 ItemSpatialIndexFence와 함께 부착된다.
 - **목적과 필드:** `NativeParallelMultiHashMap<int2, Entity> Map`으로 한 셀의 여러 월드 아이템을 조회한다. 셀의 아이템 수와 벨트 진입을 막는 점유 아이템 수는 같다고 가정하지 않는다.
 - **생성·갱신:** 용량 1024의 Persistent 맵을 생성한다. `ItemIdentity`와 `GridPosition`을 가진 실물 중 활성 `DestroyItemRequest`를 제외한 쿼리로 맵을 채운다. 바닥과 벨트 위 실물을 함께 등록한다.
-- **Reader와 단계:** 배치 Command가 바닥 아이템을 검사한다. BeltMovementDecision, StorageItemOutputDecision, ProductItemOutputDecision, SplitterDecision, MergerDecision과 BeltDestinationReservation이 점유를 조회한다. Validator는 소유권·위치 정합성을 검사한다. 벨트 철거 정리는 이 맵을 읽지 않고 아이템의 최신 GridPosition을 직접 대조한다.
-- **수명과 결합:** 소유권 변경·이동·아이템 파괴 후 Synchronization에서 재구축된다. 보관 아이템은 제외한다. 벨트 진입 판정은 조회 결과에서 월드 소유권과 활성 BeltMovementState를 추가 확인한다. OnDestroy에서 Fence 완료 후 Dispose한다.
+- **Reader와 단계:** 배치 Command가 바닥 아이템을 검사한다. 벨트 이동/출고/라우팅 Decision과 BeltDestinationReservation이 실물 점유를 조회한다. Validator는 실재하는 `ItemIdentity`와 `GridPosition`이 셀 인덱스와 양방향으로 일치하는지 검사한다. 벨트 철거 정리는 아이템의 최신 `GridPosition`을 직접 대조한다.
+- **수명과 결합:** 월드 아이템의 생성, 이동과 삭제 뒤 Synchronization에서 재구축한다. 조회 대상은 `ItemIdentity`와 `GridPosition`을 가진 실물이며 활성 `DestroyItemRequest`는 제외한다. 슬롯의 수량 재고는 맵에 넣지 않는다. 벨트 진입 판정은 삭제 예정 여부, 활성 `BeltMovementState`와 현재 간격을 확인한다. OnDestroy에서 Fence 완료 후 Dispose한다.
 - **근거:** [정의](../../../Assets/Scripts/Components/Items/ItemSpatialIndex.cs#L14), [등록 필터](../../../Assets/Scripts/Systems/Synchronization/ItemSpatialSyncSystem.cs#L135), [진입 조건](../../../Assets/Scripts/Common/BeltEntryUtility.cs), [철거 조회](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingLifecycleApplySystem.cs).
 
 ## ItemSpatialIndexFence

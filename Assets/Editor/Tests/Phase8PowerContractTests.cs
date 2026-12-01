@@ -9,7 +9,7 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-/// <summary>Task 8.1의 통합 설정/원자적 게시/초기화 실패와 순수 범위 계약을 검증한다. 실제 망·연료·생산 실행은 포함하지 않는다.</summary>
+/// <summary>통합 전력 설정의 원자적 게시, 초기화 실패 기록 및 공급/연결 범위 계산을 검증한다.</summary>
 public class Phase8PowerContractTests : EcsWorldTestFixture
 {
     [SetUp]

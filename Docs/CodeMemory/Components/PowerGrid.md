@@ -52,13 +52,13 @@ MinerWorkPreparation/CrafterWorkPreparation의 Writer는 Preparation이고 Reade
 
 PowerFrameState는 제거했다. PowerSimulationGroup은 단계 구성만 담당한다. PowerValidationInitializationSystem이 비공개 NativeReference<PowerValidationResult>와 마지막 접근 JobHandle을 생성/초기화/해제하는 소유자다. 메모리는 World 수명으로 재사용하지만 메시지 값은 매 틱 Reset Job으로 초기화한다. 각 시스템은 GetDependency/Register로 모든 접근과 입력 해제를 연결한다. 첫 오류를 보존하고 후속 정상 변경 Job을 차단한다. EndPower는 소유자의 CompleteAndTryConsumeFailure로 체인 완료/첫 오류를 인계받아 공통 SimulationFatalError.StopScope=RemainingDomains로 게시한다. 오류의 중복 인계 방지 표시는 소유자가 관리하며 초기화 시스템 자체는 오류를 게시하지 않는다. Building/Drone은 공통 StopScope를 읽으며 기존 NextTick 오류는 현재 틱을 마친다. 원본 rollback/자동 복구는 없다.
 
-PowerReadContext와 반복 역할/선택 검증 Job은 제거했다. 필요한 조회 핸들만 직접 전달한다. 예산 Reservation은 준비·대표·유한 수요/가용량만 검사하고 Execution은 계획/예약 준비와 실제 소비할 연료만 검사한다. 두 단계의 로컬 Ready는 조기 반환 후 후속 변경을 차단하며 마지막 Reader 이후 해제한다. StateApply 수집은 준비된 토폴로지/선택만 확인하고 원본 구성을 다시 검사하지 않는다. 공급 결과 초기화는 Preparation의 단독 책임이다. 구성 불변식은 생성/변경 Writer가, 일반 소유 버퍼 정합성은 기존 개발용 검사도 확인한다. 정수 연료 전환/소비 실물 검사를 마친 뒤 CommitPowerSupplyJob이 버퍼·잔량·공급을 변경한다. 공유 인덱스/Fence·ECB Producer 계약은 유지한다.
+PowerReadContext와 반복 역할/선택 검증 Job은 제거했다. 필요한 조회 핸들만 직접 전달한다. 예산 Reservation은 준비 상태, 대표 및 유한 수요/가용량을 검사한다. Execution은 계획/예약 준비와 발전기별 연료 슬롯, 품목, 수량, 에너지 잔량을 확인한다. 두 단계의 로컬 Ready는 조기 반환 후 후속 변경을 차단하며 마지막 Reader 이후 해제한다. StateApply 수집은 준비된 토폴로지와 선택을 확인한다. 공급 결과 초기화는 Preparation의 단독 책임이다. 전체 발전기의 소비 검증 뒤 `CommitPowerSupplyJob`이 슬롯 수량, 에너지 잔량과 공급 결과를 갱신한다. 공유 인덱스/Fence와 ECB Producer 계약은 유지한다.
 
 ## 검증 소유자/입력 분리 검증
 
 이번 소유자/Lookup 분리 변경은 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드·최신 runtime/Editor DLL과 관련 선택 EditMode 170/170(실패·생략·불확정 0)으로 확인했다. Play Mode·베이킹·Player 빌드·성능은 미수행이다.
 
-2026-10-15 검수 보완: 예산 검증의 조기 반환을 로컬 Ready로 배분에 전달하고 공급 결과 중복 초기화를 제거했다. 선택 전신주 삭제/토폴로지 제거의 발전기·소비자 경로 4사례와 미준비 발전 계획·수요 2사례를 추가했다. Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드·최신 runtime/Editor DLL과 관련 선택 EditMode 112/112(실패·생략·불확정 0)을 확인했다. 대상과 실행 한계는 [전력 명세의 검수 지적 보완](../../Specifications/PowerGrid.md#검수-지적-보완-2026-10-15)을 따른다. 이전 170/170과 합산하지 않는다.
+2026-10-15 검수 보완: 예산 검증의 조기 반환을 로컬 Ready로 배분에 전달하고 공급 결과 중복 초기화를 제거했다. 선택 전신주 삭제/토폴로지 제거의 발전기·소비자 경로 4사례와 미준비 발전 계획·수요 2사례를 추가했다. Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드·최신 runtime/Editor DLL과 관련 선택 EditMode 112/112(실패·생략·불확정 0)을 확인했다. 대상과 실행 한계는 [전력 명세의 검수 지적 보완](../../Development/V2DomainVerificationHistory.md#검수-지적-보완-2026-10-15)을 따른다. 이전 170/170과 합산하지 않는다.
 
 2026-10-15 Writer 경계 정리에서는 중간 Writer가 없는 구간의 재검증과 대조 전용 계획 필드를 제거했다. 세부 소유자·남긴 검사·변경된 테스트는 전력 명세의 「Writer와 검사 경계」를 따른다.
 

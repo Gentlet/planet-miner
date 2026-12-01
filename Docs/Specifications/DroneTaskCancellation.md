@@ -34,7 +34,7 @@ Cancelled는 원래 작업 중단 승인과 정산을 뜻한다. 화물이 이�
 
 목표 소멸/이동 에너지 실패는 기존 일반 무효화 경로를 유지한다. 실패 자체는 사용자 취소가 아니므로 영속 사용자 생성 차단을 만들지 않는다. 충전/귀환/미세 잔량은 기존 충전 및 Lifecycle 소유자를 따르며 취소 요청이 배터리를 환급하거나 복제하지 않는다.
 
-실제 자동 안전 방출/표시 기반 회수는 [화물 복구 계약](DroneCargoRecovery.md)에 연결했다. 일반 건물 철거는 철거 계약에 연결했고 정거장 철거는 [정거장 철거 계약](DroneStationDemolition.md), 추가 직접 작업은 해당 Producer를 따른다. 공사 취소 통합의 범위와 실행 근거는 [통합 검증 명세](DroneIntegrationValidation.md)를 따른다. 기존 보관 복구는 재사용한다.
+실제 자동 안전 방출/표시 기반 회수는 [화물 복구 계약](DroneCargoRecovery.md)에 연결했다. 일반 건물 철거는 철거 계약에 연결했고 정거장 철거는 [정거장 철거 계약](DroneStationDemolition.md), 추가 직접 작업은 해당 Producer를 따른다. 공사 취소 통합의 범위와 실행 근거는 [드론 통합 검증 이력](../Development/V2DomainVerificationHistory.md#드론-통합-검증)를 따른다. 기존 보관 복구는 재사용한다.
 
 ## 검증
 

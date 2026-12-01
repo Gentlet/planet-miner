@@ -1,7 +1,8 @@
 using Unity.Entities;
 
 /// <summary>
-/// 역할·목적: StateApply 마지막에 DroneTaskReservationSystem의 공개 대기 기록을 재검사하고 수행자가 이용할 배정을 공개한다.
+/// 역할/목적: DroneStateApply에서 공개 대기 기록을 재검사하고 수행자 배정을 EndSimulation ECB에 기록한다.
+/// 정거장 전환과 이관 적용은 배정 기록 뒤에 실행한다.
 /// 입력: 기존 공개 대기/일반 운반 승인 버퍼와 최신 작업/수행자/적재/현장/경로/공통 적재량을 읽는다.
 /// 생성/이용: 신규 배정 또는 기존 적재 배정과 유형별 현장/일반 운반 확보 기록을 기록하고,
 /// 수행자 엔티티의 DroneWorkerAssignment를 연결한다. 수행자가 보는 새 배정은 EndSimulation 재생 후부터 유효하다.

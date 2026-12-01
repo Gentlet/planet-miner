@@ -10,7 +10,7 @@ description: Planet Miner의 건물/아이템 이미지 교체, HUD와 메뉴 �
 ## 건물과 아이템 이미지
 
 1. 변경할 건물/아이템의 Table ID, 원본 XML 행, 연결된 프리팹과 현재 텍스처를 확인한다. 창고와 철광석 아이템의 재현 절차는 [화면 검수 시나리오](references/review-scenarios.md)를 읽는다.
-2. 새 이미지로 연결을 바꾸는 경우 `Assets/Resources/Sprites`에 PNG를 배치하고 TableBuilder의 `BuildingDefinitions.xml` 또는 `ItemConfig.xml`에서 해당 행의 `textureResourcePath`를 수정한다. `Sprites/Building/Storage`처럼 `Assets/Resources` 기준 경로를 사용하고 확장자는 생략한다. 같은 PNG 경로에서 그림을 갱신하는 작업은 기존 `.meta`를 보존하고 그 이미지를 공유하는 대상을 먼저 확인한다.
+2. 새 이미지로 연결을 바꾸는 경우 `Assets/Resources/Sprites`에 PNG를 배치하고 TableBuilder의 `BuildingDefinitions.xml` 또는 `ItemConfig.xml`에서 해당 행의 `textureResourcePath`를 수정한다. `Sprites/Building/StorageCargo`처럼 `Assets/Resources` 기준 경로를 사용하고 확장자는 생략한다. 같은 PNG 경로에서 그림을 갱신하는 작업은 기존 `.meta`를 보존하고 그 이미지를 공유하는 대상을 먼저 확인한다.
 3. Unity Edit Mode에서 프로젝트 루트를 기준으로 [Sync-TableTextures.ps1](../../../Tools/Sync-TableTextures.ps1)을 한 번 실행한다.
 
    ```powershell

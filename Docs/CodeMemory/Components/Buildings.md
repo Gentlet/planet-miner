@@ -1,6 +1,6 @@
 # 건물 식별·설정·생성·철거 컴포넌트
 
-주 시설의 자동 생성/시작 지급은 [부트스트랩 계약](../../Specifications/GameBootstrap.md)을 따른다. 초기화는 준비 후 요청만 접수하고 실제 시설/보관 실물/완료 기록은 기존 Building StateApply/EndBuilding에서 함께 공개한다.
+주 시설의 자동 생성/시작 지급은 [부트스트랩 계약](../../Specifications/GameBootstrap.md)을 따른다. 초기화는 준비 후 요청을 접수한다. Building StateApply가 주 시설 구성, `StorageSlotElement`의 시작 품목과 수량, `GameBootstrapState`를 기록해 같은 EndBuilding에 공개한다.
 
 ## GameBootstrapRequest
 
@@ -21,7 +21,7 @@
 
 2026-10-04 기존 공사 운송의 전용 공급원 등록·자재 수령·운송 예약 처리를 제거하고 현장 취소·완공을 유지했다. 이후 새 드론 계약의 공급원 선택·현장 공급 예약·신호 기반 실물 인계가 연결되었으며 [드론 문서](DroneLogistics.md)를 따른다.
 
-2026-10-11 티어·표시 이름 후속: 정의의 식별/조회 키는 명시적 양수 BuildingId다. 역할은 건물별 배치·생성 규칙에 쓰고 티어는 역할 메타데이터로 보존한다. 표시 이름은 설정에서만 보관한다. JSON/공개 게시/사전 등록은 무효 또는 중복 ID, 빈 표시 이름, 비양수 크기, 정의 없는 건축 비용과 잘못된 기능 조합을 거절한다. 자동 Init은 기존 Fatal 정책이고 사전 등록 원본은 보존한다. 표시 이름은 중복 허용/125 UTF-8 bytes 이하이며 공개 조회로 제공한다. 실제 데이터는 기존 11종의 1티어·현재 종류명·기존 수치다. 초기화 호환 버퍼는 BuildingId 집합으로 대조한다. 해금된 종류/티어의 최소 선택 표시는 [월드 건설 입력](../../Specifications/WorldConstructionInput.md)에 연결했고 정보 UI는 BuildingId로 표시 이름을 읽는다. 설치 건물과 공사 미리보기는 베이크한 이미지 비율을 유지하며 회전 후 기본 메시를 점유 너비에 맞춘다. 공통 표시 변환은 기본 메시 위치를 잡은 뒤 일반 건물의 각 변에 BuildingFootprintUtility.VisualOverlapPerSide를 더한다. BeltTransport가 있는 건물의 겹침 폭은 0이다. 하단 정렬과 원형 자체의 변환은 [표시 계약](../../Specifications/BuildingTierAndDisplayName.md#상태-소유와-전달)을 따른다. 기존 건물 승급은 후속이며 연구 진행/완료 해금은 [연구 계약](Research.md)에 연결되어 있다. [현재 명세](../../Specifications/BuildingTierAndDisplayName.md).
+2026-10-11 티어·표시 이름 후속: 정의의 식별/조회 키는 명시적 양수 BuildingId다. 역할은 건물별 배치·생성 규칙에 쓰고 티어는 역할 메타데이터로 보존한다. 표시 이름은 설정에서만 보관한다. JSON/공개 게시/사전 등록은 무효 또는 중복 ID, 빈 표시 이름, 비양수 크기, 정의 없는 건축 비용과 잘못된 기능 조합을 거절한다. 자동 Init은 기존 Fatal 정책이고 사전 등록 원본은 보존한다. 표시 이름은 중복 허용/125 UTF-8 bytes 이하이며 공개 조회로 제공한다. 티어·표시 이름 도입 당시에는 기존 11종을 1티어로 등록했다. 현재 제품 건물 정의는 15종이다. 초기화 호환 버퍼는 BuildingId 집합으로 대조한다. 해금된 종류/티어의 최소 선택 표시는 [월드 건설 입력](../../Specifications/WorldConstructionInput.md)에 연결했고 정보 UI는 BuildingId로 표시 이름을 읽는다. 설치 건물과 공사 미리보기는 베이크한 이미지 비율을 유지하며 회전 후 기본 메시를 점유 너비에 맞춘다. 공통 표시 변환은 기본 메시 위치를 잡은 뒤 일반 건물의 각 변에 BuildingFootprintUtility.VisualOverlapPerSide를 더한다. BeltTransport가 있는 건물의 겹침 폭은 0이다. 하단 정렬과 원형 자체의 변환은 [표시 계약](../../Specifications/BuildingTierAndDisplayName.md#상태-소유와-전달)을 따른다. 기존 건물 승급은 후속이며 연구 진행/완료 해금은 [연구 계약](Research.md)에 연결되어 있다. [현재 명세](../../Specifications/BuildingTierAndDisplayName.md).
 
 건물의 공통 데이터는 `BuildingIdentity + BuildingFootprint + GridPosition + Direction + PlacementStamp`다. 배치 Command가 만드는 엔티티는 공사 현장이고, 완공 시에는 `ConstructionLifecycleApplySystem`이 공통 생성 유틸리티로 별도의 완공 건물 엔티티를 만든다. `SpawnBuildingRequest`도 같은 유틸리티를 호출한다. 현장은 EndCommand, 완공 건물의 생성·철거는 EndBuilding에서 실체화되고, 그 후 Synchronization에서 공간 인덱스에 반영된다.
 
@@ -137,7 +137,7 @@ Task 9.3의 DroneStation.DroneSlots는 종류/티어별 드론 전용 슬롯 원
 
 ## DemolishBuildingRequest
 
-별도 요청 Entity의 TargetBuilding으로 철거를 요청하는 기존 IRequestComponent다. 이름과 현장 취소 요청의 분리는 유지한다. Command는 일반 완공 건물/보호/이동 형태를 검증하고 EndCommand에 승인 중단을 게시하며 모든 레거시 요청을 삭제한다. 같은 World Task 접수 API로 철거 root 생성을 요청하고 자동 어댑터의 결과만 소비한다. 외부 Task 요청도 지원하며 실제 제품 입력/UI는 후속이다. [철거 계약](../../Specifications/DroneDemolition.md).
+별도 요청 Entity의 TargetBuilding으로 철거를 요청하는 기존 IRequestComponent다. 이름과 현장 취소 요청의 분리는 유지한다. Command는 일반 완공 건물/보호/이동 형태를 검증하고 EndCommand에 승인 중단을 게시하며 모든 레거시 요청을 삭제한다. 같은 World Task 접수 API로 철거 root 생성을 요청하고 자동 어댑터의 결과만 소비한다. 제품 입력은 BuildingToolWorld에서 DroneTaskRequestUtility.SubmitBuildingDemolition으로 현행 요청을 직접 접수한다. [철거 계약](../../Specifications/DroneDemolition.md).
 
 ## PendingBuildingDemolition
 

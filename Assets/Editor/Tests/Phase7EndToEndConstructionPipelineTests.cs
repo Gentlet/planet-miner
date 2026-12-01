@@ -27,15 +27,15 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         CreateGameplayPrefabDatabases();
         _elapsedTime = 0.0f;
 
-        // 1. 아이템 및 레시피 레지스트리 초기화
+        // 아이템 및 레시피 레지스트리 초기화
         ItemConfigInitSystem.InitializeItemRegistry(_entityManager);
         PrepareProductFluidDefinitions();
         RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
 
-        // 2. BuildingConfig 기본 설정 게시 (Belt, Miner, Crafter, Storage)
+        // BuildingConfig 기본 설정 게시 (Belt, Miner, Crafter, Storage)
         SetupBuildingConfigs();
 
-        // 3. 최상위 시뮬레이션 그룹과 건물의 네 phase 구성
+        // 테스트의 시뮬레이션 그룹과 건물 도메인 하위 그룹 구성
         _simulationGroup = _world.GetOrCreateSystemManaged<GameSimulationGroup>();
         var commandGroup = _world.GetOrCreateSystemManaged<CommandGroup>();
         var preparationGroup = _world.GetOrCreateSystemManaged<SimulationPreparationGroup>();
@@ -62,14 +62,14 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         // 실제 전력 배분은 이 사례의 범위가 아니며, 생산 확인 시 공급을 명시적인 입력으로 준비한다.
         preparationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerWorkPreparationSystem>());
 
-        // 4. Phase 1: CommandGroup
+        // CommandGroup 시스템 등록
         commandGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingPlacementCommandSystem>());
         commandGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<CrafterRecipeCommandSystem>());
         commandGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingDemolitionCommandSystem>());
         commandGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<ConstructionCancelCommandSystem>());
         commandGroup.AddSystemToUpdateList(_world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>());
 
-        // 5. Phase 2: BuildingDecisionGroup
+        // BuildingDecisionGroup 시스템 등록
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerDecisionSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<StorageItemOutputDecisionSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<ProductItemOutputDecisionSystem>());
@@ -80,16 +80,16 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingItemInputDecisionSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<ItemSpawnAdmissionDecisionSystem>());
 
-        // 6. Phase 3: BuildingReservationGroup
+        // BuildingReservationGroup 시스템 등록
         reservationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltDestinationReservationSystem>());
         reservationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingStorageInputReservationSystem>());
 
-        // 7. Phase 4: BuildingExecutionGroup
+        // BuildingExecutionGroup 시스템 등록
         executionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerExecutionSystem>());
         executionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<CrafterExecutionSystem>());
         executionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltMovementExecutionSystem>());
 
-        // 8. Phase 5: BuildingStateApplyGroup
+        // BuildingStateApplyGroup 시스템 등록
         stateApplyGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingItemStorageApplySystem>());
         stateApplyGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<CrafterStateApplySystem>());
         stateApplyGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<RoutingApplySystem>());
@@ -99,7 +99,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
 
         buildingGroup.AddSystemToUpdateList(_world.GetOrCreateSystemManaged<EndBuildingEntityCommandBufferSystem>());
 
-        // 9. Phase 6: SynchronizationGroup
+        // SynchronizationGroup 시스템 등록
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<ResourceSpatialSyncSystem>());
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltSpatialSyncSystem>());
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingSpatialSyncSystem>());
@@ -109,7 +109,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         synchronizationGroup.AddSystemToUpdateList(_invariantValidationSystem);
         _invariantValidationSystem.ResetViolationCount();
 
-        // 10. 전체 의존성 순서 정렬
+        // 전체 의존성 순서 정렬
         _simulationGroup.SortSystems();
         commandGroup.SortSystems();
         preparationGroup.SortSystems();
@@ -228,7 +228,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         // 2. Act: Miner 배치 요청 (2x2 크기)
         var placeReq = RequestPlacement(TestBuildingIds.Miner, minerPos, DirectionEnum.Up, new int2(2, 2));
 
-        // 1틱 실행 -> Phase 1에서 요청 소비 및 EndCommandECB로 현장 실체화 -> Phase 6 공간 인덱스 동기화
+        // 한 틱 동안 Command가 요청을 소비하고 EndCommand가 현장을 공개한다. Synchronization이 공간 인덱스를 갱신한다.
         RunSimulationTicks(1);
 
         // Assert 1: 요청 엔티티 소비 및 ConstructionSite 생성 확인

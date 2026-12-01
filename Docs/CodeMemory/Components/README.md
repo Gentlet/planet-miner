@@ -4,7 +4,7 @@
 
 최초 조사는 **2026-10-03**, 조사 시작 커밋은 `0998016624ee15ee035beb8dc306d68990a69bb0`이다. **2026-10-06 건물·드론 도메인 분리와 후보/공개 대기 예약 분리까지**의 정의와 경로로 갱신했다. **프로젝트 ECS 컴포넌트/버퍼 요소 103개를 9개 하위 문서에 정리**했으며 당시 드론은 23개다. 이후 정거장/생성/보관/활동/설정/요청/계획/운반 확보/이동 타입을 추가해 현재 드론 문서는 ECS 컴포넌트/버퍼 요소 70개를 다룬다. 현장 내부의 새 월드 생성·방출은 금지하고 완공은 현재 월드 실물과 활성 Destroy만 조회한다. 실제 경로/이동/관측/도착과 최소 비상 귀환은 [이동 명세](../../Specifications/DroneMovement.md)에 연결했다. 자동 픽업은 [픽업 명세](../../Specifications/DronePickup.md)에 연결했고 자동 납품/완료량은 [납품 명세](../../Specifications/DroneDelivery.md)에 연결했다. 정상 귀환/정거장 전환과 수요 기반 출고는 [귀환/출고 명세](../../Specifications/DroneReturnAndDispatch.md)를 따르며 실제 충전은 [충전 계약](../../Specifications/DroneCharging.md)을 따르며 연구의 진행/보상/속도 보너스 Writer는 [연구 계약](Research.md)에 연결되어 있다. 소스와 실행 검증을 구분한다.
 
-드론 관리 1~4단계의 작업·예약·인계·Direct 재배정·현장 외부 방출·완공 차단과 5단계 선별 통합 회귀를 연결했다. 기존 142사례와 신규 4사례는 이전 구조의 별도 실행이다. 현재 구조에서 수행한 컴파일·선택 EditMode·제한된 Play Mode 검증은 과거 실행과 합산하지 않는다. Task 9.3은 [Identity/정거장 보관](../../Specifications/DroneIdentityAndStationStorage.md)과 [공통 초기화](../../Specifications/DroneCapacityInitializationPlan.md)를 구현했다. 실제 경로/이동/관측/도착과 최소 비상 귀환은 [이동 명세](../../Specifications/DroneMovement.md)에 연결했다. 자동 픽업은 [픽업 명세](../../Specifications/DronePickup.md)에 연결했고 자동 납품/완료량은 [납품 명세](../../Specifications/DroneDelivery.md)에 연결했다. 정상 귀환/정거장 전환과 수요 기반 출고는 [귀환/출고 명세](../../Specifications/DroneReturnAndDispatch.md)를 따르며 실제 충전은 [충전 계약](../../Specifications/DroneCharging.md)을 따르며 연구의 진행/보상/속도 보너스 Writer는 [연구 계약](Research.md)에 연결되어 있다. 세부 계약은 [명세](../../Specifications/ConstructionAndDroneSupply.md)와 [드론 컴포넌트 계약](DroneLogistics.md)을 따른다.
+드론 관리 1~4단계의 작업·예약·인계·Direct 재배정·현장 외부 방출·완공 차단과 5단계 선별 통합 회귀를 연결했다. 기존 142사례와 신규 4사례는 이전 구조의 별도 실행이다. 현재 구조에서 수행한 컴파일·선택 EditMode·제한된 Play Mode 검증은 과거 실행과 합산하지 않는다. Task 9.3은 [Identity/정거장 보관](../../Specifications/DroneIdentityAndStationStorage.md)과 [공통 초기화](DroneLogistics.md#드론-공통-설정-초기화)를 구현했다. 실제 경로/이동/관측/도착과 최소 비상 귀환은 [이동 명세](../../Specifications/DroneMovement.md)에 연결했다. 자동 픽업은 [픽업 명세](../../Specifications/DronePickup.md)에 연결했고 자동 납품/완료량은 [납품 명세](../../Specifications/DroneDelivery.md)에 연결했다. 정상 귀환/정거장 전환과 수요 기반 출고는 [귀환/출고 명세](../../Specifications/DroneReturnAndDispatch.md)를 따르며 실제 충전은 [충전 계약](../../Specifications/DroneCharging.md)을 따르며 연구의 진행/보상/속도 보너스 Writer는 [연구 계약](Research.md)에 연결되어 있다. 세부 계약은 [명세](../../Specifications/ConstructionAndDroneSupply.md)와 [드론 컴포넌트 계약](DroneLogistics.md)을 따른다.
 
 ## 읽는 방법
 
@@ -40,7 +40,7 @@ Task 9.1에서 확정한 귀환/충전/수납/재배차 정책과 Lifecycle Owne
 | 엔티티 범주 | 대표 부착 데이터와 진입점 |
 | --- | --- |
 | 월드 아이템 | [ItemIdentity](ItemsAndStorage.md#itemidentity), [GridPosition](CommonAndSpatial.md#gridposition), 아이템 자체의 [이동 상태](BeltsAndRouting.md#beltmovementstate)와 [입고 결정](ItemsAndStorage.md#buildingiteminputdecision) |
-| 완공 건물 | [BuildingType](Buildings.md#buildingtype), [BuildingFootprint](Buildings.md#buildingfootprint), [PlacementStamp](Buildings.md#placementstamp), GridPosition/Direction과 타입별 저장·생산·라우팅 데이터 |
+| 완공 건물 | [BuildingIdentity](Buildings.md#buildingidentity), [BuildingFootprint](Buildings.md#buildingfootprint), [PlacementStamp](Buildings.md#placementstamp), GridPosition/Direction과 타입별 저장·생산·라우팅 데이터 |
 | 공사 현장 | [ConstructionSite](Construction.md#constructionsite), [ConstructionMaterialRequirementElement](Construction.md#constructionmaterialrequirementelement), 건물 공통 위치·크기·방향 |
 | 드론 작업/배정/수행자 | [DroneLogisticsTask](DroneLogistics.md#dronelogisticstask), [DroneTaskAssignment](DroneLogistics.md#dronetaskassignment), [DroneWorker](DroneLogistics.md#droneworker), [DroneWorkerAssignment](DroneLogistics.md#droneworkerassignment), [DroneCargoState](DroneLogistics.md#dronecargostate), [DroneBatteryState](DroneLogistics.md#dronebatterystate) |
 | 드론 정거장/정박/보관 | [DroneStation](DroneLogistics.md#dronestation), [DroneStationStorage](DroneLogistics.md#dronestationstorage), [DockedDroneElement](DroneLogistics.md#dockeddroneelement), [DroneDocked](DroneLogistics.md#dronedocked), [DroneActivityState](DroneLogistics.md#droneactivitystate) |
@@ -96,12 +96,12 @@ flowchart LR
 | --- | --- |
 | Command 종료 | EndCommand는 자원·현장 생성·취소 반환·요청 소비 등을 확정한다. 공간 인덱스 등록 시점과 다르다. |
 | Preparation | 이번 틱 전력과 독립적으로 채굴/제작 가능 여부와 요청 수요를 준비한다. 실패 신호·공급 결과를 초기화한다. |
-| Power 종료 | 선택/망/가용량·예산·최종 검사·석탄 전환/배정 소비·공급 게시를 끝내고 EndPower에서 망/연료 실물을 확정한다. 전환 공간은 이번 틱 입고에 쓰며 새 입고는 다음 틱 연료다. |
-| 건물 내부 | Decision 후보 뒤 저장 슬롯/벨트 목적지를 중재한다. Execution은 벨트 진행·채굴/제작 진행·재료 선소비·결과를 반영하고 StateApply는 일반 입출고·Ownership·생성과 삭제를 처리한다. 같은 틱 입고 재료로 재차 생산 판단하지 않는다. |
-| 완공 | Construction은 BuildingStateApply OrderLast로 현재 Owner/GridPosition·활성 Destroy와 지난 틱 도착량을 검사한다. 이번 틱 드론 납품·회수는 다음 틱에 판정한다. |
-| 건물 종료 | EndBuilding은 건물·아이템 생성/삭제·반환/환급·렌더 변경을 확정한다. 모든 결과는 같은 틱 드론 입력으로 보이되 기존 공급원·품목 제한을 지킨다. 새 건물의 자체 동작은 다음 틱부터다. |
+| Power 종료 | 전력 선택과 망/예산, 슬롯별 연료 차감 및 공급 게시를 완료한다. EndPower 뒤 이번 틱의 건물 입고는 비워진 연료 슬롯을 사용하고 새 입고분은 다음 틱 연료가 된다. |
+| 건물 내부 | Decision 후보 뒤 저장 슬롯과 벨트 목적지를 중재한다. Execution은 진행, 재료 선소비와 생산 결과를 기록한다. StateApply는 입출고의 슬롯 수량과 월드 실물 생성/삭제를 반영한다. 이번 틱 입고분의 생산 판단은 다음 틱에 한다. |
+| 완공 | Construction은 Building StateApply 마지막에 `ItemIdentity`와 `GridPosition`의 실물을 검사하고 활성 삭제 요청은 제외한다. 이번 틱 드론 납품과 회수는 다음 틱 완공 판정에 반영된다. |
+| 건물 종료 | EndBuilding까지 보관과 생산품 수량, 철거 환급량 및 건물/아이템의 생성과 삭제를 확정한다. 결과는 같은 틱 드론의 기존 공급원과 품목 규칙에 따라 사용된다. 새 건물의 자체 동작은 다음 틱부터다. |
 | 드론 계획 | Decision은 후보·의도·자격을 작성한다. Reservation은 후보를 읽어 공개 대기 기록에 선택/현장 예약을 보관한다. Execution OrderFirst는 건물 종료 상태의 실물·수량·슬롯 계획을 모두 준비한다. |
-| 드론 반영 | Lifecycle은 접수 순서로 계획 현재 원본을 검사하고 공통 Ownership API의 성공분을 배정·도착량/예약에 정산한다. 드론 처리 중 새 수집품·새 공간은 계획에 더하지 않는다. Publish는 OrderLast로 최종 검사·롤백·공개 기록을 한다. |
+| 드론 반영 | Lifecycle은 접수 순서로 현재 슬롯, 화물 및 월드 대상과 계획을 대조한다. 실제 성공량만 화물, 배정, 도착량과 예약에 정산한다. 드론 처리 중 새 재고나 공간은 계획 상한에 더하지 않는다. 배정 Publish는 최종 검사 뒤 감량/거부한 확보량을 반환하고 EndSimulation 공개를 기록한다. |
 | 최종 확정 | EndSimulation은 작업·경로·배정·개별 예약·인계 결과를 공개하고 요청/계획·종료 엔티티를 제거한다. 새 작업·배정·경로는 다음 틱부터 쓴다. |
 | Synchronization | 원본 ECS 상태로 공간 인덱스를 재구축한다. WorldInvariantValidationSystem은 마지막이다. 중간 ECB 재생만으로 맵이 갱신되지는 않는다. |
 
@@ -166,7 +166,7 @@ Preparation/Power 분리와 전신주/참가자 연결·망 수명주기·석탄
 | [BuildingFootprint](Buildings.md#buildingfootprint) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
 | [BuildingRuntimeConfig](Buildings.md#buildingruntimeconfig) | 상태 | [BuildingRuntimeConfigComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingRuntimeConfigComponents.cs) |
 | [BuildingRuntimeConfigElement](Buildings.md#buildingruntimeconfigelement) | 버퍼 | [BuildingRuntimeConfigComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingRuntimeConfigComponents.cs) |
-| [BuildingType](Buildings.md#buildingtype) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
+| [BuildingIdentity](Buildings.md#buildingidentity) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
 | [DemolishBuildingRequest](Buildings.md#demolishbuildingrequest) | 상태 | [BuildingRequests.cs](../../../Assets/Scripts/Components/Buildings/BuildingRequests.cs) |
 | [IndestructibleBuilding](Buildings.md#indestructiblebuilding) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
 | [PendingBuildingDemolition](Buildings.md#pendingbuildingdemolition) | 승인 중단/root 연결 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
@@ -312,7 +312,7 @@ Preparation/Power 분리와 전신주/참가자 연결·망 수명주기·석탄
 
 최초 작성은 정적 소스 분석이며, 현재도 타입 선언과 문서 항목·링크를 대조한다. 2026-10-04 운송 제거 변경은 컴파일과 관련 5개 EditMode 클래스 41개를 확인했다.  Play Mode·실제 SubScene 베이킹·시각·성능 검증은 수행하지 않았다.
 
-기존 [AGENTS.md](../../../AGENTS.md)는 프로젝트 공통 계약과 탐색 기준이며, [V2 코드 지도](../../architecture%20v2%20plan/CodeMemory/README.md)는 시스템 중심 탐색 보조다. 이 문서 묶음은 컴포넌트별 상세 진입점이다. 미이식 동작과 레거시 정책 차이는 [구현 작업 목록](../../architecture%20v2%20plan/Architecture%20V2%20Tasks.md)의 해당 Task에서 확인하며 현재 컴포넌트 계약을 과거 구조로 대체하지 않는다.
+프로젝트 공통 계약과 실행 지도는 [AGENTS.md](../../../AGENTS.md), 현재 파일 경로는 [C# 파일 색인](../../architecture%20v2%20plan/CodeMemory/CSharpFileIndex.md)에 있다. 미이식 동작과 보류 정책은 [V2 전환 이력](../../architecture%20v2%20plan/V2%20Transition%20History.md#이식-범위와-후속-항목)을 따른다.
 
 컴포넌트의 정의·생성 위치·Writer·쿼리·소비 방식이 바뀌면 해당 타입 절과 이 색인의 종류/연결을 함께 갱신한다. 엔티티 삭제와 enable 상태 변경, ECB 반영 전후의 설명을 우선 대조하면 생명주기를 이어서 추적할 수 있다.
 

@@ -2,11 +2,11 @@
 
 ## 창고와 철광석 아이템
 
-2026-11-23에 저장된 `V2 Test Scene`에서 시작해 Editor Game View 전후와 Windows Development Player 화면을 확인한 사례다. 창고와 아이템의 게임 ID를 유지하면서 Table의 이미지 연결만 교체했다.
+2026-11-23에 저장된 `V2 Test Scene`에서 시작해 Editor Game View 전후와 Windows Development Player 화면을 확인한 사례다. 창고와 아이템의 게임 ID를 유지하면서 Table의 이미지 연결만 교체했다. 아래 표의 원본 경로는 현재 Table에서 같은 절차를 다시 실행할 때의 시작값이다.
 
 | 대상 | 고정할 값 | 원본 경로 | 교체 확인에 사용한 경로 |
 | --- | --- | --- | --- |
-| 창고 | `BuildingId 11000004`, `DirectionEnum.Up` | `Sprites/Building/Storage` | `Sprites/Building/belt` |
+| 창고 | `BuildingId 11000004`, `DirectionEnum.Up` | `Sprites/Building/StorageCargo` | `Sprites/Building/belt` |
 | 철광석 아이템 | `ItemId 12000001`, `ItemTypeEnum.Iron_Ore` | `Sprites/Item/Iron_Ore Item` | `Sprites/Item/Coal Item` |
 
 1. `V2 Test Scene`에서 Play Mode에 들어가 시작 화면의 새 게임 흐름으로 초기화한다. `GameBootstrapState`와 주 시설이 준비되면 다음 단계로 간다. 각 비교 캡처는 같은 새 게임 조건에서 시작한다.

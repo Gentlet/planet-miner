@@ -4,8 +4,8 @@
 
 ## 설정과 활동 영역
 
-- MainFacility/DroneStation 역할·티어별 범위는 외부 XML의 `DroneStation.rangeInChunks`에서 편집하며 생성된 JSON의 `droneStationRangeInChunks`로 읽는다. 두 기존 Tier 1은 1이다. `BuildingConfigElement.DroneStationRangeInChunks`로 게시하며 다른 종류는 0이다. DroneConfig.json의 두 활동 범위 축 필드는 제거하고 다른 미연결 드론 설정은 유지한다.
-- 대상 종류에는 명시적인 int JSON 정수가 필수다. 누락·소수·문자열·int 범위 초과·새 필드의 X/Y 분리는 파싱 실패이며 출력 목록을 게시하지 않는다. 다른 건물 종류에 범위 설정을 추가해도 거부한다. 음수는 0으로 사용한다. 기존 초기화의 미게시·공통 Fatal·자동 재시도 없음 계약을 재사용한다.
+- 정거장 기능이 있는 건물 정의의 범위는 외부 XML `DroneStation.rangeInChunks`에서 편집한다. 제품 JSON은 `features.droneStation.rangeInChunks`로 읽고 `BuildingConfigElement.DroneStation.RangeInChunks`로 게시한다. 현재 주 시설과 드론 정거장 정의는 모두 1이다.
+- TableBuilder는 정거장 범위를 필수 Int32 설정으로 검사하고 음수는 0으로 정규화한다. 런타임 로더도 누락을 거부하고 음수를 0으로 정규화한다. 정거장 기능이 없는 정의에 비영 범위를 게시하면 거부한다. 초기화 실패 시 설정을 게시하지 않고 공통 Fatal을 기록한다. 자동 재시도는 없다.
 - 범위는 앵커가 속한 청크와 무관하다. `BuildingFootprintUtility.GetEffectiveSize`로 회전한 크기의 긴 변을 기준으로 정사각형을 만든다. 짧은 축의 부족한 셀을 양쪽으로 나누며 홀수로 남는 1셀은 양의 축에 둔다. 실제 점유 footprint와 위치를 수정하지 않는다.
 - 이 정사각형의 양쪽 경계를 `max(0, Range) × GameConstants.ChunkSize`만큼 확장한다. 경계 셀을 포함한다. 좌표·여백·청크 배수의 합산은 long을 사용하며 넓은 영역을 셀별로 열거하지 않는다.
 

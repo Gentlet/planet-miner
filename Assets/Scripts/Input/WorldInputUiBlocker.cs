@@ -222,7 +222,7 @@ public sealed class WorldInputUiBlocker : MonoBehaviour
 
     private static Func<VisualElement, Rect> CreateWorldClipReader()
     {
-        // Unity 6000.4의 계산된 clip getter를 한 번 연결한다. link.xml이 Player stripping을 막는다.
+        // UI Toolkit이 계산한 유효 클리핑 영역을 읽는 비공개 getter를 한 번 연결한다. link.xml이 Player 빌드에서 이 getter를 보존한다.
         PropertyInfo property = typeof(VisualElement).GetProperty("worldClip", BindingFlags.Instance | BindingFlags.NonPublic);
         if (property == null)
         {

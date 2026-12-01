@@ -102,7 +102,7 @@ public struct ResourcePrefabElement : IBufferElementData
 /// <summary>
 /// 역할·목적: 드론 표시 원형 DB를 식별한다. DronePrefabDatabaseAuthoring의 Baker가 단독 참조와 함께 게시한다.
 /// 부착 엔티티: DronePrefab을 가진 별도 DB 엔티티다. 수행자 Entity가 아니다.
-/// 이용: PrefabDatabaseInitializationSystem이 유일성/원형을 검증하고 DroneSpawnUtility가 Ready 이후 읽는다.
+/// 이용: PrefabDatabaseInitializationSystem이 유일성과 원형을 검증한다. 준비 결과는 정거장 출고와 저장 복원의 수행자 생성에 사용한다.
 /// 제거: 준비 이후 불변이며 DB 엔티티/World 수명을 따른다.
 /// </summary>
 public struct DronePrefabDatabase : IComponentData
@@ -112,8 +112,8 @@ public struct DronePrefabDatabase : IComponentData
 /// <summary>
 /// 역할·목적: 활성 드론 생성에 사용할 단일 표시 원형 참조다. 런타임 수행자 상태를 원형에 저장하지 않는다.
 /// 부착 엔티티: DronePrefabDatabase가 있는 DB 엔티티다. Baker가 Dynamic 원형 참조를 게시한다.
-/// 이용: DroneSpawnUtility는 원형을 복제하고 위치·관측·배터리·빈 화물/배정 상태를 EndSimulation ECB에 초기화한다.
-/// 제거: 준비 이후 불변이며 DB 엔티티/World 수명을 따른다. 자동 배차·이동·충전은 후속이다.
+/// 이용: 정거장 출고와 저장 복원에서 원형을 복제한다. DroneSpawnUtility가 위치, 관측, 배터리, 빈 화물과 배정 상태를 호출자의 ECB에 초기화한다.
+/// 수명: 준비 이후 불변이며 DB 엔티티와 World 수명을 따른다. 생성된 수행자의 배차, 이동, 충전은 각 실행 시스템이 맡는다.
 /// </summary>
 public struct DronePrefab : IComponentData
 {

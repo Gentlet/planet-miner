@@ -50,7 +50,7 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
 
     private void SyncAllSpatialIndices()
     {
-        // Owner/격자 변경과 맵 반영 시점을 구분한다. Fence 완료 이후 공간 입력을 검사한다.
+        // 월드 아이템의 생성/삭제와 공간 인덱스 갱신 경계를 구분한다. 각 맵의 Fence 완료 뒤 조회한다.
         _beltSpatialSyncHandle.Update(_world.Unmanaged);
         var beltFence = _world.EntityManager.CreateEntityQuery(typeof(BeltSpatialIndexFence)).GetSingletonRW<BeltSpatialIndexFence>();
         beltFence.ValueRW.State.Complete();
@@ -69,8 +69,9 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
     {
         // [시나리오]
         // (0,0)에 우향 벨트, (1,0)에 1x1 창고(SlotCount=4) 배치.
-        // 벨트 끝(Progress = 0.999f)에 도달한 아이템이 존재할 때 전체 파이프라인 실행:
-        // InputDecision -> Reservation -> StorageApply -> OwnershipApply -> SpatialSync
+        // 벨트 끝(Progress = 0.999f)에 있는 아이템의 입고를 검사한다.
+        // InputDecision과 Reservation 뒤에 StorageApply와 ItemLifecycleApply를 실행한다.
+        // EndBuilding에서 아이템 삭제를 공개한 뒤 공간 인덱스를 갱신한다.
         var belt = CreateBelt(new int2(0, 0), DirectionEnum.Right);
         var storage = CreateStorage(new int2(1, 0), new int2(1, 1), slotCount: 4);
         var item = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.999f, ItemTypeEnum.Iron_Ore);

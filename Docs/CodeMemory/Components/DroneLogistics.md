@@ -13,7 +13,7 @@
 
 2026-10-15 Task 9.1은 [상태 전이·Lifecycle Owner 계약](../../Specifications/DroneLifecycle.md)을 확정했다. 1A~6A의 수납·완충 전/연속 배차·귀환·비상 이동·중단 정산은 후속 수행부가 따라야 할 정책이다. Task 9.1 당시 23개 타입과 관리 계층을 유지했으며 실제 정거장·이동·배터리·충전·수납 Writer나 새 상태 enum을 추가하지 않았다. 이후 Task 9.2의 정거장 기반은 아래 별도 타입/명세로 구분한다. 작업/배정의 기존 상태와 수행자 자체의 후속 개념 상태를 구분한다.
 
-기존 142사례와 기존 통합 4사례는 이전 구조의 별도 실행이며 합산하지 않는다. Task 9.3.1은 생성 초기화, 9.3은 [명시적 출고/정박/수납과 용량](../../Specifications/DroneIdentityAndStationStorage.md), [공통 설정 초기화](../../Specifications/DroneCapacityInitializationPlan.md)를 연결한다. 경로/이동/관측/도착과 최소 비상 귀환은 구현되어 있다. 자동 픽업은 공개 도착 다음 틱 기존 인계 경로를 사용한다. 자동 납품/완료량은 [납품 명세](../../Specifications/DroneDelivery.md)를 따른다. 정상 귀환/정거장 전환과 수요 기반 출고는 [귀환/출고 명세](../../Specifications/DroneReturnAndDispatch.md)를 따른다. 실제 충전은 [충전 계약](../../Specifications/DroneCharging.md)을 따르며 연구 Writer는 후속이다. DropPosition은 실제 위치 원본이 아니다.
+기존 142사례와 기존 통합 4사례는 이전 구조의 별도 실행이며 합산하지 않는다. Task 9.3.1은 생성 초기화, 9.3은 [명시적 출고/정박/수납과 용량](../../Specifications/DroneIdentityAndStationStorage.md), [공통 설정 초기화](#드론-공통-설정-초기화)를 연결한다. 경로/이동/관측/도착과 최소 비상 귀환은 구현되어 있다. 자동 픽업은 공개 도착 다음 틱 기존 인계 경로를 사용한다. 자동 납품/완료량은 [납품 명세](../../Specifications/DroneDelivery.md)를 따른다. 정상 귀환/정거장 전환과 수요 기반 출고는 [귀환/출고 명세](../../Specifications/DroneReturnAndDispatch.md)를 따른다. 실제 충전은 [충전 계약](../../Specifications/DroneCharging.md)을 따르며 연구 Writer는 후속이다. DropPosition은 실제 위치 원본이 아니다.
 
 ```text
 Command / EndCommand: 현장·자재 요구와 취소 반환·삭제 공개
@@ -51,7 +51,7 @@ Construction은 BuildingStateApply 마지막에서 현재 월드 실물의 `Item
 
 ## DroneBatteryState
 
-가용 배터리 CurrentCharge(float)와 이미 충전됐지만 표현 단위 미만인 FractionalCharge(double)를 같은 배터리 원본으로 소유한다. 충전 정산이 FractionalCharge를 누적/게시하고 이동과 역할 전환은 이를 보존한다. 건설 비행과 정상 귀환은 실제 이동 비용을 차감하고 CurrentCharge에 내림해 게시한다. 다음 구간은 버림분 FlightChargeRemainder까지 사용할 수 있다. 충전 정산은 실제 확보한 전력과 기존 잔량을 합산해 다음 표시 단위를 채운다. 최대 배터리와 전력 예산은 복제하지 않는다. DroneSpawnUtility가 호출자의 명시적 최대치로 새 개체를 초기화하고 기존 값은 역할 초기화로 충전하지 않는다. 최대치 설정과 Identity 전환은 Task 9.3에서 연결했고 이동 소비는 9.10에 연결했고 정박 증가량은 DroneChargingExecutionSystem이 반영한다. 생성 초기 구성과 EndSimulation 공개·Ready 전제는 [드론 생성 명세](../../Specifications/DroneCreation.md)를 따른다.
+가용 배터리 CurrentCharge(float)와 이미 충전됐지만 표현 단위 미만인 FractionalCharge(double)를 같은 배터리 원본으로 소유한다. 충전 정산이 FractionalCharge를 누적/게시하고 이동과 역할 전환은 이를 보존한다. 건설 비행과 정상 귀환은 실제 이동 비용을 차감하고 CurrentCharge에 내림해 게시한다. 다음 구간은 버림분 FlightChargeRemainder까지 사용할 수 있다. 충전 정산은 실제 확보한 전력과 기존 잔량을 합산해 다음 표시 단위를 채운다. 최대 배터리와 전력 예산은 복제하지 않는다. DroneSpawnUtility가 호출자의 명시적 최대치로 새 개체를 초기화하고 기존 값은 역할 초기화로 충전하지 않는다. 최대치 설정과 Identity 전환은 Task 9.3에서 연결했고 이동 소비는 9.10에 연결했고 정박 증가량은 DroneChargingExecutionSystem이 반영한다. 생성 초기 구성과 EndSimulation 공개·Ready 전제는 [드론 생성 명세](Prefabs.md#드론-생성과-역할-전환)를 따른다.
 
 ## DroneStationStorage
 
@@ -220,6 +220,14 @@ Task 9.4의 외부 생성/취소 요청이다. Submit은 시뮬레이션 전 메
 - **한계·수명:** 현재 신규 배정과 수집은 빈 적재 수행자만 대상이다. 실제 인계는 한 품목과 이미 배정한 수량 상한을 확인한다. 수행자 자체의 종료 시 적재 반환은 후속이다. 등록된 수행자와 함께 유지하며 타입만 추가한다고 드론이나 버퍼가 생성되지 않는다.
 - **근거:** [정의](../../../Assets/Scripts/Components/DroneLogistics/DroneWorkerComponents.cs), [수행자 검사](../../../Assets/Scripts/Common/DroneSchedulingUtility.cs), [보관 버퍼](../../../Assets/Scripts/Components/Storage/StorageComponents.cs).
 
+## 드론 공통 설정 초기화
+
+`DroneConfigInitializationSystem`은 제품 `Config/DroneConfig`에서 `DroneCapacityState`, `DroneBatteryConfig`, `DroneMovementConfig`, `DroneChargingConfig`를 한 번 준비한다. 사용자 확정 정책 6A의 최초 적재량은 현재 제품 설정에서 3이다. 네 singleton이 전부 존재하고 유효하면 JSON을 다시 읽지 않는다. 일부만 존재하면 기존 상태 전부와 전체 JSON을 검증한 뒤 빠진 singleton만 게시한다. 기존의 유효한 값은 보존한다. 잘못된 값, 중복, 설정 누락 또는 읽기 실패는 공통 Fatal로 처리하고 임의 기본값이나 자동 재시도를 적용하지 않는다.
+
+공통 적재량은 Decision·Reservation·Execution·Publish에서 읽는다. 격리 World에서 적재량이 준비되지 않았거나 0이면 관련 판단은 대기한다. 적재량 연구 연동은 향후 빈 수행자의 새 배정부터 적용하도록 확정했으며, 진행 중 배정·예약·화물은 기존 계약대로 보존한다. 배터리 최대값은 초기 생성·역할 전환·충전의 상한으로 읽고, 실제 이동 소비와 충전량은 각 실행 Writer가 담당한다.
+
+[초기화 코드](../../../Assets/Scripts/Systems/Initialization/DroneConfigInitializationSystem.cs) / [제품 설정](../../../Assets/Resources/Config/DroneConfig.json)
+
 ## DroneCapacityState
 
 - **종류·부착 대상·목적:** 일반 IComponentData. World의 단일 엔티티에 붙는 모든 드론의 공통 최대 적재량 상태다. CarryingCapacity는 한 품목의 최대 실물 개수이며 Storage.SlotCount·품목 MaxStack과 독립적이다. 수행자마다 같은 값을 복제하지 않는다.
@@ -247,8 +255,8 @@ Task 9.4의 외부 생성/취소 요청이다. Submit은 시뮬레이션 전 메
 ## DroneCargoState
 
 - **종류·부착 대상·목적:** 일반 IComponentData. 수행자의 적재 출처 제약이다. Origin은 None/Supply/Recovery/DemolitionRecovery이며 실제 품목과 수량, 취소 화물의 재방출 차단 여부도 이 상태가 소유한다.
-- **현재 Reader:** 신규 배정 검사에서 Origin=None 및 빈 보관 버퍼를 요구한다. 적재가 남은 수행자에게 신규 작업을 중복 배정하지 않는다.
-- **Writer/제약:** DroneSpawnUtility가 Origin=None과 빈 화물 버퍼로 초기화한다. DroneTaskLifecycleApplySystem이 수집 및 확정 환급의 성공 시 원본에 맞는 출처를 설정하고 인계 후 빈 적재이면 None으로 비운다. Recovery는 보관 건물에 넣기 전 현장에 직접 공급할 수 없도록 SupplyConstructionSite에서 Origin=Supply를 요구한다. DemolitionRecovery는 창고로 운반하며 DropCargo를 선택하거나 승인하지 않는다. 상위 작업 종료나 Retargeting만으로 출처를 지우지 않는다. 적재품 목적지 재탐색은 Direct 요청을 사용하고 Flight Decision의 실제 경로/충전 경유 평가 뒤 Movement가 비행한다.
+- **현재 Reader:** 신규 배정은 `DroneCargoState.Origin = None` 및 `Quantity = 0`인 수행자만 대상으로 한다.
+- **Writer/제약:** DroneSpawnUtility가 `DroneCargoState`를 품목 None, 수량 0, 출처 None으로 초기화한다. DroneTaskLifecycleApplySystem이 수집 및 확정 환급의 성공 시 원본에 맞는 출처를 설정하고 인계 후 빈 적재이면 None으로 비운다. Recovery는 보관 건물에 넣기 전 현장에 직접 공급할 수 없도록 SupplyConstructionSite에서 Origin=Supply를 요구한다. DemolitionRecovery는 창고로 운반하며 DropCargo를 선택하거나 승인하지 않는다. 상위 작업 종료나 Retargeting만으로 출처를 지우지 않는다. 적재품 목적지 재탐색은 Direct 요청을 사용하고 Flight Decision의 실제 경로/충전 경유 평가 뒤 Movement가 비행한다.
 - **근거:** [정의](../../../Assets/Scripts/Components/DroneLogistics/DroneWorkerComponents.cs), [빈 수행자 검사](../../../Assets/Scripts/Common/DroneSchedulingUtility.cs), [출처 반영·공급 검사](../../../Assets/Scripts/Systems/Drones/StateApply/DroneTaskLifecycleApplySystem.cs).
 
 ## DroneRouteEvaluationRequest
@@ -286,24 +294,24 @@ Task Decision은 현재 관측과 결과를 한 번 검증한 뒤 같은 호출 
 - **종류·부착 대상·목적:** 일반 IRequestComponent. 외부 수행부 또는 픽업/납품 공통 자동 Producer가 독립 Entity에 게시하는 실물 인계 시도다. 성공 수량은 입력하지 않는다. 자동 납품 신호도 현재 연결되어 있다.
 - **필드·계약:** ReceiptSequence는 World의 접수 순서다. Action은 배정·버전·행동 번호·수행자·행동·대상의 DroneActionIdentity다. WorkerObservationRevision은 관측 버전, WorldPosition은 DropCargo 격자 위치다. CollectFromStorage, RecoverWorldItem, SupplyConstructionSite, StoreCargo, DropCargo를 구분한다.
 - **Producer·접수:** 외부 입력은 시뮬레이션 전, 자동 픽업/납품은 관측 준비/Task Decision 뒤 같은 DroneDecision에서 DroneActionRequestUtility.Submit으로 World 접수 번호와 요청 Entity를 게시한다. 전달된 ReceiptSequence는 발급값으로 덮어쓰며 DroneItemTransferDecision과 실물·슬롯 계획 버퍼도 부착한다. 실물·예약을 바꾸거나 행동 성공을 만들지는 않는다.
-- **Decision·Execution:** DroneItemTransferDecisionSystem은 요청의 초기 자격만 기록한다. Execution의 OrderFirst 인계 계획 시스템은 이번 드론 물류 쓰기 전의 실물 전체 ID·요구량/수량 상한·기존 슬롯 품목/개수를 확정한다. 이번 틱 수집 이후에만 가능한 Supply 신호를 미리 함께 넣으면 Decision 시점의 NextAction 불일치로 거절한다. 공급하려면 다음 틱에 새 행동 신호를 제출해야 한다.
-- **StateApply 검사:** DroneTaskLifecycleApplySystem은 접수 순서로 초기 자격·계획 준비 여부와 공통 TryValidate 검사를 다시 확인한다. 계획 안의 실물만 현재 버퍼·생존·품목·유효 Transfer 소유권·Destroy·현장 footprint로 검사한다. 같은 틱 건물 종료의 입고품·출고 여유는 계획에 포함할 수 있다. 드론 적용 중 새 수집품·새 공간은 추가하지 않는다. 이동/도착과 관측 원본 Writer는 연결되어 있다. 자동 픽업은 도착 공개 다음 틱 실제 도착/배터리 자격을 거쳐 요청한다. 자동 납품도 현재 실제 도착으로 요청하며 도착만으로 인계 성공을 만들지 않는다.
+- **Decision과 Execution:** DroneItemTransferDecisionSystem은 요청의 초기 자격을 기록한다. OrderFirst의 인계 계획은 첫 드론 물류 쓰기 전에 슬롯과 품목, 수량 상한 및 월드 회수 대상 엔티티를 정한다. 이번 틱 수집 이후에만 가능한 Supply 신호를 함께 제출하면 Decision의 NextAction 불일치로 거절한다. 공급하려면 다음 틱에 새 신호를 제출해야 한다.
+- **StateApply 검사:** DroneTaskLifecycleApplySystem은 접수 순서로 자격과 계획 준비를 확인하고 배정, 관측, 품목, 슬롯 수량 또는 월드 대상의 생존/삭제 상태를 다시 검사한다. 현장 행동은 현재 footprint도 확인한다. 계획에는 같은 틱 EndBuilding의 입고량과 출고 여유를 포함할 수 있다. 드론 처리 중 생긴 재고나 공간은 상한에 추가하지 않는다. 자동 픽업과 납품은 도착 공개 다음 틱에 실제 도착과 행동 자격을 확인해 요청한다.
 - **수명·결과 공개:** 처리한 요청과 세 판단/계획 컴포넌트 제거, 같은 엔티티의 DroneItemTransferResult 추가를 EndSimulation에 기록한다. 내부 pending 집합으로 ECB 재생 전 시스템 반복 호출의 중복 적용을 막는다. Lifecycle은 남은 요청 참조가 있는 배정의 삭제를 보류한다. 미소비 결과가 있는 엔티티에 새 요청을 부착해도 기존 결과를 덮어쓰거나 다시 인계하지 않는다.
 - **근거:** [정의](../../../Assets/Scripts/Components/DroneLogistics/DroneActionContracts.cs), [접수·외부 소비 API](../../../Assets/Scripts/Common/DroneActionRequestUtility.cs), [초기 자격](../../../Assets/Scripts/Systems/Drones/Decision/DroneItemTransferDecisionSystem.cs), [계획 준비](../../../Assets/Scripts/Systems/Drones/Execution/DroneItemTransferExecutionSystem.cs), [공통 자격 검사](../../../Assets/Scripts/Common/DroneItemTransferValidationUtility.cs), [인계·결과](../../../Assets/Scripts/Systems/Drones/StateApply/DroneTaskLifecycleApplySystem.cs), [삭제 보류](../../../Assets/Scripts/Systems/Drones/StateApply/DroneTaskLifecycleApplySystem.cs).
 
 | 행동 | 실제 실물·수량 처리 |
 | --- | --- |
-| CollectFromStorage | 계획에 포함된 기존 공급품만 현재 버퍼에서 수행자 버퍼로 옮긴다. 계획 상한·자기 예약·현재 현장 잔여량을 넘지 않으며 건물 종료까지 입고된 공급품은 포함하고 드론 처리 중 추가 실물은 제외한다. 부족분 예약은 해제한다. |
-| RecoverWorldItem | 계획에 포함된 원실물 하나만 현재 월드 소유권과 SiteClearance의 최신 현장 footprint로 재검사한다. 성공하면 수행자에 넣고 DroneRecoveryPending 제거를 기록한다. 출처는 Recovery이며 철거와 연결된 벨트 선회수는 DemolitionRecovery다. |
-| SupplyConstructionSite | 물류 쓰기 전부터 적재되어 계획에 포함된 Origin=Supply 실물만 현장에 넣는다. 실제 도착량을 더하고 해당 예약을 정리한다. 이번 틱 새 수집품은 다음 틱 공급하며 잔여품은 Retargeting으로 보존한다. |
-| StoreCargo | 계획 실물·기존 슬롯 예산 안에서 DroneSchedulingUtility.CanStoreInSlot의 현재 필터·슬롯·MaxStack 조건까지 만족하는 실물만 보관한다. 실제 성공분만 같은 목적지의 공유 예산에 더하고 건물 출고로 열린 공간은 계획에 포함하고 드론 처리 중 새 공간은 추가하지 않는다. 일반 운반은 틱 예산을 사용하며 철거 운반은 수행자별 슬롯 확보량도 함께 검사한다. |
-| DropCargo | 계획 실물만 선택한 DropPosition·요청 위치·현재 관측 셀의 일치와 현장 외부 조건을 확인해 반환한다. 새 현장이 목표를 막으면 Retargeting으로 돌리고 실물을 유지한다. 성공분의 회수 표시/렌더 변경은 EndSimulation에 기록하며 새 아이템/Transfer 요청은 만들지 않는다. |
+| CollectFromStorage | 계획한 `StorageSlotElement` 또는 `ProductSlotElement`의 현재 품목과 수량을 확인하고 공유 출발 예산 내에서 `DroneCargoState`로 인계한다. 공급 작업은 자기 예약량과 현장 잔여량도 제한으로 사용하며 부족분 예약을 해제한다. |
+| RecoverWorldItem | 계획한 원본 한 개의 생존, 품목과 삭제 예정 여부를 다시 확인한다. SiteClearance는 현재 현장 footprint도 확인한다. 성공하면 화물 수량을 늘리고 원본 삭제를 EndSimulation에 기록한다. 일반 회수 출처는 Recovery이며 철거에 연결된 벨트 선회수는 DemolitionRecovery다. |
+| SupplyConstructionSite | 계획에 포함된 `Origin=Supply` 화물에서 계획 상한, 예약과 현재 화물량 안의 수량만 차감한다. 실제 수량을 `DeliveredQuantity`에 더하고 예약을 정산한다. 이번 틱 새 수집품은 다음 틱 공급하며 잔여품은 Retargeting에서 보존한다. |
+| StoreCargo | `ReadSlotFreeQuantity`로 현재 슬롯의 품목, 필터와 공간을 확인한다. 계획 당시 공간에서 선행 입고 성공량을 뺀 예산과 현재 공간을 함께 적용한다. 성공량만 화물에서 차감하고 슬롯에 더한다. 철거 운반은 수행자별 목적지 슬롯 확보량도 검사한다. |
+| DropCargo | 선택한 DropPosition, 요청 위치와 관측 셀이 일치하고 현장 밖일 때 계획 수량 안에서 새 월드 아이템을 생성한다. 생성과 회수 표시는 EndSimulation에 공개한다. 새 현장이 목표를 막으면 Retargeting으로 돌리고 화물을 유지한다. |
 
 ## DroneItemTransferDecision
 
 - **종류·부착 대상·목적:** 일반 IComponentData. 행동 요청 엔티티의 한 틱 인계 자격과 수량 계획이다. 실물·예약·배정 원본을 복제한 상태가 아니라 현재 입력에서 계산한 파생 결과다. Submit이 기본값으로 부착한다.
 - **필드·Writer:** CanExecute는 Decision의 공통 자격 검사 결과, Prepared는 Execution의 계획 확정 여부다. WantedQuantity는 행동이 처리하려던 원래 수량이고 MaximumQuantity는 이번 드론 물류 쓰기 전 입력으로 허용한 상한이다. Decision은 CanExecute만 작성하고 나머지는 초기화하며 Execution이 계획값을 채운다.
-- **Consumer·수명:** StateApply는 CanExecute/Prepared와 현재 자격을 다시 검사하고 MaximumQuantity를 넘지 않게 계획 실물을 처리한다. 자격·상태가 잘못되면 Rejected다. 자격은 유효하지만 기존 재고/공간이 0이면 CanExecute=true/MaximumQuantity=0으로 유지하여 Unavailable 결과와 정상 0개 정산을 적용한다. EndSimulation에 제거한다.
+- **Consumer와 수명:** StateApply는 CanExecute/Prepared와 현재 자격을 다시 검사한다. 계획한 슬롯 또는 월드 대상에서 MaximumQuantity 이내 수량만 처리한다. 자격이나 상태가 잘못되면 Rejected다. 자격은 유효하지만 재고나 공간이 0이면 CanExecute=true/MaximumQuantity=0으로 유지하여 Unavailable 결과와 0개 정산을 적용한다. EndSimulation에 제거한다.
 - **재진입·쓰기 경계:** Prepared가 true이면 같은 Execution 재호출에서 새 재고·공간을 계획에 더하지 않는다. 출발 재고·화물·도착량, 월드 실물, 현장 예약, 배정 및 행동 번호 변경은 StateApply가 수행한다.
 - **근거:** [정의](../../../Assets/Scripts/Components/DroneLogistics/DroneItemTransferDecisions.cs), [입력 부착](../../../Assets/Scripts/Common/DroneActionRequestUtility.cs), [Decision](../../../Assets/Scripts/Systems/Drones/Decision/DroneItemTransferDecisionSystem.cs), [Execution](../../../Assets/Scripts/Systems/Drones/Execution/DroneItemTransferExecutionSystem.cs), [반영·제거](../../../Assets/Scripts/Systems/Drones/StateApply/DroneTaskLifecycleApplySystem.cs).
 
@@ -318,7 +326,7 @@ Task Decision은 현재 관측과 결과를 한 번 검증한 뒤 같은 호출 
 
 - **종류·부착 대상·목적:** IBufferElementData. 보관 행동 요청이 물류 실행 전에 읽은 슬롯의 파생 입력이다. SlotIndex·ItemType·ItemCount를 저장하며 원본 Storage/StorageSlotElement를 대신하거나 보관 공간을 잠그지 않는다. Submit이 빈 버퍼를 부착한다.
 - **Producer·예산:** Execution이 기존 슬롯의 품목·개수와 현재 필터·입력 슬롯·MaxStack에서 가능한 수량을 계산한다. StateApply는 유효한 양수 보관 계획의 목록으로 목적지별 한 틱 공유 예산을 만들고 실제 성공분만 ItemType/ItemCount에 반영한다. 실패한 요청이 공간을 차감하거나 0개 계획이 빈 예산으로 다른 요청을 가로막지 않는다.
-- **최종 검사·수명:** 현재 CanStoreInSlot 검사와 기존 품목/개수 예산을 모두 만족하는 슬롯만 사용한다. 건물 출고로 늘어난 여유는 계획에 포함하되 드론 처리 중 늘어난 여유는 기존 예산에 더하지 않으며 선행 입고로 줄어든 공간은 현재 검사에서 제한한다. 공유 예산은 한 OnUpdate 안에서 사용한다. 철거 운반의 목적지 슬롯 확보는 실제 입고와 중단 시 별도로 정산한다. 요청 버퍼는 EndSimulation에 제거한다.
+- **최종 검사와 수명:** `ReadSlotFreeQuantity`로 읽은 현재 슬롯 공간과 계획 당시 공간에서 선행 입고를 뺀 예산을 함께 적용한다. 건물 출고로 늘어난 여유는 계획에 포함하며 드론 처리 중 생긴 공간은 예산에 더하지 않는다. 공유 예산은 한 OnUpdate 안에서 사용한다. 철거 운반의 목적지 슬롯 확보는 실제 입고와 중단 시 별도로 정산한다. 요청 버퍼는 EndSimulation에 제거한다.
 - **근거:** [정의](../../../Assets/Scripts/Components/DroneLogistics/DroneItemTransferDecisions.cs), [슬롯 입력 계산](../../../Assets/Scripts/Systems/Drones/Execution/DroneItemTransferExecutionSystem.cs), [성공분 공유·반영](../../../Assets/Scripts/Systems/Drones/StateApply/DroneTaskLifecycleApplySystem.cs), [공통 현재 슬롯 검사](../../../Assets/Scripts/Common/DroneSchedulingUtility.cs).
 
 ## DroneActionReceiptSequence

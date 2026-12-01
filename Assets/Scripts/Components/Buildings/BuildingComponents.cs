@@ -56,8 +56,9 @@ public struct IndestructibleBuilding : IComponentData
 /// 부착 엔티티: Command에서 철거가 승인된 완공 건물. 요청 엔티티나 현장에는 붙이지 않는다.
 /// 생성: BuildingDemolitionCommandSystem이 EndCommand에 부착한다. 드론 확인 전까지 대상과 중단을 보존한다.
 /// 이용: 입고·생산·출고·벨트/라우팅 Decision과 드론 판단/검증이 읽어 실행 후보를 막는다.
-/// Building Lifecycle은 연결 root의 공개된 실행 요청이 있어야 반환/환급/삭제를 기록한다.
-/// 제거: 취소는 Command가 다음 EndCommand에 해제하고 실행 완료는 EndBuilding에서 건물과 함께 삭제한다. BuildingType이 소실된 경우에는 상태만 제거하는 방어 경로가 있다.
+/// BuildingLifecycleApplySystem은 연결된 작업의 공개 실행 요청을 검사하고 철거와 환급 결과를 기록한다.
+/// BuildingIdentity가 소실된 미확정 철거 작업은 드론 판단에서 종료 후보가 된다.
+/// 제거: 미확정 연결 작업이 소실되거나 종료되면 Command가 EndCommand에 승인 상태를 해제한다. 철거 완료 시에는 EndBuilding에서 건물과 함께 삭제한다.
 /// </summary>
 public struct PendingBuildingDemolition : IComponentData
 {

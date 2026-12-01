@@ -44,7 +44,7 @@ foreach (Entity handle in requests)
 
 네트워크 범위 밖이나 보관 공간 부족은 기존 작업 대기/재평가를 사용한다. 수행자의 현재 위치 네트워크, 같은 망의 대상/보관처, 실제 전체 경로와 기존 비공급 생성 순번 선택을 유지한다. 보관 드론의 수요 기반 출고도 기존 작업 자격을 소비한다.
 
-작업/경로/배정과 요청 결과는 EndSimulation에 공개하고 다음 틱부터 사용한다. 실제 공개 도착 뒤 기존 자동 픽업/납품과 ItemOwnershipApplySystem만 실물을 옮긴다. 회수 출처는 Recovery이며 공사 현장에 직접 공급하는 품목으로 전용하지 않는다.
+작업/경로/배정과 요청 결과는 EndSimulation에 공개하고 다음 틱부터 사용한다. 공개 도착 뒤 자동 픽업/납품 요청을 접수한다. DroneTaskLifecycleApplySystem은 픽업에 성공한 바닥 실물의 삭제와 화물 수량 증가를 처리하며, 납품 성공량을 수납 측에 반영한다. 회수 출처는 Recovery이며 공사 현장에 직접 공급하는 품목으로 전용하지 않는다.
 
 회수 root는 현재 실물이 유효하고 최초 자동 사유가 유효하거나 승인된 명시 의도의 일반 바닥 자격이 유효하면 계속 진행한다. 현장 취소로 SiteClearance 근거가 사라져도 HasExplicitRecoveryIntent가 있는 같은 실물은 일반 바닥 회수를 계속하며 root/생성 순번을 새로 만들지 않는다. 명시 의도가 없는 자동 단독 현장 정리는 종전처럼 현장 취소 뒤 종료한다. 드론 방출과 기존 철거 표시 입력의 자동 자격도 유지한다.
 
@@ -54,7 +54,7 @@ foreach (Entity handle in requests)
 
 ## 후속 범위와 검증
 
-실제 클릭/드래그 입력은 Task 10B.2, 작업 표시/UI는 Task 10B.4에 남긴다. 정거장 철거 재배치는 [정거장 철거 계약](DroneStationDemolition.md), 공사 취소 통합의 범위와 실행 근거는 [통합 검증 명세](DroneIntegrationValidation.md)를 따른다. 수동 우선순위/일시 중단/재개와 전체 바닥 자동 회수는 추가하지 않는다.
+클릭/드래그 입력과 작업 표시는 [월드 건설 입력](WorldConstructionInput.md) 및 [작업 표시](ResearchAndTaskPresentation.md)에 연결한다. 정거장 철거 재배치는 [정거장 철거 계약](DroneStationDemolition.md), 공사 취소 통합의 범위와 실행 근거는 [드론 통합 검증 이력](../Development/V2DomainVerificationHistory.md#드론-통합-검증)를 따른다. 수동 우선순위/일시 중단/재개와 전체 바닥 자동 회수는 이 기능의 범위에서 제외한다.
 
 기존 DroneTaskRequestTests에 일회 선택/경계/중복 remap/벨트와 무효 실물 제외/접수 소진/취소 재요청/소유권과 소멸 정리를 추가했다. DroneDeliveryTests는 실제 경로/이동/공개 도착/인계를 사용해 네트워크와 공간 대기 뒤 같은 실물의 보관 및 픽업 전 새 벨트 입력의 거부를 검사한다. 네트워크 범위는 fixture 입력이며 Play Mode/Player/성능/전체 Burst AOT의 증거와 구분한다.
 

@@ -2,15 +2,15 @@
 
 ## 프로젝트 개요
 
-`planet miner`는 격자 기반 2D 채굴·공장 시뮬레이션 Unity 프로젝트다. 현재 소스는 Architecture V2로 전환 중이며, Unity Entities의 unmanaged 컴포넌트와 `ISystem`/Burst Job을 중심으로 구성한다. 설정 로드 일부와 시스템 그룹, 개발용 검증에는 managed 시스템을 사용한다.
+`planet miner`는 격자 기반 2D 채굴·공장 시뮬레이션 Unity 프로젝트다. 현재 소스는 Architecture V2 기반이며, Unity Entities의 unmanaged 컴포넌트와 `ISystem`/Burst Job을 중심으로 구성한다. 설정 로드 일부와 시스템 그룹, 개발용 검증에는 managed 시스템을 사용한다.
 
 이 지도는 2026-09-28에 작성하고 2026-10-06 건물·드론 도메인 분리까지 현재 소스 계약을 갱신했다. 현재 구현 범위는 아이템 수명주기, 벨트·저장·채굴·제작·분배/합류, 청크 자원 생성과 바닥 선택, 프리팹 DB 베이킹, 건물 배치 검증·공사 현장 생성·자재 요구 관리·현장 취소·완공 건물 직접 스폰과 드론 작업 생성·배정·현장 공급 예약이다. 기존 공사 자재 운송/수령/예약 처리는 제거했으며 새 드론의 행동 신호 기반 실물 인계·도착량·예약 정산을 연결했다. 드론 경로 평가/이동/관측/도착과 최소 비상 귀환을 구현했으며 자동 픽업은 [픽업 계약](Docs/Specifications/DronePickup.md)에 연결했으며 자동 납품/완료량은 [납품 계약](Docs/Specifications/DroneDelivery.md)에 연결했다. 정상 귀환/정거장 전환과 수요 기반 출고는 [귀환/출고 계약](Docs/Specifications/DroneReturnAndDispatch.md)을 따르며 실제 전력 충전은 [충전 계약](Docs/Specifications/DroneCharging.md)을 따른다.
 
-`Assets/Scenes/V2 Test Scene.unity`를 빌드와 평소 Editor 편집의 공통 진입 장면으로 사용한다. 전역 `ProjectSettings/EditorBuildSettings.asset`와 활성 Windows 빌드 프로필의 장면 목록은 모두 이 메인 장면 하나를 활성화한다. 메인 장면은 `Assets/Scenes/V2 Test Scene/sub.unity`를 자동 로드하며, 이 SubScene에 건물·아이템·자원 프리팹 DB Authoring이 있다. 메인 카메라는 생성 완료 청크의 바닥 메시를 표시한다. `V2FloorBiomePreview`는 기본 비활성 진단 표시로 유지한다. Editor에서는 이 메인 장면을 열어 작업하고 Play Mode Start Scene도 이 장면으로 지정한다. 이 시작 장면 지정은 Editor별 로컬 설정이므로 다른 Editor에서도 같은 기준을 적용한다. SampleScene 계열은 레거시 참고로 남아 있으며 현재 빌드 진입이 아니다.
+`Assets/Scenes/V2 Test Scene.unity`를 빌드와 Editor 편집의 공통 진입 장면으로 사용한다. 전역 `ProjectSettings/EditorBuildSettings.asset`와 Windows 빌드 프로필에서 이 장면 하나를 활성화한다. 메인 장면은 `Assets/Scenes/V2 Test Scene/sub.unity`를 자동 로드하며, SubScene에 건물·아이템·자원·드론 프리팹 DB Authoring이 있다. 메인 카메라는 생성 완료 청크의 바닥 메시를 표시하고, `V2FloorBiomePreview`는 기본 비활성 진단으로 둔다. Editor에서는 이 메인 장면을 열어 작업하고 Play Mode Start Scene에도 지정한다. 시작 장면 지정은 Editor별 로컬 설정이다.
 
 V2 메인 장면의 시작 화면은 초기 청크 접수, 주 시설/초기 지급 접수, GameSimulationGroup을 보류한다. `새 게임`은 기존 초기화를 시작하고, `불러오기`는 월드/생산/연구/공사와 진행 중인 드론 배정/화물/예약/철거를 별도 World에 복원해 검증 뒤 공개한다. 수동 저장 범위, 호환 형식과 단일 슬롯 교체 계약은 [게임 저장과 시작 진입](Docs/Specifications/GameSaveAndStartup.md)을 따른다.
 
-2026-09-29 F-037 기록은 공사 완료의 건물 생성/제작기 연결 당시 검증 범위다. 현재 Task 9.22의 주 시설·초기 지급 부트스트랩은 [부트스트랩 명세](Docs/Specifications/GameBootstrap.md)를 따른다. 연구 재료/전력 진행과 최소 완료/내부 자동 회수는 [연구 계약](Docs/CodeMemory/Components/Research.md)을 따른다. 연구 완료 보상/실제 해금/네 속도 보너스를 연결했으며 연구/작업 표시와 건물 정보/설정/영역별 운반 UI는 저장 V2 장면의 Editor Play 결과로 완료를 기록했다. Task 10C.1의 [기능 대응표와 증거 대조](Docs/architecture%20v2%20plan/V2%20Porting%20Evidence%20and%20Acceptance.md)에 실제 V2 저장 장면/Baker/제품 시작/입력 및 표시의 Task 10C.2 확인 항목을 연결했다. 입력/카메라 공통 기반의 현재 범위는 아래 월드 입력 절을 따른다. enum·요청 필드·프리팹·JSON·계획이 존재하는 것과 제품 흐름에서 이를 사용하는 것은 구분한다.
+2026-09-29 F-037 기록은 공사 완료의 건물 생성/제작기 연결 당시 검증 범위다. 현재 Task 9.22의 주 시설·초기 지급 부트스트랩은 [부트스트랩 명세](Docs/Specifications/GameBootstrap.md)를 따른다. 연구 재료/전력 진행과 최소 완료/내부 자동 회수는 [연구 계약](Docs/CodeMemory/Components/Research.md)을 따른다. 연구 완료 보상/실제 해금/네 속도 보너스를 연결했으며 연구/작업 표시와 건물 정보/설정/영역별 운반 UI는 저장 V2 장면의 Editor Play 결과로 완료를 기록했다. 전환 당시의 [기능 대응과 검증 이력](Docs/architecture%20v2%20plan/V2%20Transition%20History.md#저장-장면에서-확인한-시나리오)에 실제 V2 저장 장면/Baker/제품 시작/입력 및 표시의 Task 10C.2 확인 항목을 연결했다. 입력/카메라 공통 기반의 현재 범위는 아래 월드 입력 절을 따른다. enum·요청 필드·프리팹·JSON·계획이 존재하는 것과 제품 흐름에서 이를 사용하는 것은 구분한다.
 
 현재 사용자 지시와 검증한 소스를 기억·문서보다 우선한다. `.agents/` 및 `Docs/architecture v2 plan/`의 계획은 설계 배경으로 참고하고, 현재 동작은 컴포넌트, 쿼리, 업데이트 순서, 실제 호출 관계로 확인한다. 코드 확인 결과와 실제 실행으로 검증한 결과를 구분해 보고한다.
 
@@ -124,7 +124,7 @@ DroneTaskCandidateDecisionElement는 Decision이 매 틱 Clear하고 다시 만�
 
 2026-10-15 Task 9.1은 [드론 상태 전이·Lifecycle Owner 계약](Docs/Specifications/DroneLifecycle.md)을 문서로 확정했다. 작업·배정·예약·화물은 기존 소유자를 유지하고, 수행자 자체 상태·배터리·관측의 후속 Writer와 공개 경계를 구분한다. 1A~6A의 엄격한 수납 자격, 충전 경유의 완충 전/연속 배차, 정상/비상 귀환과 실제 중단 시 예약 해제·화물 보존을 적용한다. 이 계약 완료는 실제 정거장·이동·충전 구현이나 새 실행 검증의 완료가 아니다. 슬롯 수·충전 수치·적재량 초기화의 남은 결정은 해당 후속 Task에서 다룬다.
 
-[공통 적재량 초기화 계약](Docs/Specifications/DroneCapacityInitializationPlan.md)은 2026-10-22 사용자 확정 6A(설정값 3/공통 Fatal/유효한 기존 singleton 보존)를 따른다. Task 9.3의 DroneConfigInitializationSystem이 carryingCapacity와 최대 배터리를 한 번 게시한다. 개발 마일스톤 Phase7 등의 숫자는 런타임 그룹 개수를 뜻하지 않는다.
+[공통 적재량 초기화 계약](Docs/CodeMemory/Components/DroneLogistics.md#드론-공통-설정-초기화)은 2026-10-22 사용자 확정 6A(설정값 3/공통 Fatal/유효한 기존 singleton 보존)를 따른다. Task 9.3의 DroneConfigInitializationSystem이 carryingCapacity와 최대 배터리를 한 번 게시한다. 개발 마일스톤 Phase7 등의 숫자는 런타임 그룹 개수를 뜻하지 않는다.
 2026-10-22 Task 9.2는 [정거장 네트워크 명세](Docs/Specifications/DroneStationNetwork.md)를 따른다. 공통 건물 생성은 주 시설·정거장에 역할/결정/공개 연결을 부착한다. BuildingConfig의 종류·티어별 단일 DroneStation.RangeInChunks와 회전 footprint 긴 변으로 정사각형 활동 영역을 계산한다. 음수 Range는 0, 홀수 여백은 양의 축에 1셀을 더 두며 long 합산을 사용한다. 무전력 참가·공유 셀 연결·PlacementStamp 대표 Entity를 적용한다. DroneDecision의 이번 틱 결과를 DroneStationNetworkApplySystem이 EndSimulation에 공개한다. DroneStationSpatialSyncSystem은 공개 연결/건물 원본으로 맵을 재구축하고 같은 singleton의 Fence를 완료한 뒤 재할당/해제한다. 작업 망 필터는 현재 틱 NetworkDecision을 사용한다. 수용량은 기존 정거장 보관 계약을 따른다. 정상 귀환/정거장 전환은 귀환/출고 계약에 연결했고 실제 충전은 충전 계약에 연결했고 철거 시 전원분 전용 수납 공간 확보와 실제 재배치는 [정거장 철거 계약](Docs/Specifications/DroneStationDemolition.md)을 따른다.
 
 ## 핵심 데이터와 변경 규칙
@@ -149,7 +149,7 @@ DroneTaskCandidateDecisionElement는 Decision이 매 틱 Clear하고 다시 만�
 
 주 시설의 자동 생성/시작 지급은 [부트스트랩 계약](Docs/Specifications/GameBootstrap.md)을 따른다. GameBootstrapInitializationSystem은 설정/DB Ready 뒤 요청만 접수하고 GameBootstrapApplySystem이 단일 Burst Job으로 시작 충돌/전체 슬롯을 검사한다. 공통 건물 생성과 주 시설 슬롯 수량/World 완료 기록은 같은 EndBuilding에 공개한다. 기록 없는 기존 주 시설/공간 부족은 보존과 공통 Fatal이며 자원은 유지한다. 부트스트랩은 전력망/충전/활성 수행자 상태를 직접 작성하지 않고 기존 다음 틱 참여/수요 기반 출고를 재사용한다. 같은 EndBuilding에 실제 주 시설을 만들 완공 후보도 검사하며, ConstructionCompletionUtility의 실제 자재/바닥 차단 판정을 완공 소유자와 공유한다.
 
-실제 GameSimulation 계층을 사용하는 자동 통합 검증의 구성/실행 근거/한계는 [통합 검증 명세](Docs/Specifications/DroneIntegrationValidation.md)를 따른다. `DroneFullPipelineTests`는 제품 시스템만 기본 등록/정렬하여 실제 경로/이동/인계/석탄 전력/충전과 최종 Synchronization을 실행한다. 설정/초기 실물은 통제된 입력이며 장면/Baker/제품 시작 흐름이나 Play/Player 검증이 아니다. 기존 관측/경로/행동 입력 fixture의 과거 실행 기록과 구분한다.
+실제 GameSimulation 계층을 사용하는 자동 통합 검증의 구성/실행 근거/한계는 [드론 통합 검증 이력](Docs/Development/V2DomainVerificationHistory.md#드론-통합-검증)를 따른다. `DroneFullPipelineTests`는 제품 시스템만 기본 등록/정렬하여 실제 경로/이동/인계/석탄 전력/충전과 최종 Synchronization을 실행한다. 설정/초기 실물은 통제된 입력이며 장면/Baker/제품 시작 흐름이나 Play/Player 검증이 아니다. 기존 관측/경로/행동 입력 fixture의 과거 실행 기록과 구분한다.
 
 정거장 철거는 [정거장 철거 계약](Docs/Specifications/DroneStationDemolition.md)의 준비/전원 수량 예약/실제 이관을 거친다. Command의 PreparingStationDemolition은 기존 충전/작업을 보존하며 새 드론 유입/배차를 차단한다. Relocation Decision의 전원 자격과 이동/기존 Station 요청, 단일 Burst Reservation의 전원 수량 매칭, Execution의 실제 출발 관측, Relocation Apply의 이전 결과/취소 정산을 사용한다. 순서상 그 뒤 Station Lifecycle Apply가 실제 수납과 해당 예약 해제를 같은 EndSimulation에 기록한다. Actor Marker가 있는 개체의 이동 의도는 전용 Decision만 쓰고 실물/정박/배터리/이동 Writer는 기존 소유자를 유지한다. Station 소실로 남은 재배치 정박은 기존 Station Lifecycle이 요청 유무와 관계없이 EndSimulation에 해제하고 전용 Decision이 공개 뒤 비행을 재개한다. 충전 경유는 보관 슬롯과 분리한다. 최종 목적지는 전용 슬롯의 스택 최대치에서 재고와 기존 예약을 뺀 여유를 사용한다. 한 멤버가 드론 한 개분을 확보하며 실제 Dock과 Store는 각자의 자격을 공개 원본에서 재검사한다. 전원 수납 실적과 원본의 보관/정박/예약/미정산 Actor가 모두 정리된 실제 드론 확인에만 Pending/ExecutionConfirmed를 EndSimulation 기록하며 다음 EndBuilding에서 삭제한다. 일반 작업의 망 필터는 유지하고 정거장 마무리 철거에만 망 간 대상 접근을 허용한다.
 
@@ -213,7 +213,7 @@ DroneTaskCandidateDecisionElement는 Decision이 매 틱 Clear하고 다시 만�
 - 입력 Entity 목록은 ToEntityListAsync와 deferred array로 전달한다. 검증 Job은 필요한 RO Lookup만 직접 받고 소비는 별도 RW Job이 소유한다. 공통 PowerReadContext와 반복 소비자/발전기·선택 검증 Job은 제거했다. EndPower는 소유자의 체인 완료/오류 인계 후 공통 Fatal과 ECB를 공개한다. 소유자는 OnDestroy에서 마지막 접근 완료 후 scratch를 Dispose한다. ECS 의존성·ECB Producer 등록은 별도로 유지한다.
 - 예산 Reservation은 호출별 로컬 Ready로 준비·대표·배분 수치 검사를 전달한다. 미준비 계획·수요나 무효 대표로 검증이 조기 반환하면 후속 배분·예약 게시를 생략하고 Ready 해제 핸들도 소유자에 등록한다. 공급 결과 초기화는 Preparation의 단독 책임이며 Power Decision에서 반복하지 않는다.
 
-2026-10-15 검수 보완은 선택 전신주 삭제/토폴로지 제거·미준비 계획/수요의 회귀 6사례를 추가하고 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드·최신 runtime/Editor DLL과 관련 선택 EditMode 112/112(실패·생략·불확정 0)을 확인했다. 이전 170/170과 별도 실행이며 대상·한계는 [전력 명세](Docs/Specifications/PowerGrid.md#검수-지적-보완-2026-10-15)를 따른다.
+2026-10-15 검수 보완은 선택 전신주 삭제/토폴로지 제거·미준비 계획/수요의 회귀 6사례를 추가하고 Unity 컴파일 completed/failed false/errors 없음/compilationFailed false·Editor ready/비컴파일/비리로드·최신 runtime/Editor DLL과 관련 선택 EditMode 112/112(실패·생략·불확정 0)을 확인했다. 이전 170/170과 별도 실행이며 대상·한계는 [전력 명세](Docs/Development/V2DomainVerificationHistory.md#검수-지적-보완-2026-10-15)를 따른다.
 
 - 전력 설정은 게시 전에 검증하고 필수 구성은 공통 생성이 부착한다. 위치·방향·footprint·선택·수요·배정은 Power 내부의 지정 Writer 이후 바뀌지 않는다. 후속 단계는 그 계약을 신뢰하며 같은 틱 원본/계획을 재대조하지 않는다. 이전 공개 망의 유지권 검사는 Topology Reservation에 한 번, 실제 소비할 석탄·잔량/수량/한도 검사는 Execution에 한 번 남긴다. 소비/망 적용의 준비 누락 차단, 일반 소유 버퍼의 개발용 불변식 검사, Fatal 중단 범위와 해제/ECB 핸들 등록은 유지한다. 자세한 Writer 표는 [전력 명세](Docs/Specifications/PowerGrid.md#writer와-검사-경계-2026-10-15)를 따른다.
 
@@ -225,24 +225,31 @@ DroneTaskCandidateDecisionElement는 Decision이 매 틱 Clear하고 다시 만�
 - Storage.SlotCount와 품목별 MaxStack은 별도 제한이다. 출고는 낮은 슬롯 번호부터이며 생산품은 슬롯 0을 먼저 사용한다.
 - `BuildingInputSlotElement`는 슬롯별 허용 품목을 정하고 버퍼 길이는 `Storage.SlotCount`와 같다. Crafter는 생성 시 0슬롯/빈 Whitelist로 시작하며, 레시피 변경 시 `BuildingInputSlotUtility`로 품목별 요구량을 합산하여 `ceil(요구량/MaxStack)`개의 전용 슬롯을 구성한다. 입고 예약은 해당 품목 슬롯만 사용한다. 버퍼가 없는 일반 창고에는 이 전용 슬롯 규칙을 적용하지 않는다.
 - 건물 보관 Apply는 승인된 벨트 실물을 소비하거나 새 출고 실물을 생성한다. 재고와 구조 변경은 EndBuilding 경계에서 드론에 공개한다. 완충 수행자의 수납과 재고 출고는 EndSimulation에 확정한다.
-- 2026-10-04 철거 승인 상태·동작 정지 정책: 기존 F-004의 같은 틱 입고 후 건물 위치 반환·정상 출고 진행을 앞단 입고/출고 차단으로 대체했다. Command가 보관 실물의 이전 Transfer를 비활성화하고 이후 후보 생성도 막는다. Ownership Apply와 Building Lifecycle의 상대 순서는 추가하지 않는다. 유효한 Destroy는 기존 소유 버퍼 선행 제거 및 반환 제외 계약을 유지한다.
+- 2026-10-04 당시 개별 실물 보관 구조의 철거 승인 기록. 기존 F-004의 같은 틱 입고 후 건물 위치 반환·정상 출고 진행을 앞단 입고/출고 차단으로 대체했다. Command가 보관 실물의 이전 Transfer를 비활성화하고 이후 후보 생성도 막는다. Ownership Apply와 Building Lifecycle의 상대 순서는 추가하지 않는다. 유효한 Destroy는 기존 소유 버퍼 선행 제거 및 반환 제외 계약을 유지한다.
 - 공사 운송의 예약과 인계 결과는 드론 Lifecycle이 관리한다. 현장 도착 수량은 DeliveredQuantity가 소유하며 완공과 취소가 이를 읽는다. [건설 명세](Docs/Specifications/ConstructionAndDroneSupply.md)
 - 월드 아이템 생성은 공통 ItemLifecycleUtility를 사용한다. 벨트 입고 성공 실물은 EndBuilding, 월드 회수 성공 실물은 EndSimulation에서 삭제한다.
-- 일반 Spawn·생산물 생성의 프리팹 초기화는 `Common/ItemLifecycleUtility.SpawnPrefabItem`을 공유한다. 호출자가 DB 조회·실패 정책·버퍼 등록·ECB 시점을 소유하며, 유틸리티는 런타임 구성만 같은 ECB에 기록한다. 공사 취소 반환과 건물 철거의 수량 인계는 각 소유 경계를 따른다.
-- `ProductResult`는 Execution이 기록하고 Item Lifecycle이 소비하는 임시 생산 결과 버퍼다. 생산량 `Count`는 실제 아이템 엔티티 수로 변환된다. 생산물의 슬롯 0은 주생산품이고 후속 슬롯은 부산물에 사용한다.
-- 2026-10-12 F-006 A 정책: 치명적 오류로 중단된 월드는 계속 사용하지 않고 종료/새 월드 시작을 전제로 하며, 예상 밖 Item 프리팹 누락/Null로 만들지 못한 결과도 마지막 `ProductResult.Clear`에서 소비한다. 유효한 결과의 생성·소유권·Product 버퍼 등록은 EndBuilding ECB 기록이고 정상 Playback 뒤에 실물로 확정된다. 부분 생성의 성공분을 취소하지 않고 미생성 기록은 남기지 않으며 선소비 재료/광물 보상·현재 틱 rollback·자동 복구/재시도·중단 월드 재개는 제공하지 않는다. Fatal은 다음 틱부터 게임 그룹을 차단하며 앱 종료/World 폐기 기능을 추가한 것은 아니다. 승인 철거의 의도적 폐기와 공사 완료 실패의 현장/보관 자재 보존은 기존 별도 계약을 유지한다. 제품 코드 변경과 새 컴파일·테스트·Play Mode·실패 주입 없이 정책 문서화로 완료했으며 조건부 실패의 발생/재현과 일반 Playback 예외 처리를 검증했다고 확대하지 않는다.
+- 월드 아이템의 직접 Spawn, 벨트 출고와 드론 방출 등 별도 엔티티가 필요한 처리는 `ItemLifecycleUtility.SpawnPrefabItem`을 사용한다. 호출자가 프리팹 조회, 실패 정책과 ECB 공개 시점을 소유한다. 공사 취소 반환과 철거 환급 인계는 각 도메인 명세를 따른다.
+- Execution이 `ProductResult`를 기록하면 Building StateApply의 `ProductResultApplyJob`이 `Count`를 생산품 슬롯의 수량에 합산한다. 슬롯 0은 주생산품, 이후 슬롯은 부산물이다. 정상 반영 뒤 결과를 소비하며 EndBuilding 뒤 드론과 다음 건물 틱에서 새 수량을 읽는다. 아이템 결과만 처리할 때 슬롯 합산에 실패하면 Fatal을 기록하고 결과 버퍼는 소비한다. 유체와 아이템을 함께 처리할 때 사전 수용량 검증이 실패하면 Fatal을 기록하고 반영 예정 결과와 슬롯 수량을 보존한다. [생산 계약](Docs/CodeMemory/Components/Production.md#productresult) / [유체 이송](Docs/Specifications/FluidLogistics.md#이송-페이즈-계약)
+- 2026-10-12 F-006은 개별 생산품 엔티티를 생성하던 당시의 실패 정책 기록이다. Fatal로 중단된 World의 자동 복구나 재개, 현재 틱 전체 롤백을 보장하지 않는다는 정책은 유지된다. 현재 생산과 아이템의 반영 및 소비는 위 수량 보관 계약을 따른다.
 - `BeltMovementState`는 enableable 실제 이동 상태, `BeltMovementDecision`은 일반 컴포넌트인 프레임 이동 계획이다. 그 밖의 입출고·채굴·제작·라우팅 결정에는 enable 상태가 처리 대상 여부를 나타낸다. 컴포넌트 존재와 활성 상태를 구분하고, `IgnoreComponentEnabledState` 쿼리는 의도한 범위를 확인한다.
-- 일회성 요청은 처리 후 엔티티 삭제, enableable 요청은 비활성화, 임시 결과 버퍼는 Clear로 소비한다. 준비 대기 중인 청크 요청처럼 재시도가 필요한 데이터는 소비 조건이 충족될 때까지 유지한다. 프레임 결정과 `IRequestComponent`를 혼동하지 않는다.
+- 프레임 결정과 `IRequestComponent`는 별도 계약이다. 요청 소비와 결과 엔티티의 수명은 [요청 게시와 소비](#요청-게시와-소비)를 따른다.
 - `GameConstants`가 아이템 간격, 간격에서 파생한 타일 수용량과 벨트 속도 상한, 저장 슬롯 상한, 시뮬레이션 delta time 상한과 월드 광맥 반경/초기 청크 크기의 지원 상한을 제공한다. 벨트 수용량과 속도 상한을 별도 고정 숫자로 정하지 않으며 각 시스템에 숫자 규칙을 복제하지 않는다.
+
+### 요청 게시와 소비
+
+- 일회성 요청은 지정 소비자가 성공, 최종 거부 또는 Pending 인계를 확정할 때 소비한다. 인계한 원본과 Pending을 동시에 진행하지 않는다. 정상적인 재시도 대기는 계약의 조건이 충족될 때까지 유지한다.
+- 결과를 남기지 않는 일회성 요청은 처리 경계에서 엔티티를 삭제할 수 있다. 연구 선택처럼 같은 엔티티에 결과를 게시하는 요청은 처리 시스템이 요청 컴포넌트를 제거하고 결과를 기록한다. 결과 소비자가 결과를 읽은 뒤 엔티티를 삭제한다. Enableable 요청은 비활성화하고, 임시 버퍼는 지정 소비자가 제거하거나 Clear한다. 접수 순서와 중복 처리 단위는 Producer와 Consumer의 요청 계약으로 정한다.
+- ECB 기록은 Playback 이후 보인다. 값과 구조 변경을 같은 ECB에 기록할 때는 재생 순서와 실제 소비자를 확인한다. 요청의 승인·거부 결과는 해당 계약의 공개 경계에 기록한다. 실물 변경의 성공량과 완료는 실제 적용 및 정산이 성립한 경계에서 기록하고 지정 소비자가 읽는다.
+- 요청 설명은 역할, Producer, Consumer, 생성·공개, 소비·순서, 대기·인계·반영, 결과·중복·복구, 검증 안전망 중 해당되는 내용을 기록한다. 검증은 실제 그룹과 ECB 경계를 사용하고 직접 호출 테스트와 제품 실행을 구분한다.
 
 ### 베이킹·프리팹
 
-- Baker는 프리팹 참조와 정적 식별 데이터를 제공하고, 생성 시스템이 위치·소유권·진행도·요청의 런타임 상태를 초기화한다. `ItemAuthoring`은 `ItemIdentity`를 베이킹한다. 건물·아이템·자원 DB는 각각 별도 엔티티와 버퍼를 사용한다.
+- Baker는 프리팹 참조와 정적 식별 데이터를 제공하고, 생성 시스템이 위치·소유권·진행도·요청의 런타임 상태를 초기화한다. `ItemAuthoring`은 `ItemIdentity`를 베이킹한다. 건물·아이템·자원 DB는 각각 별도 엔티티와 버퍼를 사용한다. 드론 DB는 같은 엔티티에 태그와 단일 참조를 둔다.
 - 프리팹 DB 부재 fallback은 건물·아이템 생성에서 제거했다. 테스트도 명시적인 ECS 프리팹 DB를 구성한다. 설정값 기본값 fallback과는 별개다.
 - `PrefabDatabaseInitializationSystem`은 Initialization 마지막에 요청된 SubScene 로딩을 기다린 뒤 건물·아이템·자원 DB의 유일성, 등록 타입·중복·필수 항목, 엔티티 생존·Prefab·LocalTransform, 아이템 ItemIdentity 일치를 검증한다. 건물은 Config에 게시된 각 BuildingId의 프리팹을 한 번씩 요구하고 설정 없는 등록도 거절한다. 아이템은 None을 제외한 종류, 자원은 활성 생성 설정의 품목이 필수다. 실패하면 오류를 기록하고 시작을 차단하며 자동 재시도하지 않는다.
 - `GameSimulationGroup`은 프리팹 DB와 필수 설정의 게시 데이터가 준비되고 `SimulationFatalError`가 없을 때만 실행한다. `PrefabDatabaseReady` 자체는 설정 준비를 뜻하지 않는다. DB는 검증 후 월드 수명 동안 불변이다. Spawn 중 DB/항목 누락은 ECB로 중단 오류를 게시하여 다음 틱을 차단한다. 현재 틱 전체 rollback은 보장하지 않는다. 공사 완료는 공통 Spawn의 non-Null 결과 이후에만 자재·현장 삭제를 기록한다. Null이면 현장과 보관 자재를 보존한다. 직접 생성 요청 소비·생산 결과 Clear·환급 실패 정책의 별도 보상은 이번 변경 범위가 아니다.
 
-2026-10-22 Task 9.3.1은 [드론 생성 명세](Docs/Specifications/DroneCreation.md)를 따른다. DronePrefabDatabaseAuthoring이 V2 SubScene에 단일 Dynamic 원형 참조를 게시하며 공통 준비 검증은 건물·아이템·자원·드론 4종 DB를 요구한다. 원형에는 런타임 수행자/배터리/아이템 상태를 베이킹하지 않는다. DroneSpawnUtility는 Ready 이후 EndSimulation ECB에 새 Entity 또는 기존 루트의 초기 구성을 기록하고 표시 원형의 회전·scale·PostTransformMatrix를 보존한다. 초기 관측은 Revision 1/CanAcceptTask=false, 배정/화물은 비어 있으며 배터리는 호출자가 명시한 최대치로 최초 초기화하고 기존 값은 유지한다. 이 생성 API는 설정/Identity/보관 관계를 직접 소유하지 않으며 아래 Task 9.3의 별도 소유자가 연결한다. 자동 생성/배차·실제 이동/충전은 추가하지 않았다.
+드론 DB는 V2 SubScene에 단일 Dynamic 원형을 게시한다. 공통 준비 검증은 건물·아이템·자원·드론 DB 4종을 요구한다. 원형 검증과 수행자 초기 상태, EndSimulation에 공개하는 정거장 출고, 별도 후보 World의 저장 복원은 [드론 생성과 역할 전환](Docs/CodeMemory/Components/Prefabs.md#드론-생성과-역할-전환)을 따른다.
 
 ### 드론 Identity/정거장 보관
 
@@ -290,7 +297,7 @@ WorldInputController는 GetSettings/GetRebindableBindings/TryApplySettings로 �
 | `Assets/Resources/Config/FluidConfig.json` | `FluidConfigInitializationSystem`이 유체 ID/종류와 배관 최대 범위를 검증해 `FluidConfig` 및 `FluidDefinitionElement`를 게시한다. 건물/레시피 초기화에서 이 정의를 참조한다. |
 | `Assets/Resources/Config/WorldGenerationConfig.json` | `WorldGenerationConfigLoadSystem` / `WorldGenerationConfigLoader` → 자원 설정과 `FloorGenerationSettings`, `FloorBiomeElement`, `FloorVariantElement`를 같은 엔티티에 게시한다. 자원·바닥·Sprite 참조 검증 실패 시 부분 게시하지 않는다. |
 | `Assets/Resources/Config/DroneConfig.json` | `DroneConfigInitializationSystem` → 공통 `DroneCapacityState`와 읽기 전용 `DroneBatteryConfig`/`DroneMovementConfig`/`DroneChargingConfig`. 명시적 양수 적재량과 유한 양수 최대 배터리/속도/비상 속도/거리 소비를 원자적으로 검증/게시하고 유효한 기존 상태는 보존한다. 오류/중복은 공통 Fatal이며 충전 속도/드론당 전력도 명시적 유한 양수로 검증한다. |
-| `Assets/Resources/Config/StartingItemConfig.json` | `StartingItemConfigInitializationSystem` / `StartingItemConfigLoader` → `StartingItemConfig`와 품목/양수 개수 버퍼. 명시적 빈 배열을 허용하고 무효/중복/누락은 공통 Fatal이다. 정의만 게시하며 실제 지급은 후속 부트스트랩이 담당한다. [시작 아이템 계약](Docs/Specifications/StartingItems.md)을 따른다. |
+| `Assets/Resources/Config/StartingItemConfig.json` | `StartingItemConfigInitializationSystem` / `StartingItemConfigLoader` → `StartingItemConfig`와 품목/양수 개수 버퍼. 명시적 빈 배열을 허용하고 무효/중복/누락은 공통 Fatal이다. 정의만 게시하며 실제 지급은 후속 부트스트랩이 담당한다. [시작 아이템 계약](Docs/Specifications/GameBootstrap.md#시작-아이템-설정)을 따른다. |
 | `Assets/Resources/Config/ResearchConfig.json` | `ResearchConfigInitializationSystem` / `ResearchConfigLoader` → 건물/품목/레시피 뒤 검증한 읽기 전용 연구 정의/선행/재료/보상/초기 레시피 버퍼와 빈 전역 연구 상태를 한 번 게시한다. 건물 초기 해금/RequiredResearch는 기존 BuildingConfig를 재사용하며 중복 초기 목록은 거부한다. 사전 등록 원본은 보존하고 실패는 즉시 공통 Fatal이다. [연구 데이터 계약](Docs/CodeMemory/Components/Research.md)을 따른다. |
 
 위 설정 JSON 9개의 원본은 Unity 프로젝트 밖 `TableBuilder/Tables/`의 XML이다. [TableBuilder](../TableBuilder/README.md)의 `--all` 실행은 각 XML 스키마와 값 범위, 중복, 설정 간 참조를 검증한 뒤 Unity 로더 형식으로 각각 생성한다. Unity 초기화에서는 바닥 Sprite 리소스와 ECS 레지스트리 참조도 확인한다.
@@ -409,18 +416,17 @@ WorldInputController는 GetSettings/GetRebindableBindings/TryApplySettings로 �
 | --- | --- |
 | [ECS 컴포넌트 색인](Docs/CodeMemory/Components/README.md) | 컴포넌트별 목적·부착 엔티티·생성·Reader/Writer·단계·소비와 종료를 추적하는 현재 소스 기반 문서. 정적 분석과 실행 검증을 구분한다. |
 | [건설 현장과 드론 자재 공급 명세](Docs/Specifications/ConstructionAndDroneSupply.md) | 확정한 건설·공급·회수·예약 규칙과 2026-10-05 phase 책임 분리. 기획 전체 및 실제 드론 운송의 구현 완료를 뜻하지 않는다. |
-| [V2 코드 지도](<Docs/architecture v2 plan/CodeMemory/README.md>), [C# 파일 색인](<Docs/architecture v2 plan/CodeMemory/CSharpFileIndex.md>) | 2026-10-06 도메인 그룹·현재 주요 파일 경로에 맞춘 탐색 보조. 날짜가 붙은 과거 실행 기록은 당시 범위이며 현재 검증으로 합산하지 않는다. 전체 파일의 개별 내용 재감사 목록은 아니다. |
-| [V2 계획](<Docs/architecture v2 plan/Architecture V2 Plan_0.2.md>), [구현 작업 목록](<Docs/architecture v2 plan/Architecture V2 Tasks.md>) | 설계 의도와 후속 작업. 체크 표시를 실행 증거나 현재 전체 구현으로 간주하지 않는다. |
-| [Command/Event 규약](<Docs/architecture v2 plan/Architecture V2 Command Event Standard.md>) | 요청·결정·이벤트의 설계 배경. 현재 Producer/Consumer와 소비 시점을 함께 확인한다. |
-| [Authoring/Prefab 규약](<Docs/architecture v2 plan/Architecture V2 Authoring Prefab Contract.md>) | 베이킹/스폰 책임 분리. 프리팹 누락 정책은 위 현재 코드의 도메인별 동작을 우선한다. |
+| [C# 파일 색인](<Docs/architecture v2 plan/CodeMemory/CSharpFileIndex.md>) | 현재 주요 타입과 시스템 파일을 찾는 탐색 자료. |
+| [V2 전환 이력](<Docs/architecture v2 plan/V2 Transition History.md>) | 완료 기준과 이식 제외·보류 및 당시 검증 기록의 연결. |
+| [프리팹 계약](Docs/CodeMemory/Components/Prefabs.md#베이킹과-런타임-구성) | 베이킹과 런타임 Spawn의 책임 및 DB 준비. |
 | [연구건물 명세](Docs/Specifications/ResearchBuilding.md) | 확정된 연구 게임 규칙/보상/구현된 UI와 남은 실제 조작 확인/임시 밸런스를 구분한다. 실제 실행 근거는 연구 컴포넌트 계약과 해당 테스트 기록을 따른다. |
 
-CodeMemory 최상위의 레거시 문서 8개는 정리했다. 현재 계약은 컴포넌트 문서에, 미이식 게임 동작과 상충하는 과거 규칙은 구현 작업 목록의 해당 Task에 보존한다. 레거시 동작의 이관은 현재 V2의 확정 계약 변경이나 구현 승인이 아니며, 관련 영역을 실제로 변경할 때 필요한 절만 갱신한다.
+미이식 동작과 보류 정책은 [V2 전환 이력](<Docs/architecture v2 plan/V2 Transition History.md#이식-범위와-후속-항목>)에서 현행 도메인 명세로 연결한다. 과거 구현을 참고해 제품 동작을 바꾸려면 사용자 결정과 현재 실행 계약을 확인한다.
 
 ## 기획 불명확성 및 확인
 
 - 기능 구현에 필요한 기획이 부족하거나 선택지에 따라 게임 동작 또는 설계가 달라지는 경우 임의로 결정하지 않는다.
-- 구현 전에 현재 코드, 이 문서, 위 적용 범위에 맞는 V2 설계/코드 지도와 명세에서 의도와 기존 규칙을 확인한다. 미이식 동작은 구현 작업 목록의 해당 Task에 보존한 레거시 검토 항목을 추가로 확인한다.
+- 구현 전에 현재 코드, 이 문서 및 적용 도메인 명세를 확인한다. 미이식 동작은 V2 전환 이력과 현행 기획을 함께 확인한다.
 - 위 자료에서도 의도를 확인할 수 없으면 구현을 진행하지 말고, 동작이나 설계를 결정하는 선택지를 사용자에게 질문하여 확인받는다.
 - 명확하게 정의되지 않은 게임 규칙이나 동작을 새로 추가하지 않는다.
 - 기존 규칙 안에서 판단할 수 있는 일반적인 코드 구현 세부사항은 사용자에게 묻지 않고 진행하되, 기존 동작과 책임 경계를 유지한다.

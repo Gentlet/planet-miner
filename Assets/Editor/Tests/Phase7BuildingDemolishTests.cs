@@ -33,7 +33,8 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
 
     private void RunDemolishPhase()
     {
-        // Command/EndCommand 승인과 동작 중단 뒤 Lifecycle/EndStateApply가 반환·환급·삭제를 반영한다.
+        // Command에서 철거를 승인하고 EndCommand에서 동작 중단을 공개한다.
+        // 테스트가 철거 실행 요청을 준비하면 BuildingLifecycleApplySystem이 철거와 환급 결과를 기록하고 EndBuilding이 공개한다.
         RunDemolitionCommandPhase();
         ConfirmedBuildingDemolitionTestSystem.ConfirmApproved(_entityManager);
         Simulation.UpdateAndComplete(_lifecycleApplySystem);
@@ -428,8 +429,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
     public void Test13_EndCommandECB_Playback_ImmediateAvailabilityForDownstreamPhases()
     {
         Entities.PrepareBuildingConfiguration(TestBuildingIds.Storage);
-        // 시나리오: Phase 1 CommandGroup에서 배치 요청을 수행하면,
-        // EndCommandEntityCommandBufferSystem에 의해 동일 프레임 Phase 2 진입 전에 물리적 ConstructionSite가 즉시 실체화됨.
+        // CommandGroup의 배치 처리와 EndCommand 재생만으로 같은 틱의 다음 그룹이 공사 현장을 조회할 수 있게 한다.
         var commandGroup = _world.GetOrCreateSystemManaged<CommandGroup>();
         var placementCommand = _world.GetOrCreateSystem<BuildingPlacementCommandSystem>();
         var endCommandEcb = _world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>();
@@ -453,10 +453,10 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         commandGroup.Update();
 
         // 검증:
-        // 1. 요청 엔티티는 Phase 1 끝에서 이미 파괴됨
+        // EndCommand 재생 뒤 배치 요청이 제거됐는지 확인한다.
         Assert.IsFalse(_entityManager.Exists(reqEntity), "배치 요청 엔티티는 CommandGroup 끝에서 파괴되어야 함");
 
-        // 2. ConstructionSite 엔티티가 월드에 물리적으로 이미 실체화되어 존재함 (동일 프레임 Phase 2~4에서 즉시 접근 가능)
+        // EndCommand에서 공개한 ConstructionSite의 위치를 직접 조회한다.
         var siteQuery = _entityManager.CreateEntityQuery(typeof(ConstructionSite), typeof(GridPosition));
         Assert.AreEqual(1, siteQuery.CalculateEntityCount(), "CommandGroup 종료 직후 동일 프레임에 ConstructionSite가 실체화되어야 함");
         var siteEntity = siteQuery.GetSingletonEntity();

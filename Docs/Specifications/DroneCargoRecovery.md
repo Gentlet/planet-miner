@@ -33,7 +33,7 @@ DropCargo의 Target은 Entity.Null이며 건물 수령점 검사 대신 의도�
 
 기존 사용자 취소의 동일 키 자동 생성 차단은 유지한다. 취소한 월드 회수 화물이 다시 방출되면 새 Entity에 자동 생성 차단을 등록하며 유효한 명시 생성이 이를 해제한다.
 
-일반 건물 직접 철거는 철거 계약을 따른다. 일반 바닥의 명시 단일/일회 범위 회수는 [월드 회수 계약](DroneWorldItemRecovery.md)을 따른다. 정거장 철거는 [정거장 철거 계약](DroneStationDemolition.md)을 따른다. 공사 취소 통합의 범위와 실행 근거는 [통합 검증 명세](DroneIntegrationValidation.md)를 따른다.
+일반 건물 직접 철거는 철거 계약을 따른다. 일반 바닥의 명시 단일/일회 범위 회수는 [월드 회수 계약](DroneWorldItemRecovery.md)을 따른다. 정거장 철거는 [정거장 철거 계약](DroneStationDemolition.md)을 따른다. 공사 취소 통합의 범위와 실행 근거는 [드론 통합 검증 이력](../Development/V2DomainVerificationHistory.md#드론-통합-검증)를 따른다.
 
 ## 검증
 

@@ -23,7 +23,7 @@ PrefabDatabaseInitializationSystem은 Config의 모든 건물 ID에 정확히 �
 2. EndCommand에서 ConstructionSite에 승인된 TargetBuildingId와 현장 상태를 기록하고 요구 자재를 게시한다.
 3. BuildingStateApply 마지막의 완공은 현장 ID로 정의와 프리팹을 찾아 공통 SpawnBuilding으로 만든다. 실패하면 현장/도착 자재를 보존한다. 성공한 새 완공 건물의 BuildingIdentity와 기능별 컴포넌트를 EndBuilding에서 확정한다. 복사 도구는 현장 또는 완공 건물의 ID를 가져간다.
 4. 직접 SpawnBuildingRequest도 BuildingId를 전달한다. (0,0) 크기만 생략이며 해당 정의의 크기를 사용한다. ID에 해당하는 정의나 프리팹이 없으면 생성하지 않고 기존 실패 경계를 따른다.
-5. 철거 환급은 완공 건물의 BuildingId와 일치하는 비용 행만 사용한다. 기존 보관/생산 실물 반환은 유지한다.
+5. 철거 환급은 완공 건물의 BuildingId와 일치하는 비용 행을 사용한다. 철거 승인 뒤 연결된 반출/회수로 보관 및 생산품의 슬롯 수량을 먼저 비운다. EndBuilding에서 확정한 건설비 환급 수량은 같은 틱에 드론 화물로 인계한다. [철거 계약](DroneDemolition.md#반환환급실패)
 6. BuildingSpatialSyncSystem은 BuildingInfo에 엔티티와 원점, 방향, 완공 건물의 BuildingId를 기록한다. 크기/방향은 기존 footprint 계산과 Fence를 따른다. 기존 벨트와 요청의 ID와 원점이 일치하고 회전할 공간이 유효할 때 방향을 변경한다.
 
 완공 건물과 공사 현장의 미리보기는 Up(+Y) 기준의 표시 메시를 건물 `Direction`에 맞춰 회전한다. `Apply Table Textures`가 머티리얼에 연결한 `_BaseMap` 텍스처의 높이 / 너비를 건물 DB Baker가 `BuildingPrefabElement`에 저장한다. 자동 표시 변환은 단위 Quad의 로컬 X를 기본 footprint의 너비에 맞추고 Y는 너비에 저장한 비율을 곱한다. 텍스처 비율을 얻을 수 없으면 기본 footprint의 높이를 사용한다. 이미지 크기는 투명 여백을 포함해 계산한다. 회전 후 월드 X 너비가 점유 너비를 초과하면 두 축을 같은 배율로 줄인다. 이렇게 계산한 기본 메시를 점유 중앙에 놓고, 점유 높이를 넘으면 하단을 점유 영역 하단에 맞춘다.
@@ -34,7 +34,7 @@ PrefabDatabaseInitializationSystem은 Config의 모든 건물 ID에 정확히 �
 
 ## 전력 설정 통합 (2026-10-12 Task 8.1)
 
-사용자는 기존 PowerConfig.json의 전신주 범위·발전량·소비량·석탄 연료 설정을 BuildingConfig.json으로 통합하기로 확정했다. 건물별 전력 능력은 이 문서의 종류·Tier 정의에 연결하며 다른 티어의 값으로 보충하지 않는다. 전신주의 공급 범위와 연결 범위는 각각 단일 스칼라 셀 반경 range를 사용하여 중심 ± range의 경계 포함 정사각형으로 조회·표시하고 X/Y별 설정은 제거할 대상이다. 서로 다른 Tier/range의 전신주도 둘 중 한쪽 연결 범위에 상대 중심이 포함되면 연결한다(OR).
+전신주 범위·발전량·소비량·석탄 연료는 제품 BuildingDefinitions의 각 BuildingId에 정의한다. 건물의 전력 능력은 해당 정의를 사용하며 다른 티어의 값으로 보충하지 않는다. 전신주의 공급 범위와 연결 범위는 각각 단일 스칼라 셀 반경 range를 사용한다. 조회와 표시는 중심 ± range의 경계를 포함하는 정사각형을 사용한다. 서로 다른 Tier/range의 전신주도 둘 중 한쪽 연결 범위에 상대 중심이 포함되면 연결한다(OR).
 
 연료함은 Features/PowerGeneration/FuelStorage의 slots를 사용한다. 각 허용 연료는 자신의 energyPerItem과 ItemConfig의 MaxStack을 사용한다. 기존 석탄 발전기는 1슬롯이며 석탄 한 개당 에너지는 600이다.
 

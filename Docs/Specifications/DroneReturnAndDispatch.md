@@ -4,9 +4,9 @@
 
 2026-10-30 확정한 1A/2A를 적용한다. 1A는 정상 귀환 중에도 현재 위치에서 실행 가능한 작업이 생기면 귀환을 중단하고 재배차하는 규칙이다. 적재품이 있으면 기존 적재품 재배정을 우선한다. 배터리 0의 비상 귀환과 기존 배정의 계획된 충전 경유는 이 신규 배차 대상으로 바꾸지 않는다.
 
-2A는 보관된 드론 아이템을 남은 실행 가능 작업 수요에 맞춰 자동 출고하는 규칙이다. 정거장 입고 자체는 활성화의 근거가 아니다. 출고는 기존 Activate 요청과 동일 Entity 전환을 사용하고 EndSimulation 공개 뒤 다음 틱의 기존 배차 절차에 참여한다. 출고 요청만으로 작업 배정이나 실제 운반 성공을 만들지 않는다.
+2A는 실행 가능한 작업의 잔여 수요에 맞춰 정거장에 수납된 드론 재고를 자동 출고하는 규칙이다. 정거장 입고 자체는 활성화의 근거가 아니다. `ActivateStored`는 전용 슬롯의 수량을 차감하고 새 수행자를 생성한다. 수행자는 EndSimulation 공개 뒤 다음 틱의 배차 절차에 참여한다. 출고 요청만으로 작업을 배정하거나 운반 성공을 기록하지 않는다.
 
-정상 귀환, 기존 비상 귀환의 정거장 접속, 자동 Dock/Store와 정박 해제, 수요 기반 Activate를 연결한다. 실제 전력 충전/배터리 증가량 정산은 [충전 계약](DroneCharging.md), 정거장 철거의 전체 드론 재배치는 [정거장 철거 계약](DroneStationDemolition.md)을 따른다. 자동 화물 방출은 [화물 복구 계약](DroneCargoRecovery.md), 사용자 진행 중 취소는 [취소/실패 계약](DroneTaskCancellation.md)에 연결되어 있다.
+정상 귀환, 비상 귀환의 정거장 접속, 자동 Dock/Store, 수요에 따른 정박 해제(`Activate`)와 재고 출고(`ActivateStored`)를 연결한다. 실제 전력 충전/배터리 증가량 정산은 [충전 계약](DroneCharging.md), 정거장 철거의 전체 드론 재배치는 [정거장 철거 계약](DroneStationDemolition.md)을 따른다. 자동 화물 방출은 [화물 복구 계약](DroneCargoRecovery.md), 사용자 진행 중 취소는 [취소/실패 계약](DroneTaskCancellation.md)에 연결되어 있다.
 
 ## 귀환과 재배차
 
@@ -46,7 +46,7 @@ DroneStationAutomationDecisionSystem은 Task Decision 뒤, Station Lifecycle Dec
 
 정박 드론과 보관 드론은 같은 정거장 Decision 호출에서 창고 후보 목록도 공유한다. 공급원이나 보관처가 필요한 작업이 처음 나타나면 기존 창고 자격을 통과한 대상의 회전 footprint를 읽고, 현재 망의 영역과 일부라도 겹치는 후보를 원래 창고 쿼리 순서로 모은다. 한 창고가 여러 망과 겹치면 각 망의 후보가 되고, 재고와 보관 공간은 작업별로 확인한다.
 
-같은 호출의 수요 계획은 작업별 출고 수요, 대상별 목표점, 창고/품목별 월드 실물 한 개의 수용 여부를 공유한다. 후보를 고를 때는 준비한 수요에서 같은 호출에 이미 선택한 출고량을 차감한다. 비행 평가는 출발점/수집점/목적지 좌표, 충전량, 수집 경유 여부가 같은 입력끼리 한 번 실행한다. 출고 후보 순서와 각 후보의 정거장/작업은 원래 계획을 따르며, Reservation은 실제 수요와 슬롯을 중재한다. 회수품을 실제 보관할 수 있는 수량은 인계 시 확인한다.
+같은 호출의 수요 계획은 작업별 출고 수요, 대상별 목표점, 창고/품목별 월드 실물 한 개의 수용 여부를 공유한다. 후보를 고를 때는 준비한 수요에서 같은 호출에 이미 선택한 출고량을 차감한다. 출발점, 목적지, 충전량, 수집 경유 여부, 건설 현장 도착 후 복귀 전력 필요 여부가 같아야 비행 평가를 공유한다. 수집을 경유하는 경우 수집점도 일치해야 한다. 출고 후보 순서와 각 후보의 정거장/작업은 원래 계획을 따르며, Reservation은 실제 수요와 슬롯을 중재한다. 회수품을 실제 보관할 수 있는 수량은 인계 시 확인한다.
 
 DroneStationActivationReservationSystem은 Task Reservation 뒤 단일 Burst Job으로 실제 승인 및 진행 중 확보를 제외한 잔여 수요를 계산한다. 철거 환급 출고는 앞선 슬롯 중재로 전량 수납이 막힌 작업도 제외한다. [철거 계약](DroneDemolition.md)을 따른다. 초과 출고 후보는 기존 정거장 결정의 거부 결과로 남기고 실제 작업 목표량을 미리 확보하지 않는다. 활성 수행자가 해당 작업의 새 경로 평가를 요청한 경우 그 작업의 출고를 보류해 미평가를 수요 공백으로 취급하지 않는다. 정상 작업 배정/확보는 출고 공개 뒤 기존 Task Reservation이 담당한다.
 
@@ -64,7 +64,7 @@ DroneAutomaticStationRequest는 자동 요청 Entity에만 붙는다. DemandTask
 | DroneDecision | Flight Decision이 기존 경로와 정상 귀환 fallback 의도를 준비한다. Task Decision이 후보를 작성한 뒤 DroneStationAutomationDecisionSystem은 자동 정거장 요청을 준비한다. 출고 경로 평가는 병렬 Burst Job을 사용하고 접수는 기존 Submit이 소유한다. |
 | DroneReservation | Task Reservation의 실제 선택 뒤 DroneReturnReservationSystem이 정상 귀환과 작업/미평가 경로/이미 접수된 요청을 중재하여 DroneReturnReservationElement에 차단된 귀환만 기록한다. DroneStationActivationReservationSystem은 실제 작업 승인/진행 확보를 제외한 잔여 수요만 자동 출고 대상으로 남긴다. Station Lifecycle Reservation은 뒤에서 기존 요청/슬롯 경합을 처리한다. |
 | DroneExecution | Movement Execution만 정상 귀환/비상 귀환의 실제 위치/거리 소비/활동/이동 상태를 작성한다. |
-| DroneStateApply / EndSimulation | 기존 Station Lifecycle이 동일 Entity의 정박/수납/출고와 결과를 기록하고 EndSimulation이 공개한다. |
+| DroneStateApply / EndSimulation | Station Lifecycle은 정박과 정박 해제에서 같은 엔티티를 유지한다. `Store`는 전용 슬롯의 수량을 늘리고 활성 수행자를 제거한다. `ActivateStored`는 수량을 차감하고 새 수행자를 생성한다. 전환과 결과는 EndSimulation에 공개한다. |
 
 DroneReturnReservationElement는 기존 task candidates singleton의 이번 틱 scratch 버퍼다. GetOrCreateCandidates가 최초 부착하고 Return Reservation의 단일 Burst Job이 매 틱 Clear/작성한다. Worker와 PreserveArrival만 전달하며 Flight Decision의 출력을 덮어쓰지 않는다. Movement Execution은 접수된 정거장/행동 요청 때문에 차단된 경우 현재 이동 상태와 위치를 보존하고 요청의 최종 적용까지 멈춘다. 배정 또는 미평가 경로 대기로 차단되면 이동 목적지를 정리하고 Idle로 위치를 유지한다. 새 공유 Persistent 캐시나 영속 슬롯 예약은 없다.
 

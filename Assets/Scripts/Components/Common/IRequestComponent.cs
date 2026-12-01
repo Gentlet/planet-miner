@@ -11,10 +11,10 @@ public interface IRequestComponent : IComponentData
 }
 
 /// <summary>
-/// 역할·목적: 기존 대상에 미리 준비한 요청을 enable 상태로 발행·소비하는 마커다.
-/// 부착 엔티티: 인터페이스 자체는 부착하지 않는다. DestroyItemRequest 등 구현 컴포넌트가 아이템에 붙는다.
-/// 생성·이용: 초기화가 요청 컴포넌트를 비활성으로 준비하고 Producer가 활성화한다. ItemLifecycleApplySystem(StateApply)이 활성 요청을 처리한다.
-/// 제거: Transfer는 컴포넌트를 유지한 채 비활성화하고 Destroy는 실물 엔티티를 EndBuilding에 삭제한다. 토글과 구조 삭제를 구분한다.
+/// 역할/목적: 기존 대상에 미리 준비하고 활성 상태로 발행하는 요청을 구분한다.
+/// DestroyItemRequest는 월드 아이템에 비활성으로 부착한다. 삭제를 요청하는 Producer가 활성화하면
+/// ItemLifecycleApplySystem이 실물 엔티티 삭제를 EndBuilding ECB에 기록한다.
+/// 별도 엔티티에 붙는 SpawnItemRequest는 요청 처리 후 해당 요청 엔티티를 EndBuilding에서 삭제한다.
 /// </summary>
 public interface IEnableableRequest : IRequestComponent, IEnableableComponent
 {

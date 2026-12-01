@@ -8,8 +8,8 @@ using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
-/// 역할·목적: Editor/Development Build에서 Synchronization 마지막에 아이템·벨트·보관 수량·자원 및 미소비 요청/결정의 정합성을 검사한다.
-/// 입력·생성자: 여섯 phase가 반영한 ECS 원본과 SpatialSyncSystem의 공간 인덱스. 직접 맵 조회 전 네 Fence를 완료한다.
+/// 역할/목적: Editor/Development Build에서 Synchronization 마지막에 아이템/벨트/보관 수량/자원과 활성 삭제 요청 및 미소비 결정의 정합성을 검사한다.
+/// 입력: EndSimulation 재생 이후 ECS 원본과 Synchronization이 최신 원본으로 재구축한 공간 인덱스. 벨트/아이템/건물/자원 맵 조회 전 각 Fence를 완료한다.
 /// 출력·소유권: 위반 누적 수와 세션별 진단 파일을 기록하며 일시정지는 플레이 중에만 요청한다. 도메인 상태를 복구하거나 요청을 대신 소비하지 않는다.
 /// 이용·정리: 개발자/테스트가 로그와 누적 수를 확인한다. 검사 주기는 프레임 간격으로 조정하며 임시 검사용 컨테이너는 검사 뒤 해제한다.
 /// 가시화: 최종 EndSimulation 재생과 공간 Writer 완료 뒤의 상태만 검사한다. 진단 순번은 누적 위반 수 초기화와 별도로 유지하며 ECB 기록은 없다.
@@ -114,7 +114,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
         // 월드 실물과 공간 인덱스의 양방향 정합성.
         ValidateItemAndSpatialInvariants(itemSpatialIndex);
 
-        // 정상 소비돼야 하는 일반 이전/삭제 요청의 잔류 검사. 여기서 대신 소비하지 않는다.
+        // EndBuilding 이후에도 남은 활성 아이템 삭제 요청을 검사한다.
         ValidateRequestLifecycleInvariants();
 
         // 벨트 이동 계획 소비와 위치/간격 검사.
@@ -198,11 +198,10 @@ public partial class WorldInvariantValidationSystem : SystemBase
     }
 
     /// <summary>
-    /// 프레임 종료 시점(SynchronizationGroup)에 소비되지 않고 잔류한 1회성 Request 컴포넌트를 감시.
+    /// BuildingStateApply에서 소비하여 EndBuilding에 삭제를 공개해야 하는 활성 DestroyItemRequest가 남았는지 확인한다.
     /// </summary>
     private void ValidateRequestLifecycleInvariants()
     {
-        // 2. DestroyItemRequest 잔류 감시 (StateApplyGroup에서 처리 및 엔티티가 파괴되었어야 함)
         foreach (var (_, entity) in 
                  SystemAPI.Query<RefRO<DestroyItemRequest>>()
                           .WithEntityAccess())

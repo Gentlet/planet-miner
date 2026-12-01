@@ -26,21 +26,21 @@
 
 ## ItemPrefabDatabase
 
-- **목적·종류:** 아이템 프리팹 매핑 엔티티를 찾는 필드 없는 `IComponentData` 태그다. 실제 아이템의 품목·소유권 상태는 이 태그가 아니라 개별 아이템 컴포넌트에 있다.
+- **목적과 종류:** 아이템 프리팹 매핑 엔티티를 찾는 필드 없는 `IComponentData` 태그다. 런타임 실물의 품목은 `ItemIdentity`가, 보관 수량은 각 슬롯과 화물의 수량 컴포넌트가 보관한다.
 - **부착·생성:** `ItemPrefabDatabaseAuthoring.ItemPrefabDatabaseBaker`가 Authoring 엔티티에 태그와 `ItemPrefabElement` 버퍼를 함께 만든다. Inspector 목록 또는 `Resources/Prefabs/Item` 자동 탐색을 사용한다. Inspector 목록 채우기와 자동 베이킹은 같은 품목 이름 해석 함수를 사용한다.
-- **Reader·단계:** Initialization의 `PrefabDatabaseInitializationSystem`이 DB와 버퍼의 유일성·동일 엔티티 부착을 검사한다. StateApply의 `ItemLifecycleApplySystem`과 `BuildingLifecycleApplySystem`은 `ItemPrefabDatabase + ItemPrefabElement` 쿼리로 DB를 얻는다.
-- **처리 경로:** Item Lifecycle은 일반 Spawn 요청 및 생산 결과에, Building Lifecycle은 철거 비용 환급용 새 아이템에 DB를 사용한다. 기존 실물을 월드로 반환하는 취소·철거 경로는 신규 프리팹 생성과 구분한다.
+- **Reader와 단계:** Initialization의 `PrefabDatabaseInitializationSystem`이 DB와 버퍼의 유일성 및 동일 엔티티 부착을 검사한다. 직접 월드 생성, 벨트 출고, 공사 취소 반환과 드론 화물 방출이 이 DB의 원형을 사용한다.
+- **수량 처리:** 생산 결과는 `ProductSlotElement`에 합산한다. 직접 보관/생산품 슬롯 요청도 슬롯 수량을 바꾼다. 건물 철거는 확정 환급 수량을 게시하고 드론이 그 수량을 화물로 인계한다.
 - **생명주기·경계:** 매 스폰 후 태그를 유지한다. 검증 이후 불변 DB 계약이며 제품 코드의 재게시·전용 파괴·변경 Writer는 없다. DB가 없어도 대체 아이템을 만드는 경로는 없다.
-- **소스:** [정의](../../../Assets/Scripts/Components/Prefabs/PrefabDatabaseComponents.cs), [Baker](../../../Assets/Scripts/Authoring/ItemPrefabDatabaseAuthoring.cs), [검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs), [생산·일반 생성](../../../Assets/Scripts/Systems/Items/StateApply/ItemLifecycleApplySystem.cs), [환급 생성](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingLifecycleApplySystem.cs).
+- **소스:** [정의](../../../Assets/Scripts/Components/Prefabs/PrefabDatabaseComponents.cs) / [Baker](../../../Assets/Scripts/Authoring/ItemPrefabDatabaseAuthoring.cs) / [검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs) / [직접 생성과 생산 수량 반영](../../../Assets/Scripts/Systems/Items/StateApply/ItemLifecycleApplySystem.cs) / [철거 환급 계약](../../Specifications/DroneDemolition.md#반환환급실패)
 
 ## ItemPrefabElement
 
 - **목적·필드:** `ItemTypeEnum Type`과 `Entity Prefab`의 매핑을 가진 `IBufferElementData`다. 내부 버퍼 용량 힌트는 16이고 Item DB 엔티티에 부착된다.
 - **생성·초기화:** Item DB Baker가 Inspector/Resources 목록에서 None과 null GameObject를 제외하고 Dynamic 엔티티 참조를 기록한다. 제품 런타임에서는 이를 다시 채우지 않는다.
 - **Reader·검증:** 초기 검증은 None·미정의 enum·중복을 거부하고 None을 제외한 모든 아이템 종류를 요구한다. 프리팹의 생존·`Prefab`·`LocalTransform`뿐 아니라 `ItemIdentity` 존재와 품목 일치도 확인한다.
-- **처리·단계:** StateApply의 Item Lifecycle은 생산/Spawn 품목을, Building Lifecycle은 환급 품목을 `PrefabLookupUtility`로 찾는다. `ItemLifecycleUtility.SpawnPrefabItem`은 격자 위치와 소유권으로 초기 표시 위치를 계산하고 런타임 초기화를 EndBuilding ECB에 기록한다. 소유 버퍼 등록과 요청/결과 소비는 각 호출자가 담당한다.
-- **실패·생명주기:** 항목 누락 시 Fatal을 기록한다. 생산 결과는 Clear되고 직접 Spawn 요청은 소비되며 환급 항목은 건너뛴다. DB 버퍼는 소비하지 않고 다음 생성에 재사용한다. 검증 후 갱신·전용 삭제 경로는 없고 ECS가 메모리를 정리한다.
-- **소스:** [정의](../../../Assets/Scripts/Components/Prefabs/PrefabDatabaseComponents.cs), [Baker](../../../Assets/Scripts/Authoring/ItemPrefabDatabaseAuthoring.cs), [검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs), [Item Lifecycle](../../../Assets/Scripts/Systems/Items/StateApply/ItemLifecycleApplySystem.cs), [환급](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingLifecycleApplySystem.cs), [공통 초기화](../../../Assets/Scripts/Common/ItemLifecycleUtility.cs).
+- **처리와 공개:** 실제 실물 생성이 필요한 호출자가 `PrefabLookupUtility`로 해당 품목의 원형을 찾는다. `ItemLifecycleUtility.SpawnPrefabItem`은 품목, 격자와 초기 표시 위치, 삭제/이동/입고 초기 상태를 호출자의 ECB에 기록한다. 공사 취소 반환은 EndCommand, 직접 월드 생성과 벨트 출고는 EndBuilding, 드론 화물 방출은 EndSimulation에 공개된다.
+- **실패와 수명:** 원형이 없을 때의 요청 소비, 오류 게시와 원본 보존은 각 생성 경로가 결정한다. 공사 취소 반환은 필요한 원형을 모두 확인한 뒤 기록한다. 검증된 DB 버퍼는 다음 생성에 재사용되며 World가 해제한다.
+- **소스:** [공통 초기화](../../../Assets/Scripts/Common/ItemLifecycleUtility.cs) / [벨트 출고](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingItemStorageApplySystem.cs) / [취소 반환](../../../Assets/Scripts/Systems/Command/ConstructionCancelCommandSystem.cs) / [화물 방출](../../../Assets/Scripts/Systems/Drones/StateApply/DroneTaskLifecycleApplySystem.cs)
 
 ## ResourcePrefabDatabase
 
@@ -60,6 +60,10 @@
 - **생명주기·결합:** 매핑은 읽기만 하고 Clear하지 않는다. 임시 resolved 배열은 호출자/유틸리티가 Dispose하고 ECS 버퍼는 계속 유지한다. 현재 생성 시스템의 추가 사전 검사는 엔티티 생존과 Transform이며, 전체 DB 계약은 Initialization 검증 및 이후 불변 조건에 의존한다.
 - **소스:** [정의](../../../Assets/Scripts/Components/Prefabs/PrefabDatabaseComponents.cs), [Baker](../../../Assets/Scripts/Authoring/ResourcePrefabDatabaseAuthoring.cs), [검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs), [프리팹 해결·생성](../../../Assets/Scripts/Chunks/ResourceGenerationUtility.cs), [Command 경계](../../../Assets/Scripts/Systems/Command/ResourceGenerationCommandSystem.cs).
 
+## 베이킹과 런타임 구성
+
+DB 홀더는 `TransformUsageFlags.None`을 사용한다. 별도 월드 엔티티로 이동하는 아이템과 드론 원형은 `Dynamic`, 건물과 자원 원형은 `Renderable`을 사용한다. 벨트는 건물 원형에 포함한다. Baker가 정적 데이터와 원형 참조를 제공하고, 생성 호출자는 소유권·좌표·진행 상태와 소비될 요청을 자신의 공개 경계에서 구성한다.
+
 ## DronePrefabDatabase
 
 - **목적·생성:** DronePrefabDatabaseAuthoring의 Baker가 DronePrefab과 같은 별도 Entity에 게시하는 태그다. 원형은 Dynamic 참조다.
@@ -69,9 +73,19 @@
 ## DronePrefab
 
 - **목적·생성:** 단일 표시 원형 Entity 참조다. Baker는 런타임 수행자/배터리/소유권을 원형에 부착하지 않는다.
-- **검증/소비:** 유일성·생존·Prefab/LocalTransform·활성 상태와 런타임 구성 부재를 준비 시 검사한다. DroneSpawnUtility는 Ready 이후 복제하고 EndSimulation에 위치·관측·빈 화물/배정·초기 배터리를 기록한다.
-- **경계:** 기존 Entity 역할 초기화도 제공하지만 아이템 Identity/Owner/버퍼·정거장 슬롯과 표시 전환은 Task 9.3 소유다. 초기 지급 생성은 [부트스트랩 계약](../../Specifications/GameBootstrap.md), 수요 기반 출고/배차와 이동/충전은 해당 드론 실행 소유자가 담당한다. 생성 유틸리티 자체가 이 실행 책임을 대신하지 않는다.
-- **근거:** [Authoring](../../../Assets/Scripts/Authoring/DronePrefabDatabaseAuthoring.cs), [검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs), [생성](../../../Assets/Scripts/Common/DroneSpawnUtility.cs), [Task 9.3.1 명세](../../Specifications/DroneCreation.md).
+- **검증과 소비:** 준비 시 유일성, 원형 생존과 활성 상태, `Prefab`과 `LocalTransform`, 런타임 구성 부재를 검사한다. 생성 유틸리티는 원형을 사용해 위치, 관측, 빈 화물과 배정, 초기 배터리를 호출자 ECB에 기록한다.
+- **경계:** 정거장 Lifecycle이 `Store`에서 활성 수행자를 삭제하고 전용 슬롯 수량을 늘린다. `ActivateStored`는 수량을 차감하고 새 수행자를 생성한다. 두 전환은 EndSimulation에 공개한다. 정박 해제는 현재 엔티티를 계속 사용한다. 시작 드론 지급은 [부트스트랩 계약](../../Specifications/GameBootstrap.md)의 슬롯 수량으로 공개한다.
+- **근거:** [Authoring](../../../Assets/Scripts/Authoring/DronePrefabDatabaseAuthoring.cs) / [검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs) / [생성과 역할 전환](#드론-생성과-역할-전환) / [정거장 전환 코드](../../../Assets/Scripts/Systems/Drones/StateApply/DroneStationLifecycleApplySystem.cs)
+
+## 드론 생성과 역할 전환
+
+드론 DB는 태그와 원형 참조를 같은 엔티티에 하나씩 둔다. 준비 검증은 살아 있는 `Prefab`과 `LocalTransform`을 요구하며, 비활성 원형이나 이미 드론 수행자·화물·배터리·아이템 정체성이 붙은 원형을 거절한다. `DroneSpawnUtility`는 Ready, 원형, 유효한 위치와 가용/최대 배터리를 확인한 뒤 ECB 기록을 시작한다. 사전 검증에 실패하면 오류를 반환하고 부분 구성을 기록하지 않는다.
+
+새 수행자 루트에는 월드 위치를 내림한 `GridPosition`, 원형의 회전·스케일·`PostTransformMatrix`를 반영한 표시 변환, 빈 배정·화물, 관측 Revision 1과 `CanAcceptTask = false`, 초기 이동 상태를 부착한다. 기존 루트를 초기화하는 API는 살아 있는 활성 루트와 변환 및 중복 구성 부재를 확인하고, 유효한 기존 배터리 상태를 보존한다. 같은 미재생 ECB에서는 호출자가 한 번만 구성을 기록하도록 중재한다.
+
+제품 수납 드론 출고는 정거장 Lifecycle이 `RecordInitialState`를 사용해 EndSimulation에 공개한다. 저장 복원은 별도 후보 World에서 `TrySpawnActiveDrone`으로 새 활성 수행자를 만든다. 기존 루트 검증 API는 현재 Editor 회귀에서 사용한다. 실제 이동·정박·수납과 충전은 각 실행 계약을 따른다.
+
+[생성 코드](../../../Assets/Scripts/Common/DroneSpawnUtility.cs) / [준비 검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs) / [정거장 전환](../../Specifications/DroneIdentityAndStationStorage.md)
 
 ## PrefabDatabaseReady
 

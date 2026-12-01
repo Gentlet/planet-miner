@@ -49,8 +49,8 @@ public class Phase2BeltIntegrationTests : EcsWorldTestFixture
         => Entities.CreateBeltItem(position, DirectionEnum.Right, progress, plannedProgress, itemType);
 
     /// <summary>
-    /// Phase 2 ~ Phase 6 전체 시뮬레이션 프레임을 실행합니다:
-    /// Synchronization(사전 동기화) -> Decision -> Execution -> Synchronization(사후 동기화 & Invariant 검증)
+    /// 이 테스트의 벨트 이동 루프를 실행한다. 공간 인덱스를 동기화한 뒤 벨트 이동 Decision과 Execution을 직접 호출한다.
+    /// 이동 후 공간 인덱스를 다시 구성하고 불변식을 검사한다.
     /// </summary>
     private void StepFullBeltSimulation(float deltaTime)
     {
@@ -62,13 +62,13 @@ public class Phase2BeltIntegrationTests : EcsWorldTestFixture
         _buildingSpatialSyncHandle.Update(_world.Unmanaged);
         _itemSpatialSyncHandle.Update(_world.Unmanaged);
 
-        // 2. BuildingDecisionGroup (Phase 2)
+        // 2. 벨트 이동 계획을 계산한다.
         _beltDecisionHandle.Update(_world.Unmanaged);
 
-        // 3. BuildingExecutionGroup (Phase 4)
+        // 3. 이동 계획을 실제 상태에 반영한다.
         _beltExecutionHandle.Update(_world.Unmanaged);
 
-        // 4. SynchronizationGroup (Phase 6: 이동된 위치 재동기화 및 Invariant 검증)
+        // 4. 이동한 위치를 동기화하고 불변식을 검사한다.
         _beltSpatialSyncHandle.Update(_world.Unmanaged);
         _buildingSpatialSyncHandle.Update(_world.Unmanaged);
         _itemSpatialSyncHandle.Update(_world.Unmanaged);

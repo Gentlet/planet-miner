@@ -10,7 +10,7 @@ using UnityEngine.TestTools;
 
 /// <summary>
 /// Spawn/완공 → 다음 틱 망 참가, 토폴로지·회전 footprint 공급 선택·재연결과 공유 맵 수명을 검증한다.
-/// 공급 예산·석탄 전환·생산 진행과 실패 시 도메인 중단을 검증한다. 충전·게임 입력은 후속 범위다.
+/// 공급 예산, 석탄 전환, 생산 진행과 실패 시 도메인 중단을 검증한다.
 /// </summary>
 public class Phase8PowerTopologyTests : EcsWorldTestFixture
 {
@@ -448,7 +448,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
 
     private Entity CreateConnectionParticipant(Entity pole, bool disabled = false)
     {
-        // 일반 참가자의 등록 Producer는 8.4/8.7 후속이다. 여기서는 참조 정리 계약의 입력만 주입한다.
+        // 망 참조 정리를 검증할 수 있도록 참가자의 최소 컴포넌트를 직접 구성한다.
         Entity client = _entityManager.CreateEntity(typeof(PowerConsumer), typeof(PowerGridConnection));
         _entityManager.SetComponentData(client, Connection(pole));
         if (disabled)
@@ -1663,7 +1663,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
 
     private void SetDemand(Entity consumer, float energy)
     {
-        // 실제 연구/충전 Producer는 후속이다. 배분 입력만 명시적으로 제공한다.
+        // 배분을 격리해 검증하기 위해 이 테스트가 Preparation의 출력인 전력 수요를 직접 설정한다.
         _entityManager.SetComponentData(consumer, new PowerDemand { RequestedEnergy = energy });
         _entityManager.SetComponentEnabled<PowerDemand>(consumer, true);
         _entityManager.SetComponentEnabled<PowerConsumer>(consumer, energy > 0f);

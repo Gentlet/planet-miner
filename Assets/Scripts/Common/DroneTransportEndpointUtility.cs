@@ -143,7 +143,10 @@ public static class DroneTransportEndpointUtility
         ItemTypeEnum type) => area == DroneTransportAreaEnum.GeneralStorage &&
         (type != ItemTypeEnum.Drone || !manager.HasComponent<DroneStationStorage>(destination));
 
-    /// <summary>현재 공개 연구가 없거나 회수 대기이면 0이다. EndBuilding 뒤에는 준비 단계의 오래된 한도를 사용하지 않는다.</summary>
+    /// <summary>
+    /// 연구 주기 상태가 없는 입력 저장소에는 별도 연구 한도를 적용하지 않아 int.MaxValue를 반환한다.
+    /// 연구 시설의 한도는 현재 공개된 연구 상태에서 계산한다. 활성 연구가 없거나 회수 대기 중이면 0을 반환한다.
+    /// </summary>
     public static int InputMaximum(EntityManager manager, Entity owner, ItemTypeEnum type)
     {
         if (!manager.HasComponent<ResearchCycleState>(owner))

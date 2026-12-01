@@ -15,8 +15,8 @@ public enum ItemPrefabLoadMode
 /// <summary>
 /// 역할·목적: Inspector 목록 또는 Resources/Prefabs/Item에서 품목→아이템 프리팹 DB를 베이킹한다.
 /// 부착 대상: SubScene의 DB Authoring GameObject. Baker는 별도 DB 엔티티에 ItemPrefabDatabase/ItemPrefabElement를 게시한다.
-/// 이용: PrefabDatabaseInitializationSystem이 원형의 ItemIdentity/필수 구성을 검증하고 생성·생산·환급 경계가 참조한다.
-/// 수명·경계: DB 참조는 World 동안 불변으로 사용하는 계약이다. 실제 실물의 Owner·위치·요청은 ItemLifecycleUtility가 초기화한다.
+/// 이용: PrefabDatabaseInitializationSystem이 원형의 ItemIdentity와 필수 구성을 검증한다. 월드 아이템 생성과 벨트 출고는 품목별 원형을 조회한다.
+/// 수명/경계: 검증된 DB 참조는 World 수명 동안 불변으로 사용한다. 실물의 위치와 요청/이동 상태는 ItemLifecycleUtility가 초기화한다.
 /// </summary>
 [DisallowMultipleComponent]
 public class ItemPrefabDatabaseAuthoring : MonoBehaviour

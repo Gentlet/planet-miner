@@ -23,13 +23,13 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
         CreateGameplayPrefabDatabases();
         _elapsedTime = 0.0f;
 
-        // 1. 아이템 및 레시피 레지스트리 초기화
+        // 아이템 및 레시피 레지스트리 초기화
         ItemConfigInitSystem.InitializeItemRegistry(_entityManager);
         PrepareProductFluidDefinitions();
         RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
         Entities.AllowAllConfiguredRecipes();
 
-        // 2. 최상위 시뮬레이션 그룹 및 Phase 하위 그룹 구성
+        // 테스트에 사용하는 시뮬레이션 그룹 구성
         _simulationGroup = _world.GetOrCreateSystemManaged<GameSimulationGroup>();
         var commandGroup = _world.GetOrCreateSystemManaged<CommandGroup>();
         var preparationGroup = _world.GetOrCreateSystemManaged<SimulationPreparationGroup>();
@@ -53,11 +53,11 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
         preparationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerWorkPreparationSystem>());
         preparationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<CrafterWorkPreparationSystem>());
 
-        // 3. Phase 1: CommandGroup
+        // CommandGroup 시스템 등록
         commandGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<CrafterRecipeCommandSystem>());
         commandGroup.AddSystemToUpdateList(_world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>());
 
-        // 4. Phase 2: BuildingDecisionGroup
+        // BuildingDecisionGroup 시스템 등록
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerDecisionSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<StorageItemOutputDecisionSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<ProductItemOutputDecisionSystem>());
@@ -67,16 +67,16 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltMovementDecisionSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingItemInputDecisionSystem>());
 
-        // 5. Phase 3: BuildingReservationGroup
+        // BuildingReservationGroup 시스템 등록
         reservationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltDestinationReservationSystem>());
         reservationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingStorageInputReservationSystem>());
 
-        // 6. Phase 4: BuildingExecutionGroup
+        // BuildingExecutionGroup 시스템 등록
         executionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerExecutionSystem>());
         executionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<CrafterExecutionSystem>());
         executionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltMovementExecutionSystem>());
 
-        // 7. Phase 5: BuildingStateApplyGroup
+        // BuildingStateApplyGroup 시스템 등록
         stateApplyGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingItemStorageApplySystem>());
         stateApplyGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<CrafterStateApplySystem>());
         stateApplyGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<RoutingApplySystem>());
@@ -84,7 +84,7 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
 
         buildingGroup.AddSystemToUpdateList(_world.GetOrCreateSystemManaged<EndBuildingEntityCommandBufferSystem>());
 
-        // 8. Phase 6: SynchronizationGroup
+        // SynchronizationGroup 시스템 등록
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<ResourceSpatialSyncSystem>());
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltSpatialSyncSystem>());
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingSpatialSyncSystem>());
@@ -93,7 +93,7 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
         synchronizationGroup.AddSystemToUpdateList(_invariantValidationSystem);
         _invariantValidationSystem.ResetViolationCount();
 
-        // 9. 의존성 순서 정렬
+        // 의존성 순서 정렬
         _simulationGroup.SortSystems();
         commandGroup.SortSystems();
         preparationGroup.SortSystems();

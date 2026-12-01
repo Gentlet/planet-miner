@@ -28,6 +28,6 @@ CameraChunkLoadController는 Main Camera의 입력 처리 뒤 LateUpdate에서 �
 
 독립 검수 후 등거리 시작점 순서와 소유권/경계 주석을 정리했다. X/Y/양축 경계의 순서 회귀3개는 수정 전 실패했고(tie-red-tests.json), 수정 후 C# 컴파일/runtime fresh/test fresh_before_test 및 관련 EditMode40/40(CameraChunkLoading13/ChunkLifecycle4/ResourceGeneration6/WorldInput17, 실패/생략/불확정0)을 확인했다(review-fixes-tests.json). 최초37과 합산하지 않으며 새 요청 상수를 바꿨을 때도 테스트가 고정된4 대신 실제 상한/후보 수와 거리 조건을 검사하도록 보완했다.
 
-저장 장면 연결, 최신 자동 검증 결과와 미검증 범위는 [Task10B.5](../architecture%20v2%20plan/Architecture%20V2%20Tasks.md) 및 Logs/Codex/Task10B5를 따른다. CameraChunkLoadingTests는 통제된 Camera/viewport와 독립 World에서 선택한 콜백을 호출하며 실제 키보드/휠 입력이나 Play 증거가 아니다. 초기 로딩/실제 자원 생성/EndCommand/다음 Command와의 중복 방지, 프레임 요청 상한, 빠른 이동/재방문, 이동 없는 줌/화면비 변경, 음수/경계, 의존성/Fatal/World 교체와 큰 시야를 확인한다.
+저장 장면 연결, 최신 자동 검증 결과와 미검증 범위는 [Task10B.5](../architecture%20v2%20plan/V2%20Transition%20History.md) 및 Logs/Codex/Task10B5를 따른다. CameraChunkLoadingTests는 통제된 Camera/viewport와 독립 World에서 선택한 콜백을 호출하며 실제 키보드/휠 입력이나 Play 증거가 아니다. 초기 로딩/실제 자원 생성/EndCommand/다음 Command와의 중복 방지, 프레임 요청 상한, 빠른 이동/재방문, 이동 없는 줌/화면비 변경, 음수/경계, 의존성/Fatal/World 교체와 큰 시야를 확인한다.
 
 바닥 렌더러는 카메라 요청의 생성 완료 Map을 읽고 독립적인 프레임 상한으로 메시를 구성한다. 꼭짓점 경계 타일 도입 전 C2-10 Editor Play에서 저장 V2 장면의 카메라 이동·줌·화면비 변경과 재방문을 확인했다. [청크 바닥 렌더링](FloorChunkRendering.md) / [당시 C2 실행 기록](../architecture%20v2%20plan/V2%20Editor%20Play%20Results.md)

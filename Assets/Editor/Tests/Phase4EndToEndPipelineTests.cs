@@ -24,7 +24,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
         // ItemRegistry 싱글톤 초기화 (스택 상한 및 아이템 ECS 버퍼 설정 제공)
         ItemConfigInitSystem.InitializeItemRegistry(_entityManager);
 
-        // 1. 최상위 시뮬레이션 그룹 및 Phase 그룹 구성
+        // 테스트에 사용하는 시뮬레이션 그룹 구성
         _simulationGroup = _world.GetOrCreateSystemManaged<GameSimulationGroup>();
         var buildingGroup = _world.GetOrCreateSystemManaged<BuildingSimulationGroup>();
         var preparationGroup = _world.GetOrCreateSystemManaged<SimulationPreparationGroup>();
@@ -42,7 +42,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
         buildingGroup.AddSystemToUpdateList(executionGroup);
         buildingGroup.AddSystemToUpdateList(stateApplyGroup);
 
-        // 2. Phase 2: BuildingDecisionGroup 시스템 등록
+        // SimulationPreparationGroup 및 BuildingDecisionGroup 시스템 등록
         preparationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerWorkPreparationSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerDecisionSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<StorageItemOutputDecisionSystem>());
@@ -50,20 +50,20 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltMovementDecisionSystem>());
         decisionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingItemInputDecisionSystem>());
 
-        // 3. Phase 3: BuildingReservationGroup 시스템 등록
+        // BuildingReservationGroup 시스템 등록
         reservationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingStorageInputReservationSystem>());
 
-        // 4. Phase 4: BuildingExecutionGroup 시스템 등록
+        // BuildingExecutionGroup 시스템 등록
         executionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerExecutionSystem>());
         executionGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltMovementExecutionSystem>());
 
-        // 5. Phase 5: BuildingStateApplyGroup 시스템 등록
+        // BuildingStateApplyGroup 시스템 등록
         stateApplyGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingItemStorageApplySystem>());
         stateApplyGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<ItemLifecycleApplySystem>());
 
         buildingGroup.AddSystemToUpdateList(_world.GetOrCreateSystemManaged<EndBuildingEntityCommandBufferSystem>());
 
-        // 6. Phase 6: SynchronizationGroup 시스템 등록
+        // SynchronizationGroup 시스템 등록
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<ResourceSpatialSyncSystem>());
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BeltSpatialSyncSystem>());
         synchronizationGroup.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingSpatialSyncSystem>());
@@ -72,7 +72,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
         synchronizationGroup.AddSystemToUpdateList(_invariantValidationSystem);
         _invariantValidationSystem.ResetViolationCount();
 
-        // 7. 의존성 순서 정렬
+        // 의존성 순서 정렬
         _simulationGroup.SortSystems();
         preparationGroup.SortSystems();
         decisionGroup.SortSystems();

@@ -11,7 +11,7 @@
 
 `ResearchConfigInitializationSystem`은 Initialization에서 Building/Item/Recipe 설정 뒤 한 번 실행한다. 관리형 Resources/JSON/그래프 검증을 마친 뒤 Registry/정의/빈 전역 상태를 즉시 게시한다. 실행 중 설정 교체/재로드는 지원하지 않는다. 시스템을 제거해도 데이터는 남고 World가 버퍼를 해제한다. 프레임마다 관리형 정의를 복사하거나 로더를 조회하지 않는다.
 
-선택/변경은 Command/EndCommand, 작업/입고 자격은 Preparation, 공급 반영 실행 결정은 Building Decision, 선소비/전력 진행은 BuildingExecution, 전역 기여/완료/보상은 StateApply/EndBuilding이 담당한다. 회수 대기 실물은 연구건물 소유로 유지하고 기존 드론 운반/픽업/납품 소유자가 처리한다. 건물 배치와 레시피 변경의 요청 처리에서 잠금을 검사하고 기존/신규 건물에 완료 보너스를 적용한다. 연구 트리/상세와 연구건물 로컬 상태 UI를 구현했다. 연구/작업 표시의 Editor Play 범위는 C2-08·C2-09 기록을 따른다. 표시 계약은 [연구/작업 표시 명세](../../Specifications/ResearchAndTaskPresentation.md)를 따른다.
+선택/변경은 Command/EndCommand, 작업/입고 자격은 Preparation, 공급 반영 실행 결정은 Building Decision, 선소비/전력 진행은 BuildingExecution, 전역 기여/완료/보상은 StateApply/EndBuilding이 담당한다. 회수 대기 재료는 연구건물의 슬롯 수량으로 유지하며 드론 인계 성공 시 실제 반출량을 차감한다. 건물 배치와 레시피 변경의 요청 처리에서 잠금을 검사하고 기존/신규 건물에 완료 보너스를 적용한다. 연구 트리와 상세, 연구건물 로컬 상태 UI의 Editor Play 범위는 C2-08/09 기록을 따른다. [연구와 작업 표시 명세](../../Specifications/ResearchAndTaskPresentation.md)
 
 ## 원본과 소유자
 
@@ -54,14 +54,14 @@
 - 공통 생성은 Storage0/빈 품목 슬롯/허용 목록/보관/회수/기여 버퍼와 비활성 준비 gate를 부착한다. 최초 Preparation은 전체 정의의 품목별 최대 2주기분을 ItemConfig.MaxStack으로 나눈 고정 슬롯을 구성한다. 슬롯 총합120 이내와 연구 속도 유한 양수는 설정 게시에서 확인한다. 선택이 바뀌어도 고정 입력 슬롯 배치를 유지한다.
 - StorageFilter는 고정 슬롯이 보관할 수 있는 전체 연구 품목을 나타낸다. 현재 실제 입고 권위는 ResearchInputLimitElement이며 Reservation이 기존 보관량과 같은 틱 앞선 승인량을 합산해 정확한 2주기 한도를 검사한다. 회수 대기/무선택은 빈 한도로 입고를 차단한다. 일반 벨트 출고 쿼리는 연구건물을 제외한다.
 - 준비는 전력 공급을 읽지 않고 재료 묶음/로컬 주기 자격을 만든다. 회수 대기분이 있으면 새 주기 착수/입고는 막고 유효한 기존 주기는 보존한다. 기존 BuildingPowerDemandPreparationSystem만 해당 BuildingId의 정격 소비량으로 수요/enable을 작성한다.
-- Building Decision은 실제 공급률/AllocatedEnergy로 제한한 시간과 실행 자격을 작성한다. Execution은 그 결정과 준비 속도를 사용하며, 신규 착수의 전체 재료 묶음을 확인한 뒤 Stored 참조를 먼저 제거하고 DestroyItemRequest를 활성화한다. 실제 삭제는 기존 ItemLifecycle/EndBuilding이다. 무전력 신규 소비는 없고 진행 시간은 보존한다. 틱당 한 주기만 완료하고 초과 시간/미사용 배정 전력은 이월/환급하지 않는다.
+- Building Decision은 공급률과 `AllocatedEnergy`로 제한한 시간 및 실행 자격을 작성한다. Execution은 그 결정과 준비 속도를 사용하고, 신규 착수의 전체 재료를 확인한 뒤 `StorageSlotElement`에서 필요한 수량을 차감한다. 무전력에서는 신규 재료를 소비하지 않고 진행 시간을 보존한다. 틱당 한 주기만 완료하며 초과 시간이나 미사용 배정 전력을 이월하거나 환급하지 않는다.
 - 완료 결과는 정의 ID/회당 진척도다. Apply의 단일 Burst Job이 현재 선택의 기여를 double로 합산하고 진척도/완료/선택 해제/Disabled 포함 주기 정리/결과 소비를 같은 EndBuilding에 공개한다. 같은 경계의 철거 대상에도 정리를 기록하므로 BuildingLifecycleApply보다 먼저 실행/ECB 등록하여 삭제 전 적용을 보장한다. 초과 진척도는 보존하며 같은 완료 전환에서 해금/성능 보상도 한 번 공개한다. 같은 틱 병렬 작업의 이미 소비한 재료를 되돌리거나 남은 진척도를 예약하지 않는다. 완료 후 미소비 보관품은 그대로 둔다.
 
 ## 건물 내부 자동 회수
 
 - 준비는 현재 연구에 필요한 2주기분을 낮은 슬롯부터 남기고 초과 수량을 회수 버퍼에 분류한다. 회수 가능 드론/목적지/경로가 없으면 건물 안에서 계속 대기한다. 다음 선택에 다시 필요한 미인계품은 한도 내에서 재사용한다.
 - DroneTaskDecision은 건물/품목별 기존 root가 없을 때 회수 수량의 StorageExport를 자동 생성한다. 일반 운반의 목표량/확보/경로/배정/행동/실제 납품 완료량과 EndSimulation 공개를 재사용한다. 취소 차단을 유지하면서 회수 대기분 범위의 새 명시 root는 허용한다. 유효한 기존/같은 틱 선행 root는 이동 중이거나 다른 양수 수량으로 재접수해도 최초 목표량을 보존해 Existing을 반환한다. 현재 회수량 상한은 새 root에만 적용하며 거부로 생성 차단을 해제하지 않는다. 연구 입력의 명시적인 반입/미소비품 반출도 허용한다. 명시 작업은 영역/목적으로 자동 회수 root와 구분하며 현재 연구 품목/2주기 한도/회수 대기 입고 중단을 준수한다. 자동 상대는 기존 일반 창고류만 사용한다. [정보/영역별 운반 계약](../../Specifications/BuildingInfoAndItemOperations.md)을 따른다.
-- 일반 IsStorage 자격은 변경하지 않는다. 출발 자격/재고 조회/자동 출고 수요/최종 행동 자격만 연구 회수 부분집합을 인정한다. 실제 Pickup은 준비된 회수 실물과 현재 Owner/Destroy를 기존 인계 소유자가 재검사해 성공분만 옮긴다. 바닥 실물을 만들거나 새 TransferOwnershipRequest를 발행하지 않는다.
+- 일반 IsStorage 자격은 유지한다. 출발 자격, 재고 조회, 자동 출고 수요 및 최종 행동 자격에서 연구 회수 수량을 인정한다. 실제 픽업은 현재 슬롯의 품목/수량과 회수 허용량, 출발 예산을 검증한다. 드론 Lifecycle은 성공량을 재고와 회수 허용량에서 차감해 화물로 옮긴다.
 - 회수분이 모두 반출돼도 같은 root의 화물이 이동 중이면 작업을 유지한다. 실제 납품/정산 뒤 회수 필요와 화물이 모두 사라지면 기존 무효화/종료 정리로 닫는다. 선택 변경으로 회수 필요가 사라진 미인계분도 같은 예약 반환/정리 경계를 따른다.
 
 ## 선택/변경 요청과 공개
@@ -71,7 +71,7 @@
 - 등록되지 않은 ID와 ID 0은 `RejectedUnknownResearch`, 미완료 선행은 `RejectedPrerequisites`, 완료 연구는 `RejectedCompleted`다. 정상 거부는 Fatal이 아니며 이전 유효 선택/로컬 주기를 변경하지 않는다. 별도 선택 해제/중단 기능은 없다.
 - 현재 연구와 같은 ID는 `AlreadySelected`이며 무변경이다. 다른 유효 ID는 `Selected`다. 각 결과는 그 요청의 처리 결과이며 최종 활성 상태의 스냅샷이 아니다. 현재 선택은 `ResearchState`에서 읽는다.
 - A 연구 중 B→A를 같은 틱에 요청해도 두 변경을 적용한 이력을 보존하여 로컬 주기를 초기화한다. 요청 사이에는 실제 연구 진행이 없으므로 초기화 기록은 배치당 한 번으로 충분하다. B→무효 C는 B를 유지한다. 이는 연구 예약 대기열이 아니며 완료 후 다음 연구를 자동 선택하지 않는다.
-- 최종 활성 ID/Disabled 포함 모든 연구건물의 빈 로컬 상태/요청 소비/개별 결과는 같은 EndCommand에 공개한다. EndCommand 이전에는 기존 공개 상태를 유지하고, 이후 같은 틱 Preparation부터 새 선택을 읽는다. 전역 `ResearchProgressElement`/정의/보관 아이템/Owner는 변경하지 않으며 소비 재료를 반환/재생성하지 않는다.
+- 최종 활성 ID, Disabled를 포함한 모든 연구건물의 빈 로컬 상태, 요청 소비와 개별 결과는 같은 EndCommand에 공개한다. EndCommand 이전에는 기존 공개 상태를 유지하고 이후 같은 틱 Preparation부터 새 선택을 읽는다. 전역 `ResearchProgressElement`와 연구 정의, 보관 슬롯의 품목과 수량은 유지한다. 이미 소비한 재료는 반환하지 않는다.
 - 두 비동기 Entity 목록의 준비 → 단일 처리 Job → 목록 해제 의존성을 `state.Dependency`와 EndCommand Producer로 등록한다. 현재 선택/로컬 초기화 원본을 메인 스레드에서 동기화해 미리 쓰지 않는다. 외부 `RequestResultUtility.TryConsumeResult<ResearchSelectionRequest, ResearchSelectionResult>`는 공개 전 false이며, 공개 후 결과를 반환하면서 엔티티를 제거한다. 소비하지 않은 결과는 World 수명까지 유지된다. [공통 결과 소비](../../../Assets/Scripts/Common/RequestResultUtility.cs).
 
 ## JSON과 검증
@@ -108,4 +108,4 @@
 
 ## 호출 안의 읽기 재사용
 
-Research Preparation/Execution은 chunk마다 읽기 전용 registry 버퍼를 처음 필요한 위치에서 취득해 공유한다. entity별 활성/완료/재료/회수 판단과 enabled mask는 유지한다. Preparation은 기존 품목별 보관 개수 map에 최대 보관량을 함께 담아 같은 품목의 요구량을 반복 검색하지 않는다. 회수 실물/소유권과 Execution의 실제 재료 선소비 검사는 계속 원본을 사용한다.
+Research Preparation/Execution은 chunk마다 읽기 전용 Registry 버퍼를 처음 필요한 위치에서 취득해 공유한다. 엔티티별 활성/완료/재료/회수 판단과 enabled mask는 유지한다. Preparation은 기존 품목별 보관 수량 맵에 최대 보관량을 함께 담아 같은 품목의 요구량을 반복 검색하지 않는다. 실제 회수와 Execution의 재료 선소비는 슬롯 수량과 각자의 허용 조건을 확인한다.

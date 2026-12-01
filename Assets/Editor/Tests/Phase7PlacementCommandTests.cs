@@ -116,17 +116,17 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
             true,
             new[] { (ItemTypeEnum.Iron, 3) }));
 
-        // 자원 노드 등록 (Miner 필수 요건)
+        // 채굴기 배치에 필요한 자원 공간 인덱스 입력을 직접 준비한다.
         _resourceMap.Add(new int2(0, 0), new Entity { Index = 99 });
 
         var req = CreatePlacementRequest(
             PlacementFlags.StrictAllOrNothing,
             new PlacementRequestCandidateElement(TestBuildingIds.Miner, new int2(2, 2), new int2(0, 0), DirectionEnum.Up));
 
-        // Act
+        // BuildingPlacementCommandSystem을 실행하고 EndCommand를 재생한다.
         UpdateCommandPhase();
 
-        // Assert: 1. ConstructionSite 엔티티 생성 검증
+        // EndCommand에서 공개된 ConstructionSite를 확인한다.
         var query = _entityManager.CreateEntityQuery(typeof(ConstructionSite), typeof(BuildingFootprint), typeof(GridPosition), typeof(PlacementStamp));
         Assert.AreEqual(1, query.CalculateEntityCount(), "Exactly 1 ConstructionSite must be spawned.");
 

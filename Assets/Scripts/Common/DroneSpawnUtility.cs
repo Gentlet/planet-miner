@@ -39,7 +39,7 @@ public static class DroneSpawnUtility
 
     /// <summary>
     /// 기존 논리 Entity를 재사용하기 위한 초기 구성 경계다. 같은 ECB에서 한 번만 호출하는 것은 호출자 계약이다.
-    /// 이미 공개된 수행자/화물 구성이 있으면 덮어쓰지 않는다. 아이템↔드론 전환 자체는 Task 9.3 소유다.
+    /// 이미 공개된 수행자/화물 구성이 있으면 덮어쓰지 않는다. 정거장의 수납/출고와 EndSimulation 공개 기록은 DroneStationLifecycleApplySystem이 맡는다.
     /// </summary>
     public static bool TryInitializeWorkerRole(EntityManager manager, ref EntityCommandBuffer ecb,
         Entity entity, float3 position, float maximumBatteryCharge, out string error)
