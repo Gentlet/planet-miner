@@ -10,7 +10,6 @@ internal enum SavedDroneKindEnum
     StationRequest = 4,
     TaskRequest = 5,
     Route = 6,
-    DemolitionCommand = 7,
     Building = 8,
     Item = 9,
     Scheduling = 10

@@ -197,8 +197,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
 
     private Entity RequestDemolish(Entity building)
     {
-        var request = _entityManager.CreateEntity();
-        _entityManager.AddComponentData(request, new DemolishBuildingRequest(building));
+        var request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, building);
         return request;
     }
 

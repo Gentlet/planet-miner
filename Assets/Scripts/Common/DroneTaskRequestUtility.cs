@@ -6,7 +6,7 @@ using Unity.Mathematics;
 
 public static class DroneTaskRequestUtility
 {
-    /// <summary>Command 내부 어댑터가 승인 부수효과 전에 검사할 발급 가능량이다. 실제 순번은 Submit만 변경한다.</summary>
+    /// <summary>범위 회수 요청을 접수하기 전에 확인하는 발급 가능량이다. 실제 순번은 Submit만 변경한다.</summary>
     internal static ulong ReadAvailableRequestSequenceCount(EntityManager manager)
     {
         using var query = manager.CreateEntityQuery(typeof(DroneTaskRequestSequence));
@@ -95,7 +95,7 @@ public static class DroneTaskRequestUtility
         }
         return requests;
     }
-    /// <summary>외부는 시뮬레이션 전, 건물 Command 어댑터는 Command 내부에서 메인 스레드로 접수한다. 순번 오류는 접수 전에 거절한다.</summary>
+    /// <summary>메인 스레드에서 요청 순번을 발급하고 요청을 생성한다. 순번 오류는 접수 전에 거절한다.</summary>
     public static Entity Submit(EntityManager manager, DroneTaskRequest value)
     {
         using var query = manager.CreateEntityQuery(typeof(DroneTaskRequestSequence));

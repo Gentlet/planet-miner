@@ -68,8 +68,8 @@ internal static partial class Program
             }
             var buildings = BuildDefinitions(buildingDefinitions, researchIds, items, fluids);
             ValidateBuildingResearchUnlocks(researchTable, buildings);
-            var buildingIds = buildings.Select(row => (int)row["buildingId"]).ToHashSet();
-            var buildingConstructionMaterials = ReadMaterials(materialTable, buildingIds, items);
+            var featuresById = buildings.ToDictionary(row => (int)row["buildingId"], row => (Dictionary<string, object>)row["features"]);
+            var buildingConstructionMaterials = ReadMaterials(materialTable, featuresById, items);
             var jsonOptions = new JsonSerializerOptions
             {
                 WriteIndented = true,
@@ -204,6 +204,15 @@ internal static partial class Program
             string key = JsonNamingPolicy.CamelCase.ConvertName(name);
             switch (name)
             {
+                case "UndergroundBelt":
+                case "UndergroundPipe":
+                    bool tunnelBelt = name == "UndergroundBelt";
+                    if (width != 1 || height != 1 || features.Elements().Count() != (tunnelBelt ? 1 : 2) ||
+                        !tunnelBelt && (string?)features.Element("FluidStorage")?.Attribute("kind") != "Pipe")
+                        throw Invalid(feature, "Underground end requires a single tile and its transport role.");
+                    int maximumGap = (int)feature.Attribute("maximumGap")!;
+                    result.Add(key, tunnelBelt ? (object)new { maximumGap, speed = ReadPositiveFloat(feature, "speed") } : new { maximumGap });
+                    break;
                 case "BeltTransport":
                 case "Mining":
                 case "Research":
@@ -313,16 +322,19 @@ internal static partial class Program
     private sealed record ConstructionMaterialRow(int BuildingId, int ItemId, int Quantity);
 
     private static List<ConstructionMaterialRow> ReadMaterials(
-        XElement table, HashSet<int> buildingIds, IReadOnlyDictionary<int, ItemDefinition> items)
+        XElement table, IReadOnlyDictionary<int, Dictionary<string, object>> featuresById, IReadOnlyDictionary<int, ItemDefinition> items)
     {
         var materials = new List<ConstructionMaterialRow>();
         foreach (var row in table.Elements("Material"))
         {
             int buildingId = ReadId(row, "buildingId", BuildingCategory);
-            if (!buildingIds.Contains(buildingId))
+            if (!featuresById.TryGetValue(buildingId, out var features))
                 throw Invalid(row, $"buildingId {buildingId} is missing from BuildingDefinitions.");
             int itemId = ReadRegisteredItemId(row, "itemId", items);
-            materials.Add(new ConstructionMaterialRow(buildingId, itemId, (int)row.Attribute("quantity")!));
+            int quantity = (int)row.Attribute("quantity")!;
+            if (quantity > int.MaxValue / 2 && (features.ContainsKey("undergroundBelt") || features.ContainsKey("undergroundPipe")))
+                throw Invalid(row, "Underground pair refund exceeds the supported quantity.");
+            materials.Add(new ConstructionMaterialRow(buildingId, itemId, quantity));
         }
         return materials;
     }

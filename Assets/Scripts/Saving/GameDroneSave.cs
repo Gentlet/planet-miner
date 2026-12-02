@@ -41,7 +41,7 @@ internal static class GameDroneSave
         CaptureOwners(manager, rows, savedIds, SavedDroneKindEnum.StationRequest, typeof(DroneStationRequest), typeof(DroneStationResult));
         CaptureOwners(manager, rows, savedIds, SavedDroneKindEnum.TaskRequest, typeof(DroneTaskRequest), typeof(DroneTaskRequestResult));
         CaptureOwners(manager, rows, savedIds, SavedDroneKindEnum.Route, typeof(DroneRouteEvaluationRequest));
-        CaptureOwners(manager, rows, savedIds, SavedDroneKindEnum.DemolitionCommand, typeof(DemolishBuildingRequest));
+
 
         using var scheduling = manager.CreateEntityQuery(typeof(DroneTaskGenerationBlockElement));
         Entity owner = scheduling.GetSingletonEntity();

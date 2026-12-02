@@ -8,18 +8,46 @@ internal readonly struct SavedBeltPathCells : IBeltPathCells
 {
     public readonly Dictionary<int2, DirectionEnum> Belts;
     private readonly HashSet<int2> _outputCells;
+    private readonly HashSet<int2> _inactiveEnds;
+    private readonly Dictionary<int2, UndergroundBeltPort> _ports;
+
+    public bool IsInactiveExit(int2 cell) => _inactiveEnds?.Contains(cell) == true &&
+        _ports.TryGetValue(cell, out var port) && port == UndergroundBeltPort.Exit;
+
+    public DirectionEnum ResolveEntryDirection(int2 cell, DirectionEnum? savedEntry) =>
+        savedEntry ?? BeltPathUtility.GetEntryDirection(cell, Belts[cell], this);
+
+    public bool HasSurfaceBoundary(int2 origin, int2 next)
+    {
+        if (_inactiveEnds?.Contains(origin) == true || _inactiveEnds?.Contains(next) == true)
+        {
+            return false;
+        }
+        if (_ports == null)
+        {
+            return true;
+        }
+        _ports.TryGetValue(origin, out var source);
+        _ports.TryGetValue(next, out var target);
+        return source != UndergroundBeltPort.Entrance && target != UndergroundBeltPort.Exit &&
+            (target != UndergroundBeltPort.Entrance || Belts[origin] == Belts[next]);
+    }
     private readonly Dictionary<int2, int2> _mergerOutputs;
 
     public SavedBeltPathCells(Dictionary<int2, DirectionEnum> belts, HashSet<int2> outputCells,
-        Dictionary<int2, int2> mergerOutputs = null)
+        Dictionary<int2, int2> mergerOutputs = null, Dictionary<int2, UndergroundBeltPort> ports = null,
+        HashSet<int2> inactiveEnds = null)
     {
         Belts = belts;
+        _ports = ports;
+        _inactiveEnds = inactiveEnds;
         _outputCells = outputCells;
         _mergerOutputs = mergerOutputs;
     }
 
     public bool PointsToward(int2 cell, DirectionEnum direction) =>
-        Belts.TryGetValue(cell, out var exit) && exit == direction;
+        _inactiveEnds?.Contains(cell) != true && Belts.TryGetValue(cell, out var exit) && exit == direction &&
+        (_ports == null || !_ports.TryGetValue(cell, out var port) || port != UndergroundBeltPort.Entrance);
 
     public bool HasBuildingOutput(int2 source, int2 target) =>
         _outputCells?.Contains(source) == true ||
@@ -41,6 +69,13 @@ internal readonly struct SavedBeltPathCells : IBeltPathCells
             }
         }
 
+        var inactiveEnds = new HashSet<int2>();
+        var exitIds = new HashSet<string>();
+        foreach (var pair in snapshot.Underground)
+        {
+            exitIds.Add(pair.Exit);
+        }
+        var ports = new Dictionary<int2, UndergroundBeltPort>();
         var belts = new Dictionary<int2, DirectionEnum>();
         var routingBelts = new SavedRoutingBeltCells { Candidates = new Dictionary<int2, RoutingBeltCandidate>() };
         var beltCellsById = new Dictionary<string, int2>();
@@ -48,21 +83,29 @@ internal readonly struct SavedBeltPathCells : IBeltPathCells
         var mergers = new Dictionary<int2, string>();
         foreach (var building in snapshot.Buildings)
         {
-            if (building.Disabled)
-            {
-                continue;
-            }
             if (!BuildingConfigLookupUtility.TryGetConfig(configurations, building.BuildingTypeId, out var config))
             {
                 throw new InvalidDataException("벨트 연결에 사용하는 건물 정의가 없습니다.");
             }
 
+            if (building.Disabled && config.Underground.Kind != UndergroundTransportKind.Belt)
+            {
+                continue;
+            }
             int2 origin = GameWorldSnapshot.ReadCell(building.Origin);
+            if (building.Disabled)
+            {
+                inactiveEnds.Add(origin);
+            }
             bool pendingDemolition = pendingDemolitions.Contains(building.Id);
-            if (config.BeltTransport.IsPresent)
+            if (config.BeltTransport.IsPresent || config.Underground.Kind == UndergroundTransportKind.Belt)
             {
                 belts.Add(origin, building.Direction);
-                if (!pendingDemolition)
+                if (config.Underground.Kind == UndergroundTransportKind.Belt)
+                {
+                    ports.Add(origin, exitIds.Contains(building.Id) ? UndergroundBeltPort.Exit : UndergroundBeltPort.Entrance);
+                }
+                if (!building.Disabled && !pendingDemolition && !exitIds.Contains(building.Id))
                 {
                     beltCellsById.Add(building.Id, origin);
                     routingBelts.Candidates.Add(origin, new RoutingBeltCandidate
@@ -94,7 +137,7 @@ internal readonly struct SavedBeltPathCells : IBeltPathCells
                 mergerOutputs.Add(entry.Key, outlet);
             }
         }
-        return new SavedBeltPathCells(belts, outputCells, mergerOutputs);
+        return new SavedBeltPathCells(belts, outputCells, mergerOutputs, ports, inactiveEnds);
     }
 
     private static bool HasBuildingOutput(in BuildingConfigElement config) =>

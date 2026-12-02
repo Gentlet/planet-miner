@@ -118,17 +118,9 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
             }
             if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
             {
-                if (!manager.HasComponent<BuildingFootprint>(task.Target) || !manager.HasComponent<Direction>(task.Target))
-                {
-                    continue;
-                }
-                if (!marked.Add((task.Target, WorldTaskVisualKindEnum.Demolition)))
-                {
-                    continue;
-                }
-                records.Add(new WorldTaskVisualRecord(task.Target, WorldTaskVisualKindEnum.Demolition,
-                    manager.GetComponentData<GridPosition>(task.Target).Value, manager.GetComponentData<BuildingFootprint>(task.Target).Size,
-                    manager.GetComponentData<Direction>(task.Target).dir));
+                MarkDemolition(task.Target);
+                if (manager.HasComponent<UndergroundEndpoint>(task.Target))
+                    MarkDemolition(manager.GetComponentData<UndergroundEndpoint>(task.Target).Partner);
             }
             if (task.Kind == DroneLogisticsTaskKindEnum.WorldItemRecovery)
             {
@@ -142,6 +134,16 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
                         manager.GetComponentData<GridPosition>(task.Target).Value, new int2(1), DirectionEnum.Up));
                 }
             }
+        }
+
+        void MarkDemolition(Entity target)
+        {
+            if (!manager.HasComponent<GridPosition>(target) || !manager.HasComponent<BuildingFootprint>(target) ||
+                !manager.HasComponent<Direction>(target)) return;
+            if (!marked.Add((target, WorldTaskVisualKindEnum.Demolition))) return;
+            records.Add(new WorldTaskVisualRecord(target, WorldTaskVisualKindEnum.Demolition,
+                manager.GetComponentData<GridPosition>(target).Value, manager.GetComponentData<BuildingFootprint>(target).Size,
+                manager.GetComponentData<Direction>(target).dir));
         }
     }
 

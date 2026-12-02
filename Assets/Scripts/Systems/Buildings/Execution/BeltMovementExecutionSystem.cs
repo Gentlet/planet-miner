@@ -94,7 +94,9 @@ public partial struct BeltMovementExecutionJob : IJobEntity
             for (int hop = 0; hop < GameConstants.MaxTileHopsPerFrame; hop++)
             {
                 int2 nextPos = gridPos.Value + currentBelt.Direction.ToInt2();
-                if (!Cells.TryGetBelt(nextPos, out BeltInfo nextBelt))
+                if (currentBelt.UndergroundPort == UndergroundBeltPort.Entrance ||
+                    !Cells.TryGetBelt(nextPos, out BeltInfo nextBelt) || nextBelt.UndergroundPort == UndergroundBeltPort.Exit ||
+                    nextBelt.UndergroundPort == UndergroundBeltPort.Entrance && nextBelt.Direction != currentBelt.Direction)
                 {
                     break;
                 }
@@ -111,7 +113,7 @@ public partial struct BeltMovementExecutionJob : IJobEntity
                     break;
                 }
 
-                if (BeltPathUtility.GetEntryDirection(nextPos, nextBelt.Direction, Cells) != currentBelt.Direction)
+                if (nextBelt.UndergroundPort == UndergroundBeltPort.None && BeltPathUtility.GetEntryDirection(nextPos, nextBelt.Direction, Cells) != currentBelt.Direction)
                 {
                     progress = math.min(progress, hop == 0
                         ? math.max(state.Progress, 1f - GameConstants.ItemSpacing)

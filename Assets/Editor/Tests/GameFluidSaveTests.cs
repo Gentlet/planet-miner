@@ -389,7 +389,7 @@ public sealed partial class GameWorldSaveTests
         var decoded = GameWorldBinarySnapshot.Read(bytes, out _);
         using var restored = Prepare();
         yield return WaitUntilReady(restored);
-        ((GameLoadWorldPreparation)restored).VerifyMigrationSnapshot(decoded);
+        ((GameLoadWorldPreparation)restored).RestoreSnapshot(decoded);
         var restoredWorld = PreparedWorld(restored);
         var restoredManager = restoredWorld.EntityManager;
         var restoredState = GameWorldCapture.Capture(restoredManager);
@@ -815,57 +815,6 @@ public sealed partial class GameWorldSaveTests
         FluidTransferAllocation.Allocate(new List<FluidTransferRequest> { request }, new List<FluidTransferBalance> { source, target });
         // 정수로 더해 합계의 double 반올림에 가려지는 차이를 드러낸다.
         Assert.AreEqual(largeAmount + 129, (long)source.Amount + (long)target.Amount);
-    }
-
-    [UnityTest]
-    public IEnumerator LegacyPumpConnectionsRestoreItsDirectionAndSurviveResaving()
-    {
-        using var setup = Prepare();
-        yield return WaitUntilReady(setup);
-        World world = BeginDroneScenario(setup);
-        var manager = world.EntityManager;
-        var pumpCell = new int2(12, 10);
-        var inputCell = new int2(11, 10);
-        var outputCell = new int2(13, 10);
-        SpawnBuilding(manager, 11000013, pumpCell, DirectionEnum.Up);
-        SpawnBuilding(manager, 11000012, inputCell, DirectionEnum.Up);
-        SpawnBuilding(manager, 11000012, outputCell, DirectionEnum.Up);
-        TickDroneWorld(world);
-
-        var snapshot = GameWorldCapture.Capture(manager);
-        SavedBuilding AtSavedCell(GameWorldSnapshot save, int2 cell) =>
-            save.Buildings.Find(building => math.all(GameWorldSnapshot.ReadCell(building.Origin) == cell));
-        string pumpId = AtSavedCell(snapshot, pumpCell).Id;
-        string inputId = AtSavedCell(snapshot, inputCell).Id;
-        string outputId = AtSavedCell(snapshot, outputCell).Id;
-        snapshot.Fluids.LegacyPorts = new List<(string, string, int)> { (pumpId, inputId, 0), (pumpId, outputId, 1) };
-        snapshot.Fluids.Connections.Add(new SavedFluidConnection
-        {
-            BuildingId = pumpId, StorageId = inputId, Order = ++snapshot.Fluids.ConnectionSequence
-        });
-        snapshot.Fluids.Connections.Add(new SavedFluidConnection
-        {
-            BuildingId = pumpId, StorageId = outputId, Order = ++snapshot.Fluids.ConnectionSequence
-        });
-
-        using var loaded = Prepare();
-        yield return WaitUntilReady(loaded);
-        ((GameLoadWorldPreparation)loaded).VerifyMigrationSnapshot(snapshot);
-        var restored = PreparedWorld(loaded).EntityManager;
-        Entity pump = At<FluidBuilding>(restored, pumpCell);
-        using var config = restored.CreateEntityQuery(typeof(FluidConfig));
-        var state = restored.GetComponentObject<FluidNetworkWorldState>(config.GetSingletonEntity());
-        Assert.IsTrue(FluidPumpConnectionUtility.TryGetNetworks(restored, state, pump, out var source, out var target, out ulong order));
-        Assert.AreSame(state.Topology.NetworkByBuilding[At<FluidPipeConnections>(restored, inputCell)], source);
-        Assert.AreSame(state.Topology.NetworkByBuilding[At<FluidPipeConnections>(restored, outputCell)], target);
-        Assert.AreEqual(snapshot.Fluids.ConnectionSequence, order);
-        Assert.AreEqual(DirectionEnum.Right, restored.GetComponentData<Direction>(pump).dir);
-        Assert.AreEqual(DirectionEnum.Up, AtSavedCell(snapshot, pumpCell).Direction);
-
-        using var bytes = new MemoryStream();
-        GameWorldBinarySnapshot.Write(bytes, GameWorldCapture.Capture(restored), System.DateTimeOffset.UnixEpoch);
-        bytes.Position = 0;
-        Assert.AreEqual(DirectionEnum.Right, AtSavedCell(GameWorldBinarySnapshot.Read(bytes, out _), pumpCell).Direction);
     }
 
     [Test]

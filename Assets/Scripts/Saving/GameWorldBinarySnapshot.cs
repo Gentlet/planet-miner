@@ -8,13 +8,7 @@ using Unity.Entities;
 internal static class GameWorldBinarySnapshot
 {
     private const uint Magic = 0x56534d50; // PMSV
-    private const ushort PreviousSchemaVersion = 4;
-    private const ushort BeltEntryDirectionSchemaVersion = 5;
-    private const ushort FluidPortSchemaVersion = 6;
-    internal const ushort ReturnDistanceSchemaVersion = 9;
-    internal const ushort FlightLegSchemaVersion = 10;
-    internal const ushort FlightChargeSchemaVersion = 11;
-    internal const ushort CurrentSchemaVersion = FlightChargeSchemaVersion;
+    internal const ushort CurrentSchemaVersion = 13;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte
@@ -23,7 +17,8 @@ internal static class GameWorldBinarySnapshot
         BuildingsAndItems = 2,
         ResearchAndConstruction = 3,
         Drones = 4,
-        Fluids = 5
+        Fluids = 5,
+        Underground = 6
     }
 
     public static void Write(Stream destination, GameWorldSnapshot snapshot, DateTimeOffset savedAt)
@@ -39,6 +34,7 @@ internal static class GameWorldBinarySnapshot
         WriteSection(writer, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
         WriteSection(writer, Section.Drones, snapshot, DroneFields);
         WriteSection(writer, Section.Fluids, snapshot, GameFluidSave.Transfer);
+        WriteSection(writer, Section.Underground, snapshot, GameUndergroundSave.Transfer);
     }
 
     public static GameWorldSnapshot Read(Stream source, out DateTimeOffset savedAt)
@@ -49,11 +45,11 @@ internal static class GameWorldBinarySnapshot
             throw new InvalidDataException("바이너리 스냅샷 식별자가 올바르지 않습니다.");
         }
         ushort version = reader.ReadUInt16();
-        if (version >= 1 && version < PreviousSchemaVersion)
+        if (version >= 1 && version < CurrentSchemaVersion)
         {
             throw new RetiredSaveSchemaException();
         }
-        if (version < PreviousSchemaVersion || version > CurrentSchemaVersion)
+        if (version != CurrentSchemaVersion)
         {
             throw new NotSupportedException("지원하지 않는 바이너리 저장 버전입니다.");
         }
@@ -63,17 +59,14 @@ internal static class GameWorldBinarySnapshot
             throw new InvalidDataException("바이너리 저장 시각이 올바르지 않습니다.");
         }
         savedAt = new DateTimeOffset(utcTicks, TimeSpan.Zero);
-        TransferContentVersions(new GameSnapshotArchive(reader, version));
-        var snapshot = new GameWorldSnapshot { RecordsBeltEntryDirections = version >= BeltEntryDirectionSchemaVersion };
-        ReadSection(reader, version, Section.World, snapshot, GameWorldBinaryLayout.World);
-        ReadSection(reader, version, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
-        ReadSection(reader, version, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
-        ReadSection(reader, version, Section.Drones, snapshot, DroneFields);
-        if (version >= FluidPortSchemaVersion)
-        {
-            ReadSection(reader, version, Section.Fluids, snapshot,
-                version == FluidPortSchemaVersion ? GameFluidSave.ReadLegacyPorts : GameFluidSave.Transfer);
-        }
+        TransferContentVersions(new GameSnapshotArchive(reader));
+        var snapshot = new GameWorldSnapshot();
+        ReadSection(reader, Section.World, snapshot, GameWorldBinaryLayout.World);
+        ReadSection(reader, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
+        ReadSection(reader, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
+        ReadSection(reader, Section.Drones, snapshot, DroneFields);
+        ReadSection(reader, Section.Fluids, snapshot, GameFluidSave.Transfer);
+        ReadSection(reader, Section.Underground, snapshot, GameUndergroundSave.Transfer);
         if (source.ReadByte() != -1)
         {
             throw new InvalidDataException("저장 섹션 뒤에 사용하지 않는 데이터가 있습니다.");
@@ -111,7 +104,7 @@ internal static class GameWorldBinarySnapshot
         payload.WriteTo(writer.BaseStream);
     }
 
-    private static void ReadSection(BinaryReader reader, ushort version, Section expected, GameWorldSnapshot snapshot,
+    private static void ReadSection(BinaryReader reader, Section expected, GameWorldSnapshot snapshot,
         GameSnapshotArchive.Layout<GameWorldSnapshot> layout)
     {
         if (reader.ReadByte() != (byte)expected)
@@ -135,7 +128,7 @@ internal static class GameWorldBinarySnapshot
         }
         using var payload = new MemoryStream(bytes, writable: false);
         using var payloadReader = new BinaryReader(payload, Encoding.UTF8);
-        layout(new GameSnapshotArchive(payloadReader, version), ref snapshot);
+        layout(new GameSnapshotArchive(payloadReader), ref snapshot);
         if (payload.Position != payload.Length)
         {
             throw new InvalidDataException($"저장 섹션의 내용과 길이가 일치하지 않습니다. {expected}");
@@ -188,10 +181,6 @@ internal static class GameWorldBinarySnapshot
         if (snapshot == null)
         {
             throw new ArgumentNullException(nameof(snapshot));
-        }
-        if (snapshot.IsLegacyFormat || snapshot.PassiveDroneTasks != null)
-        {
-            throw new NotSupportedException("바이너리 저장에는 현재 월드에서 캡처한 스냅샷이 필요합니다.");
         }
         var drones = snapshot.DroneLogistics;
         if (drones == null)

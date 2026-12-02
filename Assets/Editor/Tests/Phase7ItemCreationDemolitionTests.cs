@@ -109,7 +109,7 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
     }
 
     [Test]
-    public void EndCommand_ConsumesAllRequests_RecordsOnlyApprovedBuildingState()
+    public void EndCommand_RetainsRequestsForDroneProcessingAndPublishesOnlyApprovedBuildingState()
     {
         CreatePipeline(false);
         var buildingSystem = _world.GetExistingSystem<BuildingLifecycleApplySystem>();
@@ -133,19 +133,18 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
         var requests = new Entity[targets.Length];
         for (int i = 0; i < targets.Length; i++)
         {
-            requests[i] = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-            _entityManager.SetComponentData(requests[i], new DemolishBuildingRequest(targets[i]));
+            requests[i] = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, targets[i]);
         }
 
         _world.GetExistingSystemManaged<CommandGroup>().Update();
 
-        // Command 종료 시 모든 요청을 소비하고 승인된 건물의 상태만 후속 단계로 전달한다.
+        // Command 종료 시 승인된 건물의 중단 상태가 공개되고 요청은 드론 처리까지 유지된다.
         Assert.IsTrue(_entityManager.Exists(approved));
         Assert.AreEqual(TestBuildingIds.Storage, _entityManager.GetComponentData<BuildingIdentity>(approved).BuildingId);
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(approved));
         for (int i = 0; i < requests.Length; i++)
         {
-            Assert.IsFalse(_entityManager.Exists(requests[i]), "유효/거부/중복 요청 모두 EndCommand에서 삭제되어야 한다.");
+            Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(requests[i]));
         }
         foreach (Entity rejectedTarget in new[]
                  { protectedBuilding, mainFacility, constructionSite, invalidType, buildingPrefab, nonBuilding })
@@ -403,8 +402,7 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
 
     private void RequestDemolition(Entity building)
     {
-        Entity request = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-        _entityManager.SetComponentData(request, new DemolishBuildingRequest(building));
+        Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, building);
     }
 
     private static void RecordStoredSpawns(EntityCommandBuffer command, Entity building)
@@ -449,13 +447,11 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
     private void AssertRequestsConsumed()
     {
         Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
-        using var demolish = _entityManager.CreateEntityQuery(typeof(DemolishBuildingRequest));
         using var spawn = _entityManager.CreateEntityQuery(new EntityQueryDesc
         {
             All = new[] { ComponentType.ReadOnly<SpawnItemRequest>() },
             Options = EntityQueryOptions.IgnoreComponentEnabledState
         });
-        Assert.AreEqual(0, demolish.CalculateEntityCount());
         Assert.AreEqual(0, spawn.CalculateEntityCount());
     }
 

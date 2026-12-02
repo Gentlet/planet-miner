@@ -13,6 +13,15 @@
   <xs:complexType name="BuildingFeatures">
     <xs:all>
       <xs:element name="BeltTransport" type="SpeedFeature" minOccurs="0" />
+      <xs:element name="UndergroundBelt" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="maximumGap" type="NonnegativeInt" use="required" />
+          <xs:attribute name="speed" type="xs:float" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="UndergroundPipe" minOccurs="0">
+        <xs:complexType><xs:attribute name="maximumGap" type="NonnegativeInt" use="required" /></xs:complexType>
+      </xs:element>
       <xs:element name="Mining" type="SpeedFeature" minOccurs="0" />
       <xs:element name="Crafting" minOccurs="0">
         <xs:complexType>

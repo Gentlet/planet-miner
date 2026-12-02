@@ -272,7 +272,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
 
         RunCommandBoundary();
 
-        Assert.IsFalse(_entityManager.Exists(demolition));
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(demolition));
         Assert.IsTrue(_entityManager.Exists(source));
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(source));
         FinishTickAfterCommand();
@@ -315,7 +315,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
 
         RunCommandBoundary();
 
-        Assert.IsFalse(_entityManager.Exists(demolition));
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(demolition));
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(storage));
         FinishTickAfterCommand();
         Assert.IsFalse(_entityManager.Exists(storage));
@@ -457,8 +457,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
 
     private Entity RequestDemolition(Entity building)
     {
-        Entity request = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-        _entityManager.SetComponentData(request, new DemolishBuildingRequest(building));
+        Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, building);
         return request;
     }
 

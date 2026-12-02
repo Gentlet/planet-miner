@@ -176,8 +176,7 @@ public class ResearchProductionTests : EcsWorldTestFixture
         Grant(building, 1f);
         var originalCycle = Cycle(building);
 
-        Entity request = _entityManager.CreateEntity();
-        _entityManager.AddComponentData(request, new DemolishBuildingRequest(building));
+        Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, building);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingDemolitionCommandSystem>());
         Simulation.Playback(_world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>());
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(building));
@@ -211,8 +210,7 @@ public class ResearchProductionTests : EcsWorldTestFixture
         StoreBundle(survivor, 2);
         Tick(survivor, 1f);
 
-        Entity request = _entityManager.CreateEntity();
-        _entityManager.AddComponentData(request, new DemolishBuildingRequest(victim));
+        Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, victim);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingDemolitionCommandSystem>());
         Simulation.Playback(_world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>());
         ConfirmedBuildingDemolitionTestSystem.ConfirmApproved(_entityManager, prepareRefundCrew: true);

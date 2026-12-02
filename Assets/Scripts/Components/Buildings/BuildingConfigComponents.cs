@@ -23,6 +23,7 @@ public struct BuildingConfigElement : IBufferElementData
     public int2 Footprint;
 
     public BuildingSpeedConfig BeltTransport;
+    public UndergroundTransportConfig Underground;
     public BuildingSpeedConfig Mining;
     public BuildingSpeedConfig Crafting;
     public BuildingSpeedConfig Research;

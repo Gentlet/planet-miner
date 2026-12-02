@@ -141,28 +141,14 @@ public partial class DroneStationDemolitionTests : EcsWorldTestFixture
             Assert.AreEqual(BuildingDemolitionResultStatus.Completed, _entityManager.GetComponentData<BuildingDemolitionResult>(root).Status);
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void DisabledStation_AcceptsDemolition_AndResumesTheSameDroneAfterActivation(bool legacyRequest)
+    [Test]
+    public void DisabledStation_AcceptsDemolition_AndResumesTheSameDroneAfterActivation()
     {
         Entity source = Station(int2.zero, 1);
         Entity destination = Station(new int2(10, 0), 2);
         AddStationDrone(source);
         _entityManager.AddComponent<Disabled>(source);
-        Entity root;
-        if (legacyRequest)
-        {
-            Entity request = _entityManager.CreateEntity();
-            _entityManager.AddComponentData(request, new DemolishBuildingRequest(source));
-            Tick();
-            Assert.IsFalse(_entityManager.Exists(request));
-            Assert.IsTrue(_entityManager.HasComponent<PreparingStationDemolition>(source));
-            root = _entityManager.GetComponentData<PreparingStationDemolition>(source).Task;
-        }
-        else
-        {
-            root = Demolish(source);
-        }
+        Entity root = Demolish(source);
         Assert.IsTrue(_entityManager.HasComponent<DroneLogisticsTask>(root));
         Tick(10f);
         Assert.IsFalse(_entityManager.GetComponentData<PreparingStationDemolition>(source).Started);

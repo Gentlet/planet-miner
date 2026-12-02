@@ -353,12 +353,15 @@ public partial class WorldInvariantValidationSystem : SystemBase
 
                 // 4. 타일 경계(Boundary) 간격 침범 감시
                 int2 nextPos = beltPos + beltInfo.Direction.ToInt2();
-                if (!beltCells.TryGetBelt(nextPos, out BeltInfo nextBelt))
+                if (!beltCells.TryGetPhysicalBelt(nextPos, out BeltInfo nextBelt))
                 {
                     continue;
                 }
                 bool headOn = BeltPathUtility.IsHeadOn(beltInfo.Direction, nextBelt.Direction);
-                if (!headOn && BeltPathUtility.GetEntryDirection(nextPos, nextBelt.Direction, beltCells) != beltInfo.Direction)
+                if (!headOn && (beltInfo.IsInactive || nextBelt.IsInactive ||
+                    beltInfo.UndergroundPort == UndergroundBeltPort.Entrance || nextBelt.UndergroundPort == UndergroundBeltPort.Exit ||
+                    nextBelt.UndergroundPort == UndergroundBeltPort.Entrance && beltInfo.Direction != nextBelt.Direction ||
+                    BeltPathUtility.GetEntryDirection(nextPos, nextBelt.Direction, beltCells) != beltInfo.Direction))
                 {
                     continue;
                 }

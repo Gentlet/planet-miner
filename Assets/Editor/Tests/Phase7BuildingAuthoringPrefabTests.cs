@@ -72,7 +72,11 @@ public class Phase7BuildingAuthoringPrefabTests : EcsWorldTestFixture
 
         Assert.IsTrue(success, "BuildingDefinitions.json 로드가 성공해야 함");
         Assert.IsNotNull(configs);
-        Assert.AreEqual(15, configs.Count);
+        Assert.AreEqual(17, configs.Count);
+        Assert.IsTrue(configs.Exists(c => c.BuildingId == 11000016 && c.Underground.Kind == UndergroundTransportKind.Belt &&
+            c.Underground.MaximumGap == 4 && c.Underground.Speed == 7.5f && c.IsUnlocked));
+        Assert.IsTrue(configs.Exists(c => c.BuildingId == 11000017 && c.Underground.Kind == UndergroundTransportKind.Pipe &&
+            c.Underground.MaximumGap == 8 && c.Fluid.NetworkCapacity == 2 && c.IsUnlocked));
         Assert.IsTrue(configs.Exists(c => c.BuildingId == 11000012 && c.Fluid.Role == FluidBuildingRole.Pipe));
         Assert.IsTrue(configs.Exists(c => c.BuildingId == 11000013 && c.Fluid.Role == FluidBuildingRole.Pump));
         Assert.IsTrue(configs.Exists(c => c.BuildingId == 11000014 && c.Fluid.Role == FluidBuildingRole.Tank));

@@ -271,6 +271,7 @@ internal static partial class Program
     {
         ["mining"] = ("MiningSpeed", 1f),
         ["crafting"] = ("CraftingSpeed", 1f),
+        ["undergroundBelt"] = ("UndergroundBeltSpeed", 7.5f),
         ["beltTransport"] = ("BeltSpeed", 2f),
         ["research"] = ("ResearchSpeed", 1f)
     };

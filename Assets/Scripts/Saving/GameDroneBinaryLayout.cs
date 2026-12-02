@@ -7,10 +7,7 @@ internal static class GameDroneBinaryLayout
     {
         archive.Value(ref value.CurrentCharge);
         archive.Value(ref value.FractionalCharge);
-        if (archive.SchemaVersion >= GameWorldBinarySnapshot.FlightChargeSchemaVersion)
-        {
-            archive.Value(ref value.FlightChargeRemainder);
-        }
+        archive.Value(ref value.FlightChargeRemainder);
     }
 
     internal static void Fields(GameSnapshotArchive archive, ref DroneWorkerObservation value)
@@ -43,23 +40,17 @@ internal static class GameDroneBinaryLayout
         archive.EntityReference(ref value.ChargingStation);
         archive.EntityReference(ref value.ReturnStation);
         archive.Value(ref value.IsNormalReturn);
-        if (archive.SchemaVersion >= GameWorldBinarySnapshot.ReturnDistanceSchemaVersion)
+        archive.Value(ref value.PendingDistance);
+        ref DroneFlightLeg leg = ref value.PendingLeg;
+        archive.EnumValue(ref leg.Purpose);
+        if (leg.Purpose != DroneFlightPurposeEnum.None)
         {
-            archive.Value(ref value.PendingDistance);
-        }
-        if (archive.SchemaVersion >= GameWorldBinarySnapshot.FlightLegSchemaVersion)
-        {
-            ref DroneFlightLeg leg = ref value.PendingLeg;
-            archive.EnumValue(ref leg.Purpose);
-            if (leg.Purpose != DroneFlightPurposeEnum.None)
-            {
-                archive.Value(ref leg.Target);
-                archive.EntityReference(ref leg.Station);
-                archive.EntityReference(ref leg.Assignment);
-                archive.Value(ref leg.AssignmentRevision);
-                archive.EnumValue(ref leg.Action);
-                archive.EntityReference(ref leg.RelocationDestination);
-            }
+            archive.Value(ref leg.Target);
+            archive.EntityReference(ref leg.Station);
+            archive.EntityReference(ref leg.Assignment);
+            archive.Value(ref leg.AssignmentRevision);
+            archive.EnumValue(ref leg.Action);
+            archive.EntityReference(ref leg.RelocationDestination);
         }
     }
 
@@ -275,10 +266,6 @@ internal static class GameDroneBinaryLayout
         archive.EntityReference(ref value.Task);
     }
 
-    internal static void Fields(GameSnapshotArchive archive, ref BuildingDemolitionAutomaticTaskRequest value)
-    {
-    }
-
     internal static void Fields(GameSnapshotArchive archive, ref DroneRouteEvaluationRequest value)
     {
         archive.EntityReference(ref value.DemolitionRoot);
@@ -303,11 +290,6 @@ internal static class GameDroneBinaryLayout
         archive.Value(ref value.TotalDistance);
         archive.Value(ref value.HasDropPosition);
         archive.Value(ref value.DropPosition);
-    }
-
-    internal static void Fields(GameSnapshotArchive archive, ref DemolishBuildingRequest value)
-    {
-        archive.EntityReference(ref value.TargetBuilding);
     }
 
     internal static void Fields(GameSnapshotArchive archive, ref PendingBuildingDemolition value)

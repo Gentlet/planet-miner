@@ -73,7 +73,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
         return restored;
     }
 
-    private void RestoreSnapshot(GameWorldSnapshot snapshot)
+    internal void RestoreSnapshot(GameWorldSnapshot snapshot)
     {
         if (!IsReady || HasFailed)
         {
@@ -86,16 +86,6 @@ internal sealed class GameLoadWorldPreparation : IDisposable
         }
     }
 
-#if UNITY_EDITOR
-    // 기존 형식은 공개하거나 진행시키지 않은 World에서 현재 스키마로 다시 캡처한다.
-    internal GameWorldSnapshot CaptureForMigration(GameWorldSnapshot snapshot)
-    {
-        RestoreSnapshot(snapshot);
-        return GameWorldCapture.Capture(_world.EntityManager);
-    }
-
-    internal void VerifyMigrationSnapshot(GameWorldSnapshot snapshot) => RestoreSnapshot(snapshot);
-#endif
 
     public void Dispose()
     {

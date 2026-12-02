@@ -113,6 +113,7 @@ public partial struct BuildingPlacementCommandSystem : ISystem
         // 묶음 내부의 임시 선점과 구분한다. 최종 승인 뒤에만 쓰므로 Strict 실패가 후속 요청을 막지 않는다.
         using var approvedCells = new NativeParallelHashSet<int2>(16, Allocator.Temp);
         using var approvedRedirects = new NativeParallelHashMap<int2, DirectionEnum>(16, Allocator.Temp);
+        var approvedTunnels = new System.Collections.Generic.List<UndergroundSegment>();
         var settingsRead = new BuildingSettingsUtility.SettingsReadContext(state.EntityManager);
         ulong currentTick = 0;
         bool currentTickRead = false;
@@ -168,8 +169,9 @@ public partial struct BuildingPlacementCommandSystem : ISystem
                 itemMap.AsReadOnly(),
                 results,
                 configs,
-                approvedCells: approvedCells, settingsRejections: settingsRejections, approvedRedirects: approvedRedirects);
+                approvedCells: approvedCells, settingsRejections: settingsRejections, approvedRedirects: approvedRedirects, approvedTunnels: approvedTunnels);
 
+            var tunnelSites = new NativeArray<Entity>(count, Allocator.Temp);
             // 후보의 명시 Tick을 우선하되 버퍼 순서를 유지한다. 이 Stamp가 이후 최초 공급 우선순위의 근거가 된다.
             ulong defaultTick = request.RequestTick;
             if (defaultTick == 0)
@@ -207,6 +209,7 @@ public partial struct BuildingPlacementCommandSystem : ISystem
                     Entity siteEntity = BuildingLifecycleUtility.CreateConstructionSite(ref ecb, candidate.OriginPosition,
                         candidate.FootprintSize, candidate.Direction, site, stamp, candidateBuffer[i].Settings, definition.DisplayName);
 
+                    if (definition.Underground.Kind != UndergroundTransportKind.None) tunnelSites[i] = siteEntity;
                     // 요구 수량과 실물 참조를 분리한다. 현장은 요구량만으로 자재를 소유하지 않으며
                     var reqBuffer = ecb.AddBuffer<ConstructionMaterialRequirementElement>(siteEntity);
 
@@ -216,7 +219,18 @@ public partial struct BuildingPlacementCommandSystem : ISystem
                 }
             }
 
+            for (int i = 0; i < count; i++)
+            {
+                if (tunnelSites[i] == Entity.Null || !candidates[i].IsEntrance) continue;
+                int other = candidates[i].PartnerIndexPlusOne - 1;
+                BuildingConfigLookupUtility.TryGetConfig(configs, candidates[i].BuildingId, out var definition);
+                ecb.AddComponent(tunnelSites[i], new UndergroundEndpoint { Partner = tunnelSites[other], IsEntrance = true, Transport = definition.Underground });
+                ecb.AddComponent(tunnelSites[other], new UndergroundEndpoint { Partner = tunnelSites[i], Transport = definition.Underground });
+                approvedTunnels.Add(new UndergroundSegment(candidates[i].OriginPosition, candidates[other].OriginPosition));
+            }
+
             candidates.Dispose();
+            tunnelSites.Dispose();
             results.Dispose();
             settingsRejections.Dispose();
 

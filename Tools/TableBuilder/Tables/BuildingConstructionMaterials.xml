@@ -18,4 +18,6 @@
   <Material quantity="4" buildingId="11000014" itemId="12000005" />
   <Material quantity="3" buildingId="11000015" itemId="12000005" />
   <Material quantity="1" buildingId="11000015" itemId="12000006" />
+  <Material quantity="1" buildingId="11000016" itemId="12000005" />
+  <Material quantity="1" buildingId="11000017" itemId="12000005" />
 </BuildingConstructionMaterials>

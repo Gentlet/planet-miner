@@ -337,8 +337,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
         Entity dock = Submit(drone, DroneStationOperation.Dock);
         RunStages();
         Assert.AreEqual(DroneStationRequestStatus.Applied, Result(dock));
-        Entity request = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-        _entityManager.SetComponentData(request, new DemolishBuildingRequest { TargetBuilding = _station });
+        Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, _station);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingDemolitionCommandSystem>());
         _world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>().Update();
         Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(_station));
@@ -388,8 +387,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
         }
         // 정상 Writer가 만드는 상태가 아니라 필수 버퍼 누락을 주입한 내부 정합성 진단 사례다.
         _entityManager.RemoveComponent<DockedDroneElement>(_station);
-        Entity request = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-        _entityManager.SetComponentData(request, new DemolishBuildingRequest(_station));
+        Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, _station);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingDemolitionCommandSystem>());
         _world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>().Update();
         Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(_station));

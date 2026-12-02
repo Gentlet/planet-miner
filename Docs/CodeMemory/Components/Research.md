@@ -37,7 +37,7 @@
 | `ResearchSelectionRequestSequence` | World 단일 엔티티 | 접수 API만 양수 순번 증가. 연구 순서/연구 대기열과 구분 |
 | `BuildingConfigElement.IsUnlocked / RequiredResearch` | 기존 건물 설정 | 초기 해금/필요 연구 원본 재사용. 연구 초기화/완료 Apply가 보상 BuildingId에 해당하는 행만 해금 |
 | `RecipeConfigElement.IsUnlocked` | 기존 RecipeRegistry 버퍼 | 연구 초기화가 초기 목록/완료 원본으로 구성하고 완료 Apply가 해금. Command는 잠긴 변경을 기존 주기/재료 보존으로 거부하고 Preparation도 작업 자격을 차단 |
-| `ResearchStatBonuses` | BuildingConfig 엔티티 | 건물 초기화는 0을 준비하고 연구 초기화가 완료 원본으로 재구성. 완료 Apply만 네 double 보너스 합계를 EndBuilding에 누적. 소비자는 기본 속도를 보존하고 최종 속도를 계산 |
+| `ResearchStatBonuses` | BuildingConfig 엔티티 | 건물 초기화는 0을 준비하고 연구 초기화가 완료 원본으로 재구성. 완료 Apply만 속도 보너스 합계를 EndBuilding에 누적. 소비자는 기본 속도를 보존하고 최종 속도를 계산 |
 
 초기 레시피 목록과 완료 연구의 보상이 레시피 해금/성능 보상의 근거다. 정의를 완료 상태로 덮어쓰거나 별도 UI/건물별 전역 완료 목록을 만들지 않는다. 완료 Apply는 미완료에서 완료로 전환할 때만 보너스를 더한다. 초기화 재진입은 완료 원본에서 합계를 새로 구성하여 중복 누적하지 않는다.
 
@@ -45,8 +45,8 @@
 
 - 완료 진척도/활성 해제/주기 초기화/건물과 레시피 해금/전역 보너스는 하나의 EndBuilding ECB에서 공개한다. 건물 해금은 초기화가 검증한 BuildingId별 RequiredResearch와 보상의 양방향 관계를 사용한다. 다른 BuildingId의 연구 잠금은 유지한다.
 - RecipeConfigElement의 정의 필드는 읽기 전용이고 IsUnlocked만 별도 수명 상태다. 새 선택의 잠금 검사는 슬롯/필터/진행도/재료를 변경하기 전에 수행한다. 레시피 0의 선택 해제는 그대로 허용한다. 신규 제작기는 기존처럼 레시피 미선택으로 생성한다.
-- Miner/Crafter Execution은 기본 상태 속도와 전역 보너스로 진행량을 계산한다. Research Preparation은 Config 기본 속도에 보너스를 반영해 이번 틱 준비에 전달한다. Belt Decision은 기존 BeltInfo.Speed의 기본 속도와 현재 보너스로 이동 계획을 계산한다. 벨트 원본/공간 인덱스의 속도를 반복 덮어쓰거나 건물마다 보너스 캐시를 두지 않는다.
-- 작업 중 진행도는 유지하고 다음 틱 계산부터 새 속도를 사용한다. 전력 수요 Writer와 정격 소비/할당 확정 소비는 변경하지 않는다. 전체 양수 보너스 합계로 모든 종류/티어의 유한 속도와 최종 벨트 7.5 상한을 설정 게시 전에 검증한다. 유한 표현 범위는 double로 검사하고 벨트 상한은 실행과 같은 float 최종 속도로 비교한다. 실제 보너스의 무효 값을 런타임 기본값/clamp로 숨기지 않는다.
+- Miner/Crafter Execution은 기본 상태 속도와 전역 보너스로 진행량을 계산한다. Research Preparation은 Config 기본 속도에 보너스를 반영해 이번 틱 준비에 전달한다. Belt Decision은 기존 BeltInfo.Speed의 기본 속도와 현재 보너스로 이동 계획을 계산한다. 지하벨트 Decision은 별도 UndergroundBeltSpeed를 읽고 터널 내부에는 칸 이동 상한을 적용하지 않는다. 두 끝의 표면 이동은 일반 벨트의 한 틱 간격 상한을 지킨다. 벨트 원본/공간 인덱스의 속도를 반복 덮어쓰거나 건물마다 보너스 캐시를 두지 않는다.
+- 작업 중 진행도는 유지하고 다음 틱 계산부터 새 속도를 사용한다. 전력 수요 Writer와 정격 소비/할당 확정 소비는 변경하지 않는다. 설정 게시 전에 전체 양수 보너스 합계로 각 역할의 속도가 유한한지 검증한다. 일반 BeltTransport만 최종 float 속도가 7.5를 초과하면 설정을 거부한다. 지하벨트의 전용 보너스는 터널 진행에 전부 적용하고, 입구/출구의 표면 이동만 실행에 사용할 이동량을 계산할 때 7.5칸/초까지 적용한다.
 - GameSimulation 준비 gate는 BuildingConfig의 ResearchStatBonuses 준비도 확인한다. 개별 시스템의 RequireForUpdate도 같은 상태의 존재를 요구한다. 격리 테스트는 이 준비 상태와 허용할 레시피를 명시적으로 구성한다.
 
 ## 재료 준비/전력/기여 경계
@@ -82,7 +82,7 @@
 - 주기 시간/회당 진척도/필요 진척도는 유한 양수다. 재료는 설정된 실제 품목/중복 없는 양수 Int32 수량이며 2주기 수량도 Int32에 들어가야 한다. 문자열/소수 토큰을 정수로 보정하지 않는다.
 - 건물 보상은 양수 `buildingId`를 사용하며 BuildingConfig의 정확한 ID와 해당 행의 RequiredResearch를 대조한다. 각 BuildingId의 RequiredResearch는 독립적이다. RequiredResearch가 0이 아닌 모든 ID 행에는 해당 연구 정의와 동일 ID 해금 보상이 있어야 한다. 초기 건물 해금의 중복 목록 `initiallyUnlockedBuildings`는 거부한다.
 - 초기/보상 레시피 ID는 양수이며 현재 RecipeRegistry에 있어야 한다. 초기 목록 내 중복과 한 연구 안의 동일 해금 보상은 거부한다.
-- 성능 보상 형식은 `{ "type": "StatModifier", "statKey": "MiningSpeed", "bonus": 0.10 }`이다. 키는 MiningSpeed/CraftingSpeed/BeltSpeed/ResearchSpeed만 허용하며 유한 양수 보너스만 허용한다. 현재 연구 4개에는 성능 보상을 추가하지 않는다.
+- 성능 보상 형식은 `{ "type": "StatModifier", "statKey": "MiningSpeed", "bonus": 0.10 }`이다. 키는 MiningSpeed/CraftingSpeed/BeltSpeed/ResearchSpeed/UndergroundBeltSpeed를 허용하며 유한 양수 보너스만 허용한다. 현재 연구 4개에는 성능 보상을 추가하지 않는다.
 - 보상 종류와 다른 대상 payload, 미지원 종류/키/품목, 누락 참조, 공개 API 입력의 잘못된 버퍼 범위/고아 행을 거부한다. Item/Recipe/Building 설정 소유자의 전체 검증을 다시 수행하지 않고 연구가 참조하는 식별자를 확인한다.
 - 전체 품목별 최대 2주기분의 고정 슬롯 합계가 MaxStorageSlots를 넘으면 게시 전에 거부한다. Registry/빌딩별 한도 차이를 조용히 줄이지 않는다.
 

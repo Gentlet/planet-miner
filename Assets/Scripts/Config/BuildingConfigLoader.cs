@@ -196,6 +196,14 @@ public static class BuildingConfigLoader
             Fluid = BuildingFluidConfigLoader.Decode(features.FluidStorage, features.FluidPump, features.WaterIntake,
                 features.Crafting != null, features.Crafting?.FluidInputPerSecond ?? 0, features.Crafting?.FluidOutputPerSecond ?? 0)
         };
+        if (features.UndergroundBelt != null && features.UndergroundPipe != null)
+            throw new JsonSerializationException("A building can have only one underground transport role.");
+        if (features.UndergroundBelt != null)
+            config.Underground = new UndergroundTransportConfig { Kind = UndergroundTransportKind.Belt,
+                MaximumGap = features.UndergroundBelt.MaximumGap, Speed = features.UndergroundBelt.Speed };
+        if (features.UndergroundPipe != null)
+            config.Underground = new UndergroundTransportConfig { Kind = UndergroundTransportKind.Pipe,
+                MaximumGap = features.UndergroundPipe.MaximumGap };
         if (features.ItemStorage is ItemStorageRow storage)
         {
             config.ItemStorage = new BuildingItemStorageConfig { IsPresent = true, Slots = storage.Slots, FilterEditable = storage.FilterEditable };
@@ -297,6 +305,8 @@ public static class BuildingConfigLoader
 
     private sealed class FeaturesRow
     {
+        public UndergroundBeltRow UndergroundBelt { get; set; }
+        public UndergroundPipeRow UndergroundPipe { get; set; }
         public SpeedRow BeltTransport { get; set; }
         public SpeedRow Mining { get; set; }
         public CraftingRow Crafting { get; set; }
@@ -312,6 +322,16 @@ public static class BuildingConfigLoader
         public BuildingFluidConfigLoader.StorageRow FluidStorage { get; set; }
         public BuildingFluidConfigLoader.PumpRow FluidPump { get; set; }
         public BuildingFluidConfigLoader.IntakeRow WaterIntake { get; set; }
+    }
+
+    private class UndergroundPipeRow
+    {
+        [JsonProperty(Required = Required.Always)] public int MaximumGap { get; set; }
+    }
+
+    private sealed class UndergroundBeltRow : UndergroundPipeRow
+    {
+        [JsonProperty(Required = Required.Always)] public float Speed { get; set; }
     }
 
     private class SpeedRow
@@ -520,6 +540,9 @@ public static class BuildingConfigLoader
         }
         if (materials != null)
         {
+            var pairedIds = new HashSet<int>();
+            foreach (var config in configs)
+                if (config.Underground.Kind != UndergroundTransportKind.None) pairedIds.Add(config.BuildingId);
             var materialKeys = new HashSet<(int BuildingId, ItemTypeEnum ItemType)>();
             foreach (var material in materials)
             {
@@ -536,6 +559,11 @@ public static class BuildingConfigLoader
                 if (material.Quantity <= 0)
                 {
                     Debug.LogError("[BuildingConfigLoader] Construction material quantity must be positive.");
+                    return false;
+                }
+                if (material.Quantity > int.MaxValue / 2 && pairedIds.Contains(material.BuildingId))
+                {
+                    Debug.LogError("[BuildingConfigLoader] Underground pair refund exceeds the supported quantity.");
                     return false;
                 }
                 // 한 건물 ID의 품목별 비용은 한 행으로 유지해 런타임 요구량 합산의 오버플로를 막는다.
@@ -576,7 +604,23 @@ public static class BuildingConfigLoader
             reason = "Invalid fluid role, capacity, production settings, or port layout.";
             return false;
         }
-        if ((!worker && !belt && !routing && !storage && !station && !power.Grid.IsPresent && !power.Generation.IsPresent &&
+        var tunnel = config.Underground;
+        bool underground = tunnel.Kind != UndergroundTransportKind.None;
+        bool validTransport = tunnel.Kind switch
+        {
+            UndergroundTransportKind.None => tunnel.MaximumGap == 0 && tunnel.Speed == 0,
+            UndergroundTransportKind.Belt => config.Fluid.Role == FluidBuildingRole.None && math.isfinite(tunnel.Speed) && tunnel.Speed > 0,
+            UndergroundTransportKind.Pipe => config.Fluid.Role == FluidBuildingRole.Pipe && tunnel.Speed == 0,
+            _ => false
+        };
+        if (!validTransport || underground && (tunnel.MaximumGap < 0 || !math.all(config.Footprint == new int2(1)) ||
+            worker || belt || routing || storage || station || power.Grid.IsPresent || power.Generation.IsPresent ||
+            config.Placement.BootstrapOnly || config.Placement.Indestructible))
+        {
+            reason = "Invalid underground transport configuration.";
+            return false;
+        }
+        if ((!underground && !worker && !belt && !routing && !storage && !station && !power.Grid.IsPresent && !power.Generation.IsPresent &&
                 config.Fluid.Role == FluidBuildingRole.None) ||
             workerCount > 1 || worker != power.Work.IsPresent ||
             worker && (belt || config.DroneCharging) ||

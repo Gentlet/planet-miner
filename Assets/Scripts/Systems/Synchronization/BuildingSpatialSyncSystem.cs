@@ -34,7 +34,10 @@ public partial struct BuildingSpatialSyncSystem : ISystem
         _buildingQuery = SystemAPI.QueryBuilder()
             .WithAny<BuildingIdentity, ConstructionSite>()
             .WithAll<BuildingFootprint, GridPosition, Direction>()
-            .Build();
+            .AddAdditionalQuery()
+            .WithAll<UndergroundEndpoint, Disabled, BuildingFootprint, GridPosition, Direction>()
+            .WithAny<BuildingIdentity, ConstructionSite>()
+            .WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build();
     }
 
     [BurstCompile]
@@ -81,11 +84,12 @@ public partial struct BuildingSpatialSyncSystem : ISystem
         }
 
         // 건물 점유 타일 수(Footprint 면적) 총합 기준 필요 용량 산출 및 안전 확장
-        int requiredCapacity = 0;
+        // 비활성 지하 끝도 지상 한 칸을 계속 점유한다. 활성 다칸 건물의 추가 면적만 더한다.
+        int requiredCapacity = count;
         foreach (var footprint in SystemAPI.Query<RefRO<BuildingFootprint>>().WithAll<GridPosition, Direction>().WithAny<BuildingIdentity, ConstructionSite>())
         {
             int2 size = math.max(footprint.ValueRO.Size, new int2(1, 1));
-            requiredCapacity += size.x * size.y;
+            requiredCapacity += size.x * size.y - 1;
         }
 
         if (_mapCapacity < requiredCapacity)

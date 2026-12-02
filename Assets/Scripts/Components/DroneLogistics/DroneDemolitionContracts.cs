@@ -19,11 +19,6 @@ public struct DroneDemolitionDecisionElement : IBufferElementData
 /// </summary>
 public struct BuildingDemolitionExecutionRequest : IComponentData { }
 
-/// <summary>
-/// 기존 건물 철거 입력을 Task 요청으로 변환한 Command 소유 표식이다.
-/// Command는 EndSimulation 뒤 자기 요청의 결과만 소비하며 외부 Task 요청 결과는 남긴다.
-/// </summary>
-public struct BuildingDemolitionAutomaticTaskRequest : IComponentData { }
 
 /// <summary>건물 삭제 완료, 재검사 뒤 재시도, 대상 소실을 구분한다.</summary>
 public enum BuildingDemolitionResultStatus : byte

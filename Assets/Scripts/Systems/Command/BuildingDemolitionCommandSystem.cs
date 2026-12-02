@@ -1,11 +1,11 @@
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Jobs;
 
 /// <summary>
 /// Command가 완공 건물 철거를 승인한다. 일반 건물은 즉시 중단하고 정거장은 충전을 유지하는 준비 상태로 시작한다.
 /// 드론 확인 전에는 건물을 보존하며 취소된 root의 중단 상태도 이 소유자가 다음 EndCommand에 해제한다.
-/// 외부 DemolishBuildingRequest는 여기서 수명을 끝내고 기존 Task 접수 API로 드론 작업을 요청한다.
 /// </summary>
 [UpdateInGroup(typeof(CommandGroup))]
 public partial struct BuildingDemolitionCommandSystem : ISystem
@@ -13,16 +13,14 @@ public partial struct BuildingDemolitionCommandSystem : ISystem
     private EntityQuery _requests;
     private EntityQuery _pending;
     private EntityQuery _preparing;
-    private EntityQuery _ownedRequests;
     private EntityQuery _targetsWithGeometry;
     private EntityQuery _stationTargets;
 
     public void OnCreate(ref SystemState state)
     {
-        _requests = SystemAPI.QueryBuilder().WithAny<DemolishBuildingRequest, DroneTaskRequest>().Build();
+        _requests = SystemAPI.QueryBuilder().WithAllRW<DroneTaskRequest>().Build();
         _pending = SystemAPI.QueryBuilder().WithAll<PendingBuildingDemolition>()
             .WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build();
-        _ownedRequests = state.GetEntityQuery(typeof(BuildingDemolitionAutomaticTaskRequest));
         _preparing = state.GetEntityQuery(new EntityQueryDesc
         {
             All = new[] { ComponentType.ReadOnly<PreparingStationDemolition>() },
@@ -46,21 +44,17 @@ public partial struct BuildingDemolitionCommandSystem : ISystem
 
     public void OnUpdate(ref SystemState state)
     {
-        using (var owned = _ownedRequests.ToEntityArray(Allocator.Temp))
-            foreach (Entity request in owned) RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(state.EntityManager, request, out _);
         if (_requests.IsEmptyIgnoreFilter && _pending.IsEmptyIgnoreFilter && _preparing.IsEmptyIgnoreFilter) return;
         var end = state.World.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>();
         var ecb = end.CreateCommandBuffer();
-        using var released = new NativeParallelHashSet<Entity>(System.Math.Max(1, _pending.CalculateEntityCount() + _preparing.CalculateEntityCount()), Allocator.TempJob);
-        using var accepted = new NativeParallelHashSet<Entity>(System.Math.Max(1, _requests.CalculateEntityCount()), Allocator.TempJob);
-        using var legacyTargets = new NativeQueue<Entity>(Allocator.TempJob);
-        using var legacySequenceBudget = new NativeReference<ulong>(
-            DroneTaskRequestUtility.ReadAvailableRequestSequenceCount(state.EntityManager), Allocator.TempJob);
+        var released = new NativeParallelHashSet<Entity>(System.Math.Max(1, _pending.CalculateEntityCount() + _preparing.CalculateEntityCount()), Allocator.TempJob);
+        var accepted = new NativeParallelHashSet<Entity>(System.Math.Max(1, _requests.CalculateEntityCount()), Allocator.TempJob);
         var tasks = SystemAPI.GetComponentLookup<DroneLogisticsTask>(true);
         var confirmations = SystemAPI.GetComponentLookup<BuildingDemolitionExecutionRequest>(true);
         var release = new ReleaseEndedBuildingDemolitionJob
         {
             Tasks = tasks,
+            Ends = SystemAPI.GetComponentLookup<UndergroundEndpoint>(true),
             Confirmations = confirmations,
             Released = released, ECB = ecb
         }.Schedule(_pending, state.Dependency);
@@ -73,8 +67,7 @@ public partial struct BuildingDemolitionCommandSystem : ISystem
         var handle = new ValidateBuildingDemolitionJob
         {
             ECB = ecb,
-            Legacy = SystemAPI.GetComponentLookup<DemolishBuildingRequest>(true),
-            Requests = SystemAPI.GetComponentLookup<DroneTaskRequest>(true),
+            Ends = SystemAPI.GetComponentLookup<UndergroundEndpoint>(true),
             Buildings = SystemAPI.GetComponentLookup<BuildingIdentity>(true),
             Stations = SystemAPI.GetComponentLookup<DroneStation>(true),
             Indestructible = SystemAPI.GetComponentLookup<IndestructibleBuilding>(true),
@@ -84,23 +77,17 @@ public partial struct BuildingDemolitionCommandSystem : ISystem
             Results = SystemAPI.GetBufferLookup<ProductResult>(),
             TargetShape = _targetsWithGeometry.GetEntityQueryMask(),
             StationShape = _stationTargets.GetEntityQueryMask(),
-            Released = released, Accepted = accepted, LegacyTargets = legacyTargets, LegacySequenceBudget = legacySequenceBudget
+            Released = released, Accepted = accepted
         }.Schedule(_requests, release);
-        // Burst가 승인한 레거시 입력만 기존 메인 스레드 접수 API에 넘겨 World 순번의 단일 발급자를 유지한다.
-        handle.Complete();
-        while (legacyTargets.TryDequeue(out Entity target))
-        {
-            Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(state.EntityManager, target);
-            state.EntityManager.AddComponent<BuildingDemolitionAutomaticTaskRequest>(request);
-        }
-        state.Dependency = handle;
         end.AddJobHandleForProducer(handle);
+        state.Dependency = JobHandle.CombineDependencies(released.Dispose(handle), accepted.Dispose(handle));
     }
 }
 
 [BurstCompile]
 public partial struct ReleaseEndedBuildingDemolitionJob : IJobEntity
 {
+    [ReadOnly] public ComponentLookup<UndergroundEndpoint> Ends;
     [ReadOnly] public ComponentLookup<DroneLogisticsTask> Tasks;
     [ReadOnly] public ComponentLookup<BuildingDemolitionExecutionRequest> Confirmations;
     public NativeParallelHashSet<Entity> Released;
@@ -116,6 +103,7 @@ public partial struct ReleaseEndedBuildingDemolitionJob : IJobEntity
         }
         Released.Add(entity);
         ECB.RemoveComponent<PendingBuildingDemolition>(entity);
+        if (Ends.TryGetComponent(entity, out var end) && end.IsEntrance) ECB.RemoveComponent<PendingBuildingDemolition>(end.Partner);
     }
 }
 
@@ -124,8 +112,7 @@ public partial struct ValidateBuildingDemolitionJob : IJobEntity
 {
     public EntityQueryMask TargetShape;
     public EntityQueryMask StationShape;
-    [ReadOnly] public ComponentLookup<DemolishBuildingRequest> Legacy;
-    [ReadOnly] public ComponentLookup<DroneTaskRequest> Requests;
+    [ReadOnly] public ComponentLookup<UndergroundEndpoint> Ends;
     [ReadOnly] public ComponentLookup<BuildingIdentity> Buildings;
     [ReadOnly] public ComponentLookup<DroneStation> Stations;
     [ReadOnly] public ComponentLookup<IndestructibleBuilding> Indestructible;
@@ -135,26 +122,18 @@ public partial struct ValidateBuildingDemolitionJob : IJobEntity
     public BufferLookup<ProductResult> Results;
     [ReadOnly] public NativeParallelHashSet<Entity> Released;
     public NativeParallelHashSet<Entity> Accepted;
-    public NativeQueue<Entity> LegacyTargets;
-    public NativeReference<ulong> LegacySequenceBudget;
     public EntityCommandBuffer ECB;
 
-    public void Execute(Entity entity)
+    public void Execute(ref DroneTaskRequest request)
     {
-        bool legacy = Legacy.TryGetComponent(entity, out var legacyRequest);
-        Entity target;
-        if (legacy)
+        if (request.Kind != DroneLogisticsTaskKindEnum.BuildingDemolition ||
+            request.Operation != DroneTaskRequestOperationEnum.Create || request.ItemType != ItemTypeEnum.None ||
+            request.Quantity != 0) return;
+        Entity target = request.Target;
+        if (Ends.TryGetComponent(target, out var end) && !end.IsEntrance)
         {
-            target = legacyRequest.TargetBuilding;
-            ECB.DestroyEntity(entity);
-        }
-        else
-        {
-            var request = Requests[entity];
-            if (request.Kind != DroneLogisticsTaskKindEnum.BuildingDemolition ||
-                request.Operation != DroneTaskRequestOperationEnum.Create || request.ItemType != ItemTypeEnum.None ||
-                request.Quantity != 0) return;
-            target = request.Target;
+            target = end.Partner;
+            request.Target = target;
         }
         if (target == Entity.Null)
         {
@@ -170,14 +149,10 @@ public partial struct ValidateBuildingDemolitionJob : IJobEntity
         if (station && !StationShape.MatchesIgnoreFilter(target)) return;
         if (Pending.HasComponent(target) && !Released.Contains(target)) return;
         if (Preparing.HasComponent(target) && !Released.Contains(target)) return;
-        // 이 단일 Command에서 접수하기 전까지 다른 Submit은 실행되지 않는다. 발급 불가한 레거시 입력은 중단 전에 거부한다.
-        if (legacy && LegacySequenceBudget.Value == 0) return;
         if (!Accepted.Add(target)) return;
-        if (legacy) LegacySequenceBudget.Value--;
         if (station)
         {
             ECB.AddComponent<PreparingStationDemolition>(target);
-            if (legacy) LegacyTargets.Enqueue(target);
             return;
         }
         if (Results.TryGetBuffer(target, out var results))
@@ -185,7 +160,7 @@ public partial struct ValidateBuildingDemolitionJob : IJobEntity
             results.Clear();
         }
         ECB.AddComponent<PendingBuildingDemolition>(target);
-        if (legacy) LegacyTargets.Enqueue(target);
+        if (Ends.TryGetComponent(target, out var pair)) ECB.AddComponent<PendingBuildingDemolition>(pair.Partner);
     }
 
 

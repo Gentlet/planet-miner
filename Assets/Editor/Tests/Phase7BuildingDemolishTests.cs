@@ -72,8 +72,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
 
     private Entity RequestDemolish(Entity targetBuilding)
     {
-        var req = _entityManager.CreateEntity();
-        _entityManager.AddComponentData(req, new DemolishBuildingRequest(targetBuilding));
+        var req = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, targetBuilding);
         return req;
     }
 
@@ -121,7 +120,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         RunDemolishPhase();
 
         Assert.IsTrue(_entityManager.Exists(building));
-        Assert.IsFalse(_entityManager.Exists(request));
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(request));
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(building));
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron));
         Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(building)[0].Quantity);
@@ -153,7 +152,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         Entity target = demolishSourceBelt ? sourceBelt : storage;
         Entity demolitionRequest = RequestDemolish(target);
         RunDemolitionCommandPhase();
-        Assert.IsFalse(_entityManager.Exists(demolitionRequest), "승인된 철거 요청도 EndCommand에서 소비한다.");
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(demolitionRequest));
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(target));
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, storage));
 
@@ -173,7 +172,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
 
         Assert.AreEqual(demolishSourceBelt, _entityManager.Exists(target));
         Assert.AreEqual(demolishSourceBelt, _entityManager.Exists(storage));
-        Assert.IsFalse(_entityManager.Exists(demolitionRequest));
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(demolitionRequest));
         Assert.IsTrue(_entityManager.Exists(item), "차단된 입고 아이템은 원래 위치에 보존되어야 한다.");
         Assert.IsTrue(_entityManager.HasComponent<ItemIdentity>(item));
         Assert.AreEqual(incomingPosition, _entityManager.GetComponentData<GridPosition>(item).Value);
@@ -193,7 +192,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         RunDemolishPhase();
 
         Assert.IsTrue(_entityManager.Exists(belt));
-        Assert.IsFalse(_entityManager.Exists(request));
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(request));
         using var items = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         Assert.AreEqual(0, items.CalculateEntityCount());
     }
@@ -209,9 +208,8 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         var req = RequestDemolish(building);
         RunDemolishPhase();
 
-        // 3. 철거 거부 확인 (건물 온전히 보존, 요청만 소비)
         Assert.IsTrue(_entityManager.Exists(building), "Indestructible 건물은 철거되지 않고 보존되어야 함");
-        Assert.IsFalse(_entityManager.Exists(req), "거부된 철거 요청은 안전하게 소비되어야 함");
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(req));
     }
 
     [Test]
@@ -226,9 +224,8 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         var req = RequestDemolish(site);
         RunDemolishPhase();
 
-        // 3. 거부 확인 (현장 보존, 요청 소비)
         Assert.IsTrue(_entityManager.Exists(site), "공사 현장은 철거 대상이 아니므로 보존되어야 함");
-        Assert.IsFalse(_entityManager.Exists(req), "무효한 요청은 소비되어야 함");
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(req));
     }
 
     [Test]
@@ -242,10 +239,9 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         // 2. 철거 Phase 실행
         RunDemolishPhase();
 
-        // 3. 건물 파괴 및 두 요청 모두 안전하게 소비 확인
         Assert.IsFalse(_entityManager.Exists(building));
-        Assert.IsFalse(_entityManager.Exists(req1));
-        Assert.IsFalse(_entityManager.Exists(req2));
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(req1));
+        Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(req2));
     }
 
     [Test]

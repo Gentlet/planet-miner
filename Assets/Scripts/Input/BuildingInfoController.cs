@@ -236,6 +236,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         }
 
         ReadInventorySlots(manager, entity);
+        AppendUndergroundStatus(manager, entity);
         AppendFluidStatus(manager, entity);
         ReadTasks(manager, entity);
         ReadCatalog(manager);
@@ -275,6 +276,24 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         {
             _text.AppendLine(_resetReason == ResearchCycleResetReasonEnum.SelectionChanged
                 ? "연구 변경으로 로컬 주기 초기화" : "전역 연구 완료로 로컬 주기 초기화");
+        }
+    }
+
+    private void AppendUndergroundStatus(EntityManager manager, Entity entity)
+    {
+        if (!manager.HasComponent<UndergroundEndpoint>(entity)) return;
+        var end = manager.GetComponentData<UndergroundEndpoint>(entity);
+        int2 other = manager.GetComponentData<GridPosition>(end.Partner).Value;
+        var segment = new UndergroundSegment(manager.GetComponentData<GridPosition>(entity).Value, other);
+        long gap = segment.Distance - 1;
+        string role = end.Transport.Kind == UndergroundTransportKind.Pipe ? "지하파이프" : (end.IsEntrance ? "지하벨트 입구" : "지하벨트 출구");
+        _text.AppendLine($"{role} / 연결 ({other.x}, {other.y}) / 사이 {gap}칸");
+        if (gap > end.Transport.MaximumGap)
+            _text.AppendLine($"지하 운송 정지 / 최대 거리 {end.Transport.MaximumGap}칸");
+        if (end.Transport.Kind == UndergroundTransportKind.Belt && !manager.HasComponent<ConstructionSite>(entity))
+        {
+            Entity entrance = end.IsEntrance ? entity : end.Partner;
+            _text.AppendLine($"터널 기본 속도 {end.Transport.Speed:0.##}칸/초 / 운송품 {manager.GetBuffer<UndergroundBeltCargo>(entrance, true).Length}개");
         }
     }
 
@@ -330,7 +349,8 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             return;
         }
 
-        _text.AppendLine("기본 벨트 속도 " + manager.GetComponentData<BeltComponent>(entity).Speed.ToString("F2"));
+        if (!manager.HasComponent<UndergroundEndpoint>(entity))
+            _text.AppendLine("기본 벨트 속도 " + manager.GetComponentData<BeltComponent>(entity).Speed.ToString("F2"));
         using var query = manager.CreateEntityQuery(typeof(ItemSpatialIndex), typeof(ItemSpatialIndexFence));
         if (query.CalculateEntityCount() != 1)
         {
@@ -373,7 +393,15 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     {
         Entity demolition = Entity.Null;
         if (manager.HasComponent<PendingBuildingDemolition>(entity))
-            demolition = manager.GetComponentData<PendingBuildingDemolition>(entity).Task;
+        {
+            Entity owner = entity;
+            if (manager.HasComponent<UndergroundEndpoint>(entity))
+            {
+                var end = manager.GetComponentData<UndergroundEndpoint>(entity);
+                if (!end.IsEntrance) owner = end.Partner;
+            }
+            demolition = manager.GetComponentData<PendingBuildingDemolition>(owner).Task;
+        }
         else if (manager.HasComponent<PreparingStationDemolition>(entity))
             demolition = manager.GetComponentData<PreparingStationDemolition>(entity).Task;
         if (manager.HasComponent<DroneLogisticsTask>(demolition) && manager.HasComponent<DroneDemolitionProgress>(demolition))

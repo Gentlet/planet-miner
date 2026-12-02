@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using PlanetMiner.Tests;
 using Unity.Collections;
@@ -20,41 +19,6 @@ using UnityEngine.UIElements;
 public sealed partial class GameWorldSaveTests
 {
     private static readonly Assembly Runtime = typeof(GameSaveSlot).Assembly;
-
-    [Test]
-    public void OldHeadOnQueueRestoresWithSpacingAndPreservesOrderAndCells()
-    {
-        var belts = new Dictionary<int2, DirectionEnum>
-        {
-            [new int2(0, 0)] = DirectionEnum.Right,
-            [new int2(1, 0)] = DirectionEnum.Left
-        };
-        var items = new List<SavedWorldItem>();
-        for (int x = 0; x < 2; x++)
-        {
-            foreach (float progress in new[] { 0f, 0.25f, 0.5f, x == 0 ? 1f : 0.90f })
-            {
-                items.Add(new SavedWorldItem { Cell = new[] { x, 0 }, BeltProgress = progress });
-            }
-        }
-        var corrected = new Dictionary<SavedWorldItem, float>();
-        var beltCells = new SavedBeltPathCells(belts, null);
-        GameWorldSnapshot.ValidateBeltSpacing(beltCells, items, corrected, repairLegacySpacing: false);
-        Assert.AreEqual(0f, items[0].BeltProgress);
-        for (int index = 0; index < items.Count; index++)
-        {
-            var item = items[index];
-            if (corrected.TryGetValue(item, out float progress))
-            {
-                item.BeltProgress = progress;
-            }
-            Assert.AreEqual(index / 4, item.Cell[0]);
-            Assert.AreEqual(index % 4 == 3 ? 0.875f : (index % 4) * 0.25f, item.BeltProgress);
-        }
-        GameWorldSnapshot.ValidateBeltSpacing(beltCells, items);
-        items[1].BeltProgress = items[0].BeltProgress;
-        Assert.Throws<InvalidDataException>(() => GameWorldSnapshot.ValidateBeltSpacing(beltCells, items, corrected));
-    }
 
     [UnityTest]
     public IEnumerator WorkingBeltRedirectRespectsNewEntryAndEveryAcceptedSaveRestores()
@@ -90,21 +54,6 @@ public sealed partial class GameWorldSaveTests
             var preview = new List<BuildingToolPreviewItem>();
             Assert.IsFalse(BuildingToolWorld.Preview(manager, request, preview));
             Assert.AreEqual(PlacementValidationCode.InsufficientBeltSpacing, preview[0].Validation.Code);
-            var historic = GameWorldCapture.Capture(manager);
-            historic.Buildings.Find(building => GameWorldSnapshot.ReadCell(building.Origin).Equals(turn)).Direction = DirectionEnum.Up;
-            var old = LegacyGameSaveFile.ReadDocument(LegacyDocument(historic, 3, DateTimeOffset.UnixEpoch));
-            Assert.AreEqual(GameSaveStatusEnum.Success, old.Status);
-            using (var recovered = Prepare())
-            {
-                yield return WaitUntilReady(recovered);
-                ((GameLoadWorldPreparation)recovered).VerifyMigrationSnapshot(old.Snapshot);
-                var fixedManager = PreparedWorld(recovered).EntityManager;
-                var trailing = fixedManager.GetComponentData<BeltMovementState>(At<ItemIdentity>(fixedManager, turn));
-                var leading = fixedManager.GetComponentData<BeltMovementState>(At<ItemIdentity>(fixedManager, destination));
-                Assert.IsTrue(BeltEntryUtility.HasBoundarySpacing(trailing.Progress, leading.Progress));
-                Assert.AreEqual(2, GameWorldCapture.Capture(fixedManager).WorldItems.Count);
-            }
-            // 이전 Writer가 남길 수 있었던 방향/진행도 조합은 기존 슬롯을 교체하기 전에 검출한다.
             manager.SetComponentData(belt, new Direction(DirectionEnum.Up));
             StringAssert.Contains("간격", Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager)).Message);
             manager.SetComponentData(belt, new Direction(DirectionEnum.Right));
@@ -130,95 +79,9 @@ public sealed partial class GameWorldSaveTests
                 while (!read.IsCompleted) yield return null;
                 using var candidate = Prepare();
                 yield return WaitUntilReady(candidate);
-                ((GameLoadWorldPreparation)candidate).VerifyMigrationSnapshot(read.Result.Snapshot);
+                ((GameLoadWorldPreparation)candidate).RestoreSnapshot(read.Result.Snapshot);
             }
             Assert.AreEqual(0, world.GetExistingSystemManaged<WorldInvariantValidationSystem>().TotalViolationCount);
-        }
-        finally
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [UnityTest]
-    public IEnumerator LegacyVersionsMigrateWithoutChangingOriginalFilesOrAdvancingWorld()
-    {
-        string root = DroneSaveDirectory();
-        var scene = new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
-        World previous = World.DefaultGameObjectInjectionWorld;
-        try
-        {
-            using var original = Prepare();
-            yield return WaitUntilReady(original);
-            World source = BeginDroneScenario(original);
-            var cell = new int2(9, 6);
-            CreateLooseItem(source, cell, ItemTypeEnum.Iron);
-            GameWorldSnapshot snapshot = GameWorldCapture.Capture(source.EntityManager);
-            var oldTime = new DateTimeOffset(2026, 11, 21, 10, 0, 0, TimeSpan.Zero);
-            for (int version = 1; version <= 3; version++)
-            {
-                string folder = Directory.CreateDirectory(Path.Combine(root, version.ToString(), "Saves")).FullName;
-                string primary = Path.Combine(folder, LegacyGameSaveFile.PrimaryName);
-                File.WriteAllText(primary, LegacyDocument(snapshot, version, oldTime).ToString());
-                byte[] originalBytes = File.ReadAllBytes(primary);
-                var slot = new GameSaveSlot(new DirectoryInfo(folder));
-                var before = slot.ReadWorldAsync();
-                while (!before.IsCompleted) yield return null;
-                Assert.AreEqual(GameSaveStatusEnum.Missing, before.GetAwaiter().GetResult().Status);
-
-                GameSaveStatusEnum conversion = default;
-                yield return GameSaveMigration.Convert(folder, scene, result => conversion = result);
-                Assert.AreEqual(GameSaveStatusEnum.Success, conversion, $"Legacy format {version}");
-                Assert.AreSame(previous, World.DefaultGameObjectInjectionWorld);
-                var loading = slot.ReadWorldAsync();
-                while (!loading.IsCompleted) yield return null;
-                var migrated = loading.GetAwaiter().GetResult();
-                Assert.AreEqual(GameSaveStatusEnum.Success, migrated.Status);
-                Assert.AreEqual(oldTime, migrated.SavedAtUtc);
-                Assert.AreEqual(snapshot.World.PlacementTick, migrated.Snapshot.World.PlacementTick);
-                CollectionAssert.AreEqual(originalBytes, File.ReadAllBytes(primary));
-            }
-        }
-        finally
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [UnityTest]
-    public IEnumerator InterruptedLegacyImportRetriesFromJsonAndIgnoresOldBackup()
-    {
-        string root = DroneSaveDirectory();
-        var scene = new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
-        try
-        {
-            using var original = Prepare();
-            yield return WaitUntilReady(original);
-            World source = BeginDroneScenario(original);
-            CreateLooseItem(source, new int2(9, 6), ItemTypeEnum.Iron);
-            GameWorldSnapshot snapshot = GameWorldCapture.Capture(source.EntityManager);
-            string folder = Directory.CreateDirectory(Path.Combine(root, "Saves")).FullName;
-            string json = Path.Combine(folder, LegacyGameSaveFile.PrimaryName);
-            string sav = Path.Combine(folder, GameSaveSlot.PrimaryName);
-            File.WriteAllText(json, LegacyDocument(snapshot, 3, DateTimeOffset.UnixEpoch).ToString());
-            byte[] originalBytes = File.ReadAllBytes(json);
-            byte[] unrelatedBackup = { 42 };
-            File.WriteAllBytes(sav + ".bak", unrelatedBackup);
-            File.WriteAllBytes(json + ".bak", originalBytes);
-            File.WriteAllBytes(sav + ".tmp", new byte[] { 1 });
-            File.WriteAllText(json, "{");
-            GameSaveStatusEnum result = default;
-            yield return GameSaveMigration.Convert(folder, scene, status => result = status);
-            Assert.AreEqual(GameSaveStatusEnum.Corrupt, result);
-            Assert.IsFalse(File.Exists(sav));
-            File.WriteAllBytes(json, originalBytes);
-            yield return GameSaveMigration.Convert(folder, scene, status => result = status);
-            Assert.AreEqual(GameSaveStatusEnum.Success, result);
-            Assert.IsFalse(File.Exists(sav + ".tmp"));
-            CollectionAssert.AreEqual(originalBytes, File.ReadAllBytes(json));
-            CollectionAssert.AreEqual(unrelatedBackup, File.ReadAllBytes(sav + ".bak"));
-            yield return GameSaveMigration.Convert(folder, scene, status => result = status);
-            Assert.AreEqual(GameSaveStatusEnum.AlreadyExists, result);
         }
         finally
         {
@@ -506,43 +369,6 @@ public sealed partial class GameWorldSaveTests
         }
     }
 
-    [Test]
-    public void LegacyReaderRejectsMissingAndNullWorldItemRecords()
-    {
-        var document = LegacyDocument(GameSaveSlotTests.Snapshot(11), 3, DateTimeOffset.UnixEpoch);
-        document.Remove("worldItems");
-        Assert.AreEqual(GameSaveStatusEnum.Corrupt, LegacyGameSaveFile.ReadDocument(document).Status);
-        document["worldItems"] = new JArray(JValue.CreateNull());
-        Assert.AreEqual(GameSaveStatusEnum.Corrupt, LegacyGameSaveFile.ReadDocument(document).Status);
-    }
-
-    private static JObject LegacyDocument(GameWorldSnapshot snapshot, int version, DateTimeOffset savedAt)
-    {
-        JObject document = snapshot.ToJson();
-        document["formatVersion"] = version;
-        document["contentVersion"] = GameSaveSlot.ContentVersion;
-        document["worldGeneratorVersion"] = GameSaveSlot.WorldGeneratorVersion;
-        document["savedAtUtc"] = savedAt.UtcDateTime.ToString("O");
-        if (version < LegacyGameSaveFile.DroneVersion)
-        {
-            document.Remove("droneLogistics");
-            if (version == LegacyGameSaveFile.InitialVersion)
-            {
-                document.Remove("research");
-                document.Remove("constructionSites");
-                foreach (JObject building in (JArray)document["buildings"])
-                {
-                    building.Remove("production");
-                }
-            }
-            else
-            {
-                document["passiveDroneTasks"] = new JArray();
-            }
-        }
-        return document;
-    }
-
     private static object Invoke(object target, string method, params object[] args) =>
         target.GetType().GetMethod(method).Invoke(target, args);
 
@@ -610,7 +436,7 @@ public sealed partial class GameWorldSaveTests
         Assert.Fail("Building definition missing");
     }
 
-    private static void SpawnBeltItem(EntityManager manager, int2 position, float progress = 0.3f)
+    private static void SpawnBeltItem(EntityManager manager, int2 position, float progress = 0.3f, DirectionEnum entry = DirectionEnum.Up)
     {
         using var itemDb = manager.CreateEntityQuery(typeof(ItemPrefabDatabase), typeof(ItemPrefabElement));
         Assert.IsTrue(PrefabLookupUtility.TryGetItemPrefab(manager.GetBuffer<ItemPrefabElement>(itemDb.GetSingletonEntity(), true),
@@ -619,8 +445,8 @@ public sealed partial class GameWorldSaveTests
         try
         {
             Entity item = ItemLifecycleUtility.SpawnPrefabItem(ref ecb, prefab, ItemTypeEnum.Iron, position);
-            ecb.SetComponent(item, new BeltMovementState(progress, DirectionEnum.Up));
-            ecb.AddComponent(item, new Direction(DirectionEnum.Up));
+            ecb.SetComponent(item, new BeltMovementState(progress, entry));
+            ecb.AddComponent(item, new Direction(entry));
             ecb.SetComponentEnabled<BeltMovementState>(item, true);
             ecb.Playback(manager);
             using var pendingDetach = manager.CreateEntityQuery(typeof(PendingPrefabSceneDetach));

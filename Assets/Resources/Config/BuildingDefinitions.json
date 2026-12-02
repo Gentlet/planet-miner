@@ -295,6 +295,43 @@
           "maximumTransferPerSecond": 12
         }
       }
+    },
+    {
+      "buildingId": 11000016,
+      "displayName": "\uC9C0\uD558\uBCA8\uD2B8",
+      "textureResourcePath": "Sprites/Building/belt",
+      "isUnlockedByDefault": true,
+      "requiredResearchId": 0,
+      "footprint": [
+        1,
+        1
+      ],
+      "features": {
+        "undergroundBelt": {
+          "maximumGap": 4,
+          "speed": 7.5
+        }
+      }
+    },
+    {
+      "buildingId": 11000017,
+      "displayName": "\uC9C0\uD558\uD30C\uC774\uD504",
+      "textureResourcePath": "Sprites/Building/FluidPipe",
+      "isUnlockedByDefault": true,
+      "requiredResearchId": 0,
+      "footprint": [
+        1,
+        1
+      ],
+      "features": {
+        "undergroundPipe": {
+          "maximumGap": 8
+        },
+        "fluidStorage": {
+          "kind": "Pipe",
+          "capacity": 2
+        }
+      }
     }
   ]
 }

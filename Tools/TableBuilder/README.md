@@ -49,6 +49,8 @@ dotnet run --project ./TableBuilder.csproj -- ./Tables/BuildingDefinitions.xml '
 
 Unity 프로젝트는 초기화 시 `Assets/Resources/Config/`의 생성 JSON을 읽고 건물 ID로 건설 자재를 연결한다. `Tools/TableBuilder/`의 원본 XML/XSD, 생성기, 회귀 스크립트와 `Assets/Resources/Config/`의 생성 JSON을 같은 Git 저장소에 기록한다.
 
+지하벨트는 건물 정의의 `UndergroundBelt`에 `maximumGap`(두 끝 사이의 칸 수)과 `speed`(칸/초)를 지정한다. 지하파이프는 `UndergroundPipe.maximumGap`과 같은 건물의 `FluidStorage.capacity`(칸당 용량)를 사용한다. 지하벨트 연구 효과를 등록할 때의 보상 키는 `UndergroundBeltSpeed`다. 초기 연구 테이블은 이 보상을 지급하지 않는다. 두 끝은 함께 철거되므로 끝 하나의 품목별 건설비는 두 배 환급량이 32비트 정수에 들어가는 범위에서 지정한다.
+
 ## 건물과 아이템 텍스처 교체
 
 `BuildingDefinitions.xml` 또는 `ItemConfig.xml`의 `textureResourcePath`에 `Assets/Resources/Sprites` 아래 에셋을 `Assets/Resources` 기준 경로로 작성한다. `Sprites/Building/Storage`처럼 슬래시를 사용하고 확장자는 생략한다. `planet miner` 프로젝트를 Unity Edit Mode로 열고 PowerShell 7에서 프로젝트 루트 기준 아래 명령을 실행한다.

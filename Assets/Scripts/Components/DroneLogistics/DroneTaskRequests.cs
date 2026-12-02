@@ -20,7 +20,7 @@ public enum DroneTaskRequestStatusEnum : byte
     Unsupported
 }
 
-/// <summary>외부 Submit의 불변 입력. 접수 순번은 작업 CreationSequence와 별개이며 EndSimulation에 소비한다.</summary>
+/// <summary>Submit에서 기록한 요청을 EndSimulation에 소비한다. 건물 Command는 지하 출구 철거의 Target을 입구로 정규화하며 접수 순번은 유지한다. 접수 순번과 작업 CreationSequence는 별개다.</summary>
 public struct DroneTaskRequest : IRequestComponent
 {
     public DroneTaskRequestOperationEnum Operation;

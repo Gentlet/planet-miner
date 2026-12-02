@@ -2,7 +2,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
 
-/// <summary>EndCommand에서 현장에 도착한 자재를 회수 대상으로 반환하고 현장을 제거한다.</summary>
+/// <summary>EndCommand에서 도착한 자재를 현장별로 반환한다. 지하 설비는 두 현장의 반환을 함께 검증한 뒤 둘 다 제거한다.</summary>
 [UpdateInGroup(typeof(CommandGroup))]
 public partial struct ConstructionCancelCommandSystem : ISystem
 {
@@ -14,6 +14,7 @@ public partial struct ConstructionCancelCommandSystem : ISystem
         state.Dependency = new CancelConstructionCommandJob
         {
             ECB = boundary.CreateCommandBuffer(),
+            Ends = SystemAPI.GetComponentLookup<UndergroundEndpoint>(true),
             Sites = SystemAPI.GetComponentLookup<ConstructionSite>(),
             Materials = SystemAPI.GetBufferLookup<ConstructionMaterialRequirementElement>(true),
             Positions = SystemAPI.GetComponentLookup<GridPosition>(true),
@@ -28,6 +29,7 @@ public partial struct ConstructionCancelCommandSystem : ISystem
 public partial struct CancelConstructionCommandJob : IJobEntity
 {
     public EntityCommandBuffer ECB;
+    [ReadOnly] public ComponentLookup<UndergroundEndpoint> Ends;
     public ComponentLookup<ConstructionSite> Sites;
     [ReadOnly] public BufferLookup<ConstructionMaterialRequirementElement> Materials;
     [ReadOnly] public ComponentLookup<GridPosition> Positions;
@@ -38,6 +40,31 @@ public partial struct CancelConstructionCommandJob : IJobEntity
     {
         ECB.DestroyEntity(requestEntity);
         Entity target = request.TargetSite;
+        if (Ends.TryGetComponent(target, out var end))
+        {
+            if (!Sites.HasComponent(target) || !Sites.HasComponent(end.Partner) ||
+                (Sites[target].Flags & ConstructionSiteFlags.Cancelled) != 0) return;
+            if (!CanReturn(target) || !CanReturn(end.Partner))
+            {
+                SimulationFailureUtility.Record(ref ECB, "[ConstructionCancel] Invalid underground pair inventory.");
+                return;
+            }
+            Cancel(end.Partner);
+        }
+        Cancel(target);
+    }
+
+    private bool CanReturn(Entity target)
+    {
+        if (!Positions.HasComponent(target) || !Materials.TryGetBuffer(target, out var materials)) return false;
+        foreach (var material in materials)
+            if (material.DeliveredQuantity > 0 && (!Prefabs.TryGetBuffer(PrefabDatabase, out var entries) ||
+                !PrefabLookupUtility.TryGetItemPrefab(entries, material.ItemType, out _))) return false;
+        return true;
+    }
+
+    private void Cancel(Entity target)
+    {
         if (!Sites.TryGetComponent(target, out var site) || (site.Flags & ConstructionSiteFlags.Cancelled) != 0) return;
         if (!Materials.TryGetBuffer(target, out var materials) || !Positions.TryGetComponent(target, out var position)) return;
 

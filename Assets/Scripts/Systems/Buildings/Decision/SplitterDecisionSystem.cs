@@ -149,7 +149,7 @@ public partial struct SplitterDecisionJob : IJobEntity
             inputBeltPos = currentInputPosition.Value;
             hasInputPosition = true;
             if (!BeltEntryUtility.TryGetDirectedBelt(inputBeltPos, BeltMap, DirectionLookup, out BeltInfo currentInputInfo) ||
-                !RoutingDirectionUtility.IsIncomingBelt(splitterPos, inputBeltPos, currentInputInfo.Direction))
+                currentInputInfo.UndergroundPort == UndergroundBeltPort.Entrance || !RoutingDirectionUtility.IsIncomingBelt(splitterPos, inputBeltPos, currentInputInfo.Direction))
             {
                 inputBelt = BeltEntryUtility.FindRoutingBelt(splitterPos, BeltMap, DirectionLookup, PendingBuildingDemolitionLookup, PlacementStampLookup, incoming: true, out forwardDir);
                 hasInputPosition = false;
@@ -189,7 +189,7 @@ public partial struct SplitterDecisionJob : IJobEntity
 
             if (BeltEntryUtility.TryGetDirectedBelt(targetPos, BeltMap, DirectionLookup, out BeltInfo beltInfo))
             {
-                if (PendingBuildingDemolitionLookup.HasComponent(beltInfo.Entity))
+                if (beltInfo.UndergroundPort == UndergroundBeltPort.Exit || PendingBuildingDemolitionLookup.HasComponent(beltInfo.Entity))
                 {
                     continue;
                 }

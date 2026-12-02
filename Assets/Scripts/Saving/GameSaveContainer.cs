@@ -12,7 +12,7 @@ internal static class GameSaveContainer
     private const int HashLength = 32;
     private const int HashOffset = sizeof(uint) + sizeof(ushort) + sizeof(long);
     private const int HeaderSize = HashOffset + HashLength;
-    // 내부 스키마는 섹션 4개에 각각 128 MiB를 허용한다. 압축 형식의 오버헤드도 포함한다.
+    // 본문 각 섹션의 길이 검사와 별도로 압축 파일 전체의 크기를 제한한다.
     private const long MaxCompressedBytes = 520L * 1024 * 1024;
 
     public static void Write(Stream file, GameWorldSnapshot snapshot, DateTimeOffset savedAt)

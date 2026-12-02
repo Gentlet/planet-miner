@@ -48,6 +48,8 @@ SynchronizationGroup은 GameSimulationGroup의 OrderLast이며 최종 EndSimulat
 - **수명과 결합:** 프레임마다 내용만 재구축하고 맵은 재사용한다. 벨트 생성/철거/방향 변경은 다음 Synchronization에 반영된다. OnDestroy에서 Fence 완료 후 Dispose한다.
 - **근거:** [정의](../../../Assets/Scripts/Components/Belts/BeltSpatialIndex.cs#L31), [생성·재구축·해제](../../../Assets/Scripts/Systems/Synchronization/BeltSpatialSyncSystem.cs), [이동 Reader](../../../Assets/Scripts/Systems/Buildings/Execution/BeltMovementExecutionSystem.cs#L53), [출고 Reader](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingItemStorageApplySystem.cs#L45).
 
+비활성 지하벨트 끝은 철거 회수 중인 표면 실물도 원래 벨트 셀에서 검증하도록 맵에 남는다. 입구 화물의 회수 판단은 지하벨트 Decision, 표면 실물 게시는 Apply가 담당한다. 운송을 위한 방향 조회는 해당 끝을 제외한다. 건물 맵도 비활성 지하 설비/현장의 끝 셀을 계속 점유로 기록한다.
+
 ## BeltSpatialIndexFence
 
 - **종류와 목적:** 일반 `IComponentData`. 독립적인 `NativeContainerFence State`가 BeltSpatialIndex 맵 작업의 의존성을 보관한다. 내부 JobHandle 필드와 공통 동작은 [NativeContainerFence](../../../Assets/Scripts/Components/Common/NativeContainerFence.cs)에 있다.

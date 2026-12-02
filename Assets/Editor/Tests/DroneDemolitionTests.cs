@@ -65,26 +65,6 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         });
     }
 
-    [Test]
-    public void LegacyRequest_StopsBuildingAndWaitsWithoutADrone_AndConsumesOnlyItsOwnTaskResult()
-    {
-        Entity target = Building(new int2(4, 0));
-        Entities.CreateStoredItem(target, ItemTypeEnum.Copper);
-        Entity request = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-        _entityManager.SetComponentData(request, new DemolishBuildingRequest(target));
-        Tick();
-        Assert.IsFalse(_entityManager.Exists(request));
-        Assert.IsTrue(_entityManager.Exists(target));
-        Entity root = _entityManager.GetComponentData<PendingBuildingDemolition>(target).Task;
-        Assert.AreNotEqual(Entity.Null, root);
-        for (int i = 0; i < 3; i++) Tick();
-        Assert.IsTrue(_entityManager.Exists(target));
-        Assert.AreEqual(DroneLogisticsTaskStateEnum.Open, _entityManager.GetComponentData<DroneLogisticsTask>(root).State);
-        Assert.Greater(InventoryTestUtility.Count(_entityManager, target), 0);
-        using var owned = _entityManager.CreateEntityQuery(typeof(BuildingDemolitionAutomaticTaskRequest));
-        Assert.AreEqual(0, owned.CalculateEntityCount());
-    }
-
     [TestCase(false)]
     [TestCase(true)]
     public void ActualArrival_ConfirmsAtEndSimulation_AndOnlyTheFollowingEndBuildingRemoves(bool exhaustBattery)
@@ -599,15 +579,14 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     }
 
     [Test]
-    public void ExplicitLegacyRequestAfterCancellation_ReapprovesWithoutLosingItsNewRoot()
+    public void NewRequestAfterCancellation_ReapprovesWithoutLosingItsNewRoot()
     {
         Entity target = Building(new int2(4, 0));
         Entity old = Create(target);
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, old);
         Tick();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Cancelled, Result(cancel).Status);
-        Entity request = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-        _entityManager.SetComponentData(request, new DemolishBuildingRequest(target));
+        Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, target);
         Tick();
         Entity next = _entityManager.GetComponentData<PendingBuildingDemolition>(target).Task;
         Assert.AreNotEqual(old, next);
@@ -1222,86 +1201,6 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Tick();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, Result(request).Status);
         Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(target));
-    }
-
-    [TestCase(0UL)]
-    [TestCase(ulong.MaxValue)]
-    public void InvalidRequestSequence_RejectsLegacyDemolitionBeforeApprovalEffects(ulong next)
-    {
-        Entity target = Building(new int2(4, 0));
-        Entities.CreateStoredItem(target, ItemTypeEnum.Iron);
-        _entityManager.AddBuffer<ProductResult>(target).Add(new ProductResult(ItemTypeEnum.Iron));
-        SetRequestSequence(next);
-        Entity request = LegacyRequest(target);
-        Simulation.UpdateAndComplete(_command);
-        _endCommand.Update();
-        Assert.IsFalse(_entityManager.Exists(request));
-        Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(target));
-        Assert.AreEqual(1, _entityManager.GetBuffer<ProductResult>(target).Length);
-        Assert.Greater(InventoryTestUtility.Count(_entityManager, target), 0);
-    }
-
-    [Test]
-    public void LastAvailableSequence_ApprovesOnlyOneLegacyTargetWithoutStoppingTheRejectedTarget()
-    {
-        Entity first = Building(new int2(4, 0));
-        Entity second = Building(new int2(6, 0));
-        SetRequestSequence(ulong.MaxValue - 1);
-        LegacyRequest(first);
-        LegacyRequest(second);
-        Tick();
-        int stopped = (_entityManager.HasComponent<PendingBuildingDemolition>(first) ? 1 : 0) +
-            (_entityManager.HasComponent<PendingBuildingDemolition>(second) ? 1 : 0);
-        Assert.AreEqual(1, stopped);
-        using var counter = _entityManager.CreateEntityQuery(typeof(DroneTaskRequestSequence));
-        Assert.AreEqual(ulong.MaxValue, counter.GetSingleton<DroneTaskRequestSequence>().NextValue);
-    }
-
-    [Test]
-    public void PreviouslySubmittedGenericRequest_StillApprovesWhenNoLegacyRequestSequencesRemain()
-    {
-        Entity legacyTarget = Building(new int2(4, 0));
-        Entity genericTarget = Building(new int2(6, 0));
-        Entity generic = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition,
-            genericTarget, ItemTypeEnum.None);
-        SetRequestSequence(ulong.MaxValue);
-        LegacyRequest(legacyTarget);
-        Tick();
-        Assert.AreEqual(DroneTaskRequestStatusEnum.Created, Result(generic).Status);
-        Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(genericTarget));
-        Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(legacyTarget));
-    }
-
-    [Test]
-    public void LegacyAndGenericDuplicate_KeepOneRootAndPreserveTheExternalResult()
-    {
-        Entity target = Building(new int2(4, 0));
-        LegacyRequest(target);
-        Entity generic = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition,
-            target, ItemTypeEnum.None);
-        Tick();
-        var result = Result(generic);
-        Assert.AreEqual(DroneTaskRequestStatusEnum.Created, result.Status);
-        Assert.AreEqual(result.Task, _entityManager.GetComponentData<PendingBuildingDemolition>(target).Task);
-        Tick();
-        using var tasks = _entityManager.CreateEntityQuery(typeof(DroneLogisticsTask));
-        Assert.AreEqual(1, tasks.CalculateEntityCount());
-        using var owned = _entityManager.CreateEntityQuery(typeof(BuildingDemolitionAutomaticTaskRequest));
-        Assert.AreEqual(0, owned.CalculateEntityCount());
-    }
-
-    private void SetRequestSequence(ulong next)
-    {
-        using var query = _entityManager.CreateEntityQuery(typeof(DroneTaskRequestSequence));
-        Entity counter = query.IsEmptyIgnoreFilter ? _entityManager.CreateEntity(typeof(DroneTaskRequestSequence)) : query.GetSingletonEntity();
-        _entityManager.SetComponentData(counter, new DroneTaskRequestSequence { NextValue = next });
-    }
-
-    private Entity LegacyRequest(Entity target)
-    {
-        Entity request = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-        _entityManager.SetComponentData(request, new DemolishBuildingRequest(target));
-        return request;
     }
 
     private Entity Create(Entity target)

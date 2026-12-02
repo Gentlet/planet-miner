@@ -33,7 +33,9 @@ public partial struct BeltSpatialSyncSystem : ISystem
 
         _beltQuery = SystemAPI.QueryBuilder()
             .WithAll<BeltComponent, GridPosition, Direction>()
-            .Build();
+            .AddAdditionalQuery()
+            .WithAll<BeltComponent, GridPosition, Direction, UndergroundEndpoint, Disabled>()
+            .WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build();
     }
 
     [BurstCompile]
@@ -103,7 +105,8 @@ public partial struct BeltSpatialSyncSystem : ISystem
         var populateDep = JobHandle.CombineDependencies(clearHandle, state.Dependency);
         var populateJob = new PopulateBeltSpatialIndexJob
         {
-            Writer = index.Map.AsParallelWriter()
+            Writer = index.Map.AsParallelWriter(),
+            DisabledBelts = SystemAPI.GetComponentLookup<Disabled>(true)
         };
 
         var populateHandle = populateJob.ScheduleParallel(_beltQuery, populateDep);
@@ -122,9 +125,10 @@ public partial struct BeltSpatialSyncSystem : ISystem
 public partial struct PopulateBeltSpatialIndexJob : IJobEntity
 {
     public NativeParallelHashMap<int2, BeltInfo>.ParallelWriter Writer;
+    [ReadOnly] public ComponentLookup<Disabled> DisabledBelts;
 
     public void Execute(Entity entity, in GridPosition pos, in Direction dir, in BeltComponent belt)
     {
-        Writer.TryAdd(pos.Value, new BeltInfo(entity, dir.dir, belt.Speed));
+        Writer.TryAdd(pos.Value, new BeltInfo(entity, dir.dir, belt.Speed, belt.UndergroundPort) { IsInactive = DisabledBelts.HasComponent(entity) });
     }
 }

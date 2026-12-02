@@ -4,7 +4,6 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Entities;
@@ -37,32 +36,19 @@ public sealed partial class GameWorldSaveTests
             savedDocks[0] = new DockedDroneElement { Drone = Entity.Null, SlotIndex = -1 };
             Assert.Throws<InvalidDataException>(() => GameDroneSave.ValidateFileStructure(captured.DroneLogistics));
             savedDocks[0] = savedDock;
-            JObject good = LegacyDocument(captured, 3, DateTimeOffset.UnixEpoch);
+            var actor = captured.DroneLogistics.Entities.Single(row => row.Kind == SavedDroneKindEnum.Worker);
+            Assert.IsTrue(actor.TryGet<DroneDocked>(out var dock));
+            savedDocks.Clear();
+            Assert.Throws<InvalidDataException>(() => GameWorldBinarySnapshot.Write(Stream.Null, captured, DateTimeOffset.UnixEpoch));
+            savedDocks.Add(savedDock);
+            actor.Fields.Remove(typeof(DroneDocked));
+            Assert.Throws<InvalidDataException>(() => GameWorldBinarySnapshot.Write(Stream.Null, captured, DateTimeOffset.UnixEpoch));
 
-            foreach (bool missingStationRecord in new[] { true, false })
-            {
-                var damaged = (JObject)good.DeepClone();
-                var rows = (JArray)damaged["droneLogistics"]["entities"];
-                if (missingStationRecord)
-                {
-                    var station = rows.Single(row => (string)row["id"] == (string)good["world"]["mainFacilityId"]);
-                    ((JArray)station["state"]["docked"]).Clear();
-                }
-                else
-                {
-                    var actor = rows.Single(row => (string)row["kind"] == "Worker");
-                    Assert.IsTrue(((JObject)actor["state"]).Remove("docked"));
-                }
-                Assert.AreEqual(GameSaveStatusEnum.Corrupt, LegacyGameSaveFile.ReadDocument(damaged).Status);
-            }
-
-            // 참조가 일치하더라도 정박 기록이 수납 슬롯을 점유할 수 없다.
-            var entities = (JArray)good["droneLogistics"]["entities"];
-            var roster = entities.Single(row => (string)row["id"] == (string)good["world"]["mainFacilityId"]);
-            var drone = entities.Single(row => (string)row["kind"] == "Worker");
-            roster["state"]["docked"][0]["SlotIndex"] = 0;
-            drone["state"]["docked"]["SlotIndex"] = 0;
-            Assert.AreEqual(GameSaveStatusEnum.Corrupt, LegacyGameSaveFile.ReadDocument(good).Status);
+            savedDock.SlotIndex = 0;
+            savedDocks[0] = savedDock;
+            dock.SlotIndex = 0;
+            actor.Fields[typeof(DroneDocked)] = dock;
+            Assert.Throws<InvalidDataException>(() => GameWorldBinarySnapshot.Write(Stream.Null, captured, DateTimeOffset.UnixEpoch));
         }
         finally
         {
@@ -88,21 +74,17 @@ public sealed partial class GameWorldSaveTests
             using var transports = manager.CreateEntityQuery(typeof(DroneTransportProgress));
             RunDroneTicksUntil(source, () => !transports.IsEmptyIgnoreFilter);
 
-            JObject good = LegacyDocument(GameWorldCapture.Capture(manager), 3, DateTimeOffset.UnixEpoch);
-            World previous = World.DefaultGameObjectInjectionWorld;
-            foreach (string kind in new[] { "StorageImport", "StorageExport" })
+            foreach (var kind in new[] { DroneLogisticsTaskKindEnum.StorageImport, DroneLogisticsTaskKindEnum.StorageExport })
             {
-                foreach (string missing in new[] { "transportRequirement", "transportProgress" })
+                foreach (var missing in new[] { typeof(DroneTransportRequirement), typeof(DroneTransportProgress) })
                 {
-                    var damaged = (JObject)good.DeepClone();
-                    var state = (JObject)damaged["droneLogistics"]["entities"].Single(row =>
-                        (string)row["state"]["task"]?["Kind"] == "StorageExport")["state"];
-                    state["task"]["Kind"] = kind;
-                    Assert.IsTrue(state.Remove(missing));
-                    var result = LegacyGameSaveFile.ReadDocument(damaged);
-                    Assert.AreEqual(GameSaveStatusEnum.Corrupt, result.Status);
-                    Assert.IsNull(result.Snapshot);
-                    Assert.AreSame(previous, World.DefaultGameObjectInjectionWorld);
+                    var damaged = GameWorldCapture.Capture(manager);
+                    var row = damaged.DroneLogistics.Entities.Single(entry => entry.Has<DroneTransportProgress>());
+                    var savedTask = (DroneLogisticsTask)row.Fields[typeof(DroneLogisticsTask)];
+                    savedTask.Kind = kind;
+                    row.Fields[typeof(DroneLogisticsTask)] = savedTask;
+                    Assert.IsTrue(row.Fields.Remove(missing));
+                    Assert.Throws<InvalidDataException>(() => GameWorldBinarySnapshot.Write(Stream.Null, damaged, DateTimeOffset.UnixEpoch));
                 }
             }
             Entity task = transports.GetSingletonEntity();
@@ -374,19 +356,6 @@ public sealed partial class GameWorldSaveTests
             // 실행 요청이 있는 철거 root는 첫 EndBuilding 이전에도 빈 환급 버퍼를 소유한다.
             foreach (var missing in new[] { "refund", "demolitionProgress" })
             {
-                var document = LegacyDocument(GameWorldCapture.Capture(manager), 3, DateTimeOffset.UnixEpoch);
-                var taskState = (JObject)((JArray)document["droneLogistics"]["entities"]).Single(row =>
-                    (string)row["state"]["task"]?["Kind"] == "BuildingDemolition")["state"];
-                Assert.IsTrue(taskState.Remove(missing));
-                Assert.AreEqual(GameSaveStatusEnum.Corrupt, LegacyGameSaveFile.ReadDocument(document).Status);
-                Directory.CreateDirectory(path);
-                string legacyPath = Path.Combine(path, LegacyGameSaveFile.PrimaryName);
-                File.WriteAllText(legacyPath, document.ToString());
-                GameSaveStatusEnum converted = default;
-                var sceneGuid = new Unity.Entities.Hash128(UnityEditor.AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
-                yield return GameSaveMigration.Convert(path, sceneGuid, status => converted = status);
-                Assert.AreEqual(GameSaveStatusEnum.Corrupt, converted);
-                Assert.IsFalse(File.Exists(Path.Combine(path, GameSaveSlot.PrimaryName)));
                 var damaged = GameWorldCapture.Capture(manager);
                 var taskRow = damaged.DroneLogistics.Entities.Single(row => row.Has<BuildingDemolitionExecutionRequest>());
                 Type field = missing == "refund" ? typeof(System.Collections.Generic.List<DroneDemolitionRefundElement>) : typeof(DroneDemolitionProgress);
@@ -540,16 +509,6 @@ public sealed partial class GameWorldSaveTests
             Assert.AreEqual(ReadSingleton<GameBootstrapState>(loaded).MainFacility, movement.ReturnStation);
 
             var saved = GameWorldCapture.Capture(manager).DroneLogistics;
-            JObject legacy = GameDroneLegacyJson.Write(saved);
-            var legacyWorker = legacy["entities"].Single(row => (string)row["kind"] == "Worker");
-            Assert.IsNull(legacyWorker["state"]["movement"][nameof(DroneMovementState.PendingDistance)]);
-            Assert.IsNull(legacyWorker["state"]["movement"][nameof(DroneMovementState.PendingLeg)]);
-            var legacyRow = GameDroneLegacyJson.Read(legacy).Entities.Single(row => row.Kind == SavedDroneKindEnum.Worker);
-            Assert.IsTrue(legacyRow.TryGet<DroneMovementState>(out var legacyMovement));
-            Assert.AreEqual(0d, legacyMovement.PendingDistance);
-            Assert.IsTrue(legacyRow.TryGet<DroneBatteryState>(out var legacyBattery));
-            Assert.AreEqual(0d, legacyBattery.FlightChargeRemainder);
-
             var workerRow = saved.Entities.Single(row => row.Kind == SavedDroneKindEnum.Worker);
             Assert.IsTrue(workerRow.TryGet<DroneMovementState>(out var damaged));
             foreach (double invalid in new[] { -1d, double.NaN, double.PositiveInfinity })
@@ -577,41 +536,6 @@ public sealed partial class GameWorldSaveTests
             {
                 Directory.Delete(directory, recursive: true);
             }
-        }
-    }
-
-    [Test]
-    public void EarlierBinaryMovementRecordsKeepTheirDistanceAndNextFieldAligned()
-    {
-        const double pendingDistance = 0.00123d;
-        for (ushort version = 4; version <= 10; version++)
-        {
-            using var bytes = new MemoryStream();
-            using var writer = new BinaryWriter(bytes, System.Text.Encoding.UTF8, leaveOpen: true);
-            writer.Write(25.5f);   // CurrentCharge
-            writer.Write(1e-10d);  // FractionalCharge
-            writer.Write(0);       // ChargingStation
-            writer.Write(3);       // ReturnStation
-            writer.Write(true);    // IsNormalReturn
-            if (version >= 9) writer.Write(pendingDistance);
-            if (version >= 10) writer.Write((int)DroneFlightPurposeEnum.None);
-            writer.Write(true);    // movementResult 존재 플래그
-            bytes.Position = 0;
-            using var reader = new BinaryReader(bytes);
-            var archive = new GameSnapshotArchive(reader, version);
-            var battery = new DroneBatteryState();
-            GameDroneBinaryLayout.Fields(archive, ref battery);
-            Assert.AreEqual(25.5d, battery.AvailableFlightCharge);
-            Assert.AreEqual(0d, battery.FlightChargeRemainder);
-            Assert.AreEqual(1e-10d, battery.FractionalCharge);
-            var movement = new DroneMovementState();
-            GameDroneBinaryLayout.Fields(archive, ref movement);
-            Assert.AreEqual(new Entity { Index = 3 }, movement.ReturnStation);
-            Assert.IsTrue(movement.IsNormalReturn);
-            Assert.AreEqual(version >= 9 ? pendingDistance : 0d, movement.PendingDistance);
-            Assert.AreEqual(DroneFlightPurposeEnum.None, movement.PendingLeg.Purpose);
-            Assert.IsTrue(reader.ReadBoolean());
-            Assert.AreEqual(bytes.Length, bytes.Position);
         }
     }
 
@@ -658,81 +582,13 @@ public sealed partial class GameWorldSaveTests
         byte[] bytes = stream.ToArray();
         Assert.AreEqual("PMSV", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
 
-        using var header = new BinaryReader(new MemoryStream(bytes));
-        header.ReadUInt32();
-        header.ReadUInt16();
-        header.ReadInt64();
-        var archive = new GameSnapshotArchive(header);
-        string contentVersion = null;
-        int generatorVersion = 0;
-        archive.Value(ref contentVersion);
-        archive.Value(ref generatorVersion);
-        for (byte section = 1; section <= 4; section++)
-        {
-            Assert.AreEqual(section, header.ReadByte());
-            int length = header.ReadInt32();
-            header.BaseStream.Position += length;
-        }
-        int lengthWithoutFluids = (int)header.BaseStream.Position;
-        foreach (byte version in new byte[] { 4, 5 })
-        {
-            var previousVersion = new byte[lengthWithoutFluids];
-            Array.Copy(bytes, previousVersion, previousVersion.Length);
-            previousVersion[4] = version;
-            using var supported = new MemoryStream(previousVersion);
-            var previousSnapshot = (GameWorldSnapshot)ReadBinarySnapshot(supported, out var timestamp);
-            Assert.AreEqual(DateTimeOffset.UnixEpoch, timestamp);
-            Assert.AreEqual(version == 5, previousSnapshot.RecordsBeltEntryDirections);
-            Assert.IsNull(previousSnapshot.Fluids);
-        }
-
-        using var legacyFluidSection = new MemoryStream();
-        using (var payload = new BinaryWriter(legacyFluidSection, System.Text.Encoding.UTF8, leaveOpen: true))
-        {
-            payload.Write(true); // 유체 섹션이 있다.
-            payload.Write(false); // 샘 기록이 없다.
-            payload.Write(0); // 샘 좌표 목록.
-            payload.Write(10UL); // 연결 순번 상한.
-            payload.Write(0); // 건물 버퍼 목록.
-            payload.Write(0); // 공사 현장 목록.
-            payload.Write(0); // 배관망 목록.
-            payload.Write(2); // 같은 인접 설비에 닿는 이전 포트 두 곳.
-            var fields = new GameSnapshotArchive(payload);
-            string producer = "producer";
-            string tank = "tank";
-            fields.Value(ref producer);
-            payload.Write(0);
-            fields.Value(ref tank);
-            payload.Write(9UL);
-            fields.Value(ref producer);
-            payload.Write(1);
-            fields.Value(ref tank);
-            payload.Write(4UL);
-        }
-        using var legacy = new MemoryStream();
-        legacy.Write(bytes, 0, lengthWithoutFluids);
-        using (var legacyWriter = new BinaryWriter(legacy, System.Text.Encoding.UTF8, leaveOpen: true))
-        {
-            legacyWriter.Write((byte)5);
-            legacyWriter.Write((int)legacyFluidSection.Length);
-            legacyFluidSection.WriteTo(legacy);
-        }
-        legacy.Position = 4;
-        legacy.WriteByte(6);
-        legacy.Position = 0;
-        var migrated = GameWorldBinarySnapshot.Read(legacy, out _);
-        Assert.AreEqual(1, migrated.Fluids.Connections.Count);
-        Assert.AreEqual(4UL, migrated.Fluids.Connections[0].Order);
-        Assert.AreEqual("producer", migrated.Fluids.Connections[0].BuildingId);
-        Assert.AreEqual("tank", migrated.Fluids.Connections[0].StorageId);
-        CollectionAssert.AreEqual(new[] { ("producer", "tank", 0), ("producer", "tank", 1) }, migrated.Fluids.LegacyPorts);
-
         using var truncated = new MemoryStream(bytes, 0, bytes.Length - 1);
         var failure = Assert.Throws<TargetInvocationException>(() => ReadBinarySnapshot(truncated, out _));
         Assert.IsInstanceOf<EndOfStreamException>(failure.InnerException);
 
-        foreach (byte version in new byte[] { 1, 2, 3, GameWorldBinarySnapshot.CurrentSchemaVersion + 1 })
+        for (byte version = 0; version <= GameWorldBinarySnapshot.CurrentSchemaVersion + 1; version++)
         {
+            if (version == GameWorldBinarySnapshot.CurrentSchemaVersion) continue;
             byte[] unsupportedVersion = (byte[])bytes.Clone();
             unsupportedVersion[4] = version;
             using var unsupported = new MemoryStream(unsupportedVersion);

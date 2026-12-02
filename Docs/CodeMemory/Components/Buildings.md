@@ -119,10 +119,6 @@ Task 9.3의 DroneStation.DroneSlots는 종류/티어별 드론 전용 슬롯 원
 - **수명·반영:** 새 건물과 요청 삭제는 EndBuilding에 반영되고 다음 Synchronization이 공간을 등록한다. 요청이 소비되기 전까지는 일반 컴포넌트이며 enable/disable로 재사용하지 않는다. 입력 Stamp와 기본 Footprint는 공통 생성의 선택 규칙에 따라 전달된다.
 - **근거:** [정의](../../../Assets/Scripts/Components/Buildings/BuildingRequests.cs), [Spawn 소비](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingLifecycleApplySystem.cs), [공통 생성](../../../Assets/Scripts/Common/BuildingLifecycleUtility.cs), [공사 완료 직접 호출](../../../Assets/Scripts/Systems/Construction/StateApply/ConstructionLifecycleApplySystem.cs), [테스트 생성 사례](../../../Assets/Editor/Tests/Phase7BuildingLifecycleTests.cs).
 
-## DemolishBuildingRequest
-
-별도 요청 Entity의 TargetBuilding으로 철거를 요청하는 기존 IRequestComponent다. 이름과 현장 취소 요청의 분리는 유지한다. Command는 일반 완공 건물/보호/이동 형태를 검증하고 EndCommand에 승인 중단을 게시하며 모든 레거시 요청을 삭제한다. 같은 World Task 접수 API로 철거 root 생성을 요청하고 자동 어댑터의 결과만 소비한다. 제품 입력은 BuildingToolWorld에서 DroneTaskRequestUtility.SubmitBuildingDemolition으로 현행 요청을 직접 접수한다. [철거 계약](../../Specifications/DroneDemolition.md).
-
 ## PendingBuildingDemolition
 
 일반 건물의 승인 중단과 Task root 연결이다. Command만 EndCommand에 부착/취소 해제를 기록하고 Task Execution만 root 생성과 같은 EndSimulation ECB에서 Task 필드를 연결한다. 최초 Task는 Null이다. 기존 입고/생산/출고/벨트/전력/드론 물류 판단이 중단을 읽는다.

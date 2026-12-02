@@ -13,12 +13,17 @@ public struct BeltInfo
     public Entity Entity;
     public DirectionEnum Direction;
     public float Speed;
+    public UndergroundBeltPort UndergroundPort;
+    // 비활성 지하 끝의 정지 실물도 이 셀에 있다. 지상 운송 연결에서는 제외한다.
+    public bool IsInactive;
 
-    public BeltInfo(Entity entity, DirectionEnum direction, float speed)
+    public BeltInfo(Entity entity, DirectionEnum direction, float speed, UndergroundBeltPort undergroundPort = UndergroundBeltPort.None)
     {
         Entity = entity;
         Direction = direction;
         Speed = speed;
+        UndergroundPort = undergroundPort;
+        IsInactive = false;
     }
 }
 

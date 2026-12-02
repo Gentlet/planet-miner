@@ -82,7 +82,7 @@ public static class BuildingToolWorld
     }
 
     private static bool TryCapture(EntityManager manager, Entity entity, in DynamicBuffer<BuildingConfigElement> definitions,
-        out PlacementRequestCandidateElement candidate, out BuildingConfigElement definition)
+        out PlacementRequestCandidateElement candidate, out BuildingConfigElement definition, bool forRemoval = false)
     {
         candidate = default;
         definition = default;
@@ -95,7 +95,9 @@ public static class BuildingToolWorld
         {
             return false;
         }
-        if (manager.HasComponent<Disabled>(entity) || manager.HasComponent<Prefab>(entity) ||
+        if (manager.HasComponent<Disabled>(entity) && !(forRemoval && manager.HasComponent<UndergroundEndpoint>(entity)))
+            return false;
+        if (manager.HasComponent<Prefab>(entity) ||
             manager.HasComponent<PendingBuildingDemolition>(entity) || manager.HasComponent<PreparingStationDemolition>(entity))
         {
             return false;
@@ -120,7 +122,7 @@ public static class BuildingToolWorld
             if (!manager.HasComponent<BuildingIdentity>(entity))
                 return false;
             buildingId = manager.GetComponentData<BuildingIdentity>(entity).BuildingId;
-            if (manager.HasComponent<FluidPipeConnections>(entity))
+            if (manager.HasComponent<FluidPipeConnections>(entity) && !manager.HasComponent<UndergroundEndpoint>(entity))
             {
                 settings.HasPipeConnections = true;
                 settings.PipeConnections = manager.GetComponentData<FluidPipeConnections>(entity);
@@ -156,18 +158,19 @@ public static class BuildingToolWorld
             : new List<Entity>();
     }
 
-    private static List<Entity> Select(EntityManager manager, int2 first, int2 last, in DynamicBuffer<BuildingConfigElement> definitions)
+    private static List<Entity> Select(EntityManager manager, int2 first, int2 last, in DynamicBuffer<BuildingConfigElement> definitions, bool forRemoval = false)
     {
         var result = new List<Entity>();
         using var query = manager.CreateEntityQuery(new EntityQueryDesc
         {
             All = new[] { ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>(), ComponentType.ReadOnly<Direction>() },
-            Any = new[] { ComponentType.ReadOnly<BuildingIdentity>(), ComponentType.ReadOnly<ConstructionSite>() }
+            Any = new[] { ComponentType.ReadOnly<BuildingIdentity>(), ComponentType.ReadOnly<ConstructionSite>() },
+            Options = forRemoval ? EntityQueryOptions.IncludeDisabledEntities : EntityQueryOptions.Default
         });
         using var entities = query.ToEntityArray(Allocator.Temp);
         foreach (Entity entity in entities)
         {
-            if (!TryCapture(manager, entity, definitions, out var candidate, out _))
+            if (!TryCapture(manager, entity, definitions, out var candidate, out _, forRemoval))
             {
                 continue;
             }
@@ -194,7 +197,9 @@ public static class BuildingToolWorld
             return result;
         }
         int2 pivot = math.min(first, last);
-        foreach (Entity entity in Select(manager, first, last, definitions))
+        var selected = Select(manager, first, last, definitions);
+        var copied = new List<Entity>();
+        foreach (Entity entity in selected)
         {
             if (!TryCapture(manager, entity, definitions, out var candidate, out var definition))
             {
@@ -205,16 +210,31 @@ public static class BuildingToolWorld
             {
                 return new List<BuildingBlueprintElement>();
             }
+            if (manager.HasComponent<UndergroundEndpoint>(entity))
+            {
+                var end = manager.GetComponentData<UndergroundEndpoint>(entity);
+                if (!selected.Contains(end.Partner)) continue;
+                candidate.IsEntrance = end.IsEntrance;
+            }
+            copied.Add(entity);
             candidate.OriginPosition = int2.zero;
             bool isBelt = definition.BeltTransport.IsPresent;
-            if (!isBelt && !definition.Fluid.CanRotate)
+            bool rotates = definition.Fluid.CanRotate || definition.Underground.Kind != UndergroundTransportKind.None;
+            if (!isBelt && !rotates)
             {
                 candidate.Direction = DirectionEnum.Up;
             }
             result.Add(new BuildingBlueprintElement
             {
-                Candidate = candidate, Offset = offset, IsBelt = isBelt, CanRotateFluidBuilding = definition.Fluid.CanRotate
+                Candidate = candidate, Offset = offset, IsBelt = isBelt, CanRotateFluidBuilding = rotates
             });
+        }
+        for (int i = 0; i < copied.Count; i++)
+        {
+            if (!manager.HasComponent<UndergroundEndpoint>(copied[i])) continue;
+            var value = result[i];
+            value.Candidate.PartnerIndexPlusOne = copied.IndexOf(manager.GetComponentData<UndergroundEndpoint>(copied[i]).Partner) + 1;
+            result[i] = value;
         }
         return result;
     }
@@ -227,10 +247,13 @@ public static class BuildingToolWorld
 
     public static void RequestTarget(EntityManager manager, Entity target)
     {
-        if (!TryCapture(manager, target, out _))
-        {
-            return;
-        }
+        if (TryReadDefinitions(manager, out var definitions) &&
+            TryCapture(manager, target, definitions, out _, out _, forRemoval: true))
+            SubmitRemoval(manager, target);
+    }
+
+    private static void SubmitRemoval(EntityManager manager, Entity target)
+    {
         if (manager.HasComponent<ConstructionSite>(target))
         {
             Entity request = manager.CreateEntity(typeof(CancelConstructionRequest));
@@ -245,9 +268,18 @@ public static class BuildingToolWorld
 
     public static void RequestBuildingRemoval(EntityManager manager, int2 first, int2 last)
     {
-        foreach (Entity entity in Select(manager, first, last))
+        if (!TryReadDefinitions(manager, out var definitions)) return;
+        var selected = Select(manager, first, last, definitions, forRemoval: true);
+        var submitted = new HashSet<Entity>();
+        foreach (Entity entity in selected)
         {
-            RequestTarget(manager, entity);
+            Entity target = entity;
+            if (manager.HasComponent<UndergroundEndpoint>(entity))
+            {
+                var end = manager.GetComponentData<UndergroundEndpoint>(entity);
+                if (!end.IsEntrance) target = end.Partner;
+            }
+            if (submitted.Add(target)) SubmitRemoval(manager, target);
         }
     }
 
@@ -261,7 +293,13 @@ public static class BuildingToolWorld
     }
 
     public static bool Preview(EntityManager manager, IReadOnlyList<PlacementRequestCandidateElement> candidates,
-        List<BuildingToolPreviewItem> preview)
+        List<BuildingToolPreviewItem> preview) => ReadPreview(manager, candidates, preview, firstEndOnly: false);
+
+    internal static void PreviewUndergroundEntrance(EntityManager manager, IReadOnlyList<PlacementRequestCandidateElement> candidates,
+        List<BuildingToolPreviewItem> preview) => ReadPreview(manager, candidates, preview, firstEndOnly: true);
+
+    private static bool ReadPreview(EntityManager manager, IReadOnlyList<PlacementRequestCandidateElement> candidates,
+        List<BuildingToolPreviewItem> preview, bool firstEndOnly)
     {
         preview.Clear();
         using var buildings = manager.CreateEntityQuery(typeof(BuildingSpatialIndex), typeof(BuildingSpatialIndexFence));
@@ -276,10 +314,24 @@ public static class BuildingToolWorld
         buildings.GetSingleton<BuildingSpatialIndexFence>().State.GetReaderDependency().Complete();
         resources.GetSingleton<ResourceSpatialIndexFence>().State.GetReaderDependency().Complete();
         items.GetSingleton<ItemSpatialIndexFence>().State.GetReaderDependency().Complete();
+        var definitions = manager.GetBuffer<BuildingConfigElement>(configs.GetSingletonEntity(), true).AsNativeArray();
+        if (firstEndOnly)
+        {
+            // 첫 클릭은 지상 셀 자격만 표시한다. 쌍의 최종 승인에는 기존 묶음 검사를 사용한다.
+            PlacementCandidate first = candidates[0];
+            if (!BuildingConfigLookupUtility.TryGetConfig(definitions, first.BuildingId, out var config)) return false;
+            using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
+            var water = sources.IsEmptyIgnoreFilter ? default : sources.GetSingleton<WaterSourceWorldState>();
+            var cell = BuildingPlacementValidationUtility.ValidateSinglePlacement(manager, first,
+                buildings.GetSingleton<BuildingSpatialIndex>().Map.AsReadOnly(),
+                resources.GetSingleton<ResourceSpatialIndex>().Map.AsReadOnly(), items.GetSingleton<ItemSpatialIndex>().Map.AsReadOnly(),
+                config, default, default, water);
+            preview.Add(new BuildingToolPreviewItem(candidates[0], cell));
+            return cell.IsValid;
+        }
         var native = new NativeArray<PlacementCandidate>(candidates.Count, Allocator.Temp);
         var validation = new NativeArray<PlacementValidationResult>(candidates.Count, Allocator.Temp);
         var settings = new NativeArray<PlacementValidationCode>(candidates.Count, Allocator.Temp);
-        var definitions = manager.GetBuffer<BuildingConfigElement>(configs.GetSingletonEntity(), true).AsNativeArray();
         try
         {
             var settingsRead = new BuildingSettingsUtility.SettingsReadContext(manager);

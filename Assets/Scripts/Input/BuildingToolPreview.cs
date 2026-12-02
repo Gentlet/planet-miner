@@ -13,6 +13,7 @@ public sealed class BuildingToolPreview : MonoBehaviour
     private readonly List<LineRenderer> _outlines = new List<LineRenderer>();
     private readonly List<LineRenderer> _arrows = new List<LineRenderer>();
     private LineRenderer _selection;
+    private WorldOverlayMesh _tunnelGuide;
 
     private void OnEnable()
     {
@@ -25,6 +26,7 @@ public sealed class BuildingToolPreview : MonoBehaviour
             return;
         }
         _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+        _tunnelGuide = new WorldOverlayMesh(shader, "Underground placement", 1999);
         _selection = CreateLine("Selection", true);
         _tools.Changed += Refresh;
     }
@@ -82,6 +84,7 @@ public sealed class BuildingToolPreview : MonoBehaviour
             _arrows[i].startColor = color;
             _arrows[i].endColor = color;
         }
+        DrawTunnelGuide();
         _selection.enabled = _tools.HasSelectionRectangle;
         if (_selection.enabled)
         {
@@ -89,6 +92,21 @@ public sealed class BuildingToolPreview : MonoBehaviour
                 math.max(_tools.SelectionFirst, _tools.SelectionLast),
                 _tools.Mode == BuildingToolModeEnum.CopyRange ? Color.cyan : _blocked);
         }
+    }
+
+    private void DrawTunnelGuide()
+    {
+        if (!_tools.HasTunnelPreview) { _tunnelGuide.Hide(); return; }
+        int2 start = _tools.TunnelStart;
+        int2 end = _tools.TunnelEnd;
+        var a = new Vector2(start.x, start.y);
+        var b = new Vector2(end.x, end.y);
+        bool allowed = _tools.Preview.Count == 2 && _tools.Preview[0].Validation.IsValid && _tools.Preview[1].Validation.IsValid;
+        var color = allowed ? _allowed : _blocked;
+        _tunnelGuide.Begin();
+        _tunnelGuide.Outline(a - Vector2.one * 0.42f, a + Vector2.one * 0.42f, color, thickness: 0.06f);
+        _tunnelGuide.Line(a, b, color, dashed: true, thickness: 0.08f);
+        _tunnelGuide.Publish();
     }
 
     private static void Rectangle(LineRenderer line, int2 min, int2 max, Color color)
@@ -116,6 +134,8 @@ public sealed class BuildingToolPreview : MonoBehaviour
         {
             UnityObjectLifecycleUtility.DestroyOwned(line.gameObject);
         }
+        _tunnelGuide?.Dispose();
+        _tunnelGuide = null;
         _outlines.Clear();
         _arrows.Clear();
         if (_selection != null)

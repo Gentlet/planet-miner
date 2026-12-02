@@ -5,7 +5,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
-/// <summary>완료 틱의 원본 또는 이전 도구가 복원한 World를 파일용 값으로 복사한다.</summary>
+/// <summary>완료 틱의 원본을 파일용 값으로 복사한다.</summary>
 internal static class GameWorldCapture
 {
     public static GameWorldSnapshot Capture(EntityManager manager)
@@ -15,7 +15,7 @@ internal static class GameWorldCapture
 
         using var itemRegistry = manager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
         var items = manager.GetBuffer<ItemConfigElement>(itemRegistry.GetSingletonEntity(), true);
-        var snapshot = new GameWorldSnapshot { RecordsBeltEntryDirections = true };
+        var snapshot = new GameWorldSnapshot();
         CaptureWorld(manager, snapshot.World, items);
         snapshot.Research = CaptureResearch(manager);
 
@@ -81,8 +81,9 @@ internal static class GameWorldCapture
         }
         snapshot.DroneLogistics = GameDroneSave.Capture(manager, savedIds);
         snapshot.Fluids = GameFluidSave.Capture(manager, savedIds);
+        snapshot.Underground = GameUndergroundSave.Capture(manager, savedIds, items);
         var beltCells = SavedBeltPathCells.FromSnapshot(manager, snapshot);
-        GameWorldSnapshot.ValidateBeltSpacing(beltCells, snapshot.WorldItems, useSavedEntryDirections: true);
+        GameWorldSnapshot.ValidateBeltSpacing(beltCells, snapshot.WorldItems);
         return snapshot;
     }
 

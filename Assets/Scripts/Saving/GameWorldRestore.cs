@@ -42,7 +42,7 @@ internal static class GameWorldRestore
 
         var itemTypes = ItemConfigInitSystem.ReadRegisteredItemIds(manager);
         // 해금 원본을 복원해야 저장한 레시피와 현장 설정의 자격을 검사할 수 있다.
-        GameProductionRestore.RestoreResearchProgress(manager, snapshot.Research, snapshot.IsLegacyFormat);
+        GameProductionRestore.RestoreResearchProgress(manager, snapshot.Research);
         var occupied = new HashSet<int2>();
         var taskTargets = new Dictionary<string, int>(StringComparer.Ordinal);
         Dictionary<string, SavedBuilding> savedBuildings;
@@ -60,18 +60,11 @@ internal static class GameWorldRestore
             ecb.Dispose();
         }
 
-        RestoreBuildingState(manager, savedBuildings, itemTypes, savedWorld.MainFacilityId, snapshot.IsLegacyFormat);
+        RestoreBuildingState(manager, savedBuildings, itemTypes, savedWorld.MainFacilityId);
         var restoredTargets = ResolveTargetsAndRemoveIndices(manager, taskTargets);
+        GameUndergroundSave.Restore(manager, snapshot.Underground, restoredTargets, itemTypes);
         using var droneCommands = new EntityCommandBuffer(Allocator.Temp);
-        if (snapshot.PassiveDroneTasks != null)
-        {
-            GamePassiveDroneTaskSave.Record(manager, droneCommands, snapshot.PassiveDroneTasks,
-                restoredTargets, itemTypes, savedWorld.NextDroneTaskSequence);
-        }
-        if (snapshot.DroneLogistics != null)
-        {
-            GameDroneSave.Record(manager, droneCommands, snapshot.DroneLogistics, restoredTargets);
-        }
+        GameDroneSave.Record(manager, droneCommands, snapshot.DroneLogistics, restoredTargets);
         droneCommands.Playback(manager);
 
         // 프리팹을 읽은 SubScene 수명에서 실물을 분리한 뒤 첫 틱이 읽을 인덱스를 만든다.
@@ -85,7 +78,7 @@ internal static class GameWorldRestore
         manager.SetComponentData(generation.GetSingletonEntity(), generationSettings);
         RestoreChunkProgress(manager, generatedChunks, pendingChunks);
         RestoreSequences(manager, savedWorld);
-        GameFluidSave.Restore(manager, generationSettings, restoredTargets[savedWorld.MainFacilityId], restoredTargets, snapshot.Fluids);
+        GameFluidSave.Restore(manager, restoredTargets, snapshot.Fluids);
         GameDroneSaveValidation.Validate(manager);
         world.GetExistingSystemManaged<SynchronizationGroup>().Update();
         manager.CompleteAllTrackedJobs();
@@ -153,7 +146,6 @@ internal static class GameWorldRestore
     {
         using var configQuery = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
         var configs = manager.GetBuffer<BuildingConfigElement>(configQuery.GetSingletonEntity(), true);
-        var legacyPumpDirections = GameFluidSave.ReadLegacyPumpDirections(snapshot, configs);
         using var prefabQuery = manager.CreateEntityQuery(typeof(BuildingPrefabDatabase), typeof(BuildingPrefabElement));
         var prefabs = manager.GetBuffer<BuildingPrefabElement>(prefabQuery.GetSingletonEntity(), true);
         var savedBuildings = new Dictionary<string, SavedBuilding>(StringComparer.Ordinal);
@@ -183,8 +175,7 @@ internal static class GameWorldRestore
             }
 
             int2 origin = GameWorldSnapshot.ReadCell(building.Origin);
-            DirectionEnum direction = legacyPumpDirections.TryGetValue(building.Id, out var migratedDirection)
-                ? migratedDirection : building.Direction;
+            DirectionEnum direction = building.Direction;
             if (config.Placement.BootstrapOnly)
             {
                 if (hasMainFacility || building.Id != snapshot.World.MainFacilityId ||
@@ -267,10 +258,8 @@ internal static class GameWorldRestore
     {
         using var prefabQuery = manager.CreateEntityQuery(typeof(ItemPrefabDatabase), typeof(ItemPrefabElement));
         var prefabs = manager.GetBuffer<ItemPrefabElement>(prefabQuery.GetSingletonEntity(), true);
-        var corrections = new Dictionary<SavedWorldItem, float>();
         var beltCells = SavedBeltPathCells.FromSnapshot(manager, snapshot);
-        GameWorldSnapshot.ValidateBeltSpacing(beltCells, snapshot.WorldItems, corrections,
-            snapshot.AllowsLegacyBeltSpacing, snapshot.RecordsBeltEntryDirections);
+        GameWorldSnapshot.ValidateBeltSpacing(beltCells, snapshot.WorldItems);
         foreach (var item in snapshot.WorldItems)
         {
             if (item == null)
@@ -306,14 +295,8 @@ internal static class GameWorldRestore
                 continue;
             }
             float progress = item.BeltProgress.Value;
-            if (corrections.TryGetValue(item, out float corrected))
-            {
-                progress = corrected;
-            }
             DirectionEnum direction = beltCells.Belts[cell];
-            DirectionEnum entry = snapshot.RecordsBeltEntryDirections && item.Direction.HasValue
-                ? item.Direction.Value
-                : BeltPathUtility.GetEntryDirection(cell, direction, beltCells);
+            DirectionEnum entry = beltCells.ResolveEntryDirection(cell, item.Direction);
             ecb.SetComponent(instance, new BeltMovementState(progress, entry));
             ecb.SetComponentEnabled<BeltMovementState>(instance, true);
             ecb.SetComponent(instance, LocalTransform.FromPosition(BeltPathUtility.Position(cell, progress, entry, direction)));
@@ -321,7 +304,7 @@ internal static class GameWorldRestore
     }
 
     private static void RestoreBuildingState(EntityManager manager, Dictionary<string, SavedBuilding> savedBuildings,
-        IReadOnlyDictionary<int, ItemTypeEnum> itemTypes, string mainFacilityId, bool isLegacyFormat)
+        IReadOnlyDictionary<int, ItemTypeEnum> itemTypes, string mainFacilityId)
     {
         using var buildings = manager.CreateEntityQuery(new EntityQueryDesc
         {
@@ -347,7 +330,7 @@ internal static class GameWorldRestore
         foreach (var entry in savedBuildings)
         {
             Entity building = byId[entry.Key];
-            production.RestoreBeforeStorage(building, entry.Value.Production, isLegacyFormat);
+            production.RestoreBeforeStorage(building, entry.Value.Production);
             RestoreStorage(manager, building, entry.Value.Storage, itemTypes, itemConfigs);
             production.RestoreResearchRecovery(building, entry.Value.Production?.ResearchCycle);
             RestoreRouting(manager, building, entry.Value, byId);

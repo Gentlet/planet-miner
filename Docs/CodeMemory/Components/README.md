@@ -45,7 +45,7 @@ Task 9.1에서 확정한 귀환/충전/수납/재배차 정책과 Lifecycle Owne
 | 드론 작업/배정/수행자 | [DroneLogisticsTask](DroneLogistics.md#dronelogisticstask), [DroneTaskAssignment](DroneLogistics.md#dronetaskassignment), [DroneWorker](DroneLogistics.md#droneworker), [DroneWorkerAssignment](DroneLogistics.md#droneworkerassignment), [DroneCargoState](DroneLogistics.md#dronecargostate), [DroneBatteryState](DroneLogistics.md#dronebatterystate) |
 | 드론 정거장/정박/보관 | [DroneStation](DroneLogistics.md#dronestation), [DroneStationStorage](DroneLogistics.md#dronestationstorage), [DockedDroneElement](DroneLogistics.md#dockeddroneelement), [DroneDocked](DroneLogistics.md#dronedocked), [DroneActivityState](DroneLogistics.md#droneactivitystate) |
 | 건물의 저장품과 생산품 목록 | 건물에 붙는 [StorageSlotElement](ItemsAndStorage.md#storageslotelement)와 [ProductSlotElement](Production.md#productslotelement). 각 슬롯의 수량이 실제 재고다. |
-| 일회성 요청 엔티티 | [SpawnBuildingRequest](Buildings.md#spawnbuildingrequest), [DemolishBuildingRequest](Buildings.md#demolishbuildingrequest), [SpawnItemRequest](ItemsAndStorage.md#spawnitemrequest), [BuildingPlacementRequest](Construction.md#buildingplacementrequest), 공사·레시피 요청 |
+| 일회성 요청 엔티티 | [SpawnBuildingRequest](Buildings.md#spawnbuildingrequest), [SpawnItemRequest](ItemsAndStorage.md#spawnitemrequest), [BuildingPlacementRequest](Construction.md#buildingplacementrequest), 공사·레시피 요청 |
 | 자원 노드 | [ResourceNode](WorldAndResources.md#resourcenode), GridPosition. 현재 매장량은 설정/프리팹 DB와 분리된다. |
 | 설정·프리팹·공간 조회 싱글톤 | [ItemRegistry](ItemsAndStorage.md#itemregistry), [RecipeRegistry](Production.md#reciperegistry), [BuildingConfig](Buildings.md#buildingconfig), [월드 설정](WorldAndResources.md#resourcegenerationsettings), [프리팹 DB](Prefabs.md), [공간 인덱스](CommonAndSpatial.md#공간-인덱스의-공통-처리) |
 
@@ -165,7 +165,6 @@ Preparation/Power 분리와 전신주/참가자 연결·망 수명주기·석탄
 | [BuildingConstructionMaterialElement](Buildings.md#buildingconstructionmaterialelement) | 버퍼 | [BuildingConfigComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingConfigComponents.cs) |
 | [BuildingFootprint](Buildings.md#buildingfootprint) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
 | [BuildingIdentity](Buildings.md#buildingidentity) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
-| [DemolishBuildingRequest](Buildings.md#demolishbuildingrequest) | 상태 | [BuildingRequests.cs](../../../Assets/Scripts/Components/Buildings/BuildingRequests.cs) |
 | [IndestructibleBuilding](Buildings.md#indestructiblebuilding) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
 | [PendingBuildingDemolition](Buildings.md#pendingbuildingdemolition) | 승인 중단/root 연결 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
 | [PlacementStamp](Buildings.md#placementstamp) | 상태 | [PlacementStamp.cs](../../../Assets/Scripts/Components/Buildings/PlacementStamp.cs) |
@@ -324,5 +323,4 @@ Preparation/Power 분리와 전신주/참가자 연결·망 수명주기·석탄
 | [DroneStationRelocationIntentElement](DroneLogistics.md#dronestationrelocationintentelement) | 최신 원본에 반영할 단계/종료 의도 |
 | [DroneStationRelocationRequest](DroneLogistics.md#dronestationrelocationrequest) | 기존 Station 요청과 자기 결과 소비의 소유 표식 |
 | [BuildingDemolitionExecutionRequest](DroneLogistics.md#buildingdemolitionexecutionrequest) | root의 일회성 건물 실행 요청 |
-| [BuildingDemolitionAutomaticTaskRequest](DroneLogistics.md#buildingdemolitionautomatictaskrequest) | Command 내부 어댑터 요청 수명 |
 | [BuildingDemolitionResult](DroneLogistics.md#buildingdemolitionresult) | 실제 건물 처리 결과 |

@@ -89,5 +89,11 @@
         <WaterIntake fluidId="16000001" cycleSeconds="1" amountPerCycle="6" outputCapacity="12" maximumTransferPerSecond="12" />
       </Features>
     </Building>
+    <Building buildingId="11000016" textureResourcePath="Sprites/Building/belt" displayName="지하벨트" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features><UndergroundBelt maximumGap="4" speed="7.5" /></Features>
+    </Building>
+    <Building buildingId="11000017" textureResourcePath="Sprites/Building/FluidPipe" displayName="지하파이프" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features><UndergroundPipe maximumGap="8" /><FluidStorage kind="Pipe" capacity="2" /></Features>
+    </Building>
   </Buildings>
 </BuildingDefinitions>

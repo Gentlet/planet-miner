@@ -540,6 +540,44 @@ public class ConstructionToolTests : EcsWorldTestFixture
                 new object[] { ecb, request, DroneTaskRequestOperationEnum.Create, DroneTaskRequestStatusEnum.Rejected, Entity.Null });
     }
 
+    [TestCase(11000016)]
+    [TestCase(11000017)]
+    public void UndergroundToolUsesTwoClicksAndRejectsInvalidSecondEnd(int buildingId)
+    {
+        World previous = World.DefaultGameObjectInjectionWorld;
+        World.DefaultGameObjectInjectionWorld = _world;
+        var camera = CreateController(out var tools);
+        try
+        {
+            tools.SelectBuilding(buildingId);
+            int2 start = new(6, 0);
+            using var requests = _entityManager.CreateEntityQuery(typeof(BuildingPlacementRequest));
+            Frame(tools, start, WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Released, default);
+            Assert.IsTrue(requests.IsEmptyIgnoreFilter);
+            Frame(tools, start + new int2(3,1), WorldPointerButtonStateEnum.Pressed, default);
+            Assert.IsTrue(requests.IsEmptyIgnoreFilter);
+            string published = null;
+            tools.Changed += () => published = tools.Status;
+            Frame(tools, start + new int2(5,0), WorldPointerButtonStateEnum.Pressed, default);
+            StringAssert.Contains("건설 요청을 접수했습니다", published);
+            Frame(tools, start + new int2(5,0), WorldPointerButtonStateEnum.Released, default);
+            StringAssert.Contains("건설 요청을 접수했습니다", tools.Status);
+            Assert.AreEqual(1, tools.Preview.Count);
+            var rows = _entityManager.GetBuffer<PlacementRequestCandidateElement>(requests.GetSingletonEntity());
+            Assert.AreEqual(2, rows.Length);
+            Assert.AreEqual(buildingId, rows[0].BuildingId);
+            Assert.AreEqual(start, rows[0].OriginPosition);
+            Assert.IsTrue(rows[0].IsEntrance);
+            Assert.AreEqual(2, rows[0].PartnerIndexPlusOne);
+            Assert.AreEqual(1, rows[1].PartnerIndexPlusOne);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(camera);
+            World.DefaultGameObjectInjectionWorld = previous;
+        }
+    }
+
     private static UnityEngine.GameObject CreateController(out WorldConstructionController tools)
     {
         var result = new UnityEngine.GameObject("construction gesture test camera");
@@ -656,6 +694,19 @@ public class ConstructionToolTests : EcsWorldTestFixture
             Assert.AreEqual("드론 범위 밖", overlay.Status);
             Frame(tools, new int2(-17, -17), default);
             Assert.AreEqual("드론 범위 안", overlay.Status, "한 모서리 셀이 겹치면 범위 안이다.");
+
+            foreach (int id in new[] { 11000016, 11000017 })
+            {
+                tools.SelectBuilding(id);
+                Frame(tools, new int2(43, 25), default);
+                Assert.AreEqual("드론 범위 안", overlay.Status);
+                Frame(tools, new int2(45, 25), default);
+                Assert.AreEqual("드론 범위 밖", overlay.Status);
+                Frame(tools, new int2(45, 25), WorldPointerButtonStateEnum.Pressed);
+                Assert.AreEqual("드론 범위 밖", overlay.Status);
+                Frame(tools, new int2(42, 25), default);
+                Assert.AreEqual("드론 범위 안 1/2", overlay.Status);
+            }
 
             tools.SelectBuilding(TestBuildingIds.Storage);
             Frame(tools, new int2(43, 25), WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Held);

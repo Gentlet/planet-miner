@@ -31,7 +31,7 @@ public static class BuildingFootprintUtility
     }
 
     public static float GetVisualOverlapPerSide(in BuildingConfigElement config) =>
-        config.BeltTransport.IsPresent ? 0f : math.max(0f, VisualOverlapPerSide);
+        config.BeltTransport.IsPresent || config.Underground.Kind != UndergroundTransportKind.None ? 0f : math.max(0f, VisualOverlapPerSide);
 
     public static float4x4 GetVisualPostTransform(int2 footprint, DirectionEnum direction, float textureHeightToWidth,
         float overlapPerSide)

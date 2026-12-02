@@ -6,7 +6,7 @@
 
 벨트 이동과 라우팅 계약은 소스의 생성 경로, 쿼리, Job 본문을 대조했다. 공간 인덱스와 Fence 자체는 전체 색인의 공간 문서에서 다룬다.
 
-직선과 코너에서 아이템은 앞 벨트와 공유하는 경계로 들어와 타일 중심을 거쳐 출구로 간다. 뒤쪽 직진 벨트, 출고 건물, 분배기 또는 이 벨트를 실제 출력으로 선택한 합류기가 있으면 뒤쪽 입구를 사용한다. 측면 유입만 하나 있으면 코너로 연결한다. 연결되지 않은 측면 벨트는 입구가 다시 열릴 때를 위해 경계에서 한 아이템 간격만큼 떨어져 기다린다. 대면한 벨트는 인계하지 않으며 양쪽 선두의 중심 간격을 유지한다.
+직선과 코너에서 아이템은 앞 벨트와 공유하는 경계로 들어와 타일 중심을 거쳐 출구로 간다. 뒤쪽 직진 벨트, 출고 건물, 분배기 또는 이 벨트를 실제 출력으로 선택한 합류기가 있으면 뒤쪽 입구를 사용한다. 측면 유입만 하나 있으면 코너로 연결한다. 연결되지 않은 측면 벨트는 입구가 다시 열릴 때를 위해 경계에서 한 아이템 간격만큼 떨어져 기다린다. 대면한 벨트는 인계하지 않으며 양쪽 선두의 중심 간격을 유지한다. 다음 칸이 비활성 지하 끝이면 방향과 표면 실물은 물리 인덱스에서 읽어 정지 거리를 계산한다. 운송 자격 조회는 계속 해당 끝을 제외한다.
 
 일반 벨트 이동은 아이템의 `BeltMovementState` → BuildingDecision의 `BeltMovementDecision` → BuildingExecution의 진행도·격자·시각 위치 갱신으로 이어진다. Splitter/Merger는 건물의 영속 RoutingState를 읽어 Decision을 만들고 Reservation이 목적지 경합을 정리한 뒤 **BuildingStateApply의 `RoutingApplySystem`**이 실제 전달과 커서 갱신을 한다. 현재 `RoutingTransferDecision` 선언도 이 StateApply 소비 경계를 설명한다.
 
@@ -18,8 +18,8 @@
 
 - **종류·부착 대상:** 일반 `IComponentData`, 벨트 건물 엔티티에 붙는다. `Speed`는 초당 타일 진행 거리이며 개별 아이템의 진행도를 보관하지 않는다. 벨트 건물의 `GridPosition`, `Direction`과 함께 쓰인다.
 - **생성:** 직접 건물 스폰과 공사 완료가 공유하는 `BuildingLifecycleUtility.AttachConfiguredFeatures`가 `BeltTransport` 설정을 가진 건물에 부착한다. 공통 구성은 속도의 상한을 `GameConstants.MaxBeltSpeed`로 제한한다. 설정 로더는 비유한 값이나 상한을 넘는 설정을 거부한다. 생성은 호출자의 EndBuilding ECB에서 확정된다.
-- **Reader:** Synchronization의 `BeltSpatialSyncSystem`이 위치/방향/기본 속도를 `BeltInfo`에 복사한다. `BeltMovementDecisionSystem`은 이 기본 속도와 전역 `ResearchStatBonuses.BeltSpeed`로 최종 이동량을 계산한다. 보너스는 맵이나 개별 벨트에 중복 기록하지 않는다. 출고·라우팅·입고와 이동은 맵에서 찾은 Entity의 현재 Direction을 읽는다. EndCommand에서 바뀐 방향도 같은 틱의 계획과 적용에 쓰인다.
-- **처리:** 현재 `ItemSpacing=0.25`, `MaxSimulationDeltaTime=0.1`에서 `MaxBeltSpeed=(1-ItemSpacing)/MaxSimulationDeltaTime=7.5`다. 연구 초기화는 가능한 전체 양수 보너스를 더한 최종 속도도 상한 이내인지 게시 전에 검사한다. 초과 설정은 로드 실패이며 실제 보상을 clamp해 숨기지 않는다. 이동 Decision은 제한된 delta time과 최종 속도를 곱한 뒤 앞 아이템 간격/다음 셀 수용량으로 계획을 제한한다.
+- **Reader:** Synchronization의 `BeltSpatialSyncSystem`이 위치/방향/기본 속도를 `BeltInfo`에 복사한다. `BeltMovementDecisionSystem`은 일반 벨트에는 BeltSpeed를, 지하벨트의 지상 끝에는 UndergroundBeltSpeed를 적용해 이동량을 계산한다. 보너스는 맵이나 개별 벨트에 중복 기록하지 않는다. 출고·라우팅·입고와 이동은 맵에서 찾은 Entity의 현재 Direction을 읽는다. EndCommand에서 바뀐 방향도 같은 틱의 계획과 적용에 쓰인다.
+- **처리:** 현재 `ItemSpacing=0.25`, `MaxSimulationDeltaTime=0.1`에서 `MaxBeltSpeed=(1-ItemSpacing)/MaxSimulationDeltaTime=7.5`다. 일반 BeltTransport는 전체 BeltSpeed 연구 보너스를 적용한 최종 속도가 7.5를 초과하면 설정 게시가 실패한다. 지하벨트는 전용 연구 보너스를 더한 속도가 유한한지 게시 전에 검사한다. 터널 안에서는 이 유효 속도로 진행하고, 입구/출구의 표면 실물은 이동할 때 7.5까지 적용한다. 이동 Decision은 제한된 delta time과 최종 속도를 곱한 뒤 앞 아이템 간격/다음 셀 수용량으로 계획을 제한한다.
 - **수명·결합:** 벨트와 함께 존속하고 철거 시 건물과 함께 소멸한다. 같은 타입 벨트 덮어쓰기는 배치 Command가 방향을 변경하는 경로이며, 확인한 정상 runtime 경로에 프레임별 Speed 변경은 없다. 공간 맵은 직접 컴포넌트 변경을 즉시 반영하는 구조가 아니다.
 - **근거:** [선언](../../../Assets/Scripts/Components/Belts/BeltComponents.cs), [공통 생성](../../../Assets/Scripts/Common/BuildingLifecycleUtility.cs), [설정 속도 검증](../../../Assets/Scripts/Config/BuildingConfigLoader.cs#L137), [상수](../../../Assets/Scripts/Common/GameConstants.cs), [동기화](../../../Assets/Scripts/Systems/Synchronization/BeltSpatialSyncSystem.cs), [이동 판단](../../../Assets/Scripts/Systems/Buildings/Decision/BeltMovementDecisionSystem.cs), [덮어쓰기](../../../Assets/Scripts/Systems/Command/BuildingPlacementCommandSystem.cs).
 
@@ -40,6 +40,8 @@
 - **Writer·처리:** Execution의 `BeltMovementExecutionSystem`이 계획을 Progress에 더하고 다음 벨트로 넘어가면 GridPosition, 잔여 진행도와 실제 진입 방향을 갱신한다. 위치는 중심 이전에 진입 방향, 중심 이후에 출구 방향으로 계산한다. StateApply의 출고/Routing과 저장 복원도 공통 위치 계산식을 쓴다. 이동 중에는 실물의 기존 표시 크기를 보존한다. 경로상 아이템 간격은 렌더 영역의 간격과 다르다.
 - **비활성과 수명:** 건물 입고에 성공하면 보관 슬롯에 수량을 더하고, EndBuilding에서 원본 벨트 실물과 그 이동 컴포넌트를 삭제한다. 실물이 유지되는 동안 `Progress`는 매 틱 소비되는 Decision과 별도로 남는다. Building Lifecycle은 철거한 벨트 셀에 있는 실물의 이동 비활성화를 EndBuilding ECB에 기록하며 활성 삭제 요청은 건너뛴다. 드론의 일반 바닥 회수는 벨트 위 실물을 제외하고, 드론이 방출한 새 바닥 실물은 벨트 이동이 비활성인 상태로 생성한다.
 - **근거:** [선언](../../../Assets/Scripts/Components/Belts/BeltComponents.cs), [초기화](../../../Assets/Scripts/Common/ItemLifecycleUtility.cs), [Execution](../../../Assets/Scripts/Systems/Buildings/Execution/BeltMovementExecutionSystem.cs), [입출고](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingItemStorageApplySystem.cs), [Routing](../../../Assets/Scripts/Systems/Buildings/StateApply/RoutingApplySystem.cs), [철거](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingLifecycleApplySystem.cs).
+
+[지하벨트](../../Specifications/UndergroundTransport.md)는 입구 뒤쪽의 직선 연결과 출구의 지하 전용 진입을 사용한다. 지하 운송품은 입구 버퍼가 보관한다.
 
 ## BeltMovementDecision
 

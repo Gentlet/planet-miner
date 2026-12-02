@@ -13,6 +13,11 @@ public static class BeltEntryUtility
 
     /// <summary>인덱스에서 셀의 벨트를 찾고, EndCommand에서 회전했을 수 있는 방향은 현재 원본에서 읽는다.</summary>
     internal static bool TryGetDirectedBelt(int2 position, in NativeParallelHashMap<int2, BeltInfo> belts,
+        in ComponentLookup<Direction> directions, out BeltInfo belt) =>
+        TryGetPhysicalBelt(position, belts, directions, out belt) && !belt.IsInactive;
+
+    // 간격 판단에는 운송이 중지된 끝에 남은 표면 실물도 참여한다.
+    internal static bool TryGetPhysicalBelt(int2 position, in NativeParallelHashMap<int2, BeltInfo> belts,
         in ComponentLookup<Direction> directions, out BeltInfo belt)
     {
         if (!belts.TryGetValue(position, out belt))
@@ -50,7 +55,8 @@ public static class BeltEntryUtility
             {
                 continue;
             }
-            if (pendingDemolitionLookup.HasComponent(belt.Entity))
+            if (pendingDemolitionLookup.HasComponent(belt.Entity) ||
+                belt.UndergroundPort == (incoming ? UndergroundBeltPort.Entrance : UndergroundBeltPort.Exit))
             {
                 continue;
             }
@@ -162,7 +168,7 @@ public static class BeltEntryUtility
         in ComponentLookup<DestroyItemRequest> destroyLookup,
         in ComponentLookup<BeltMovementState> movementLookup)
     {
-        if (!TryGetDirectedBelt(beltPosition, beltMap, directions, out BeltInfo belt))
+        if (!TryGetDirectedBelt(beltPosition, beltMap, directions, out BeltInfo belt) || belt.UndergroundPort == UndergroundBeltPort.Exit)
         {
             return false;
         }

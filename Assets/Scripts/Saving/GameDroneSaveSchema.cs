@@ -1,14 +1,10 @@
 using System.IO;
 using System;
 using System.Collections.Generic;
-#if UNITY_EDITOR
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
-#endif
 using Unity.Entities;
 using Unity.Mathematics;
 
-/// <summary>파일의 이름과 게임 컴포넌트를 명시적으로 맵핑한다. 틱마다 다시 만드는 Decision과 공간 인덱스는 제외한다.</summary>
+/// <summary>드론 역할별 바이너리 필드 순서와 게임 컴포넌트를 정의한다. 틱마다 다시 만드는 Decision과 공간 인덱스는 제외한다.</summary>
 internal static class GameDroneSaveSchema
 {
     private static readonly IReadOnlyDictionary<SavedDroneKindEnum, Field[]> Fields =
@@ -16,80 +12,75 @@ internal static class GameDroneSaveSchema
         {
             [SavedDroneKindEnum.Worker] = new Field[]
             {
-                Component<DroneBatteryState>("battery", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneWorkerObservation>("observation", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneWorkerAssignment>("assignment", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneCargoState>("cargo", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneActivityState>("activity", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneMovementState>("movement", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneMovementResult>("movementResult", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneDocked>("docked", GameDroneBinaryLayout.Fields),
-                Component<DroneStationRelocation>("relocation", GameDroneBinaryLayout.Fields)
+                Component<DroneBatteryState>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneWorkerObservation>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneWorkerAssignment>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneCargoState>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneActivityState>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneMovementState>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneMovementResult>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneDocked>(GameDroneBinaryLayout.Fields),
+                Component<DroneStationRelocation>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.Task] = new Field[]
             {
-                Component<DroneLogisticsTask>("task", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneTransportRequirement>("transportRequirement", GameDroneBinaryLayout.Fields),
-                Component<DroneTransportProgress>("transportProgress", GameDroneBinaryLayout.Fields),
-                Component<DroneDemolitionProgress>("demolitionProgress", GameDroneBinaryLayout.Fields),
-                Component<BuildingDemolitionExecutionRequest>("demolitionExecution", GameDroneBinaryLayout.Fields),
-                Component<BuildingDemolitionResult>("demolitionResult", GameDroneBinaryLayout.Fields),
-                Buffer<DroneDemolitionRefundElement>("refund", GameDroneBinaryLayout.Fields),
-                Buffer<DroneStationRelocationMemberElement>("relocationMembers", GameDroneBinaryLayout.Fields),
-                Component<GridPosition>("refundPosition", GameDroneBinaryLayout.Fields),
-                Component<BuildingFootprint>("refundFootprint", GameDroneBinaryLayout.Fields),
-                Component<Direction>("refundDirection", GameDroneBinaryLayout.Fields)
+                Component<DroneLogisticsTask>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneTransportRequirement>(GameDroneBinaryLayout.Fields),
+                Component<DroneTransportProgress>(GameDroneBinaryLayout.Fields),
+                Component<DroneDemolitionProgress>(GameDroneBinaryLayout.Fields),
+                Component<BuildingDemolitionExecutionRequest>(GameDroneBinaryLayout.Fields),
+                Component<BuildingDemolitionResult>(GameDroneBinaryLayout.Fields),
+                Buffer<DroneDemolitionRefundElement>(GameDroneBinaryLayout.Fields),
+                Buffer<DroneStationRelocationMemberElement>(GameDroneBinaryLayout.Fields),
+                Component<GridPosition>(GameDroneBinaryLayout.Fields),
+                Component<BuildingFootprint>(GameDroneBinaryLayout.Fields),
+                Component<Direction>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.Assignment] = new Field[]
             {
-                Component<DroneTaskAssignment>("assignment", GameDroneBinaryLayout.Fields, required: true),
-                Component<ConstructionSupplyReservation>("constructionReservation", GameDroneBinaryLayout.Fields),
-                Component<DroneTransportReservation>("transportReservation", GameDroneBinaryLayout.Fields)
+                Component<DroneTaskAssignment>(GameDroneBinaryLayout.Fields, required: true),
+                Component<ConstructionSupplyReservation>(GameDroneBinaryLayout.Fields),
+                Component<DroneTransportReservation>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.Action] = new Field[]
             {
-                Component<DroneActionReadyRequest>("request", GameDroneBinaryLayout.Fields),
-                Component<DroneItemTransferResult>("result", GameDroneBinaryLayout.Fields),
-                Component<DroneAutomaticActionRequest>("automatic", GameDroneBinaryLayout.Fields)
+                Component<DroneActionReadyRequest>(GameDroneBinaryLayout.Fields),
+                Component<DroneItemTransferResult>(GameDroneBinaryLayout.Fields),
+                Component<DroneAutomaticActionRequest>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.StationRequest] = new Field[]
             {
-                Component<DroneStationRequest>("request", GameDroneBinaryLayout.Fields),
-                Component<DroneStationResult>("result", GameDroneBinaryLayout.Fields),
-                Component<DroneAutomaticStationRequest>("automatic", GameDroneBinaryLayout.Fields),
-                Component<DroneStationRelocationRequest>("relocation", GameDroneBinaryLayout.Fields)
+                Component<DroneStationRequest>(GameDroneBinaryLayout.Fields),
+                Component<DroneStationResult>(GameDroneBinaryLayout.Fields),
+                Component<DroneAutomaticStationRequest>(GameDroneBinaryLayout.Fields),
+                Component<DroneStationRelocationRequest>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.TaskRequest] = new Field[]
             {
-                Component<DroneTaskRequest>("request", GameDroneBinaryLayout.Fields),
-                Component<DroneTaskRequestResult>("result", GameDroneBinaryLayout.Fields),
-                Component<BuildingDemolitionAutomaticTaskRequest>("demolitionOwner", GameDroneBinaryLayout.Fields)
+                Component<DroneTaskRequest>(GameDroneBinaryLayout.Fields),
+                Component<DroneTaskRequestResult>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.Route] = new Field[]
             {
-                Component<DroneRouteEvaluationRequest>("request", GameDroneBinaryLayout.Fields, required: true),
-                Component<DroneRouteEvaluationResult>("result", GameDroneBinaryLayout.Fields)
-            },
-            [SavedDroneKindEnum.DemolitionCommand] = new Field[]
-            {
-                Component<DemolishBuildingRequest>("request", GameDroneBinaryLayout.Fields, required: true)
+                Component<DroneRouteEvaluationRequest>(GameDroneBinaryLayout.Fields, required: true),
+                Component<DroneRouteEvaluationResult>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.Building] = new Field[]
             {
-                Component<PendingBuildingDemolition>("pendingDemolition", GameDroneBinaryLayout.Fields),
-                Component<PreparingStationDemolition>("preparingDemolition", GameDroneBinaryLayout.Fields),
-                Buffer<DockedDroneElement>("docked", GameDroneBinaryLayout.Fields),
-                Buffer<DroneStationReservedSlotElement>("reservedSlots", GameDroneBinaryLayout.Fields)
+                Component<PendingBuildingDemolition>(GameDroneBinaryLayout.Fields),
+                Component<PreparingStationDemolition>(GameDroneBinaryLayout.Fields),
+                Buffer<DockedDroneElement>(GameDroneBinaryLayout.Fields),
+                Buffer<DroneStationReservedSlotElement>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.Item] = new Field[]
             {
-                Component<DroneRecoveryPending>("recovery", GameDroneBinaryLayout.Fields)
+                Component<DroneRecoveryPending>(GameDroneBinaryLayout.Fields)
             },
             [SavedDroneKindEnum.Scheduling] = new Field[]
             {
-                Buffer<DroneTaskGenerationBlockElement>("generationBlocks", GameDroneBinaryLayout.Fields, required: true),
-                Buffer<DroneTaskPendingPublicationElement>("pendingAssignments", GameDroneBinaryLayout.Fields, required: true),
-                Buffer<DroneTransportPendingReservationElement>("pendingTransport", GameDroneBinaryLayout.Fields, required: true)
+                Buffer<DroneTaskGenerationBlockElement>(GameDroneBinaryLayout.Fields, required: true),
+                Buffer<DroneTaskPendingPublicationElement>(GameDroneBinaryLayout.Fields, required: true),
+                Buffer<DroneTransportPendingReservationElement>(GameDroneBinaryLayout.Fields, required: true)
             }
         };
 
@@ -137,7 +128,7 @@ internal static class GameDroneSaveSchema
             }
             else if (field.Required)
             {
-                throw new InvalidDataException($"필수 드론 상태가 없습니다. {field.Name}");
+                throw new InvalidDataException($"필수 드론 상태가 없습니다. {field.Type.Name}");
             }
         }
         if (knownFields != row.Fields.Count)
@@ -223,39 +214,6 @@ internal static class GameDroneSaveSchema
         RecordRequestRuntime(ecb, entity, row);
     }
 
-#if UNITY_EDITOR
-    // 기존 슬롯의 형식 3 입출력은 동일한 필드 목록에서 이름만 사용한다.
-    public static void ReadLegacyState(SavedDroneEntity row, JObject state, JsonSerializer serializer)
-    {
-        int knownFields = 0;
-        foreach (Field field in RequireFields(row.Kind))
-        {
-            if (state.TryGetValue(field.Name, out JToken token))
-            {
-                row.Fields.Add(field.Type, field.ReadLegacy(token, serializer));
-                knownFields++;
-            }
-        }
-        if (knownFields != state.Count)
-        {
-            throw new NotSupportedException("지원하지 않는 드론 상태가 포함되어 있습니다.");
-        }
-    }
-
-    public static JObject WriteLegacyState(SavedDroneEntity row, JsonSerializer serializer)
-    {
-        var state = new JObject();
-        foreach (Field field in Fields[row.Kind])
-        {
-            if (row.Fields.TryGetValue(field.Type, out object value))
-            {
-                state.Add(field.Name, JToken.FromObject(value, serializer));
-            }
-        }
-        return state;
-    }
-
-#endif
 
     private static void RecordRequestRuntime(EntityCommandBuffer ecb, Entity entity, SavedDroneEntity row)
     {
@@ -284,10 +242,7 @@ internal static class GameDroneSaveSchema
                 }
                 break;
             case SavedDroneKindEnum.TaskRequest:
-                if (!row.Has<BuildingDemolitionAutomaticTaskRequest>())
-                {
-                    ecb.AddComponent<WorldUiRequestOwner>(entity);
-                }
+                ecb.AddComponent<WorldUiRequestOwner>(entity);
                 if (row.Has<DroneTaskRequest>())
                 {
                     ecb.AddComponent<DroneTaskRequestDecision>(entity);
@@ -301,48 +256,34 @@ internal static class GameDroneSaveSchema
     }
 
 
-    private static Field Component<T>(string name, GameSnapshotArchive.Layout<T> layout, bool required = false)
-        where T : unmanaged, IComponentData => new ComponentField<T>(name, layout, required);
+    private static Field Component<T>(GameSnapshotArchive.Layout<T> layout, bool required = false)
+        where T : unmanaged, IComponentData => new ComponentField<T>(layout, required);
 
-    private static Field Buffer<T>(string name, GameSnapshotArchive.Layout<T> layout, bool required = false)
-        where T : unmanaged, IBufferElementData => new BufferField<T>(name, layout, required);
+    private static Field Buffer<T>(GameSnapshotArchive.Layout<T> layout, bool required = false)
+        where T : unmanaged, IBufferElementData => new BufferField<T>(layout, required);
 
     private abstract class Field
     {
         public readonly Type Type;
-        public readonly string Name;
         public readonly bool Required;
 
-        protected Field(Type type, string name, bool required)
+        protected Field(Type type, bool required)
         {
             Type = type;
-            Name = name;
             Required = required;
         }
 
         public abstract object Capture(EntityManager manager, Entity entity, GameSnapshotArchive references);
         public abstract object Transfer(GameSnapshotArchive archive, object value);
         public abstract void Record(EntityCommandBuffer ecb, Entity entity, object value, GameSnapshotArchive references);
-#if UNITY_EDITOR
-        public abstract object ReadLegacy(JToken token, JsonSerializer serializer);
-
-        protected T ReadLegacyObject<T>(JToken token, JsonSerializer serializer)
-        {
-            if (token is not JObject value)
-            {
-                throw new JsonSerializationException($"드론 상태에 객체가 필요합니다. {Name}");
-            }
-            return value.ToObject<T>(serializer);
-        }
-#endif
     }
 
     private sealed class ComponentField<T> : Field where T : unmanaged, IComponentData
     {
         private readonly GameSnapshotArchive.Layout<T> _layout;
 
-        public ComponentField(string name, GameSnapshotArchive.Layout<T> layout, bool required)
-            : base(typeof(T), name, required) => _layout = layout;
+        public ComponentField(GameSnapshotArchive.Layout<T> layout, bool required)
+            : base(typeof(T), required) => _layout = layout;
 
         public override object Capture(EntityManager manager, Entity entity, GameSnapshotArchive references)
         {
@@ -374,17 +315,14 @@ internal static class GameDroneSaveSchema
             ecb.AddComponent(entity, entry);
         }
 
-#if UNITY_EDITOR
-        public override object ReadLegacy(JToken token, JsonSerializer serializer) => ReadLegacyObject<T>(token, serializer);
-#endif
     }
 
     private sealed class BufferField<T> : Field where T : unmanaged, IBufferElementData
     {
         private readonly GameSnapshotArchive.Layout<T> _layout;
 
-        public BufferField(string name, GameSnapshotArchive.Layout<T> layout, bool required)
-            : base(typeof(List<T>), name, required) => _layout = layout;
+        public BufferField(GameSnapshotArchive.Layout<T> layout, bool required)
+            : base(typeof(List<T>), required) => _layout = layout;
 
         public override object Capture(EntityManager manager, Entity entity, GameSnapshotArchive references)
         {
@@ -421,20 +359,5 @@ internal static class GameDroneSaveSchema
             }
         }
 
-#if UNITY_EDITOR
-        public override object ReadLegacy(JToken token, JsonSerializer serializer)
-        {
-            if (token is not JArray entries)
-            {
-                throw new JsonSerializationException($"드론 버퍼에는 배열이 필요합니다. {Name}");
-            }
-            var values = new List<T>(entries.Count);
-            foreach (JToken row in entries)
-            {
-                values.Add(ReadLegacyObject<T>(row, serializer));
-            }
-            return values;
-        }
-#endif
     }
 }

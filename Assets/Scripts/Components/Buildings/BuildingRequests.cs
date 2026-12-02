@@ -54,25 +54,3 @@ public struct SpawnBuildingRequest : IComponentData, IRequestComponent
         HasPlacementStamp = stamp.HasValue;
     }
 }
-
-/// <summary>
-/// 역할·목적: 완공 건물의 철거 승인을 요청한다. 공사 현장 취소는 CancelConstructionRequest로 처리한다.
-/// 부착 엔티티: TargetBuilding을 참조하는 별도 일회성 요청 엔티티. 승인 상태와 구분한다.
-/// 생성: 외부 입력이 BuildingDemolitionCommandSystem 실행 전에 실체화하는 계약이며 현재 직접 Producer는 테스트다.
-/// 이용: BuildingDemolitionCommandSystem(Command)만 요청을 검증/소비하고 승인 결과를 대상의 PendingBuildingDemolition으로 전달한다.
-/// 승인 후 입고·생산·출고·운송은 앞단에서 중단하며 BuildingLifecycleApplySystem(StateApply)이 내용물 반환·비용 환급·철거를 반영한다.
-/// 제거: 승인/거부/중복 요청 모두 EndCommand에서 삭제한다. 실제 건물 삭제는 승인 상태를 통해 EndBuilding까지 이어진다.
-/// </summary>
-public struct DemolishBuildingRequest : IComponentData, IRequestComponent
-{
-    /// <summary>
-    /// 철거할 대상 완공 건물 엔티티.
-    /// Command 이후에는 요청이 삭제되고 대상 건물의 승인 상태가 수명주기를 이어받는다.
-    /// </summary>
-    public Entity TargetBuilding;
-
-    public DemolishBuildingRequest(Entity targetBuilding)
-    {
-        TargetBuilding = targetBuilding;
-    }
-}

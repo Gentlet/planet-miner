@@ -460,8 +460,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
 
     private void RequestDemolition(Entity pole)
     {
-        Entity request = _entityManager.CreateEntity(typeof(DemolishBuildingRequest));
-        _entityManager.SetComponentData(request, new DemolishBuildingRequest(pole));
+        Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, pole);
     }
 
     private void AssertDisconnected(Entity entity)

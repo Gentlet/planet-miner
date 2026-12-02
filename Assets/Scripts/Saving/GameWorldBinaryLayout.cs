@@ -1,6 +1,5 @@
 /// <summary>
 /// 월드, 건물/아이템, 연구/공사 섹션의 바이너리 필드 순서다.
-/// 벨트 진입 방향은 읽는 스냅샷이 해당 필드를 기록한 버전인지에 따라 해석한다.
 /// </summary>
 internal static class GameWorldBinaryLayout
 {
@@ -12,10 +11,7 @@ internal static class GameWorldBinaryLayout
     internal static void BuildingsAndItems(GameSnapshotArchive archive, ref GameWorldSnapshot value)
     {
         archive.List(ref value.Buildings, (GameSnapshotArchive item, ref SavedBuilding entry) => item.Record(ref entry, Fields));
-        bool recordsBeltEntryDirections = value.RecordsBeltEntryDirections;
-        archive.List(ref value.WorldItems, (GameSnapshotArchive item, ref SavedWorldItem entry) =>
-            item.Record(ref entry, (GameSnapshotArchive fields, ref SavedWorldItem row) =>
-                WorldItem(fields, ref row, recordsBeltEntryDirections)));
+        archive.List(ref value.WorldItems, (GameSnapshotArchive item, ref SavedWorldItem entry) => item.Record(ref entry, WorldItem));
     }
 
     internal static void ResearchAndConstruction(GameSnapshotArchive archive, ref GameWorldSnapshot value)
@@ -90,19 +86,13 @@ internal static class GameWorldBinaryLayout
         archive.Value(ref value.Cursor);
     }
 
-    private static void WorldItem(GameSnapshotArchive archive, ref SavedWorldItem value, bool recordsBeltEntryDirections)
+    private static void WorldItem(GameSnapshotArchive archive, ref SavedWorldItem value)
     {
         archive.Value(ref value.Id);
         archive.Cell(ref value.Cell);
         archive.Value(ref value.ItemId);
         archive.Maybe(ref value.BeltProgress, (GameSnapshotArchive item, ref float entry) => item.Value(ref entry));
-        // 스키마 5에서는 벨트 실물만 기존 Direction 필드에 실제 진입 방향을 담는다.
-        DirectionEnum? direction = recordsBeltEntryDirections || !value.BeltProgress.HasValue ? value.Direction : null;
-        archive.Maybe(ref direction, (GameSnapshotArchive item, ref DirectionEnum entry) => item.EnumValue(ref entry));
-        if (archive.Reading)
-        {
-            value.Direction = direction;
-        }
+        archive.Maybe(ref value.Direction, (GameSnapshotArchive item, ref DirectionEnum entry) => item.EnumValue(ref entry));
     }
 
     internal static void Fields(GameSnapshotArchive archive, ref SavedProduction value)

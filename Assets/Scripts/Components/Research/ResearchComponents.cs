@@ -15,7 +15,8 @@ public enum ResearchStatKeyEnum : byte
     MiningSpeed,
     CraftingSpeed,
     BeltSpeed,
-    ResearchSpeed
+    ResearchSpeed,
+    UndergroundBeltSpeed
 }
 
 /// <summary>연구 정의와 전역 상태의 World 단일 소유자다. 초기화가 전체 검증 후 즉시 게시하며 World가 해제한다.</summary>
@@ -35,6 +36,7 @@ public struct ResearchStatBonuses : IComponentData
     public double MiningSpeed;
     public double CraftingSpeed;
     public double BeltSpeed;
+    public double UndergroundBeltSpeed;
     public double ResearchSpeed;
 }
 

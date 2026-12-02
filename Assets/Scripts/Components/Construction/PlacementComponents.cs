@@ -75,7 +75,8 @@ public enum PlacementValidationCode : byte
     InsufficientBeltSpacing = 11,
     InvalidBuildingDirection = 12,
     RequiresWaterSource = 13,
-    ReservedForWaterIntake = 14
+    ReservedForWaterIntake = 14,
+    InvalidUndergroundPair = 15
 }
 
 /// <summary>
@@ -113,6 +114,9 @@ public struct PlacementCandidate
     public int2 OriginPosition;
     public DirectionEnum Direction;
 
+    public int PartnerIndexPlusOne;
+    public bool IsEntrance;
+
     public PlacementCandidate(int buildingId, int2 footprintSize, int2 originPosition,
         DirectionEnum direction = DirectionEnum.Up)
     {
@@ -122,5 +126,7 @@ public struct PlacementCandidate
         FootprintSize = footprintSize;
         OriginPosition = originPosition;
         Direction = direction;
+        PartnerIndexPlusOne = 0;
+        IsEntrance = false;
     }
 }

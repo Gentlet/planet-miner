@@ -59,6 +59,8 @@ public struct PlacementRequestCandidateElement : IBufferElementData
     public int2 OriginPosition;
     public DirectionEnum Direction;
     public ulong RequestTick;
+    public int PartnerIndexPlusOne;
+    public bool IsEntrance;
 
     public PlacementRequestCandidateElement(
         int buildingId,
@@ -73,6 +75,8 @@ public struct PlacementRequestCandidateElement : IBufferElementData
         Direction = direction;
         RequestTick = requestTick;
         Settings = default;
+        PartnerIndexPlusOne = 0;
+        IsEntrance = false;
     }
 
     /// <summary>현재 배치 후보와 같은 승인에서 검증할 설정 스냅샷이다.</summary>
@@ -80,6 +84,7 @@ public struct PlacementRequestCandidateElement : IBufferElementData
 
     public static implicit operator PlacementCandidate(PlacementRequestCandidateElement elem)
     {
-        return new PlacementCandidate(elem.BuildingId, elem.FootprintSize, elem.OriginPosition, elem.Direction);
+        return new PlacementCandidate(elem.BuildingId, elem.FootprintSize, elem.OriginPosition, elem.Direction)
+            { PartnerIndexPlusOne = elem.PartnerIndexPlusOne, IsEntrance = elem.IsEntrance };
     }
 }

@@ -16,7 +16,6 @@ public enum GameSaveStatusEnum
     Corrupt,
     Incompatible,
     IoError,
-    AlreadyExists,
     ConfirmOverwrite
 }
 
@@ -54,13 +53,9 @@ public sealed class GameSaveSlot
     private volatile string _trustedPrimary;
     private volatile string _pendingOverwriteIdentity;
 
-    public GameSaveSlot(string persistentDataPath) : this(new DirectoryInfo(Path.Combine(persistentDataPath, DirectoryName)))
+    public GameSaveSlot(string persistentDataPath)
     {
-    }
-
-    internal GameSaveSlot(DirectoryInfo directory)
-    {
-        _directory = directory.FullName;
+        _directory = Path.GetFullPath(Path.Combine(persistentDataPath, DirectoryName));
         _primaryPath = Path.Combine(_directory, PrimaryName);
         _temporaryPath = _primaryPath + ".tmp";
     }
@@ -84,10 +79,6 @@ public sealed class GameSaveSlot
         }
     }
 
-#if UNITY_EDITOR
-    internal Task<GameSaveStatusEnum> ImportAsync(GameWorldReadResult converted) =>
-        AccessOnWorkerAsync(() => Publish(converted.Snapshot, converted.SavedAtUtc, createOnly: true));
-#endif
 
     private static async Task<TResult> AccessOnWorkerAsync<TResult>(Func<TResult> operation)
     {
@@ -102,7 +93,7 @@ public sealed class GameSaveSlot
         }
     }
 
-    private GameSaveStatusEnum Publish(GameWorldSnapshot snapshot, DateTimeOffset savedAt, bool createOnly = false,
+    private GameSaveStatusEnum Publish(GameWorldSnapshot snapshot, DateTimeOffset savedAt,
         string confirmedIdentity = null)
     {
         try
@@ -113,10 +104,6 @@ public sealed class GameSaveSlot
                 (existing.Status == GameSaveStatusEnum.Incompatible && existing.Identity == null))
             {
                 return existing.Status;
-            }
-            if (createOnly && existing.Status != GameSaveStatusEnum.Missing)
-            {
-                return GameSaveStatusEnum.AlreadyExists;
             }
             string identity = existing.Identity;
             if (existing.Status == GameSaveStatusEnum.Corrupt)

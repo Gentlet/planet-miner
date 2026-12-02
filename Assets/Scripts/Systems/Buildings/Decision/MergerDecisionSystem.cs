@@ -152,7 +152,7 @@ public partial struct MergerDecisionJob : IJobEntity
             DirectionEnum inRelativeDir = RoutingDirectionUtility.GetMergerInput(forwardDir, portIndex);
             int2 inputPos = mergerPos + inRelativeDir.ToInt2();
 
-            if (BeltEntryUtility.TryGetDirectedBelt(inputPos, BeltMap, DirectionLookup, out BeltInfo beltInfo))
+            if (BeltEntryUtility.TryGetDirectedBelt(inputPos, BeltMap, DirectionLookup, out BeltInfo beltInfo) && beltInfo.UndergroundPort != UndergroundBeltPort.Entrance)
             {
                 if (PendingBuildingDemolitionLookup.HasComponent(beltInfo.Entity))
                 {

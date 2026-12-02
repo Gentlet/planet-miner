@@ -134,7 +134,7 @@ public partial struct BuildingItemInputDecisionJob : IJobEntity
         if (Destroy.HasComponent(entity) && Destroy.IsComponentEnabled(entity)) return;
 
         // 2. 현재 타일에 벨트가 없으면 판정 제외 및 비활성화
-        if (!BeltEntryUtility.TryGetDirectedBelt(gridPos.Value, BeltMap, Directions, out BeltInfo currentBelt))
+        if (!BeltEntryUtility.TryGetDirectedBelt(gridPos.Value, BeltMap, Directions, out BeltInfo currentBelt) || currentBelt.UndergroundPort == UndergroundBeltPort.Entrance)
         {
             return;
         }

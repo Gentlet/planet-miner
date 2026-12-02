@@ -192,6 +192,10 @@ MonoBehaviour:
     Prefab: {fileID: 4980679419191795504, guid: 273dfc6726d14cd42a55b2aaffd2c5b5, type: 3}
   - BuildingId: 11000015
     Prefab: {fileID: 6271828548328803356, guid: e37d25164f6e6e34181d8bf0f2258dc1, type: 3}
+  - BuildingId: 11000016
+    Prefab: {fileID: 9106238281758111696, guid: 15ea766ff36e46c8b4317df48c7ca79d, type: 3}
+  - BuildingId: 11000017
+    Prefab: {fileID: 450404972060160161, guid: e4507a8d87a84c5d9112019792710c45, type: 3}
 --- !u!4 &127414535
 Transform:
   m_ObjectHideFlags: 0

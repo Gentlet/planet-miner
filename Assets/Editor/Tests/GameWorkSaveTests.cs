@@ -4,7 +4,6 @@ using System.Collections;
 using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -159,50 +158,6 @@ public sealed partial class GameWorldSaveTests
             PlayerLoop.SetPlayerLoop(loop);
             World.DefaultGameObjectInjectionWorld = previous;
             loaded?.Dispose();
-            if (Directory.Exists(path))
-            {
-                Directory.Delete(path, recursive: true);
-            }
-        }
-    }
-
-    [TestCase(1)]
-    [TestCase(2)]
-    public void PreviousFormatWithoutDroneGraphRemainsReadable(int version)
-    {
-        string path = Path.Combine(Path.GetTempPath(), "PlanetMinerLegacySave-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var document = new JObject
-            {
-                ["world"] = new JObject
-                {
-                    ["seed"] = 42, ["generatedChunks"] = new JArray(), ["pendingChunks"] = new JArray(),
-                    ["resourceNodes"] = new JArray(), ["mainFacilityId"] = "main", ["placementTick"] = 1,
-                    ["nextPlacementReceipt"] = 1, ["nextDroneTaskSequence"] = 1
-                },
-                ["buildings"] = new JArray(),
-                ["worldItems"] = new JArray()
-            };
-            document["formatVersion"] = version;
-            document["contentVersion"] = GameSaveSlot.ContentVersion;
-            document["worldGeneratorVersion"] = GameSaveSlot.WorldGeneratorVersion;
-            document["savedAtUtc"] = "2026-11-01T00:00:00Z";
-            if (version == 2)
-            {
-                document["research"] = new JObject { ["activeResearchId"] = 0, ["progress"] = new JArray() };
-                document["constructionSites"] = new JArray();
-                document["passiveDroneTasks"] = new JArray();
-            }
-            Directory.CreateDirectory(Path.Combine(path, "Saves"));
-            string file = Path.Combine(path, "Saves", "slot-01.json");
-            File.WriteAllText(file, document.ToString());
-            var result = LegacyGameSaveFile.Read(file);
-            Assert.AreEqual(GameSaveStatusEnum.Success, result.Status);
-            Assert.AreEqual(version == 1, result.Snapshot.IsLegacyFormat);
-        }
-        finally
-        {
             if (Directory.Exists(path))
             {
                 Directory.Delete(path, recursive: true);

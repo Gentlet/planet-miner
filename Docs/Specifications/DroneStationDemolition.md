@@ -17,7 +17,7 @@ Task 9.19의 사용자 확정 1A/2A/3A/4A를 적용한다. 일반 건물의 [철
 
 ## 준비와 실제 중단
 
-BuildingDemolitionCommandSystem은 기존 DemolishBuildingRequest와 BuildingDemolition 생성 요청을 사용한다. 정거장은 EndCommand에 PreparingStationDemolition만 게시하고 일반 건물의 PendingBuildingDemolition은 아직 붙이지 않는다. Task Execution은 root 생성과 같은 ECB에서 준비 상태의 Task를 연결한다. 중복 요청은 기존 root를 반환하고 배치 진행을 초기화하지 않는다.
+BuildingDemolitionCommandSystem은 BuildingDemolition 생성 요청을 사용한다. 정거장은 EndCommand에 PreparingStationDemolition만 게시하고 일반 건물의 PendingBuildingDemolition은 아직 붙이지 않는다. Task Execution은 root 생성과 같은 ECB에서 준비 상태의 Task를 연결한다. 중복 요청은 기존 root를 반환하고 배치 진행을 초기화하지 않는다.
 
 Disabled 정거장도 일반 철거와 같은 범위로 요청을 승인한다. 실제 정거장 동작의 활성 자격은 유지하므로 비활성 중에는 이전을 보류하고 활성 복구 뒤 재개한다. 비활성 중 취소한 준비는 다음 EndCommand에 해제한다.
 

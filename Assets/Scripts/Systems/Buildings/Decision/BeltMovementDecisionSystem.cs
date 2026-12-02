@@ -62,6 +62,8 @@ public partial struct BeltMovementDecisionSystem : ISystem
         {
             DeltaTime = dt,
             SpeedBonus = SystemAPI.GetSingleton<ResearchStatBonuses>().BeltSpeed,
+            TunnelCargo = SystemAPI.GetBufferLookup<UndergroundBeltCargo>(true),
+            UndergroundBonus = SystemAPI.GetSingleton<ResearchStatBonuses>().UndergroundBeltSpeed,
             Cells = new RuntimeBeltPathCells
             {
                 RoutingBelts = new RuntimeRoutingBeltCells
@@ -106,6 +108,8 @@ public partial struct BeltMovementDecisionJob : IJobEntity
 {
     public float DeltaTime;
     public double SpeedBonus;
+    public double UndergroundBonus;
+    [ReadOnly] public BufferLookup<UndergroundBeltCargo> TunnelCargo;
 
     internal RuntimeBeltPathCells Cells;
 
@@ -143,7 +147,10 @@ public partial struct BeltMovementDecisionJob : IJobEntity
             return;
         }
 
-        float desiredMove = ResearchRewardUtility.EffectiveSpeed(currentBelt.Speed, SpeedBonus) * DeltaTime;
+        float speed = currentBelt.UndergroundPort == UndergroundBeltPort.None
+            ? ResearchRewardUtility.EffectiveSpeed(currentBelt.Speed, SpeedBonus)
+            : math.min(GameConstants.MaxBeltSpeed, ResearchRewardUtility.EffectiveSpeed(currentBelt.Speed, UndergroundBonus));
+        float desiredMove = speed * DeltaTime;
         if (desiredMove <= 0.0f)
         {
             decision.PlannedProgress = 0.0f;
@@ -184,16 +191,31 @@ public partial struct BeltMovementDecisionJob : IJobEntity
             return;
         }
 
+        if (currentBelt.UndergroundPort == UndergroundBeltPort.Entrance)
+        {
+            float stop = 0.5f;
+            var queue = TunnelCargo[currentBelt.Entity];
+            if (queue.Length > 0)
+                stop -= math.max(0f, GameConstants.ItemSpacing - (float)queue[queue.Length - 1].Distance);
+            PlanStop(ref decision, state.Progress, desiredMove, stop);
+            return;
+        }
         int2 nextPos = gridPos.Value + currentBelt.Direction.ToInt2();
-        if (!Cells.TryGetBelt(nextPos, out BeltInfo nextBelt))
+        if (!Cells.TryGetPhysicalBelt(nextPos, out BeltInfo nextBelt))
         {
             PlanStop(ref decision, state.Progress, desiredMove, 1f);
             return;
         }
 
+        if (!nextBelt.IsInactive && (nextBelt.UndergroundPort == UndergroundBeltPort.Exit ||
+            nextBelt.UndergroundPort == UndergroundBeltPort.Entrance && nextBelt.Direction != currentBelt.Direction))
+        {
+            PlanStop(ref decision, state.Progress, desiredMove, 1f - GameConstants.ItemSpacing);
+            return;
+        }
         bool headOn = BeltPathUtility.IsHeadOn(currentBelt.Direction, nextBelt.Direction);
-        bool blockEntryForDemolition = !headOn && PendingBuildingDemolitionLookup.HasComponent(nextBelt.Entity);
-        if (!headOn && !blockEntryForDemolition &&
+        bool entryClosed = nextBelt.IsInactive || PendingBuildingDemolitionLookup.HasComponent(nextBelt.Entity);
+        if (nextBelt.UndergroundPort == UndergroundBeltPort.None && !headOn && !entryClosed &&
             BeltPathUtility.GetEntryDirection(nextPos, nextBelt.Direction, Cells) != currentBelt.Direction)
         {
             // 이 입구가 다음 틱에 열려도 이미 진입한 아이템과 간격을 확보한다.
@@ -242,16 +264,23 @@ public partial struct BeltMovementDecisionJob : IJobEntity
         }
 
         // 철거 대기 중에도 실물이 남으므로 아이템 간격과 경계 제한을 함께 적용한다.
-        if (blockEntryForDemolition || nextItemCount >= GameConstants.MaxItemsPerBeltTile)
+        if (entryClosed || nextItemCount >= GameConstants.MaxItemsPerBeltTile)
         {
             float maxMoveBeforeBoundary = math.max(0f, (1f - GameConstants.AlignmentEpsilon) - state.Progress);
             availableDistanceNext = math.min(availableDistanceNext, maxMoveBeforeBoundary);
         }
 
+        if (!entryClosed && nextBelt.UndergroundPort == UndergroundBeltPort.Entrance)
+        {
+            var queue = TunnelCargo[nextBelt.Entity];
+            float centre = 0.5f;
+            if (queue.Length > 0) centre -= math.max(0f, GameConstants.ItemSpacing - (float)queue[queue.Length - 1].Distance);
+            availableDistanceNext = math.min(availableDistanceNext, 1f - state.Progress + centre);
+        }
         float plannedNext = math.min(desiredMove, availableDistanceNext);
         decision.PlannedProgress = plannedNext;
         decision.IsBlocked = plannedNext < desiredMove - GameConstants.AlignmentEpsilon ||
-            (blockEntryForDemolition && availableDistanceNext <= GameConstants.AlignmentEpsilon);
+            (entryClosed && availableDistanceNext <= GameConstants.AlignmentEpsilon);
     }
 
     private static void PlanStop(ref BeltMovementDecision decision, float progress, float desiredMove, float stopProgress)

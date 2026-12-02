@@ -14,7 +14,7 @@ internal static class BeltPathUtility
         math.min(HeadOnStopProgress, 2f - GameConstants.ItemSpacing - opposingFront);
 
     public static bool HasHeadOnSpacing(float front, float opposingFront) =>
-        2f - front - opposingFront >= GameConstants.ItemSpacing - GameConstants.AlignmentEpsilon;
+        (1f - front) + (1f - opposingFront) >= GameConstants.ItemSpacing - GameConstants.AlignmentEpsilon;
 
     public static DirectionEnum GetEntryDirection<T>(int2 cell, DirectionEnum exit, in T cells)
         where T : struct, IBeltPathCells
@@ -139,7 +139,7 @@ internal struct RuntimeRoutingBeltCells : IRoutingBeltCells
     public bool TryGetRoutingBelt(int2 cell, out RoutingBeltCandidate candidate)
     {
         candidate = default;
-        if (!TryGetBelt(cell, out var belt) || PendingDemolitions.HasComponent(belt.Entity))
+        if (!TryGetBelt(cell, out var belt) || belt.UndergroundPort == UndergroundBeltPort.Exit || PendingDemolitions.HasComponent(belt.Entity))
         {
             return false;
         }
@@ -160,8 +160,11 @@ internal struct RuntimeBeltPathCells : IBeltPathCells
 
     public bool TryGetBelt(int2 cell, out BeltInfo belt) => RoutingBelts.TryGetBelt(cell, out belt);
 
+    public bool TryGetPhysicalBelt(int2 cell, out BeltInfo belt) =>
+        BeltEntryUtility.TryGetPhysicalBelt(cell, RoutingBelts.Belts, RoutingBelts.Directions, out belt);
+
     public bool PointsToward(int2 cell, DirectionEnum direction) =>
-        TryGetBelt(cell, out var belt) && belt.Direction == direction;
+        TryGetBelt(cell, out var belt) && belt.UndergroundPort != UndergroundBeltPort.Entrance && belt.Direction == direction;
 
     public bool HasBuildingOutput(int2 source, int2 target)
     {

@@ -82,8 +82,9 @@ public sealed class GameSaveSlotTests
         Assert.IsFalse(File.Exists(_primary + ".bak"));
     }
 
-    [Test]
-    public async Task RetiredBinaryRequiresConfirmationBeforeReplacingTheSlot()
+    [TestCase(12)]
+    [TestCase(14)]
+    public async Task IncompatibleSchemaProtectsTheExistingSlot(int version)
     {
         const int headerSize = 46;
         Assert.AreEqual(GameSaveStatusEnum.Success, await _slot.WriteAsync(Snapshot(11)));
@@ -92,7 +93,7 @@ public sealed class GameSaveSlotTests
         using (var input = new GZipStream(new MemoryStream(current, headerSize, current.Length - headerSize), CompressionMode.Decompress))
             input.CopyTo(body);
         body.Position = 4;
-        body.WriteByte(3);
+        body.WriteByte((byte)version);
         body.Position = 0;
 
         using var file = new MemoryStream();
@@ -107,6 +108,12 @@ public sealed class GameSaveSlotTests
         File.WriteAllBytes(_primary, retired);
 
         Assert.AreEqual(GameSaveStatusEnum.Incompatible, (await _slot.ReadWorldAsync()).Status);
+        if (version > GameWorldBinarySnapshot.CurrentSchemaVersion)
+        {
+            Assert.AreEqual(GameSaveStatusEnum.Incompatible, await _slot.WriteAsync(Snapshot(22)));
+            CollectionAssert.AreEqual(retired, File.ReadAllBytes(_primary));
+            return;
+        }
         Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, await _slot.WriteAsync(Snapshot(22)));
         CollectionAssert.AreEqual(retired, File.ReadAllBytes(_primary));
         Assert.AreEqual(GameSaveStatusEnum.Success, await _slot.WriteConfirmedAsync(Snapshot(22)));
@@ -201,24 +208,6 @@ public sealed class GameSaveSlotTests
         damaged[offset < 0 ? damaged.Length + offset : offset] ^= 0xff;
         File.WriteAllBytes(_primary, damaged);
         Assert.AreEqual(GameSaveStatusEnum.Corrupt, (await _slot.ReadWorldAsync()).Status);
-    }
-
-    [Test]
-    public async Task ImportRetriesAfterTemporaryWriteFailureWithoutReplacingAnExistingSav()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(_primary));
-        Directory.CreateDirectory(_primary + ".tmp");
-        var source = new GameWorldReadResult(GameSaveStatusEnum.Success, Snapshot(22), savedAt: DateTimeOffset.UnixEpoch);
-        Assert.AreEqual(GameSaveStatusEnum.IoError, await _slot.ImportAsync(source));
-        Assert.AreEqual(GameSaveStatusEnum.Missing, (await _slot.ReadWorldAsync()).Status);
-        Directory.Delete(_primary + ".tmp");
-        File.WriteAllBytes(_primary + ".tmp", new byte[] { 1, 2 });
-        Assert.AreEqual(GameSaveStatusEnum.Success, await _slot.ImportAsync(source));
-        byte[] committed = File.ReadAllBytes(_primary);
-        Assert.AreEqual(22, (await _slot.ReadWorldAsync()).Snapshot.World.Seed);
-        Assert.AreEqual(GameSaveStatusEnum.AlreadyExists, await _slot.ImportAsync(source));
-        CollectionAssert.AreEqual(committed, File.ReadAllBytes(_primary));
-        Assert.IsFalse(File.Exists(_primary + ".bak"));
     }
 
     internal static GameWorldSnapshot Snapshot(uint seed)

@@ -92,6 +92,10 @@ public partial struct ConstructionLifecycleApplySystem : ISystem
             ConfigBufferLookup = _configBufferLookup,
             PrefabPostTransforms = SystemAPI.GetComponentLookup<PostTransformMatrix>(true),
             PlannedSettings = SystemAPI.GetComponentLookup<PlannedBuildingSettings>(true),
+            Ends = SystemAPI.GetComponentLookup<UndergroundEndpoint>(true),
+            DisabledSites = SystemAPI.GetComponentLookup<Disabled>(true),
+            Positions = SystemAPI.GetComponentLookup<GridPosition>(true),
+            Materials = SystemAPI.GetBufferLookup<ConstructionMaterialRequirementElement>(true),
             OccupiedCells = occupiedCells,
             ItemCount = itemCount
         };
@@ -157,6 +161,10 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
     }
 
     [ReadOnly] public ComponentLookup<PlannedBuildingSettings> PlannedSettings;
+    [ReadOnly] public ComponentLookup<UndergroundEndpoint> Ends;
+    [ReadOnly] public ComponentLookup<Disabled> DisabledSites;
+    [ReadOnly] public ComponentLookup<GridPosition> Positions;
+    [ReadOnly] public BufferLookup<ConstructionMaterialRequirementElement> Materials;
     public EntityCommandBuffer ECB;
     public Entity PrefabDbEntity;
     public Entity ConfigEntity;
@@ -208,6 +216,11 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
             return;
         }
 
+        bool paired = Ends.TryGetComponent(siteEntity, out var entrance);
+        if (paired && (!entrance.IsEntrance || DisabledSites.HasComponent(entrance.Partner) || !Materials.TryGetBuffer(entrance.Partner, out var mateMaterials) ||
+            !ConstructionCompletionUtility.AreMaterialsSatisfied(mateMaterials) ||
+            OccupiedCells.Contains(Positions[entrance.Partner].Value))) return;
+
         // 4. 완공 건물 엔티티 인스턴스화 및 컴포넌트 초기화 (BuildingLifecycleUtility 활용)
         StampLookup.TryGetComponent(siteEntity, out var stamp);
 
@@ -232,6 +245,15 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
             return;
         }
 
+        if (paired)
+        {
+            // 두 끝은 배치에서 같은 건물 ID, 프리팹, 방향과 1×1 크기를 검증했다.
+            Entity other = BuildingLifecycleUtility.SpawnBuilding(ref ECB, site.TargetBuildingId,
+                Positions[entrance.Partner].Value, dir.dir, footprint.Size, StampLookup[entrance.Partner],
+                PrefabDbEntity, ConfigEntity, in PrefabBufferLookup, in ConfigBufferLookup, in PrefabPostTransforms, ref registryRead);
+            UndergroundBuildingUtility.Attach(ECB, building, other, entrance.Transport);
+            ECB.DestroyEntity(entrance.Partner);
+        }
         if (PlannedSettings.TryGetComponent(siteEntity, out var settings))
         {
             if (settings.HasPipeConnections)

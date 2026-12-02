@@ -92,6 +92,8 @@ public partial struct BuildingLifecycleApplySystem : ISystem
                 ecb.AddComponent(root, manager.GetComponentData<GridPosition>(target));
                 ecb.AddComponent(root, manager.GetComponentData<BuildingFootprint>(target));
                 ecb.AddComponent(root, manager.GetComponentData<Direction>(target));
+                if (manager.HasComponent<UndergroundEndpoint>(target))
+                    ecb.DestroyEntity(manager.GetComponentData<UndergroundEndpoint>(target).Partner);
                 ecb.DestroyEntity(target);
                 result = BuildingDemolitionResultStatus.Completed;
             }
@@ -133,6 +135,13 @@ public partial struct SpawnBuildingApplyJob : IJobChunk
         while (enumerator.NextEntityIndex(out int index))
         {
             var requestValue = spawnBuildingRequestValues[index];
+            if (ConfigBufferLookup.TryGetBuffer(ConfigEntity, out var definitions) &&
+                BuildingConfigLookupUtility.TryGetConfig(definitions, requestValue.BuildingId, out var definition) &&
+                definition.Underground.Kind != UndergroundTransportKind.None)
+            {
+                ECB.DestroyEntity(entities[index]);
+                continue;
+            }
             BuildingLifecycleUtility.SpawnBuilding(
                 ref ECB,
                 requestValue.BuildingId,

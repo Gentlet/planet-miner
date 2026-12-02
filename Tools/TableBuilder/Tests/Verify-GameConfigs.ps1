@@ -31,6 +31,19 @@ function Assert-OutputsEqual {
 }
 
 $cases = @(
+    @{ Name = 'underground pair refund overflow'; Table = 'BuildingConstructionMaterials'; Expected = 'pair refund'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Material[@buildingId="11000016"]').SetAttribute('quantity', '1073741824')
+    } },
+    @{ Name = 'underground belt gap cannot be negative'; Table = 'BuildingDefinitions'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//UndergroundBelt').SetAttribute('maximumGap', '-1')
+    } },
+    @{ Name = 'underground pipe needs its own storage'; Table = 'BuildingDefinitions'; Expected = 'Underground end'; Edit = {
+        param($xml)
+        $features = $xml.SelectSingleNode('//UndergroundPipe/..')
+        [void]$features.RemoveChild($features.SelectSingleNode('FluidStorage'))
+    } },
     @{ Name = 'intake cycle below the representable configuration range'; Table = 'BuildingDefinitions'; Expected = 'finite single-precision range'; Edit = {
         param($xml)
         $xml.SelectSingleNode('//WaterIntake').SetAttribute('cycleSeconds', '1e-320')

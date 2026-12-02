@@ -12,7 +12,7 @@ using Unity.Mathematics;
 [BurstCompile]
 public static class BuildingPlacementValidationUtility
 {
-    private static PlacementValidationResult ValidateSinglePlacement(
+    internal static PlacementValidationResult ValidateSinglePlacement(
         EntityManager manager,
         in PlacementCandidate candidate,
         in NativeParallelHashMap<int2, BuildingInfo>.ReadOnly buildingMap,
@@ -33,7 +33,7 @@ public static class BuildingPlacementValidationUtility
         }
 
         if ((uint)candidate.Direction >= (uint)DirectionEnum.Count ||
-            (!config.BeltTransport.IsPresent && !config.Fluid.CanRotate && candidate.Direction != DirectionEnum.Up))
+            (!config.BeltTransport.IsPresent && !config.Fluid.CanRotate && config.Underground.Kind == UndergroundTransportKind.None && candidate.Direction != DirectionEnum.Up))
         {
             return new PlacementValidationResult(PlacementValidationCode.InvalidBuildingDirection);
         }
@@ -148,7 +148,7 @@ public static class BuildingPlacementValidationUtility
         }
 
         int2 next = origin + exit.ToInt2();
-        if (TryGetBeltDirection(manager, next, buildings, batchRedirects, approvedRedirects, out var nextExit) &&
+        if (TryGetPhysicalBeltDirection(manager, next, buildings, batchRedirects, approvedRedirects, out var nextExit, out _) &&
             !HasRedirectSpacing(manager, items, origin, next, exit, BeltPathUtility.IsHeadOn(exit, nextExit)))
         {
             return false;
@@ -160,8 +160,8 @@ public static class BuildingPlacementValidationUtility
             var approach = (DirectionEnum)i;
             int2 source = origin - approach.ToInt2();
             if (source.Equals(next) ||
-                !TryGetBeltDirection(manager, source, buildings, batchRedirects, approvedRedirects, out var sourceExit) ||
-                sourceExit != approach)
+                !TryGetPhysicalBeltDirection(manager, source, buildings, batchRedirects, approvedRedirects, out var sourceExit, out var inactive) ||
+                inactive || sourceExit != approach)
             {
                 continue;
             }
@@ -173,14 +173,20 @@ public static class BuildingPlacementValidationUtility
         return true;
     }
 
-    private static bool TryGetBeltDirection(EntityManager manager, int2 cell,
+    private static bool TryGetPhysicalBeltDirection(EntityManager manager, int2 cell,
         in NativeParallelHashMap<int2, BuildingInfo>.ReadOnly buildings,
         in NativeParallelHashMap<int2, DirectionEnum> batchRedirects,
-        in NativeParallelHashMap<int2, DirectionEnum> approvedRedirects, out DirectionEnum direction)
+        in NativeParallelHashMap<int2, DirectionEnum> approvedRedirects, out DirectionEnum direction, out bool inactive)
     {
         direction = default;
+        inactive = false;
         if (!buildings.TryGetValue(cell, out var building) || !building.OriginPosition.Equals(cell) ||
             !manager.HasComponent<BeltComponent>(building.Entity))
+        {
+            return false;
+        }
+        inactive = manager.HasComponent<Disabled>(building.Entity);
+        if (inactive && !manager.HasComponent<UndergroundEndpoint>(building.Entity))
         {
             return false;
         }
@@ -246,11 +252,13 @@ public static class BuildingPlacementValidationUtility
         Allocator allocator = Allocator.Temp,
         NativeParallelHashSet<int2> approvedCells = default,
         NativeArray<PlacementValidationCode> settingsRejections = default,
-        NativeParallelHashMap<int2, DirectionEnum> approvedRedirects = default)
+        NativeParallelHashMap<int2, DirectionEnum> approvedRedirects = default,
+        System.Collections.Generic.List<UndergroundSegment> approvedTunnels = null)
     {
         var claimedCells = new NativeParallelHashSet<int2>(math.max(16, candidates.Length * 4), allocator);
         // 같은 묶음에서 먼저 승인한 방향도 후속 후보의 인접 경계가 된다.
         using var batchRedirects = new NativeParallelHashMap<int2, DirectionEnum>(candidates.Length, allocator);
+        System.Collections.Generic.List<UndergroundSegment> tunnels = null;
         bool anyFailed = false;
         using var waterSourceQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceWorldState>());
         var waterSources = waterSourceQuery.IsEmptyIgnoreFilter ? default : waterSourceQuery.GetSingleton<WaterSourceWorldState>();
@@ -261,6 +269,27 @@ public static class BuildingPlacementValidationUtility
             if (!BuildingConfigLookupUtility.TryGetConfig(configs, candidate.BuildingId, out var config))
             {
                 results[i] = new PlacementValidationResult(PlacementValidationCode.UnknownBuildingId);
+                anyFailed = true;
+                continue;
+            }
+            if (config.Underground.Kind != UndergroundTransportKind.None)
+            {
+                bool valid = UndergroundPlacementUtility.TryGetSegment(candidates, i, config.Underground, flags, out var segment);
+                if (valid && candidate.IsEntrance)
+                {
+                    tunnels ??= UndergroundPlacementUtility.ReadSegments(manager, approvedTunnels);
+                    valid = UndergroundPlacementUtility.TryClaimSegment(tunnels, segment);
+                }
+                if (!valid)
+                {
+                    results[i] = new PlacementValidationResult(PlacementValidationCode.InvalidUndergroundPair);
+                    anyFailed = true;
+                    continue;
+                }
+            }
+            else if (candidate.PartnerIndexPlusOne != 0)
+            {
+                results[i] = new PlacementValidationResult(PlacementValidationCode.InvalidUndergroundPair);
                 anyFailed = true;
                 continue;
             }

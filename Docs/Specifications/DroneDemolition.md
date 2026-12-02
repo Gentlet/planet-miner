@@ -4,7 +4,7 @@
 
 ## 승인과 재고 회수
 
-`DemolishBuildingRequest`와 `DroneTaskRequestUtility.SubmitBuildingDemolition`은 같은 Command 승인 경로를 사용한다. 일반 완공 건물과 정거장이 대상이다. 주 시설, 공사 현장, 프리팹과 철거 불가 건물은 거부한다. 승인 시 `PendingBuildingDemolition`으로 생산과 일반 입출고를 멈춘다. 정거장은 `PreparingStationDemolition`으로 새 입출고를 차단하고 [드론 이관](DroneStationDemolition.md)까지 진행한 뒤 일반 재고를 회수한다. 승인과 root 연결이 공개되는 시점은 각각 EndCommand와 EndSimulation이다.
+완공 건물 철거는 `DroneTaskRequestUtility.SubmitBuildingDemolition`으로 접수하고 Command에서 승인한다. 일반 완공 건물과 정거장이 대상이다. 주 시설, 공사 현장, 프리팹과 철거 불가 건물은 거부한다. 승인 시 `PendingBuildingDemolition`으로 생산과 일반 입출고를 멈춘다. 정거장은 `PreparingStationDemolition`으로 새 입출고를 차단하고 [드론 이관](DroneStationDemolition.md)까지 진행한 뒤 일반 재고를 회수한다. 승인과 root 연결이 공개되는 시점은 각각 EndCommand와 EndSimulation이다.
 
 드론 Decision은 철거 root에 연결된 영역·품목별 `StorageExport`와 정지한 벨트 실물의 `WorldItemRecovery`를 생성 의도로 작성한다. 이 반출만 승인 건물의 실제 슬롯과 벨트 실물에 접근한다. 픽업과 납품은 기존 행동 흐름으로 처리한다. 남은 원본 재고가 0이 될 때 환급 드론 집결을 준비하며, 이미 회수한 수량의 창고 납품은 계속 진행한다.
 

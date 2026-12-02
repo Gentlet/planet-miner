@@ -33,12 +33,8 @@ internal sealed class GameProductionRestore
         _activeResearchId = manager.GetComponentData<ResearchState>(researchRegistry).ActiveResearchId;
     }
 
-    public static void RestoreResearchProgress(EntityManager manager, SavedResearch saved, bool isLegacyFormat)
+    public static void RestoreResearchProgress(EntityManager manager, SavedResearch saved)
     {
-        if (isLegacyFormat)
-        {
-            return;
-        }
         using var researchQuery = manager.CreateEntityQuery(typeof(ResearchRegistry));
         Entity registry = researchQuery.GetSingletonEntity();
         var progress = manager.GetBuffer<ResearchProgressElement>(registry);
@@ -66,7 +62,7 @@ internal sealed class GameProductionRestore
         ResearchRewardUtility.InitializeFromProgress(manager, registry);
     }
 
-    public void RestoreBeforeStorage(Entity building, SavedProduction saved, bool isLegacyFormat)
+    public void RestoreBeforeStorage(Entity building, SavedProduction saved)
     {
         bool isMiner = _manager.HasComponent<MinerState>(building);
         bool isCrafter = _manager.HasComponent<CrafterState>(building);
@@ -75,13 +71,13 @@ internal sealed class GameProductionRestore
         bool hasProducts = _manager.HasBuffer<ProductSlotElement>(building);
         if (saved == null)
         {
-            if (!isLegacyFormat && (isMiner || isCrafter || storesFuelEnergy || isResearchFacility || hasProducts))
+            if (isMiner || isCrafter || storesFuelEnergy || isResearchFacility || hasProducts)
             {
                 throw new InvalidDataException("건물의 작업 상태 기록이 없습니다.");
             }
             return;
         }
-        if (isLegacyFormat || isMiner != saved.MiningProgress.HasValue || isCrafter != (saved.Crafting != null) ||
+        if (isMiner != saved.MiningProgress.HasValue || isCrafter != (saved.Crafting != null) ||
             storesFuelEnergy != saved.RemainingFuelEnergy.HasValue || isResearchFacility != (saved.ResearchCycle != null) ||
             hasProducts != (saved.Products != null) || storesFuelEnergy != saved.ActiveFuelCapacity.HasValue)
         {

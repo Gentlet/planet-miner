@@ -89,6 +89,16 @@
       "buildingId": 11000015,
       "itemId": 12000006,
       "quantity": 1
+    },
+    {
+      "buildingId": 11000016,
+      "itemId": 12000005,
+      "quantity": 1
+    },
+    {
+      "buildingId": 11000017,
+      "itemId": 12000005,
+      "quantity": 1
     }
   ]
 }

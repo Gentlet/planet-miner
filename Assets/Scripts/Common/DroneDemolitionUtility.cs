@@ -57,9 +57,11 @@ public static class DroneDemolitionUtility
         if (!manager.HasBuffer<BuildingConstructionMaterialElement>(config) ||
             !manager.HasComponent<BuildingIdentity>(task.Target)) return costs;
         int id = manager.GetComponentData<BuildingIdentity>(task.Target).BuildingId;
+        int ends = manager.HasComponent<UndergroundEndpoint>(task.Target) ? 2 : 1;
         foreach (var material in manager.GetBuffer<BuildingConstructionMaterialElement>(config, true))
         {
             if (material.BuildingId != id || material.Quantity <= 0) continue;
+            int quantity = material.Quantity * ends;
             int index = -1;
             for (int i = 0; i < costs.Length; i++)
             {
@@ -68,11 +70,11 @@ public static class DroneDemolitionUtility
                 break;
             }
             if (index < 0)
-                costs.Add(new DroneDemolitionRefundElement { ItemType = material.ItemType, Quantity = material.Quantity });
+                costs.Add(new DroneDemolitionRefundElement { ItemType = material.ItemType, Quantity = quantity });
             else
             {
                 var cost = costs[index];
-                cost.Quantity = (int)math.min(int.MaxValue, (long)cost.Quantity + material.Quantity);
+                cost.Quantity = (int)math.min(int.MaxValue, (long)cost.Quantity + quantity);
                 costs[index] = cost;
             }
         }
@@ -155,12 +157,17 @@ public static class DroneDemolitionUtility
 
     internal static bool IsStoppedBeltItem(EntityManager manager, Entity building, Entity item)
     {
-        return manager.HasComponent<BeltComponent>(building) &&
-            manager.HasComponent<BeltMovementState>(item) && manager.IsComponentEnabled<BeltMovementState>(item) &&
-            manager.HasComponent<GridPosition>(item) && manager.HasComponent<ItemIdentity>(item) &&
-            math.all(manager.GetComponentData<GridPosition>(building).Value ==
-                manager.GetComponentData<GridPosition>(item).Value) &&
-            DroneSchedulingUtility.IsWorldItem(manager, item, manager.GetComponentData<ItemIdentity>(item).Type);
+        if (!manager.HasComponent<BeltComponent>(building) || !manager.HasComponent<ItemIdentity>(item) ||
+            !manager.HasComponent<GridPosition>(item) || !manager.HasComponent<BeltMovementState>(item) ||
+            !manager.IsComponentEnabled<BeltMovementState>(item)) return false;
+        int2 cell = manager.GetComponentData<GridPosition>(item).Value;
+        if (!cell.Equals(manager.GetComponentData<GridPosition>(building).Value))
+        {
+            if (!manager.HasComponent<UndergroundEndpoint>(building)) return false;
+            var end = manager.GetComponentData<UndergroundEndpoint>(building);
+            if (!end.IsEntrance || !cell.Equals(manager.GetComponentData<GridPosition>(end.Partner).Value)) return false;
+        }
+        return DroneSchedulingUtility.IsWorldItem(manager, item, manager.GetComponentData<ItemIdentity>(item).Type);
     }
 
     internal static bool IsBeltItemSource(EntityManager manager, Entity root, Entity item) =>
@@ -172,7 +179,7 @@ public static class DroneDemolitionUtility
 
     internal static int CountInventory(EntityManager manager, Entity building)
     {
-        long count = 0;
+        long count = manager.HasBuffer<UndergroundBeltCargo>(building) ? manager.GetBuffer<UndergroundBeltCargo>(building, true).Length : 0;
         if (manager.HasBuffer<StorageSlotElement>(building))
             foreach (var slot in manager.GetBuffer<StorageSlotElement>(building, true))
                 count += slot.Quantity;

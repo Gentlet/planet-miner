@@ -29,7 +29,7 @@ public static class BuildingSettingsUtility
 
     internal static bool IsAllowed(in BuildingConfigElement config, in PlannedBuildingSettings settings, ref SettingsReadContext read)
     {
-        if (settings.HasPipeConnections && (config.Fluid.Role != FluidBuildingRole.Pipe ||
+        if (settings.HasPipeConnections && (config.Fluid.Role != FluidBuildingRole.Pipe || config.Underground.Kind != UndergroundTransportKind.None ||
                 (settings.PipeConnections.OpenFaces & ~15) != 0 || settings.HasRecipe || settings.HasStorageFilter))
         {
             return false;

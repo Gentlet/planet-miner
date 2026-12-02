@@ -13,6 +13,7 @@ public static class ResearchRewardUtility
         {
             case ResearchStatKeyEnum.MiningSpeed: bonuses.MiningSpeed += reward.Bonus; break;
             case ResearchStatKeyEnum.CraftingSpeed: bonuses.CraftingSpeed += reward.Bonus; break;
+            case ResearchStatKeyEnum.UndergroundBeltSpeed: bonuses.UndergroundBeltSpeed += reward.Bonus; break;
             case ResearchStatKeyEnum.BeltSpeed: bonuses.BeltSpeed += reward.Bonus; break;
             case ResearchStatKeyEnum.ResearchSpeed: bonuses.ResearchSpeed += reward.Bonus; break;
         }

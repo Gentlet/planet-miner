@@ -68,17 +68,38 @@ internal static class FluidNetworkPublication
         var buildings = ReadBuildings(manager);
         var members = new List<FluidStorageMember>();
         var faces = new Dictionary<(int2 Cell, DirectionEnum Face), int>();
+        var undergroundIndices = new Dictionary<Entity, int>();
         foreach (var building in buildings)
         {
             if (building.Config.Role is not (FluidBuildingRole.Pipe or FluidBuildingRole.Tank))
             {
                 continue;
             }
-            AddStorageFaces(manager, building, members.Count, faces);
+            double capacity = building.Config.NetworkCapacity;
+            if (manager.HasComponent<UndergroundEndpoint>(building.Entity))
+            {
+                var end = manager.GetComponentData<UndergroundEndpoint>(building.Entity);
+                var segment = new UndergroundSegment(building.Origin, manager.GetComponentData<GridPosition>(end.Partner).Value);
+                capacity = UndergroundSegment.CapacityPerEndpoint(capacity, segment.Distance);
+                undergroundIndices.Add(building.Entity, members.Count);
+                // 거리 초과 또는 한쪽 비활성은 지상 접속만 닫고, 두 끝이 소유한 유체를 같은 독립 망에 보존한다.
+                if (segment.Distance - 1 <= end.Transport.MaximumGap &&
+                    !manager.HasComponent<Disabled>(building.Entity) && !manager.HasComponent<Disabled>(end.Partner))
+                    faces.Add((building.Origin, FluidConnectionGeometry.OppositeFace(segment.Direction)), members.Count);
+            }
+            else AddStorageFaces(manager, building, members.Count, faces);
             members.Add(new FluidStorageMember(building.Entity, building.Origin,
-                BuildingFootprintUtility.GetEffectiveSize(building.Footprint, building.Direction), building.Config.NetworkCapacity));
+                BuildingFootprintUtility.GetEffectiveSize(building.Footprint, building.Direction), capacity));
         }
         var connections = FindConnections(faces);
+        foreach (var entry in undergroundIndices)
+        {
+            var end = manager.GetComponentData<UndergroundEndpoint>(entry.Key);
+            if (!end.IsEntrance) continue;
+            int mate = undergroundIndices[end.Partner];
+            var segment = new UndergroundSegment(members[entry.Value].Origin, members[mate].Origin);
+            connections.Add(new FluidStorageConnection(entry.Value, mate, segment.Start, segment.Direction));
+        }
         PublishBuildingConnections(manager, state, buildings, members, faces);
         if (MatchesTopology(state, members, connections, maximumSpan) && !HasRecoveredFace(state))
         {
@@ -95,8 +116,11 @@ internal static class FluidNetworkPublication
 
     private static List<PlacedFluidBuilding> ReadBuildings(EntityManager manager)
     {
-        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidBuilding>(), ComponentType.ReadOnly<GridPosition>(),
-            ComponentType.ReadOnly<BuildingFootprint>(), ComponentType.ReadOnly<Direction>(), ComponentType.ReadOnly<PlacementStamp>());
+        using var query = new EntityQueryBuilder(Allocator.Temp)
+            .WithAll<FluidBuilding, GridPosition, BuildingFootprint, Direction, PlacementStamp>()
+            .AddAdditionalQuery()
+            .WithAll<FluidBuilding, GridPosition, BuildingFootprint, Direction, PlacementStamp, UndergroundEndpoint, Disabled>()
+            .WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build(manager);
         using var buildings = query.ToEntityArray(Allocator.Temp);
         var buildingsSnapshot = new List<PlacedFluidBuilding>();
         foreach (Entity entity in buildings)

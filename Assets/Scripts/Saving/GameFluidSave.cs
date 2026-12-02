@@ -13,8 +13,6 @@ internal sealed class SavedFluidWorld
     public List<SavedFluidPipeSite> PipeSites = new();
     public List<SavedFluidNetwork> Networks = new();
     public List<SavedFluidConnection> Connections = new();
-    // 스키마 6 복원에서 펌프 방향을 계산할 때만 사용한다. 현재 형식은 보정한 건물 방향을 저장한다.
-    public List<(string Building, string Storage, int Index)> LegacyPorts;
 }
 
 internal struct SavedFluidBuilding
@@ -64,75 +62,6 @@ internal static class GameFluidSave
         {
             Validate(snapshot.Fluids);
         }
-    }
-
-    internal static void ReadLegacyPorts(GameSnapshotArchive archive, ref GameWorldSnapshot snapshot)
-    {
-        archive.OptionalRecord(ref snapshot.Fluids, TransferLegacyWorld);
-        if (snapshot.Fluids != null)
-        {
-            Validate(snapshot.Fluids);
-        }
-    }
-
-    internal static Dictionary<string, DirectionEnum> ReadLegacyPumpDirections(GameWorldSnapshot snapshot,
-        in DynamicBuffer<BuildingConfigElement> configs)
-    {
-        var directions = new Dictionary<string, DirectionEnum>(StringComparer.Ordinal);
-        if (snapshot.Fluids?.LegacyPorts == null)
-        {
-            return directions;
-        }
-
-        var buildings = new Dictionary<string, SavedBuilding>(StringComparer.Ordinal);
-        foreach (var building in snapshot.Buildings)
-        {
-            buildings.Add(building.Id, building);
-        }
-        foreach (var (buildingId, storageId, index) in snapshot.Fluids.LegacyPorts)
-        {
-            if (!buildings.TryGetValue(buildingId, out var building) ||
-                !BuildingConfigLookupUtility.TryGetConfig(configs, building.BuildingTypeId, out var config) ||
-                config.Fluid.Role != FluidBuildingRole.Pump)
-            {
-                continue;
-            }
-            if (index >= 2 || !buildings.TryGetValue(storageId, out var storage) ||
-                !BuildingConfigLookupUtility.TryGetConfig(configs, storage.BuildingTypeId, out var storageConfig) ||
-                storageConfig.Fluid.Role is not (FluidBuildingRole.Pipe or FluidBuildingRole.Tank) ||
-                !TryFindLegacyPumpFace(building, storage, storageConfig.Footprint, out var face))
-            {
-                throw new InvalidDataException("이전 저장의 펌프 접속 위치가 잘못되었습니다.");
-            }
-
-            // 스키마 6은 포트 모드를 기록하지 않는다. 배포된 Table의 0=입력, 1=출력 순서로 면을 복원한다.
-            DirectionEnum direction = index == 0 ? FluidConnectionGeometry.OppositeFace(face) : face;
-            if (directions.TryGetValue(buildingId, out var previous) && previous != direction)
-            {
-                throw new InvalidDataException("이전 저장의 펌프 입력과 출력이 마주 보지 않습니다.");
-            }
-            directions[buildingId] = direction;
-        }
-        return directions;
-    }
-
-    private static bool TryFindLegacyPumpFace(SavedBuilding pump, SavedBuilding storage, int2 footprint, out DirectionEnum face)
-    {
-        int2 pumpCell = GameWorldSnapshot.ReadCell(pump.Origin);
-        int2 storageOrigin = GameWorldSnapshot.ReadCell(storage.Origin);
-        int2 size = BuildingFootprintUtility.GetEffectiveSize(footprint, storage.Direction);
-        for (int side = 0; side < (int)DirectionEnum.Count; side++)
-        {
-            face = (DirectionEnum)side;
-            if (FluidConnectionGeometry.TryGetAdjacentCell(pumpCell, face, out int2 cell) &&
-                cell.x >= storageOrigin.x && (long)cell.x < (long)storageOrigin.x + size.x &&
-                cell.y >= storageOrigin.y && (long)cell.y < (long)storageOrigin.y + size.y)
-            {
-                return true;
-            }
-        }
-        face = default;
-        return false;
     }
 
     internal static SavedFluidWorld Capture(EntityManager manager, Dictionary<Entity, string> ids)
@@ -195,8 +124,7 @@ internal static class GameFluidSave
         return saved.HasWaterSources || saved.Buildings.Count > 0 || saved.PipeSites.Count > 0 ? saved : null;
     }
 
-    internal static void Restore(EntityManager manager, in ResourceGenerationSettings settings, Entity facility,
-        Dictionary<string, Entity> ids, SavedFluidWorld saved)
+    internal static void Restore(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved)
     {
         if (saved?.HasWaterSources == true)
         {
@@ -207,16 +135,6 @@ internal static class GameFluidSave
             }
             WaterSourcePlacementUtility.Publish(manager, sourceState);
         }
-        else if (saved == null && settings.StartingWaterSourceCount > 0)
-        {
-            var sources = WaterSourcePlacementUtility.Select(manager, settings, facility);
-            WaterSourcePlacementUtility.Publish(manager, sources);
-            if (sources.Cells.Length < settings.StartingWaterSourceCount)
-            {
-                UnityEngine.Debug.LogWarning($"기존 저장의 시작 지역에 샘 {sources.Cells.Length}곳을 추가했습니다.");
-            }
-        }
-
         using var config = manager.CreateEntityQuery(typeof(FluidConfig));
         if (saved != null)
         {
@@ -272,6 +190,15 @@ internal static class GameFluidSave
                 }
                 var position = manager.GetComponentData<GridPosition>(building).Value;
                 var footprint = manager.GetComponentData<BuildingFootprint>(building).Size;
+                if (member.Capacity > float.MaxValue)
+                {
+                    if (!manager.HasComponent<UndergroundEndpoint>(building))
+                        throw new InvalidDataException("일반 배관의 이전 용량이 설정 범위를 초과했습니다.");
+                    var end = manager.GetComponentData<UndergroundEndpoint>(building);
+                    var run = new UndergroundSegment(position, manager.GetComponentData<GridPosition>(end.Partner).Value);
+                    if (member.Capacity > UndergroundSegment.CapacityPerEndpoint(float.MaxValue, run.Distance))
+                        throw new InvalidDataException("지하파이프의 이전 용량이 저장된 길이의 설정 범위를 초과했습니다.");
+                }
                 network.Members.Add(new FluidStorageMember(building, position, footprint, member.Capacity));
                 network.Capacity += member.Capacity;
                 state.Topology.NetworkByBuilding.Add(building, network);
@@ -414,6 +341,8 @@ internal static class GameFluidSave
                 throw new InvalidDataException("저장한 파이프 공사 설정이 잘못되었습니다.");
             }
         }
+        // 칸당 설정 상한을 양 끝에 나눠 담을 수 있는 최대 구간 길이로 환산한다.
+        double maxMemberCapacity = UndergroundSegment.CapacityPerEndpoint(float.MaxValue, (long)int.MaxValue + 1);
         var members = new HashSet<string>(StringComparer.Ordinal);
         foreach (var network in saved.Networks)
         {
@@ -426,7 +355,7 @@ internal static class GameFluidSave
             foreach (var member in network.Members)
             {
                 if (string.IsNullOrEmpty(member.BuildingId) || !members.Add(member.BuildingId) ||
-                    !math.isfinite(member.Capacity) || member.Capacity <= 0 || member.Capacity > float.MaxValue)
+                    !math.isfinite(member.Capacity) || member.Capacity <= 0 || member.Capacity > maxMemberCapacity)
                 {
                     throw new InvalidDataException("저장한 배관망 구성원 기록이 잘못되었습니다.");
                 }
@@ -454,53 +383,13 @@ internal static class GameFluidSave
 
     private static void TransferWorld(GameSnapshotArchive archive, ref SavedFluidWorld row)
     {
-        TransferWorldContents(archive, ref row);
-        archive.List(ref row.Connections, TransferConnection);
-    }
-
-    private static void TransferLegacyWorld(GameSnapshotArchive archive, ref SavedFluidWorld row)
-    {
-        TransferWorldContents(archive, ref row);
-        ulong sequence = row.ConnectionSequence;
-        var records = new HashSet<(string Building, int Port, string Storage)>();
-        var legacyPorts = new List<(string Building, string Storage, int Index)>();
-        archive.List(ref row.Connections, (GameSnapshotArchive fields, ref SavedFluidConnection connection) =>
-        {
-            int portIndex = 0;
-            fields.Value(ref connection.BuildingId);
-            fields.Value(ref portIndex);
-            fields.Value(ref connection.StorageId);
-            fields.Value(ref connection.Order);
-            ValidateConnection(connection, sequence);
-            if ((uint)portIndex >= 4 || !records.Add((connection.BuildingId, portIndex, connection.StorageId)))
-            {
-                throw new InvalidDataException("이전 저장의 유체 포트 기록이 잘못되었습니다.");
-            }
-            legacyPorts.Add((connection.BuildingId, connection.StorageId, portIndex));
-        });
-        row.LegacyPorts = legacyPorts;
-
-        // 여러 과거 포트가 같은 저장 설비에 닿았으면 새 접속 하나에 가장 이른 순번을 보존한다.
-        var earliest = new Dictionary<(string Building, string Storage), SavedFluidConnection>();
-        foreach (var connection in row.Connections)
-        {
-            var key = (connection.BuildingId, connection.StorageId);
-            if (!earliest.TryGetValue(key, out var previous) || connection.Order < previous.Order)
-            {
-                earliest[key] = connection;
-            }
-        }
-        row.Connections = new List<SavedFluidConnection>(earliest.Values);
-    }
-
-    private static void TransferWorldContents(GameSnapshotArchive archive, ref SavedFluidWorld row)
-    {
         archive.Value(ref row.HasWaterSources);
         archive.List(ref row.WaterSources, (GameSnapshotArchive fields, ref int2 cell) => fields.Value(ref cell));
         archive.Value(ref row.ConnectionSequence);
         archive.List(ref row.Buildings, TransferBuilding);
         archive.List(ref row.PipeSites, TransferPipeSite);
         archive.List(ref row.Networks, TransferNetwork);
+        archive.List(ref row.Connections, TransferConnection);
     }
 
     private static void TransferBuilding(GameSnapshotArchive archive, ref SavedFluidBuilding row)

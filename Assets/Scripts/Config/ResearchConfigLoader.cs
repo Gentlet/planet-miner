@@ -442,6 +442,8 @@ public static class ResearchConfigLoader
             ValidateSpeedBonus(building.Mining, maximumBonuses.MiningSpeed);
             ValidateSpeedBonus(building.Crafting, maximumBonuses.CraftingSpeed);
             ValidateSpeedBonus(building.Research, maximumBonuses.ResearchSpeed);
+            if (building.Underground.Kind == UndergroundTransportKind.Belt)
+                ValidateSpeedBonus(new BuildingSpeedConfig(building.Underground.Speed), maximumBonuses.UndergroundBeltSpeed);
             ValidateSpeedBonus(building.BeltTransport, maximumBonuses.BeltSpeed, GameConstants.MaxBeltSpeed);
         }
 

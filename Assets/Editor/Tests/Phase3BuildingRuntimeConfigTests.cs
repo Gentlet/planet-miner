@@ -112,4 +112,23 @@ public class Phase3BuildingRuntimeConfigTests : EcsWorldTestFixture
         Assert.IsTrue(BuildingConfigLoader.ValidatePublishedConfig(_entityManager, entity));
         Assert.AreEqual(materials.Count, _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity).Length);
     }
+
+    [Test]
+    public void PreregisteredUndergroundConfigRejectsUnknownTransportKind()
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(BuildingConfigLoader.DefaultResourcePath,
+            out var configs, out var materials, itemIds: RegisteredItemIds()));
+        Entity owner = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+        var rows = _entityManager.GetBuffer<BuildingConfigElement>(owner);
+        int index = configs.FindIndex(row => row.Underground.Kind == UndergroundTransportKind.Belt);
+        var invalid = rows[index];
+        invalid.Underground.Kind = (UndergroundTransportKind)255;
+        rows[index] = invalid;
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigLoader.*Invalid underground transport configuration"));
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual((UndergroundTransportKind)255, _entityManager.GetBuffer<BuildingConfigElement>(owner)[index].Underground.Kind);
+    }
+
 }

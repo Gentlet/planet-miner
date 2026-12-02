@@ -416,10 +416,6 @@ DroneActionIdentity는 요청/결과 안의 일반 구조체다. 인계가 revis
 
 Lifecycle이 확인한 root에 EndSimulation으로 붙이는 일회성 건물 실행 요청이다. 대상은 root.Target이고 건물의 PendingBuildingDemolition.Task가 역연결이다. Building Lifecycle이 다음 EndBuilding에 전량 확인을 다시 수행한 뒤 삭제/환급 수량/결과를 공개하고 요청을 제거한다. root의 ExecutionConfirmed는 결과 전 수명을 보존한다.
 
-## BuildingDemolitionAutomaticTaskRequest
-
-기존 DemolishBuildingRequest를 Task 요청으로 변환한 Command의 요청 수명 표식이다. Command는 기존 접수 API로 Sequence를 부여하고 자기 결과만 다음 Command에 소비한다. 외부 요청/결과에는 이 표식을 붙이지 않는다.
-
 ## BuildingDemolitionResult
 
 건물 소유자가 실제 처리 뒤 root에 EndBuilding으로 게시하는 Completed/Failed/Retry 결과다. Drone Lifecycle은 Completed의 확정 수량을 화물로 옮기고 인계가 끝나면 Closed를 기록한다. Retry는 건물과 중단 상태를 유지한 채 Open으로 복귀한다. 확인만 보냈다는 사실이나 대상 소실을 성공으로 만들지 않는다. 결과/참조가 정리된 root와 함께 삭제한다.
