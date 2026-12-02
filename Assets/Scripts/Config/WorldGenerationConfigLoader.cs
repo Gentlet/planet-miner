@@ -42,7 +42,6 @@ public static class WorldGenerationConfigLoader
     public class ResourceGenerationConfigData
     {
         public int itemId;
-        public string type;
         public float weight;
         public int minPatchRadius;
         public int maxPatchRadius;
@@ -113,8 +112,7 @@ public static class WorldGenerationConfigLoader
                 return false;
             }
 
-            bool requireItemIds = string.Equals(resourcePath, DefaultResourcePath, StringComparison.OrdinalIgnoreCase);
-            return TryParseAndValidateJson(asset.text, itemIds, out result, requireItemIds);
+            return TryParseAndValidateJson(asset.text, itemIds, out result);
         }
         catch (Exception exception)
         {
@@ -127,7 +125,7 @@ public static class WorldGenerationConfigLoader
     /// <summary>모든 JSON 검증을 통과한 경우에만 결과를 완성한다. 실패 결과는 default다.</summary>
     public static bool TryParseAndValidateJson(
         string jsonText, IReadOnlyDictionary<int, ItemTypeEnum> itemIds,
-        out WorldGenerationConfigData result, bool requireItemIds = false)
+        out WorldGenerationConfigData result)
     {
         result = default;
 
@@ -183,33 +181,13 @@ public static class WorldGenerationConfigLoader
             }
 
             ItemTypeEnum type;
-            if (entry.itemId != 0)
+            try
             {
-                try
-                {
-                    type = ItemConfigInitSystem.ResolveItemId(entry.itemId, itemIds);
-                }
-                catch (Exception error) when (error is ArgumentException or InvalidOperationException)
-                {
-                    Debug.LogError($"[WorldGenerationConfigLoader] {error.Message}");
-                    return false;
-                }
+                type = ItemConfigInitSystem.ResolveItemId(entry.itemId, itemIds);
             }
-            else if (requireItemIds)
+            catch (ArgumentException error)
             {
-                Debug.LogError("[WorldGenerationConfigLoader] Resource itemId is missing or zero.");
-                return false;
-            }
-            else if (string.IsNullOrWhiteSpace(entry.type))
-            {
-                Debug.LogError("[WorldGenerationConfigLoader] Invalid or unrecognized resource type: a resource name is required.");
-                return false;
-            }
-            else if (!Enum.TryParse<ItemTypeEnum>(entry.type, true, out type) ||
-                !Enum.IsDefined(typeof(ItemTypeEnum), type) || type == ItemTypeEnum.None ||
-                !string.Equals(entry.type.Trim(), type.ToString(), StringComparison.OrdinalIgnoreCase))
-            {
-                Debug.LogError($"[WorldGenerationConfigLoader] Invalid or unrecognized resource type: '{entry.type}'.");
+                Debug.LogError($"[WorldGenerationConfigLoader] {error.Message}");
                 return false;
             }
 

@@ -207,16 +207,20 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
     {
         // 실패용 Registry를 직접 구성해 품목/스택 오류가 기본값으로 숨겨지지 않는지 확인한다.
         // 잘못된 입력 행은 이 유틸리티 실패 검증에서만 직접 구성한다.
-        _items = _entityManager.CreateEntity(typeof(ItemRegistry));
-        var entries = _entityManager.AddBuffer<ItemConfigElement>(_items);
-        for (int i = 0; i <= (int)ItemTypeEnum.Copper; i++)
+        EnsureItemConfig();
+        using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
+        _items = registry.GetSingletonEntity();
+        var entries = _entityManager.GetBuffer<ItemConfigElement>(_items);
+        var iron = entries[(int)ItemTypeEnum.Iron];
+        iron.MaxStack = ironMaxStack;
+        if (mismatchIronEntry)
         {
-            entries.Add(new ItemConfigElement((ItemTypeEnum)i, 50));
+            iron.ItemType = ItemTypeEnum.Copper;
         }
-
-        entries[(int)ItemTypeEnum.Iron] = new ItemConfigElement(
-            mismatchIronEntry ? ItemTypeEnum.Copper : ItemTypeEnum.Iron, ironMaxStack);
-        entries[(int)ItemTypeEnum.Copper] = new ItemConfigElement(ItemTypeEnum.Copper, copperMaxStack);
+        entries[(int)ItemTypeEnum.Iron] = iron;
+        var copper = entries[(int)ItemTypeEnum.Copper];
+        copper.MaxStack = copperMaxStack;
+        entries[(int)ItemTypeEnum.Copper] = copper;
     }
 
     /// <summary>

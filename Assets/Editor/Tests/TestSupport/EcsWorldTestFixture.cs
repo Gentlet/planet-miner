@@ -25,6 +25,19 @@ namespace PlanetMiner.Tests
             }
         }
 
+        protected void SetItemStackLimits(int maximum)
+        {
+            EnsureItemConfig();
+            using var query = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
+            var items = _entityManager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity());
+            for (int i = 1; i < items.Length; i++)
+            {
+                var item = items[i];
+                item.MaxStack = maximum;
+                items[i] = item;
+            }
+        }
+
         protected IReadOnlyDictionary<int, ItemTypeEnum> RegisteredItemIds()
         {
             EnsureItemConfig();

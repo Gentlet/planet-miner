@@ -14,7 +14,7 @@ public struct ItemConfigElement : IBufferElementData
     public ItemTypeEnum ItemType;
     public int MaxStack;
 
-    public ItemConfigElement(ItemTypeEnum itemType, int maxStack, int itemId = 0)
+    public ItemConfigElement(ItemTypeEnum itemType, int maxStack, int itemId)
     {
         ItemId = itemId;
         ItemType = itemType;

@@ -29,9 +29,7 @@ public class DroneRetargetingTests : EcsWorldTestFixture
         base.SetUp();
         DroneTaskNetworkTestUtility.PrepareWideNetwork(_entityManager);
         CreateGameplayPrefabDatabases();
-        Entity registry = _entityManager.CreateEntity(typeof(ItemRegistry));
-        var config = _entityManager.AddBuffer<ItemConfigElement>(registry);
-        foreach (ItemTypeEnum type in Enum.GetValues(typeof(ItemTypeEnum))) config.Add(new ItemConfigElement(type, 2));
+        SetItemStackLimits(2);
         Entity capacity = _entityManager.CreateEntity(typeof(DroneCapacityState));
         _entityManager.SetComponentData(capacity, new DroneCapacityState { CarryingCapacity = 3 });
         _decision = _world.GetOrCreateSystemManaged<DroneDecisionGroup>();

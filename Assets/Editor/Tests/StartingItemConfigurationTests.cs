@@ -102,9 +102,10 @@ public class StartingItemConfigurationTests : EcsWorldTestFixture
     }
 
     [Test]
-    public void CanonicalNames_AcceptCaseAndWhitespace_AndPreserveExactPositiveQuantities()
+    public void RegisteredIds_PreserveExactPositiveQuantities()
     {
-        const string json = "{\"items\":[{\"itemType\":\" iron \",\"quantity\":2147483647},{\"itemType\":\"dRoNe\",\"quantity\":1}]}";
+        EnsureItemConfig();
+        const string json = "{\"items\":[{\"itemId\":12000005,\"quantity\":2147483647},{\"itemId\":12000009,\"quantity\":1}]}";
         Entity registered = StartingItemConfigInitializationSystem.Initialize(_entityManager, json);
         Assert.AreEqual(registered, GetConfiguration());
         var definitions = _entityManager.GetBuffer<StartingItemConfigElement>(registered, true);
@@ -132,19 +133,20 @@ public class StartingItemConfigurationTests : EcsWorldTestFixture
     [TestCase("{\"items\":[{\"itemType\":\"None\",\"quantity\":1}]}")]
     [TestCase("{\"items\":[{\"itemType\":\"Unknown\",\"quantity\":1}]}")]
     [TestCase("{\"items\":[{\"itemType\":\"5\",\"quantity\":1}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\"}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":null}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":0}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":-1}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":1.5}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":\"1\"}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":true}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":2147483648}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":999999999999999999999999999999999}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":1},{\"itemType\":\" iron \",\"quantity\":2}]}")]
-    [TestCase("{\"items\":[{\"itemType\":\"Iron\",\"quantity\":1},{\"itemType\":\"Drone\",\"quantity\":0}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":null}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":0}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":-1}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":1.5}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":\"1\"}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":true}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":2147483648}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":999999999999999999999999999999999}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":1},{\"itemId\":12000005,\"quantity\":2}]}")]
+    [TestCase("{\"items\":[{\"itemId\":12000005,\"quantity\":1},{\"itemId\":12000009,\"quantity\":0}]}")]
     public void InvalidInput_PublishesNothing_AndStopsWithoutRetry(string json)
     {
+        EnsureItemConfig();
         ExpectInitializationFailure();
         Assert.AreEqual(Entity.Null, StartingItemConfigInitializationSystem.Initialize(_entityManager, json));
         using var configurations = _entityManager.CreateEntityQuery(typeof(StartingItemConfig));

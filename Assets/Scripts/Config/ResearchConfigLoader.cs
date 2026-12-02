@@ -30,16 +30,10 @@ public static class ResearchConfigLoader
             throw new ArgumentException($"Research configuration resource '{resourcePath}' was not found.");
         }
 
-        bool requireItemIds = string.Equals(resourcePath, DefaultResourcePath, StringComparison.OrdinalIgnoreCase);
-        return ParseJson(asset.text, itemIds, requireItemIds);
+        return ParseJson(asset.text, itemIds);
     }
 
     public static ResearchConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
-    {
-        return ParseJson(json, itemIds, requireItemIds: false);
-    }
-
-    private static ResearchConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds, bool requireItemIds)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -82,20 +76,7 @@ public static class ResearchConfigLoader
             foreach (var ingredient in RequireArray(entry, "ingredients"))
             {
                 var ingredientEntry = RequireObject(ingredient, "ingredient");
-                var itemId = ingredientEntry["itemId"];
-                ItemTypeEnum itemType;
-                if (itemId != null)
-                {
-                    itemType = ItemConfigInitSystem.ResolveItemId(ReadInteger(itemId, "ingredient itemId"), itemIds);
-                }
-                else
-                {
-                    if (requireItemIds)
-                    {
-                        throw new ArgumentException("Research 'ingredient itemId' is missing.");
-                    }
-                    itemType = ReadEnum<ItemTypeEnum>(ingredientEntry, "itemType");
-                }
+                ItemTypeEnum itemType = ItemConfigInitSystem.ResolveItemId(ReadInteger(ingredientEntry["itemId"], "ingredient itemId"), itemIds);
                 data.Ingredients.Add(new ResearchIngredientElement
                 {
                     ItemType = itemType,

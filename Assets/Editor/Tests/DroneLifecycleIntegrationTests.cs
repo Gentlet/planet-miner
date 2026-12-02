@@ -131,7 +131,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         using (var registryQuery = _entityManager.CreateEntityQuery(ComponentType.ReadOnly<ItemRegistry>()))
         {
             var configs = _entityManager.GetBuffer<ItemConfigElement>(registryQuery.GetSingletonEntity());
-            configs[(int)ItemTypeEnum.Iron] = new ItemConfigElement(ItemTypeEnum.Iron, 2);
+            configs[(int)ItemTypeEnum.Iron] = new ItemConfigElement(ItemTypeEnum.Iron, 2, configs[(int)ItemTypeEnum.Iron].ItemId);
         }
         Entity item = CreateItem(Entity.Null, new int2(5, 0));
         CreateSite(new int2(5, 0), 1, 1);

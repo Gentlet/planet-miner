@@ -1,6 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Newtonsoft.Json.Linq;
 using PlanetMiner.Config;
 using PlanetMiner.Tests;
 using Unity.Entities;
@@ -15,13 +16,72 @@ using UnityEngine.TestTools;
 public class Phase5RecipeConfigTests : EcsWorldTestFixture
 {
     [Test]
-    public void LegacyRequiredRecipes_AllowAdditionalPrefixedRecipe()
+    public void RequiredRecipeIds_AllowAdditionalRecipe()
     {
         var config = RecipeConfigLoader.CreateDefaultConfig();
         var extra = config.Recipes[0];
         extra.Id = 13000006;
         config.Recipes.Add(extra);
         Assert.DoesNotThrow(() => RecipeConfigLoader.ValidateRequiredRecipes(config));
+        for (int i = 0; i < 5; i++)
+        {
+            var recipe = config.Recipes[i];
+            recipe.Id = i + 1;
+            config.Recipes[i] = recipe;
+        }
+        Assert.Throws<ArgumentException>(() => RecipeConfigLoader.ValidateRequiredRecipes(config));
+    }
+
+    [TestCase("craftTime", 0)]
+    [TestCase("amount", 0)]
+    [TestCase("outputAmount", -1)]
+    public void NonPositiveRecipeValuesAreRejected(string field, int value)
+    {
+        var json = JObject.Parse(CreateRecipeJson(@"{ ""itemId"": 12000001, ""amount"": 1 }"));
+        var recipe = (JObject)json["recipes"][0];
+        var row = field == "amount" ? (JObject)recipe["ingredients"][0] : recipe;
+        row[field] = value;
+        Assert.Throws<ArgumentException>(() => RecipeConfigLoader.ParseJson(json.ToString(), RegisteredItemIds()));
+    }
+
+    [TestCase(0f, 1)]
+    [TestCase(-1f, 1)]
+    [TestCase(float.NaN, 1)]
+    [TestCase(float.PositiveInfinity, 1)]
+    [TestCase(1f, 0)]
+    [TestCase(1f, -1)]
+    public void InvalidRecipeValuesAreRejectedByPublicationAndPreregisteredInitialization(float craftTime, int amount)
+    {
+        EnsureItemConfig();
+        var config = RecipeConfigLoader.CreateDefaultConfig();
+        var recipe = config.Recipes[0];
+        recipe.CraftTime = craftTime;
+        config.Recipes[0] = recipe;
+        var extraIngredient = new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, amount);
+        int extraIndex = config.Ingredients.Count;
+        config.Ingredients.Add(extraIngredient);
+        string message = amount <= 0
+            ? $"Ingredient at index {extraIndex} requires a positive amount."
+            : $"Recipe {recipe.Id} requires a finite positive craftTime.";
+
+        var error = Assert.Throws<ArgumentException>(() => RecipeConfigLoader.PublishConfig(_entityManager, config));
+        StringAssert.Contains(message, error.Message);
+        using var registry = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
+        Assert.IsTrue(registry.IsEmptyIgnoreFilter);
+
+        Entity entity = RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.CreateDefaultConfig());
+        var recipes = _entityManager.GetBuffer<RecipeConfigElement>(entity);
+        recipes[0] = recipe;
+        _entityManager.GetBuffer<RecipeIngredientElement>(entity).Add(extraIngredient);
+        LogAssert.Expect(LogType.Error, new Regex(Regex.Escape("[RecipeInitSystem] " + message)));
+        var initialization = _world.GetOrCreateSystemManaged<RecipeInitSystem>();
+        initialization.Update();
+
+        Assert.IsFalse(initialization.Enabled);
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(entity, registry.GetSingletonEntity());
+        Assert.AreEqual(craftTime, _entityManager.GetBuffer<RecipeConfigElement>(entity, true)[0].CraftTime);
+        Assert.AreEqual(amount, _entityManager.GetBuffer<RecipeIngredientElement>(entity, true)[extraIndex].Amount);
     }
 
     [Test]
@@ -64,21 +124,21 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         // 부산물 개수를 바꿔 출력 구간/순서 매핑을 검사한다. 실제 제작을 진행하는 사례는 아니다.
         // 두 번째 부산물 유무만 바꾸어 공통 파싱·출력 계약을 검증한다.
         string secondByproduct = byproductCount == 2
-            ? ", { \"itemType\": \"Copper\", \"amount\": 1 }"
+            ? ", { \"itemId\": 12000006, \"amount\": 1 }"
             : string.Empty;
         string customJson = @"
         {
           ""recipes"": [
             {
               ""id"": 10,
-              ""outputItemType"": ""Iron"",
+              ""outputItemId"": 12000005,
               ""outputAmount"": 2,
               ""craftTime"": 2.5,
               ""ingredients"": [
-                { ""itemType"": ""Iron_Ore"", ""amount"": 3 }
+                { ""itemId"": 12000001, ""amount"": 3 }
               ],
               ""byproducts"": [
-                { ""itemType"": ""Stone"", ""amount"": 1 }" + secondByproduct + @"
+                { ""itemId"": 12000004, ""amount"": 1 }" + secondByproduct + @"
               ]
             }
           ]
@@ -87,7 +147,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         EnsureItemConfig();
         // Act
         Entity configEntity = RecipeConfigLoader.PublishConfig(
-            _entityManager, RecipeConfigLoader.ParseJson(customJson));
+            _entityManager, RecipeConfigLoader.ParseJson(customJson, RegisteredItemIds()));
         var recipes = _entityManager.GetBuffer<RecipeConfigElement>(configEntity, true);
         var outputs = _entityManager.GetBuffer<RecipeOutputElement>(configEntity, true);
 
@@ -123,8 +183,9 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
     [TestCase(int.MaxValue, 1)]
     public void DuplicateIngredients_RejectPublicationAndStopInitialization(int firstAmount, int secondAmount)
     {
+        EnsureItemConfig();
         var config = new RecipeConfigData();
-        config.Recipes.Add(new RecipeConfigElement { Id = 10, IngredientCount = 2, OutputCount = 1 });
+        config.Recipes.Add(new RecipeConfigElement { Id = 10, CraftTime = 1f, IngredientCount = 2, OutputCount = 1 });
         config.Ingredients.Add(new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, firstAmount));
         config.Ingredients.Add(new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, secondAmount));
         config.Outputs.Add(new RecipeOutputElement(ItemTypeEnum.Iron, 1));
@@ -133,8 +194,8 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         using var registryQuery = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
         Assert.IsTrue(registryQuery.IsEmptyIgnoreFilter);
 
-        string ingredientsJson = $@"{{ ""itemType"": ""Iron_Ore"", ""amount"": {firstAmount} }},
-            {{ ""itemType"": ""Iron_Ore"", ""amount"": {secondAmount} }}";
+        string ingredientsJson = $@"{{ ""itemId"": 12000001, ""amount"": {firstAmount} }},
+            {{ ""itemId"": 12000001, ""amount"": {secondAmount} }}";
         string json = CreateRecipeJson(ingredientsJson);
         LogAssert.Expect(LogType.Error, new Regex(@"^\[RecipeInitSystem\] Recipe 10 contains duplicate ingredient 'Iron_Ore'\."));
 
@@ -152,7 +213,8 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
     [Test]
     public void IngredientAmountOutsideIntRange_StopsInitializationWithoutSmallCostFallback()
     {
-        string json = CreateRecipeJson(@"{ ""itemType"": ""Iron_Ore"", ""amount"": 2147483648 }");
+        EnsureItemConfig();
+        string json = CreateRecipeJson(@"{ ""itemId"": 12000001, ""amount"": 2147483648 }");
         LogAssert.Expect(LogType.Error, new Regex(@"^\[RecipeInitSystem\] Recipe 10 ingredient 'Iron_Ore' amount 2147483648 is outside the Int32 range\."));
 
         Assert.AreEqual(Entity.Null, RecipeInitSystem.InitializeRecipeRegistry(_entityManager, json));
@@ -210,7 +272,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
     }
 
     private static string CreateRecipeJson(string ingredientsJson)
-        => @"{ ""recipes"": [{ ""id"": 10, ""outputItemType"": ""Iron"", ""craftTime"": 1,
+        => @"{ ""recipes"": [{ ""id"": 10, ""outputItemId"": 12000005, ""craftTime"": 1,
             ""ingredients"": [" + ingredientsJson + @"] }] }";
     [TestCase(false)]
     [TestCase(true)]

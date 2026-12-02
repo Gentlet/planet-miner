@@ -77,8 +77,6 @@ namespace PlanetMiner.Tests
                 _entityManager.AddBuffer<BuildingConfigElement>(entity);
             if (!_entityManager.HasBuffer<BuildingConstructionMaterialElement>(entity))
                 _entityManager.AddBuffer<BuildingConstructionMaterialElement>(entity);
-            if (!_entityManager.HasBuffer<BuildingRuntimeConfigElement>(entity))
-                _entityManager.AddBuffer<BuildingRuntimeConfigElement>(entity);
 
             var configs = _entityManager.GetBuffer<BuildingConfigElement>(entity);
             foreach (int buildingId in types)
@@ -233,7 +231,7 @@ namespace PlanetMiner.Tests
                 Entity entity = _entityManager.CreateEntity(typeof(ItemRegistry), typeof(ItemConfigElement));
                 var buffer = _entityManager.GetBuffer<ItemConfigElement>(entity);
                 // 격리 구성의 명시적 데이터다. 제품 Init의 기본값/파일 로드를 대신 호출하지 않는다.
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.None, 0));
+                buffer.Add(new ItemConfigElement(ItemTypeEnum.None, 0, 0));
                 buffer.Add(new ItemConfigElement(ItemTypeEnum.Iron_Ore, 50, 12000001));
                 buffer.Add(new ItemConfigElement(ItemTypeEnum.Copper_Ore, 50, 12000002));
                 buffer.Add(new ItemConfigElement(ItemTypeEnum.Coal, 50, 12000003));

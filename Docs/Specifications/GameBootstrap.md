@@ -10,7 +10,7 @@ World의 정상 부트스트랩 기록이 있으면 그 주 시설을 재사용�
 
 ## 시작 아이템 설정
 
-`StartingItemConfigInitializationSystem`은 시작 지급 정의를 한 번 게시한다. TableBuilder의 `StartingItemConfig.xml`은 `ItemConfig.xml`에 등록된 아이템 ID(구분 120)를 검증해 제품 JSON을 생성한다. 기본 Resources 입력은 등록된 양수 `itemId`를 사용한다. 직접 JSON 파싱은 기존 `itemType`의 정식 이름도 허용하며 앞뒤 공백과 대소문자를 무시한다. 숫자 enum과 별칭은 거부한다.
+`StartingItemConfigInitializationSystem`은 시작 지급 정의를 한 번 게시한다. TableBuilder의 `StartingItemConfig.xml`은 `ItemConfig.xml`에 등록된 아이템 ID(구분 120)를 검증해 제품 JSON을 생성한다. Resources와 직접 JSON 입력 모두 등록된 `itemId`를 사용한다.
 
 최상위에 `items` 배열이 있어야 한다. 빈 배열은 의도적으로 허용한다. 각 항목의 `quantity`는 양수 Int32 정수 토큰이며 0, 소수, 문자열과 중복 품목은 거부한다. 제품 초기화는 게시된 아이템 설정을 기준으로 ID를 확인하고, 프리팹 DB 조회와 아이템 생성은 실제 부트스트랩이 담당한다.
 

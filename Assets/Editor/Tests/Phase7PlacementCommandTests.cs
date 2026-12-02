@@ -82,19 +82,15 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
     {
         var entity = _entityManager.CreateEntity(
             typeof(BuildingConfig),
-            typeof(BuildingRuntimeConfig),
             typeof(BuildingConfigElement),
-            typeof(BuildingRuntimeConfigElement),
             typeof(BuildingConstructionMaterialElement));
 
         var configBuffer = _entityManager.GetBuffer<BuildingConfigElement>(entity);
-        var runtimeBuffer = _entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity);
         var matBuffer = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity);
 
         foreach (var c in configs)
         {
             configBuffer.Add(TestEntityFactory.BuildingDefinition(c.type, c.type.ToString(), c.speed, c.storage, c.unlocked, footprint: PlanetMiner.Tests.TestEntityFactory.GetFixtureBuildingFootprint(c.type), droneStationStorageCapacity: c.type is TestBuildingIds.MainFacility or TestBuildingIds.DroneStation ? 5 : 0));
-            runtimeBuffer.Add(new BuildingRuntimeConfigElement(c.type, c.speed, c.storage));
             if (c.mats != null)
             {
                 foreach (var m in c.mats)

@@ -4,7 +4,6 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Rendering;
 using UnityEngine;
-using UnityEngine.Serialization;
 
 /// <summary>
 /// BuildingId별 프리팹을 명시적으로 등록한다. 점유 크기와 표시 이름은 건물 설정 테이블이 소유한다.
@@ -27,7 +26,6 @@ public class BuildingPrefabDatabaseAuthoring : MonoBehaviour
     }
 
     [Tooltip("TableBuilder의 BuildingDefinitions.xml에 정의한 건물 ID에 프리팹을 연결합니다.")]
-    [FormerlySerializedAs("_entries")]
     public List<BuildingPrefabEntry> Prefabs = new List<BuildingPrefabEntry>();
 
     public class BuildingPrefabDatabaseBaker : Baker<BuildingPrefabDatabaseAuthoring>

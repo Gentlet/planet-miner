@@ -161,31 +161,6 @@ public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
         Assert.AreEqual(0, _entityManager.CreateEntityQuery(typeof(ResourceGenerationSettings)).CalculateEntityCount());
     }
 
-    [TestCase("1", false)]
-    [TestCase(" iron_ore ", true)]
-    public void DirectJson_ResourceTypeRequiresItemName(string type, bool expected)
-    {
-        string json = Resources.Load<TextAsset>(WorldGenerationConfigLoader.DefaultResourcePath).text;
-        json = json.Replace("\"itemId\": 12000001", $"\"type\": \"{type}\"");
-        if (!expected)
-        {
-            LogAssert.Expect(LogType.Error, new Regex(".*Invalid or unrecognized resource type.*"));
-        }
-
-        Assert.AreEqual(expected, WorldGenerationConfigLoader.TryParseAndValidateJson(json, RegisteredItemIds(), out var config));
-        if (expected)
-        {
-            Assert.AreEqual(ItemTypeEnum.Iron_Ore, config.Resources[0].ResourceType);
-        }
-        else
-        {
-            Assert.AreEqual(0u, config.WorldSeed);
-            Assert.AreEqual(0, config.InitialChunkSize);
-            Assert.IsNull(config.Resources);
-            Assert.IsNull(config.Floor);
-        }
-    }
-
     [Test]
     public void Test08_ValidationFailure_MaxAmountEqualOrAboveIntMax_DoesNotPublish()
     {
@@ -196,7 +171,7 @@ public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
             ""worldSeed"": 1,
             ""configs"": [
                 {{
-                    ""type"": ""Iron_Ore"",
+                    ""itemId"": 12000001,
                     ""weight"": 0.35,
                     ""minPatchRadius"": 1,
                     ""maxPatchRadius"": 2,

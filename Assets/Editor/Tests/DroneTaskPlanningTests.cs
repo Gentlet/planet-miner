@@ -31,7 +31,7 @@ public class DroneTaskPlanningTests : EcsWorldTestFixture
         {
             if (configs[i].ItemType == ItemTypeEnum.Iron)
             {
-                configs[i] = new ItemConfigElement(ItemTypeEnum.Iron, 3);
+                configs[i] = new ItemConfigElement(ItemTypeEnum.Iron, 3, configs[i].ItemId);
             }
         }
         Entity capacity = _entityManager.CreateEntity(typeof(DroneCapacityState));

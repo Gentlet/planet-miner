@@ -164,8 +164,6 @@ Preparation/Power 분리와 전신주/참가자 연결·망 수명주기·석탄
 | [BuildingConfigElement](Buildings.md#buildingconfigelement) | 버퍼 | [BuildingConfigComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingConfigComponents.cs) |
 | [BuildingConstructionMaterialElement](Buildings.md#buildingconstructionmaterialelement) | 버퍼 | [BuildingConfigComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingConfigComponents.cs) |
 | [BuildingFootprint](Buildings.md#buildingfootprint) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
-| [BuildingRuntimeConfig](Buildings.md#buildingruntimeconfig) | 상태 | [BuildingRuntimeConfigComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingRuntimeConfigComponents.cs) |
-| [BuildingRuntimeConfigElement](Buildings.md#buildingruntimeconfigelement) | 버퍼 | [BuildingRuntimeConfigComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingRuntimeConfigComponents.cs) |
 | [BuildingIdentity](Buildings.md#buildingidentity) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |
 | [DemolishBuildingRequest](Buildings.md#demolishbuildingrequest) | 상태 | [BuildingRequests.cs](../../../Assets/Scripts/Components/Buildings/BuildingRequests.cs) |
 | [IndestructibleBuilding](Buildings.md#indestructiblebuilding) | 상태 | [BuildingComponents.cs](../../../Assets/Scripts/Components/Buildings/BuildingComponents.cs) |

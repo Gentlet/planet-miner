@@ -35,21 +35,18 @@ public static class BuildingConfigLoader
 
             var table = ReadBuildingDefinitions(textAsset.text);
             bool isDefaultResource = string.Equals(resourcePath, DefaultResourcePath, StringComparison.OrdinalIgnoreCase);
-            bool hasEmbeddedMaterials = !isDefaultResource &&
-                (table.ConstructionMaterials != null || table.Buildings.Exists(row => row?.Materials != null));
-            if (!hasEmbeddedMaterials)
+            string materialPath = GetMaterialsResourcePath(resourcePath);
+            var materialAsset = Resources.Load<TextAsset>(materialPath);
+            if (materialAsset == null)
             {
-                string materialPath = GetMaterialsResourcePath(resourcePath);
-                var materialAsset = Resources.Load<TextAsset>(materialPath);
-                if (materialAsset == null)
-                {
-                    Debug.LogError($"[BuildingConfigLoader] Failed to load config TextAsset at Resources path: '{materialPath}'.");
-                    return false;
-                }
-                AttachConstructionMaterials(table, materialAsset.text);
+                Debug.LogError($"[BuildingConfigLoader] Failed to load config TextAsset at Resources path: '{materialPath}'.");
+                return false;
             }
-
-            DecodeTable(table, out configs, out materials, itemIds, requireMaterialItemIds: isDefaultResource);
+            DecodeTable(table, ReadConstructionMaterials(materialAsset.text), out configs, out materials, itemIds);
+            if (isDefaultResource && !HasOneBootstrap(configs))
+            {
+                throw new JsonSerializationException("Exactly one BootstrapOnly building is required.");
+            }
             return true;
         }
         catch (Exception exception)
@@ -71,15 +68,6 @@ public static class BuildingConfigLoader
         return buildingPath.Substring(0, folderLength) + materialName;
     }
 
-    /// <summary>기존 단일 건물 JSON 입력을 해석한다.</summary>
-    public static bool TryParseJson(
-        string json,
-        out List<BuildingConfigElement> configs,
-        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
-    {
-        return TryDecodeJson(json, null, out configs, out materials, itemIds);
-    }
-
     public static bool TryParseJson(
         string buildingJson,
         string materialJson,
@@ -93,25 +81,12 @@ public static class BuildingConfigLoader
             Debug.LogError("[BuildingConfigLoader] Missing BuildingConstructionMaterials JSON for the generated building table.");
             return false;
         }
-        return TryDecodeJson(buildingJson, materialJson, out configs, out materials, itemIds);
-    }
-
-    private static bool TryDecodeJson(
-        string buildingJson,
-        string materialJson,
-        out List<BuildingConfigElement> configs,
-        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
-    {
         configs = null;
         materials = null;
         try
         {
             var table = ReadBuildingDefinitions(buildingJson);
-            if (materialJson != null)
-            {
-                AttachConstructionMaterials(table, materialJson);
-            }
-            DecodeTable(table, out var decodedConfigs, out var decodedMaterials, itemIds);
+            DecodeTable(table, ReadConstructionMaterials(materialJson), out var decodedConfigs, out var decodedMaterials, itemIds);
             configs = decodedConfigs;
             materials = decodedMaterials;
             return true;
@@ -145,29 +120,19 @@ public static class BuildingConfigLoader
         return table;
     }
 
-    private static void AttachConstructionMaterials(BuildingDefinitions buildings, string json)
+    private static List<ConstructionMaterialRow> ReadConstructionMaterials(string json)
     {
-        var materials = JsonConvert.DeserializeObject<ConstructionMaterialTable>(json, new StringEnumConverter { AllowIntegerValues = false });
-        if (materials == null)
-        {
-            throw new JsonSerializationException("Missing buildingConstructionMaterials table.");
-        }
-        if (buildings.ConstructionMaterials != null)
-        {
-            throw new JsonSerializationException("The generated building table must use the separate BuildingConstructionMaterials JSON.");
-        }
-        buildings.ConstructionMaterials = materials.ConstructionMaterials;
+        var table = JsonConvert.DeserializeObject<ConstructionMaterialTable>(json);
+        return table?.ConstructionMaterials ?? throw new JsonSerializationException("Missing buildingConstructionMaterials table.");
     }
 
     private static void DecodeTable(
-        BuildingDefinitions table,
+        BuildingDefinitions table, List<ConstructionMaterialRow> materialRows,
         out List<BuildingConfigElement> configs,
-        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemTypeEnum> itemIds,
-        bool requireMaterialItemIds = false)
+        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
     {
-        var materialRows = table.ConstructionMaterials;
         configs = new List<BuildingConfigElement>(table.Buildings.Count);
-        materials = new List<BuildingConstructionMaterialElement>(materialRows?.Count ?? 0);
+        materials = new List<BuildingConstructionMaterialElement>(materialRows.Count);
         var buildingIds = new HashSet<int>();
 
         foreach (var row in table.Buildings)
@@ -187,41 +152,8 @@ public static class BuildingConfigLoader
             }
             configs.Add(config);
 
-            if (materialRows != null)
-            {
-                if (row.Materials != null)
-                {
-                    throw new JsonSerializationException($"Building {row.BuildingId} must use the separate buildingConstructionMaterials table.");
-                }
-            }
-            else if (row.Materials != null)
-            {
-                // 기존 직접 JSON 호출은 정의 행 안에 자재를 담을 수 있다.
-                foreach (var material in row.Materials)
-                {
-                    if (material == null)
-                    {
-                        throw new JsonSerializationException($"Null material for building {row.BuildingId}.");
-                    }
-                    if (material.BuildingId != 0 && material.BuildingId != row.BuildingId)
-                    {
-                        throw new JsonSerializationException($"Inline material buildingId {material.BuildingId} does not match buildingId {row.BuildingId}.");
-                    }
-                    materials.Add(new BuildingConstructionMaterialElement(row.BuildingId, DecodeMaterialItem(material, itemIds),
-                        material.Quantity ?? 1));
-                }
-            }
         }
 
-        if (requireMaterialItemIds && !HasOneBootstrap(configs))
-        {
-            throw new JsonSerializationException("Exactly one BootstrapOnly building is required.");
-        }
-
-        if (materialRows == null)
-        {
-            return;
-        }
         foreach (var material in materialRows)
         {
             if (material == null)
@@ -232,30 +164,9 @@ public static class BuildingConfigLoader
             {
                 throw new JsonSerializationException($"buildingConstructionMaterials references unknown buildingId {material.BuildingId}.");
             }
-            if (!material.Quantity.HasValue)
-            {
-                throw new JsonSerializationException($"Missing quantity for buildingId {material.BuildingId} and itemType {material.ItemType}.");
-            }
-            if (requireMaterialItemIds && material.ItemId == 0)
-            {
-                throw new JsonSerializationException($"Construction material for buildingId {material.BuildingId} requires itemId.");
-            }
-            materials.Add(new BuildingConstructionMaterialElement(material.BuildingId, DecodeMaterialItem(material, itemIds),
-                material.Quantity.Value));
+            materials.Add(new BuildingConstructionMaterialElement(material.BuildingId,
+                ItemConfigInitSystem.ResolveItemId(material.ItemId, itemIds), material.Quantity));
         }
-    }
-
-    private static ItemTypeEnum DecodeMaterialItem(ConstructionMaterialRow material, IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
-    {
-        if (material.ItemId != 0)
-        {
-            return ItemConfigInitSystem.ResolveItemId(material.ItemId, itemIds);
-        }
-        if (material.ItemType == ItemTypeEnum.None)
-        {
-            throw new JsonSerializationException("Construction material requires an itemId or a legacy itemType.");
-        }
-        return material.ItemType;
     }
 
     private static BuildingConfigElement DecodeBuilding(BuildingRow row, IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
@@ -361,8 +272,6 @@ public static class BuildingConfigLoader
     {
         [JsonProperty("buildingDefinitions")]
         public List<BuildingRow> Buildings { get; set; }
-        [JsonProperty(Required = Required.DisallowNull)]
-        public List<ConstructionMaterialRow> ConstructionMaterials { get; set; }
     }
 
     private sealed class ConstructionMaterialTable
@@ -384,7 +293,6 @@ public static class BuildingConfigLoader
         public int RequiredResearchId { get; set; }
         [JsonProperty(Required = Required.Always)]
         public int[] Footprint { get; set; }
-        public List<ConstructionMaterialRow> Materials { get; set; }
     }
 
     private sealed class FeaturesRow
@@ -493,17 +401,15 @@ public static class BuildingConfigLoader
     {
         public int BuildingId { get; set; }
         public int ItemId { get; set; }
-        public ItemTypeEnum ItemType { get; set; }
-        [JsonProperty(Required = Required.DisallowNull)]
-        public int? Quantity { get; set; }
+        [JsonProperty(Required = Required.Always)]
+        public int Quantity { get; set; }
     }
 
     /// <summary>사전 등록된 ECS 설정도 동일한 정의와 재료 계약을 검사한다.</summary>
     public static bool ValidatePublishedConfig(EntityManager entityManager, Entity entity)
     {
         if (!entityManager.HasBuffer<BuildingConfigElement>(entity) ||
-            !entityManager.HasBuffer<BuildingConstructionMaterialElement>(entity) ||
-            !entityManager.HasBuffer<BuildingRuntimeConfigElement>(entity))
+            !entityManager.HasBuffer<BuildingConstructionMaterialElement>(entity))
         {
             Debug.LogError("[BuildingConfigLoader] Pre-registered BuildingConfig is missing its configuration buffers.");
             return false;
@@ -519,22 +425,8 @@ public static class BuildingConfigLoader
         {
             materials.Add(entry);
         }
-        if (!ValidateDefinitions(configs, materials, out var buildingIds) || !ValidateFluidReferences(entityManager, configs))
+        if (!ValidateDefinitions(configs, materials) || !ValidateFluidReferences(entityManager, configs))
         {
-            return false;
-        }
-        var runtimeIds = new HashSet<int>();
-        foreach (var entry in entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity, true))
-        {
-            if (!buildingIds.Contains(entry.BuildingId) || !runtimeIds.Add(entry.BuildingId))
-            {
-                Debug.LogError($"[BuildingConfigLoader] Pre-registered runtime configuration has invalid or duplicate buildingId {entry.BuildingId}.");
-                return false;
-            }
-        }
-        if (runtimeIds.Count != buildingIds.Count)
-        {
-            Debug.LogError("[BuildingConfigLoader] Pre-registered runtime configuration is missing a buildingId.");
             return false;
         }
         return true;
@@ -542,7 +434,6 @@ public static class BuildingConfigLoader
 
     /// <summary>
     /// 검증된 설정 엘리먼트들을 ECS 월드의 BuildingConfig 싱글톤 엔티티로 게시.
-    /// (기존 BuildingRuntimeConfig 호환성 버퍼도 함께 부착)
     /// </summary>
     public static Entity PublishConfig(
         EntityManager entityManager,
@@ -555,7 +446,7 @@ public static class BuildingConfigLoader
             return Entity.Null;
         }
 
-        if (!ValidateDefinitions(configs, materials, out _))
+        if (!ValidateDefinitions(configs, materials))
         {
             return Entity.Null;
         }
@@ -572,27 +463,20 @@ public static class BuildingConfigLoader
         {
             return Entity.Null;
         }
-        // 통합 설정과 호환 버퍼를 같은 입력에서 게시한다. 이후 게임 Reader가 managed JSON 목록을 원본으로 다시 읽지 않게 한다.
         var entity = entityManager.CreateEntity(
             typeof(BuildingConfig),
             typeof(ResearchStatBonuses),
-            typeof(BuildingRuntimeConfig),
             typeof(BuildingConfigElement),
-            typeof(BuildingRuntimeConfigElement),
             typeof(BuildingConstructionMaterialElement));
 
         try
         {
             var configBuffer = entityManager.GetBuffer<BuildingConfigElement>(entity);
-            var runtimeBuffer = entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity);
             var materialBuffer = entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity);
 
             for (int i = 0; i < configs.Count; i++)
             {
                 configBuffer.Add(configs[i]);
-                var config = configs[i];
-                float speed = config.BeltTransport.Speed + config.Mining.Speed + config.Crafting.Speed + config.Research.Speed;
-                runtimeBuffer.Add(new BuildingRuntimeConfigElement(config.BuildingId, speed, config.ItemStorage.Slots));
             }
 
             if (materials != null)
@@ -613,10 +497,9 @@ public static class BuildingConfigLoader
     }
 
     // 직접 전달되거나 사전 등록된 ECS 값은 TableBuilder를 거치지 않는다.
-    private static bool ValidateDefinitions(List<BuildingConfigElement> configs, List<BuildingConstructionMaterialElement> materials,
-        out HashSet<int> ids)
+    private static bool ValidateDefinitions(List<BuildingConfigElement> configs, List<BuildingConstructionMaterialElement> materials)
     {
-        ids = new HashSet<int>();
+        var ids = new HashSet<int>();
         foreach (var config in configs)
         {
             if (config.BuildingId <= 0 || !ids.Add(config.BuildingId))

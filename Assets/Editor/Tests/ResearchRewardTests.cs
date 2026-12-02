@@ -245,7 +245,7 @@ public class ResearchRewardTests : EcsWorldTestFixture
             {
                 if (itemConfigs[i].ItemType == ItemTypeEnum.Drone)
                 {
-                    itemConfigs[i] = new ItemConfigElement(ItemTypeEnum.Drone, 7);
+                    itemConfigs[i] = new ItemConfigElement(ItemTypeEnum.Drone, 7, itemConfigs[i].ItemId);
                 }
             }
         }

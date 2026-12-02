@@ -14,7 +14,6 @@ public static class TableTextureSynchronizer
     private const string ConfigRoot = "Assets/Resources/Config/";
     private const string MaterialsRoot = "Assets/Resources/Materials/";
     private const string BaseMap = "_BaseMap";
-    private const string LegacyMainTexture = "_MainTex";
 
     /// <summary>생성 JSON과 저장된 프리팹 등록을 대조해 프로젝트 머티리얼의 텍스처 참조를 저장한다.</summary>
     [MenuItem("Tools/Planet Miner/Apply Table Textures")]
@@ -52,17 +51,16 @@ public static class TableTextureSynchronizer
                 throw new InvalidDataException($"{owner}: material '{materialPath}' has unsaved changes. Save or revert the edit before building.");
             }
 
-            if (HasTexture(material, texture))
+            if (material.GetTexture(BaseMap) == texture)
             {
                 continue;
             }
 
-            string slot = material.GetTexture(BaseMap) != texture ? BaseMap : LegacyMainTexture;
-            Texture actual = material.GetTexture(slot);
+            Texture actual = material.GetTexture(BaseMap);
             string expectedPath = texture == null ? "(none)" : AssetDatabase.GetAssetPath(texture);
             string actualPath = actual == null ? "(none)" : AssetDatabase.GetAssetPath(actual);
             throw new InvalidDataException(
-                $"{owner}: material '{materialPath}' {slot} expects '{expectedPath}' but references '{actualPath}'. " +
+                $"{owner}: material '{materialPath}' {BaseMap} expects '{expectedPath}' but references '{actualPath}'. " +
                 "Run Tools > Planet Miner > Apply Table Textures before building.");
         }
     }
@@ -349,7 +347,7 @@ public static class TableTextureSynchronizer
                     $"{owner}: material '{AssetDatabase.GetAssetPath(material)}' has unsaved changes.");
             }
 
-            if (HasTexture(material, texture))
+            if (material.GetTexture(BaseMap) == texture)
             {
                 continue;
             }
@@ -370,10 +368,6 @@ public static class TableTextureSynchronizer
             string materialPath = AssetDatabase.GetAssetPath(material);
             Undo.RecordObject(material, "Apply Table Texture");
             material.SetTexture(BaseMap, texture);
-            if (material.HasProperty(LegacyMainTexture))
-            {
-                material.SetTexture(LegacyMainTexture, texture);
-            }
 
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssetIfDirty(material);
@@ -387,7 +381,7 @@ public static class TableTextureSynchronizer
                     $"{owner}: could not reload material '{materialPath}' after saving. Verified before failure: {savedCount}.");
             }
 
-            if (!HasTexture(saved, texture))
+            if (saved.GetTexture(BaseMap) != texture)
             {
                 throw new IOException(
                     $"{owner}: texture was not saved to '{materialPath}'. Verified before failure: {savedCount}.");
@@ -413,9 +407,4 @@ public static class TableTextureSynchronizer
         }
     }
 
-    private static bool HasTexture(Material material, Texture2D texture)
-    {
-        return material.GetTexture(BaseMap) == texture &&
-            (!material.HasProperty(LegacyMainTexture) || material.GetTexture(LegacyMainTexture) == texture);
-    }
 }

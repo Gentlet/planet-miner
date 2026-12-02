@@ -160,21 +160,21 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
           ""recipes"": [
             {
               ""id"": 10,
-              ""outputItemType"": ""Iron"",
+              ""outputItemId"": 12000005,
               ""outputAmount"": 1,
               ""craftTime"": 1.0,
               ""ingredients"": [
-                { ""itemType"": ""Iron_Ore"", ""amount"": 2 }
+                { ""itemId"": 12000001, ""amount"": 2 }
               ],
               ""byproducts"": [
-                { ""itemType"": ""Stone"", ""amount"": 1 },
-                { ""itemType"": ""Copper"", ""amount"": 1 }
+                { ""itemId"": 12000004, ""amount"": 1 },
+                { ""itemId"": 12000006, ""amount"": 1 }
               ]
             }
           ]
         }";
 
-        RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.ParseJson(customJson));
+        RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.ParseJson(customJson, RegisteredItemIds()));
 
         var crafter = CreateCrafter(recipeId: 10);
         CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
@@ -222,21 +222,21 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
           ""recipes"": [
             {
               ""id"": 10,
-              ""outputItemType"": ""Iron"",
+              ""outputItemId"": 12000005,
               ""outputAmount"": 1,
               ""craftTime"": 1.0,
               ""ingredients"": [
-                { ""itemType"": ""Iron_Ore"", ""amount"": 2 }
+                { ""itemId"": 12000001, ""amount"": 2 }
               ],
               ""byproducts"": [
-                { ""itemType"": ""Stone"", ""amount"": 1 },
-                { ""itemType"": ""Copper"", ""amount"": 1 }
+                { ""itemId"": 12000004, ""amount"": 1 },
+                { ""itemId"": 12000006, ""amount"": 1 }
               ]
             }
           ]
         }";
 
-        RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.ParseJson(customJson));
+        RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.ParseJson(customJson, RegisteredItemIds()));
 
         var crafter = CreateCrafter(recipeId: 10);
         CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);

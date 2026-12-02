@@ -57,7 +57,7 @@ namespace PlanetMiner.Tests
                 {
                     if (items[i].ItemType == ItemTypeEnum.Drone)
                     {
-                        items[i] = new ItemConfigElement(ItemTypeEnum.Drone, 50);
+                        items[i] = new ItemConfigElement(ItemTypeEnum.Drone, 50, items[i].ItemId);
                     }
                 }
             }

@@ -112,23 +112,4 @@ public class Phase3BuildingRuntimeConfigTests : EcsWorldTestFixture
         Assert.IsTrue(BuildingConfigLoader.ValidatePublishedConfig(_entityManager, entity));
         Assert.AreEqual(materials.Count, _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity).Length);
     }
-
-    [Test]
-    public void PreregisteredRuntimeConfig_RejectsUnknownBuildingId()
-    {
-        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(
-            BuildingConfigLoader.DefaultResourcePath, out var configs, out var materials, itemIds: RegisteredItemIds()));
-        Entity entity = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
-        var runtime = _entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity);
-        var entry = runtime[0];
-        entry.BuildingId = 11099999;
-        runtime[0] = entry;
-
-        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigLoader.*invalid or duplicate buildingId 11099999"));
-        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));
-        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
-
-        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
-        Assert.AreEqual(11099999, _entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity, true)[0].BuildingId);
-    }
 }

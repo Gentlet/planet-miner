@@ -28,12 +28,7 @@ public class DroneItemTransferTests : EcsWorldTestFixture
     {
         base.SetUp();
         CreateGameplayPrefabDatabases();
-        Entity registry = _entityManager.CreateEntity(typeof(ItemRegistry));
-        var config = _entityManager.AddBuffer<ItemConfigElement>(registry);
-        foreach (ItemTypeEnum type in Enum.GetValues(typeof(ItemTypeEnum)))
-        {
-            config.Add(new ItemConfigElement(type, 2));
-        }
+        SetItemStackLimits(2);
         _capacity = _entityManager.CreateEntity(typeof(DroneCapacityState));
         _entityManager.SetComponentData(_capacity, new DroneCapacityState { CarryingCapacity = 3 });
         _building = _world.GetOrCreateSystemManaged<BuildingSimulationGroup>();

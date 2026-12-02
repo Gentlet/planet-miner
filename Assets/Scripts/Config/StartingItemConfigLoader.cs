@@ -19,15 +19,10 @@ public static class StartingItemConfigLoader
             throw new InvalidOperationException($"Starting item configuration was not found at '{resourcePath}'.");
         }
 
-        return ParseJson(asset.text, itemIds, string.Equals(resourcePath, DefaultResourcePath, StringComparison.OrdinalIgnoreCase));
+        return ParseJson(asset.text, itemIds);
     }
 
     public static List<StartingItemConfigElement> ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
-    {
-        return ParseJson(json, itemIds, requireItemIds: false);
-    }
-
-    private static List<StartingItemConfigElement> ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds, bool requireItemIds)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -48,7 +43,7 @@ public static class StartingItemConfigLoader
                 throw new ArgumentException("Starting item entries must be objects.", nameof(json));
             }
 
-            ItemTypeEnum itemType = ReadItemType(entry, itemIds, requireItemIds);
+            ItemTypeEnum itemType = ReadItemType(entry, itemIds);
             string itemName = itemType.ToString();
 
             var quantityToken = entry["quantity"];
@@ -75,42 +70,15 @@ public static class StartingItemConfigLoader
         return definitions;
     }
 
-    private static ItemTypeEnum ReadItemType(JObject entry, IReadOnlyDictionary<int, ItemTypeEnum> itemIds, bool requireItemIds)
+    private static ItemTypeEnum ReadItemType(JObject entry, IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
     {
-        var idToken = entry["itemId"];
-        if (idToken != null)
+        var id = entry["itemId"];
+        if (id?.Type != JTokenType.Integer ||
+            !int.TryParse(id.ToString(Formatting.None), NumberStyles.Integer, CultureInfo.InvariantCulture, out int itemId))
         {
-            if (idToken.Type != JTokenType.Integer ||
-                !int.TryParse(idToken.ToString(Formatting.None), NumberStyles.Integer, CultureInfo.InvariantCulture, out int itemId))
-            {
-                throw new ArgumentException("Starting itemId must be an explicit Int32 integer.");
-            }
-            return ItemConfigInitSystem.ResolveItemId(itemId, itemIds);
+            throw new ArgumentException("Starting itemId must be an explicit Int32 integer.");
         }
-        if (requireItemIds)
-        {
-            throw new ArgumentException("Starting itemId is missing.");
-        }
-
-        var itemToken = entry["itemType"];
-        if (itemToken == null)
-        {
-            throw new ArgumentException("Starting itemType is missing.");
-        }
-
-        if (itemToken.Type != JTokenType.String)
-        {
-            throw new ArgumentException("Starting itemType must be an explicit item name.");
-        }
-
-        string itemName = itemToken.Value<string>().Trim();
-        if (!Enum.TryParse(itemName, true, out ItemTypeEnum itemType) ||
-            !Enum.IsDefined(typeof(ItemTypeEnum), itemType) ||
-            !string.Equals(itemName, itemType.ToString(), StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException($"Unknown starting item name '{itemName}'.");
-        }
-        return itemType;
+        return ItemConfigInitSystem.ResolveItemId(itemId, itemIds);
     }
 
     public static Entity PublishConfig(EntityManager manager, IReadOnlyList<StartingItemConfigElement> definitions)

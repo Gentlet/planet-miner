@@ -51,7 +51,6 @@
 | `Assets/Scripts/Components/Buildings/BuildingComponents.cs` | `BuildingIdentity`, `BuildingFootprint`, 보관 역할 태그, `IndestructibleBuilding`, `PendingBuildingDemolition`을 정의한다. |
 | `Assets/Scripts/Components/Buildings/BuildingConfigComponents.cs` | `BuildingConfig`, `BuildingConfigElement`, `BuildingConstructionMaterialElement` 정의. |
 | `Assets/Scripts/Components/Buildings/BuildingRequests.cs` | `SpawnBuildingRequest`, `DemolishBuildingRequest` 정의. |
-| `Assets/Scripts/Components/Buildings/BuildingRuntimeConfigComponents.cs` | `BuildingRuntimeConfig`, `BuildingRuntimeConfigElement` 정의. |
 | `Assets/Scripts/Components/Buildings/BuildingSpatialIndex.cs` | `BuildingInfo`, `BuildingSpatialIndex`, `BuildingSpatialIndexFence` 정의. |
 | `Assets/Scripts/Components/Buildings/PlacementStamp.cs` | `PlacementStamp` 정의. |
 | `Assets/Scripts/Common/ConstructionCompletionUtility.cs` | 자재 충족/바닥 차단 판정과 활성 삭제 예정 실물을 제외한 월드 위치 수집을 완공/부트스트랩이 공유한다. 호출자가 위치 목록을 생성·해제한다. |

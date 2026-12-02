@@ -143,9 +143,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         InventoryTestUtility.Initialize(_entityManager, crafter);
         _entityManager.AddBuffer<BuildingInputSlotElement>(crafter);
         _entityManager.AddBuffer<ProductSlotElement>(crafter);
-        Entity items = _entityManager.CreateEntity(typeof(ItemRegistry));
-        var configs = _entityManager.AddBuffer<ItemConfigElement>(items);
-        foreach (ItemTypeEnum type in System.Enum.GetValues(typeof(ItemTypeEnum))) configs.Add(new ItemConfigElement(type, 2));
+        SetItemStackLimits(2);
         var input = PrepareInput();
         var controller = _object.AddComponent<BuildingInfoController>();
         var view = _object.AddComponent<BuildingInfoView>();

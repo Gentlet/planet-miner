@@ -28,7 +28,7 @@ public class DroneReturnTests : EcsWorldTestFixture
             for (int i = 0; i < items.Length; i++)
             {
                 if (items[i].ItemType == ItemTypeEnum.Drone)
-                    items[i] = new ItemConfigElement(ItemTypeEnum.Drone, 50);
+                    items[i] = new ItemConfigElement(ItemTypeEnum.Drone, 50, items[i].ItemId);
             }
         }
         CreateGameplayPrefabDatabases();

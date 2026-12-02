@@ -20,19 +20,14 @@ public class BuildingDefinitionsTests : EcsWorldTestFixture
         Entity entity = query.GetSingletonEntity();
         Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
         var configs = _entityManager.GetBuffer<BuildingConfigElement>(entity, true);
-        using var runtimeQuery = _entityManager.CreateEntityQuery(typeof(BuildingRuntimeConfig));
-        Assert.AreEqual(entity, runtimeQuery.GetSingletonEntity());
-        var runtime = _entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity, true);
         var materials = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity, true);
         Assert.AreEqual(expected.Count, configs.Length);
-        Assert.AreEqual(expected.Count, runtime.Length);
         Assert.AreEqual(costs.Count, materials.Length);
         for (int i = 0; i < configs.Length; i++)
         {
             var actual = configs[i];
             Assert.AreEqual(110, actual.BuildingId / 100000);
             Assert.AreEqual(expected[i], actual);
-            Assert.AreEqual(new BuildingRuntimeConfigElement(actual.BuildingId, actual.Mining.Speed + actual.Crafting.Speed + actual.Research.Speed + actual.BeltTransport.Speed, actual.ItemStorage.Slots), runtime[i]);
         }
         for (int i = 0; i < materials.Length; i++)
         {
@@ -41,14 +36,13 @@ public class BuildingDefinitionsTests : EcsWorldTestFixture
 
         initialization.Update();
         Assert.AreEqual(entity, query.GetSingletonEntity());
-        Assert.AreEqual(entity, runtimeQuery.GetSingletonEntity());
     }
 
     [TestCase("duplicateId", "duplicate buildingId")]
     [TestCase("fractionalQuantity", "quantity")]
     [TestCase("unknownMaterialBuilding", "unknown buildingId")]
     [TestCase("unknownMaterialItem", "Unknown itemId")]
-    [TestCase("mixedMaterialFormats", "separate buildingConstructionMaterials")]
+    [TestCase("mixedMaterialFormats", "materials")]
     [TestCase("missingMaterialFile", "Missing BuildingConstructionMaterials JSON")]
     [TestCase("missingMaterialRows", "buildingConstructionMaterials")]
     [TestCase("missingDefinitionRows", "Missing buildingDefinitions array")]

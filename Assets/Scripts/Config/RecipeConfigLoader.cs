@@ -20,9 +20,8 @@ namespace PlanetMiner.Config
     {
         public int id;
         public int outputItemId;
-        public string outputItemType;
         public int outputAmount = 1;
-        public float craftTime = 1.0f;
+        public float craftTime;
         public List<string> conditions = new List<string>();
         public List<RecipeIngredientJsonEntry> ingredients = new List<RecipeIngredientJsonEntry>();
         public List<RecipeOutputJsonEntry> byproducts = new List<RecipeOutputJsonEntry>();
@@ -37,22 +36,20 @@ namespace PlanetMiner.Config
         public double amount;
     }
 
-    /// <summary>품목 문자열과 재료 요구량의 파싱 입력. long으로 읽은 뒤 런타임 int 범위를 검증한다.</summary>
+    /// <summary>품목 ID와 재료 요구량의 파싱 입력. long으로 읽은 뒤 런타임 int 범위를 검증한다.</summary>
     [Serializable]
     public class RecipeIngredientJsonEntry
     {
         public int itemId;
-        public string itemType;
-        public long amount = 1;
+        public long amount;
     }
 
-    /// <summary>품목 문자열과 부산물 수량의 파싱 입력. 생산 결과/실물 생성 요청과 구분한다.</summary>
+    /// <summary>품목 ID와 부산물 수량의 파싱 입력. 생산 결과/실물 생성 요청과 구분한다.</summary>
     [Serializable]
     public class RecipeOutputJsonEntry
     {
         public int itemId;
-        public string itemType;
-        public int amount = 1;
+        public int amount;
     }
 
     /// <summary>
@@ -69,7 +66,7 @@ namespace PlanetMiner.Config
     /// <summary>
     /// 역할·목적: Resources 레시피 JSON을 해석해 재료/출력 범위를 만들고 World 소유 버퍼에 한 번 게시한다.
     /// conditions는 현재 DTO 입력 필드만 있으며 비트 변환은 연결하지 않고 ConditionFlags=0으로 게시한다.
-    /// 입력·출력: 기본 Resources는 품목 ID를 사용한다. 직접 JSON과 별도 Resources에서는 정식 품목명도 읽는다. 전체 초기화는 필수 레시피를 검사한다.
+    /// 입력·출력: Resources 및 직접 JSON 입력은 등록된 품목 ID를 사용한다. 전체 초기화는 필수 레시피를 검사한다.
     /// 이용: RecipeInitSystem(Initialization)과 설정 테스트가 호출한다. 런타임 Reader는 RecipeRegistry와 ECS 버퍼를 사용한다.
     /// 수명·실패: 기존 레지스트리는 교체하지 않는다. 복사 중 실패하면 이번에 만든 미완성 엔티티만 회수하고 예외를 전달한다.
     /// </summary>
@@ -85,17 +82,12 @@ namespace PlanetMiner.Config
                 throw new ArgumentException($"Recipe config asset was not found at Resources/{resourcePath}.", nameof(resourcePath));
             }
 
-            var config = ParseJson(textAsset.text, itemIds, string.Equals(resourcePath, DefaultResourcePath, StringComparison.OrdinalIgnoreCase));
+            var config = ParseJson(textAsset.text, itemIds);
             ValidateRequiredRecipes(config);
             return config;
         }
 
         public static RecipeConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
-        {
-            return ParseJson(json, itemIds, requireItemIds: false);
-        }
-
-        private static RecipeConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds, bool requireItemIds)
         {
             if (string.IsNullOrWhiteSpace(json))
             {
@@ -124,11 +116,11 @@ namespace PlanetMiner.Config
                 {
                     throw new ArgumentException("Recipe list contains a null entry.", nameof(json));
                 }
-                bool hasPrimaryItem = entry.outputItemId != 0 || !string.IsNullOrEmpty(entry.outputItemType);
+                bool hasPrimaryItem = entry.outputItemId != 0;
                 var recipe = new RecipeConfigElement
                 {
                     Id = entry.id,
-                    CraftTime = entry.craftTime > 0 ? entry.craftTime : 1.0f,
+                    CraftTime = entry.craftTime,
                     ConditionFlags = 0,
                     IngredientStart = config.Ingredients.Count,
                     IngredientCount = entry.ingredients != null ? entry.ingredients.Count : 0,
@@ -146,21 +138,21 @@ namespace PlanetMiner.Config
                         {
                             throw new ArgumentException($"Recipe {entry.id} contains a null ingredient.", nameof(json));
                         }
-                        ItemTypeEnum itemType = ParseItemType(ingredient.itemId, ingredient.itemType, entry.id, "ingredient", itemIds, requireItemIds);
+                        ItemTypeEnum itemType = ItemConfigInitSystem.ResolveItemId(ingredient.itemId, itemIds);
                         if (ingredient.amount < int.MinValue || ingredient.amount > int.MaxValue)
                         {
                             throw new ArgumentException($"Recipe {entry.id} ingredient '{itemType}' amount {ingredient.amount} is outside the Int32 range.", nameof(json));
                         }
 
-                        config.Ingredients.Add(new RecipeIngredientElement(itemType, ingredient.amount > 0 ? (int)ingredient.amount : 1));
+                        config.Ingredients.Add(new RecipeIngredientElement(itemType, (int)ingredient.amount));
                     }
                 }
 
                 // 각 레시피의 출력 슬롯 0은 주생산품이며, 이후 슬롯은 JSON 순서의 부산물이다.
                 if (hasPrimaryItem || recipe.FluidOutputs.Length == 0)
                 {
-                    ItemTypeEnum primaryType = ParseItemType(entry.outputItemId, entry.outputItemType, entry.id, "primary output", itemIds, requireItemIds);
-                    config.Outputs.Add(new RecipeOutputElement(primaryType, entry.outputAmount > 0 ? entry.outputAmount : 1));
+                    ItemTypeEnum primaryType = ItemConfigInitSystem.ResolveItemId(entry.outputItemId, itemIds);
+                    config.Outputs.Add(new RecipeOutputElement(primaryType, entry.outputAmount));
                 }
                 else if (recipe.OutputCount != 0)
                 {
@@ -174,8 +166,8 @@ namespace PlanetMiner.Config
                         {
                             throw new ArgumentException($"Recipe {entry.id} contains a null byproduct.", nameof(json));
                         }
-                        ItemTypeEnum itemType = ParseItemType(output.itemId, output.itemType, entry.id, "byproduct", itemIds, requireItemIds);
-                        config.Outputs.Add(new RecipeOutputElement(itemType, output.amount > 0 ? output.amount : 1, true));
+                        ItemTypeEnum itemType = ItemConfigInitSystem.ResolveItemId(output.itemId, itemIds);
+                        config.Outputs.Add(new RecipeOutputElement(itemType, output.amount, true));
                     }
                 }
 
@@ -208,33 +200,6 @@ namespace PlanetMiner.Config
             return amounts;
         }
 
-        private static ItemTypeEnum ParseItemType(int itemId, string value, int recipeId, string role,
-            IReadOnlyDictionary<int, ItemTypeEnum> itemIds, bool requireItemIds)
-        {
-            if (itemId != 0)
-            {
-                return ItemConfigInitSystem.ResolveItemId(itemId, itemIds);
-            }
-            if (requireItemIds)
-            {
-                throw new ArgumentException($"Recipe {recipeId} is missing the {role} item ID.", "json");
-            }
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                throw new ArgumentException($"Recipe {recipeId} has an empty {role} item name.", "json");
-            }
-            if (!Enum.TryParse(value, true, out ItemTypeEnum itemType) ||
-                !Enum.IsDefined(typeof(ItemTypeEnum), itemType) ||
-                !string.Equals(value.Trim(), itemType.ToString(), StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArgumentException($"Recipe {recipeId} has an unknown {role} item name '{value}'.", "json");
-            }
-
-            ValidateItemType(itemType, $"Recipe {recipeId} {role}");
-            return itemType;
-        }
-
-        /// <summary>전체 제품 초기화에서 사용하는 필수 목록이다. 잠긴 레시피도 데이터 자체는 시작 시 존재해야 한다.</summary>
         public static void ValidateRequiredRecipes(RecipeConfigData config)
         {
             if (config == null)
@@ -252,23 +217,7 @@ namespace PlanetMiner.Config
         private static void ValidateRequiredRecipeIds(HashSet<int> ids)
         {
             var missing = new List<int>();
-            int firstId = 1;
-            bool hasLegacyRequiredIds = true;
-            for (int id = 1; id <= 5; id++)
-            {
-                hasLegacyRequiredIds &= ids.Contains(id);
-            }
-            if (!hasLegacyRequiredIds)
-            {
-                foreach (int id in ids)
-                {
-                    if (id / 100000 == 130)
-                    {
-                        firstId = 13000001;
-                        break;
-                    }
-                }
-            }
+            const int firstId = 13000001;
             for (int id = firstId; id < firstId + 5; id++)
             {
                 if (!ids.Contains(id))
@@ -286,15 +235,15 @@ namespace PlanetMiner.Config
         public static RecipeConfigData CreateDefaultConfig()
         {
             var config = new RecipeConfigData();
-            AddDefaultRecipe(config, 1, 1.0f, ItemTypeEnum.Iron,
+            AddDefaultRecipe(config, 13000001, 1.0f, ItemTypeEnum.Iron,
                 new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, 1));
-            AddDefaultRecipe(config, 2, 1.0f, ItemTypeEnum.Copper,
+            AddDefaultRecipe(config, 13000002, 1.0f, ItemTypeEnum.Copper,
                 new RecipeIngredientElement(ItemTypeEnum.Copper_Ore, 1));
-            AddDefaultRecipe(config, 3, 1.5f, ItemTypeEnum.Iron_Stick,
+            AddDefaultRecipe(config, 13000003, 1.5f, ItemTypeEnum.Iron_Stick,
                 new RecipeIngredientElement(ItemTypeEnum.Iron, 2));
-            AddDefaultRecipe(config, 4, 1.5f, ItemTypeEnum.Copper_Stick,
+            AddDefaultRecipe(config, 13000004, 1.5f, ItemTypeEnum.Copper_Stick,
                 new RecipeIngredientElement(ItemTypeEnum.Copper, 2));
-            AddDefaultRecipe(config, 5, 4.0f, ItemTypeEnum.Drone,
+            AddDefaultRecipe(config, 13000005, 4.0f, ItemTypeEnum.Drone,
                 new RecipeIngredientElement(ItemTypeEnum.Iron_Stick, 2),
                 new RecipeIngredientElement(ItemTypeEnum.Copper_Stick, 2));
             return config;
@@ -401,6 +350,10 @@ namespace PlanetMiner.Config
             foreach (var recipe in config.Recipes)
             {
                 ValidateRecipeId(recipe.Id, recipeIds);
+                if (!math.isfinite(recipe.CraftTime) || recipe.CraftTime <= 0f)
+                {
+                    throw new ArgumentException($"Recipe {recipe.Id} requires a finite positive craftTime.", nameof(config));
+                }
                 ValidateRecipeRange(recipe, config.Ingredients.Count, config.Outputs.Count);
                 ValidateFluidAmounts(recipe.Id, recipe.FluidIngredients);
                 ValidateFluidAmounts(recipe.Id, recipe.FluidOutputs);
@@ -424,10 +377,15 @@ namespace PlanetMiner.Config
                 }
             }
 
-            // 참조 범위 밖의 행도 같은 버퍼로 복사하므로 모든 행의 품목을 검증한다.
+            // 참조 범위 밖의 행도 같은 버퍼로 복사하므로 모든 행의 품목과 수량을 검증한다.
             for (int i = 0; i < config.Ingredients.Count; i++)
             {
-                ValidateItemType(config.Ingredients[i].ItemType, $"Ingredient at index {i}");
+                var ingredient = config.Ingredients[i];
+                ValidateItemType(ingredient.ItemType, $"Ingredient at index {i}");
+                if (ingredient.Amount <= 0)
+                {
+                    throw new ArgumentException($"Ingredient at index {i} requires a positive amount.", nameof(config));
+                }
             }
             for (int outputIndex = 0; outputIndex < config.Outputs.Count; outputIndex++)
             {

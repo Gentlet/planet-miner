@@ -103,7 +103,7 @@ public partial class ItemConfigInitSystem : SystemBase
                 jsonText = asset.text;
             }
 
-            var items = ParseItems(jsonText, requireItemIds: useDefaultResource);
+            var items = ParseItems(jsonText);
             Entity registryEntity = entityManager.CreateEntity(typeof(ItemRegistry), typeof(ItemConfigElement));
             try
             {
@@ -171,7 +171,7 @@ public partial class ItemConfigInitSystem : SystemBase
         return itemType;
     }
 
-    private static List<ItemConfigElement> ParseItems(string jsonText, bool requireItemIds)
+    private static List<ItemConfigElement> ParseItems(string jsonText)
     {
         var itemIds = new HashSet<int>();
         if (string.IsNullOrWhiteSpace(jsonText))
@@ -210,16 +210,13 @@ public partial class ItemConfigInitSystem : SystemBase
                 throw new ArgumentException("None is not a configurable item.", nameof(jsonText));
             }
             ValidateMaxStack(parsedType, item.MaxStack);
-            if (requireItemIds || item.ItemId != 0)
+            if (!ConfigIdUtility.IsInCategory(item.ItemId, ConfigIdUtility.ItemCategory))
             {
-                if (!ConfigIdUtility.IsInCategory(item.ItemId, ConfigIdUtility.ItemCategory))
-                {
-                    throw new ArgumentException($"Item '{parsedType}' requires an ItemId in category 120.", nameof(jsonText));
-                }
-                if (!itemIds.Add(item.ItemId))
-                {
-                    throw new ArgumentException($"Duplicate ItemId {item.ItemId}.", nameof(jsonText));
-                }
+                throw new ArgumentException($"Item '{parsedType}' requires an ItemId in category 120.", nameof(jsonText));
+            }
+            if (!itemIds.Add(item.ItemId))
+            {
+                throw new ArgumentException($"Duplicate ItemId {item.ItemId}.", nameof(jsonText));
             }
             if (!itemsByType.TryAdd(parsedType, new ItemConfigElement(parsedType, item.MaxStack, item.ItemId)))
             {
@@ -231,7 +228,7 @@ public partial class ItemConfigInitSystem : SystemBase
         var items = new List<ItemConfigElement>(count);
         var missingItems = new List<string>();
         // None은 설정 항목이 아니다. 품목 번호와 버퍼 인덱스의 기존 대응을 위해 0번만 비워 둔다.
-        items.Add(new ItemConfigElement(ItemTypeEnum.None, 0));
+        items.Add(new ItemConfigElement(ItemTypeEnum.None, 0, 0));
         for (int i = 1; i < count; i++)
         {
             var itemType = (ItemTypeEnum)i;
@@ -281,7 +278,7 @@ public partial class ItemConfigInitSystem : SystemBase
                 }
                 continue;
             }
-            if (item.ItemId != 0 && (!ConfigIdUtility.IsInCategory(item.ItemId, ConfigIdUtility.ItemCategory) || !itemIds.Add(item.ItemId)))
+            if (!ConfigIdUtility.IsInCategory(item.ItemId, ConfigIdUtility.ItemCategory) || !itemIds.Add(item.ItemId))
             {
                 throw new ArgumentException($"The pre-registered ItemRegistry has an invalid or duplicate ItemId {item.ItemId}.");
             }

@@ -125,33 +125,26 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
     {
         var entity = _entityManager.CreateEntity(
             typeof(BuildingConfig),
-            typeof(BuildingRuntimeConfig),
             typeof(BuildingConfigElement),
-            typeof(BuildingRuntimeConfigElement),
             typeof(BuildingConstructionMaterialElement));
 
         var configBuffer = _entityManager.GetBuffer<BuildingConfigElement>(entity);
-        var runtimeBuffer = _entityManager.GetBuffer<BuildingRuntimeConfigElement>(entity);
         var matBuffer = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity);
 
         // Belt: 1x1, 속도 2.0, 자재 Iron 1개
         configBuffer.Add(TestEntityFactory.BuildingDefinition(TestBuildingIds.Belt, "Belt", 2.0f, 0, true, default, new int2(1, 1)));
-        runtimeBuffer.Add(new BuildingRuntimeConfigElement(TestBuildingIds.Belt, 2.0f, 0));
         matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Belt, ItemTypeEnum.Iron, 1));
 
         // Miner: 2x2, 채굴속도 2.0, 자재 Iron 2개
         configBuffer.Add(TestEntityFactory.BuildingDefinition(TestBuildingIds.Miner, "Miner", 2.0f, 0, true, default, new int2(2, 2)));
-        runtimeBuffer.Add(new BuildingRuntimeConfigElement(TestBuildingIds.Miner, 2.0f, 0));
         matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Miner, ItemTypeEnum.Iron, 2));
 
         // Storage: 1x1, 슬롯 4, 자재 Iron 3개
         configBuffer.Add(TestEntityFactory.BuildingDefinition(TestBuildingIds.Storage, "Storage", 0.0f, 4, true, default, new int2(1, 1)));
-        runtimeBuffer.Add(new BuildingRuntimeConfigElement(TestBuildingIds.Storage, 0.0f, 4));
         matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemTypeEnum.Iron, 3));
 
         // Crafter: 2x2, 속도 2.0, 자재 Iron 4개
         configBuffer.Add(TestEntityFactory.BuildingDefinition(TestBuildingIds.Crafter, "Crafter", 2.0f, 0, true, default, new int2(2, 2)));
-        runtimeBuffer.Add(new BuildingRuntimeConfigElement(TestBuildingIds.Crafter, 2.0f, 0));
         matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Crafter, ItemTypeEnum.Iron, 4));
     }
 
@@ -493,9 +486,8 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         siteQuery.Dispose();
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void StorageByBuildingId_UsesSelectedUnlockCostSizePrefabCapacityAndRefund(bool separateMaterials)
+    [Test]
+    public void StorageByBuildingId_UsesSelectedUnlockCostSizePrefabCapacityAndRefund()
     {
         // 표시 이름이 같은 창고 두 개의 해금, 크기, 비용과 용량을 건물 ID로 구분한다.
         const int alternateStorageId = 11000517;
@@ -503,21 +495,6 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         var rows = (JArray)json["buildingDefinitions"];
         var materialTable = JObject.Parse(Resources.Load<TextAsset>(BuildingConfigLoader.DefaultMaterialsResourcePath).text);
         var materials = (JArray)materialTable["buildingConstructionMaterials"];
-        if (!separateMaterials)
-        {
-            foreach (JObject row in rows)
-            {
-                var nestedMaterials = new JArray();
-                foreach (JObject material in materials)
-                {
-                    if (row.Value<int>("buildingId") == material.Value<int>("buildingId"))
-                    {
-                        nestedMaterials.Add(new JObject { ["itemId"] = material["itemId"], ["quantity"] = material["quantity"] });
-                    }
-                }
-                row["materials"] = nestedMaterials;
-            }
-        }
         JObject storageDefinition = null;
         foreach (JObject row in rows)
             if (row["buildingId"].Value<int>() == TestBuildingIds.Storage) storageDefinition = (JObject)row.DeepClone();
@@ -529,20 +506,9 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         storageDefinition["buildingId"] = alternateStorageId;
         var storageMaterial = new JObject { ["itemId"] = 12000006, ["quantity"] = 3 };
         rows.Add(storageDefinition);
-        if (separateMaterials)
-        {
-            storageMaterial["buildingId"] = alternateStorageId;
-            materials.Add(storageMaterial);
-        }
-        else
-        {
-            storageDefinition["materials"] = new JArray(storageMaterial);
-        }
-        string buildingJson = json.ToString();
-        bool parsed = separateMaterials
-            ? BuildingConfigLoader.TryParseJson(buildingJson, materialTable.ToString(), out var configs, out var costs, itemIds: RegisteredItemIds())
-            : BuildingConfigLoader.TryParseJson(buildingJson, out configs, out costs, itemIds: RegisteredItemIds());
-        Assert.IsTrue(parsed);
+        storageMaterial["buildingId"] = alternateStorageId;
+        materials.Add(storageMaterial);
+        Assert.IsTrue(BuildingConfigLoader.TryParseJson(json.ToString(), materialTable.ToString(), out var configs, out var costs, itemIds: RegisteredItemIds()));
         using (var oldConfig = _entityManager.CreateEntityQuery(typeof(BuildingConfig)))
             _entityManager.DestroyEntity(oldConfig.GetSingletonEntity());
         Entity configEntity = BuildingConfigLoader.PublishConfig(_entityManager, configs, costs);

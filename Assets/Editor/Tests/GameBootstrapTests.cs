@@ -319,12 +319,12 @@ public class GameBootstrapTests : EcsWorldTestFixture
         {
             int drones = 5 * ItemMaxStack(ItemTypeEnum.Drone) + 1;
             SetDefinitions(
-                $"{{\"items\":[{{\"itemType\":\"Drone\",\"quantity\":{drones}}}," +
-                "{\"itemType\":\"Iron\",\"quantity\":1}]}");
+                $"{{\"items\":[{{\"itemId\":12000009,\"quantity\":{drones}}}," +
+                "{\"itemId\":12000005,\"quantity\":1}]}");
         }
         else
         {
-            SetDefinitions($"{{\"items\":[{{\"itemType\":\"Iron\",\"quantity\":{generalIronCapacity + 1}}}]}}");
+            SetDefinitions($"{{\"items\":[{{\"itemId\":12000005,\"quantity\":{generalIronCapacity + 1}}}]}}");
         }
         _initialization.Update();
         ExpectApplyFailure();
@@ -341,7 +341,7 @@ public class GameBootstrapTests : EcsWorldTestFixture
     public void DroneStorage_FillsDedicatedSlotsAndLeavesGeneralSpaceForOtherItems()
     {
         int drones = 5 * ItemMaxStack(ItemTypeEnum.Drone);
-        SetDefinitions($"{{\"items\":[{{\"itemType\":\"Drone\",\"quantity\":{drones}}},{{\"itemType\":\"Iron\",\"quantity\":1}}]}}");
+        SetDefinitions($"{{\"items\":[{{\"itemId\":12000009,\"quantity\":{drones}}},{{\"itemId\":12000005,\"quantity\":1}}]}}");
         _initialization.Update();
         _rig.Tick();
         Entity main = MainFacility();

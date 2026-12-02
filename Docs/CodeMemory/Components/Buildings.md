@@ -83,7 +83,7 @@
 
 - **종류·부착 대상·목적:** 필드 없는 일반 `IComponentData`. 건물 인스턴스가 아니라 건물 통합 설정 엔티티를 식별하는 싱글톤 태그다.
 - **생성:** `BuildingConfigInitSystem`은 첫 Initialization 업데이트에서 같은 World의 `ItemRegistry` 게시 뒤 실행한다. Resources의 BuildingDefinitions/BuildingConstructionMaterials JSON을 건물 ID로 연결하고 등록된 품목 ID를 기존 품목 인덱스로 해석한 뒤 `BuildingConfigLoader.PublishValidatedConfig`로 즉시 게시한다. 로드/해석/참조 실패는 설정 미게시·로그·즉시 SimulationFatalError로 처리한다. 사전 등록도 필수 버퍼, 건물 정의와 시작 시설 계약을 확인한다. 같은 파일의 `BuildingConfigLoadSystem`은 태그를 기다린 뒤 비활성화한다.
-- **결합:** 한 엔티티에 `BuildingConfigElement`, `BuildingConstructionMaterialElement`, 호환 태그 `BuildingRuntimeConfig`와 `BuildingRuntimeConfigElement`가 함께 붙는다. `PublishConfig` 자체는 기존 싱글톤 중복 검사를 하지 않으며, 자동 초기화 진입점이 기존 태그를 검사한다.
+- **결합:** 한 엔티티에 `BuildingConfigElement`와 `BuildingConstructionMaterialElement`가 함께 붙는다. `PublishConfig` 자체는 기존 싱글톤 중복 검사를 하지 않으며, 자동 초기화 진입점이 기존 태그를 검사한다.
 - **읽기:** Command 배치는 이 엔티티에서 해금·자재 버퍼를 얻는다. StateApply의 건물 직접 생성/철거와 공사 완료는 태그와 설정 버퍼를 가진 싱글톤 엔티티를 얻어 스펙·환급 자재를 조회한다.
 - **수명·처리 경계:** ECB 없이 초기 게시하고 World 종료까지 보존한다. GameSimulationGroup은 이 태그와 스펙/자재 버퍼를 포함한 필수 설정의 준비를 검사한다. 배치·직접 생성·완공은 무설정 fallback을 사용하지 않는다. 공통 Spawn은 대상 종류 설정 누락도 거부하고 호출자의 ECB에 Fatal을 기록한다. 완공은 생성 거부 시 현장·자재를 보존한다. 직접 게시와 사전 등록은 BootstrapOnly 정의 하나를 요구한다. 격리 테스트는 필요한 설정 버퍼를 직접 구성한다.
 - **근거:** [정의](../../../Assets/Scripts/Components/Buildings/BuildingConfigComponents.cs), [초기화 두 시스템](../../../Assets/Scripts/Systems/Initialization/BuildingConfigLoadSystem.cs), [게시 함수](../../../Assets/Scripts/Config/BuildingConfigLoader.cs), [배치](../../../Assets/Scripts/Systems/Command/BuildingPlacementCommandSystem.cs), [건물 수명주기](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingLifecycleApplySystem.cs).
@@ -91,7 +91,7 @@
 ## BuildingConfigElement
 
 - **종류·부착 대상·목적:** `IBufferElementData`. 통합 설정 엔티티에 정의의 BuildingId, Tier, DisplayName, 해금/연구 상태, 방향 적용 전 Footprint와 기능별 설정를 보관한다.
-- **생성:** 외부 TableBuilder가 생성한 JSON을 `BuildingConfigLoader`가 해석하여 `PublishValidatedConfig`에서 버퍼에 복사한다. 초기 게시 시 호환 런타임 버퍼에도 Speed/StorageCapacity를 복사한다. 외부 빌더는 크기에 명시적 양수 두 축을 요구한다. 직접 ECS 게시와 사전 등록도 비양수 크기를 거절한다. 생성자도 int2.zero를 1×1로 보충하지 않는다. 제품 Init 실패는 기존 Fatal 정책이다.
+- **생성:** 외부 TableBuilder가 생성한 JSON을 `BuildingConfigLoader`가 해석하여 `PublishValidatedConfig`에서 버퍼에 복사한다. 외부 빌더는 크기에 명시적 양수 두 축을 요구한다. 직접 ECS 게시와 사전 등록도 비양수 크기를 거절한다. 생성자도 int2.zero를 1×1로 보충하지 않는다. 제품 Init 실패는 기존 Fatal 정책이다.
 - **읽기:** Command의 배치 검증은 Footprint와 IsUnlocked를 같은 스냅샷에서 조회한다. StateApply의 공통 건물 생성은 선언된 기능과 Footprint를 읽어 필요한 컴포넌트를 초기화한다. 연구 작업 준비는 설치된 건물의 BuildingId로 연구 속도를 조회한다.
 - **쓰기·현재 연결:** `RequiredResearch`는 정수 연구 ID이며 0은 필요 연구 없음이다. 연구 초기화는 완료 원본과 검증된 보상의 BuildingId가 지정한 행을 해금하고 ResearchProgressApplySystem은 완료 전환의 IsUnlocked를 EndBuilding에 기록한다. 공개 `BuildingConfigLookupUtility.SetBuildingUnlocked`도 지정한 BuildingId의 플래그를 변경할 수 있으나 제품 소스에 이 API 호출자는 없다.
 - **조회·수명 경계:** 배치와 현장 완공은 BuildingId로 조회한다. 배치에서 0 또는 미등록 ID는 UnknownBuildingId이며 공통 Spawn의 설정 누락은 Fatal과 Null이다. 다른 티어/기본 스펙으로 보충하지 않는다. 버퍼는 소비·Clear되지 않고 설정 엔티티와 함께 유지된다.
@@ -99,7 +99,7 @@
 
 Task 9.2는 DroneStation.RangeInChunks를 주 시설·정거장의 종류·티어별 범위 원본으로 추가했다. JSON의 features.droneStation.rangeInChunks를 로드하며 음수는 0으로 사용한다. DroneStationNetworkDecisionSystem과 DroneStationSpatialSyncSystem이 원본 위치·방향·footprint와 함께 읽는다. [정거장 명세](../../Specifications/DroneStationNetwork.md)를 따른다.
 
-Task 9.3의 DroneStation.DroneSlots는 종류/티어별 드론 전용 슬롯 원본이다. 현재 주 시설/정거장은 명시적 5칸이며 다른 종류는 0이다. 일반, 드론 전용, 연료 구간의 합계가 MaxStorageSlots 이하여야 한다. 공통 생성은 Storage.SlotCount에 합계, DroneStationStorage에 전용 수, FuelStorageSlots에 연료 구간을 부착한다. 호환 BuildingRuntimeConfigElement의 StorageCapacity는 기존 일반 설정값을 유지한다. [Identity/보관 명세](../../Specifications/DroneIdentityAndStationStorage.md)를 따른다.
+Task 9.3의 DroneStation.DroneSlots는 종류/티어별 드론 전용 슬롯 원본이다. 현재 주 시설/정거장은 명시적 5칸이며 다른 종류는 0이다. 일반, 드론 전용, 연료 구간의 합계가 MaxStorageSlots 이하여야 한다. 공통 생성은 Storage.SlotCount에 합계, DroneStationStorage에 전용 수, FuelStorageSlots에 연료 구간을 부착한다. [Identity/보관 명세](../../Specifications/DroneIdentityAndStationStorage.md)를 따른다.
 
 ## BuildingConstructionMaterialElement
 
@@ -109,22 +109,6 @@ Task 9.3의 DroneStation.DroneSlots는 종류/티어별 드론 전용 슬롯 원
 - **철거에서 읽기:** StateApply의 `DemolishBuildingApplyJob`은 철거 대상 BuildingId와 일치하는 행만 조회하고 Quantity만큼 신규 월드 아이템을 환급 생성한다. 기존 Stored/Product 실물 반환과 별도의 처리다. 환급 프리팹이 없으면 해당 환급 생성은 생략하고 중단 오류를 기록하며 철거 명령 자체는 계속 기록한다.
 - **수명·결합:** 설정 버퍼를 소비하거나 차감하지 않는다. 현장의 요구량은 배치 때 복사된 상태이고 철거 환급은 철거 시점 설정을 조회한다. 설정 엔티티/World 수명 동안 유지되며, 품목별 프리팹 DB와 결합해 환급 실물을 만든다.
 - **근거:** [정의](../../../Assets/Scripts/Components/Buildings/BuildingConfigComponents.cs), [게시](../../../Assets/Scripts/Config/BuildingConfigLoader.cs), [요구량 복사](../../../Assets/Scripts/Common/BuildingConfigLookupUtility.cs), [배치](../../../Assets/Scripts/Systems/Command/BuildingPlacementCommandSystem.cs), [철거 환급](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingLifecycleApplySystem.cs).
-
-## BuildingRuntimeConfig
-
-- **종류·부착 대상·목적:** 필드 없는 일반 `IComponentData`. 통합 설정 엔티티에 함께 붙는 호환용 런타임 설정 식별 태그다.
-- **생성:** `BuildingConfigLoader.PublishValidatedConfig`가 BuildingConfig 및 세 버퍼와 같은 엔티티에 직접 생성한다. 별도 런타임 설정 엔티티를 자동으로 만들지 않는다.
-- **현재 처리:** `Assets/Scripts`의 현재 시스템은 이 태그를 쿼리해서 스펙을 소비하지 않는다. 건물 생성은 `BuildingConfig + BuildingConfigElement`를 조회한다. 따라서 생성되는 호환 데이터이지만 현재 게임 시스템의 스펙 조회 진입점은 아니다.
-- **쓰기·수명:** 초기 부착 이후 값을 쓸 필드가 없고 제거·재생성·Clear 과정도 없다. 일반 설정 엔티티와 World 수명을 따른다.
-- **결합·근거:** `BuildingRuntimeConfigElement`가 같은 엔티티에 있어야 호환 버퍼를 읽을 수 있다. [정의](../../../Assets/Scripts/Components/Buildings/BuildingRuntimeConfigComponents.cs), [게시 경로](../../../Assets/Scripts/Config/BuildingConfigLoader.cs), [실제 생성 소비자의 쿼리](../../../Assets/Scripts/Systems/Buildings/StateApply/BuildingLifecycleApplySystem.cs).
-
-## BuildingRuntimeConfigElement
-
-- **종류·부착 대상·목적:** `IBufferElementData`, `InternalBufferCapacity(8)`. 통합 설정 엔티티에서 BuildingId별 Speed/StorageCapacity의 호환 표현을 보관한다. 용량 8은 전체 행 개수 상한이 아니다.
-- **생성:** 통합 설정을 게시할 때 `BuildingConfigElement`마다 BuildingId/Speed/StorageCapacity를 복사하여 버퍼에 추가한다. Footprint·해금·건축 비용 필드는 포함하지 않는다.
-- **현재 읽기:** 현재 `Assets/Scripts` 시스템에는 이 버퍼를 읽는 소비 경로가 없다. 설정 테스트는 게시된 호환 버퍼를 직접 조회한다.
-- **쓰기·동기화:** 초기 복사 이후 두 설정 버퍼를 계속 동기화하는 시스템은 없다. 현재 공통 건물 생성의 원본은 BuildingConfigElement다.
-- **수명·근거:** 일회성 결과 버퍼가 아니므로 Clear·소비되지 않고 설정 엔티티/World 수명을 따른다. [정의](../../../Assets/Scripts/Components/Buildings/BuildingRuntimeConfigComponents.cs), [복사 게시](../../../Assets/Scripts/Config/BuildingConfigLoader.cs), [설정 테스트 소스](../../../Assets/Editor/Tests/Phase3BuildingRuntimeConfigTests.cs).
 
 ## SpawnBuildingRequest
 

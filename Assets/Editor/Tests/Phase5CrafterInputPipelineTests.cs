@@ -202,8 +202,8 @@ public class Phase5CrafterInputPipelineTests : EcsWorldTestFixture
     {
         int maxStack = GetMaxStack(ItemTypeEnum.Iron_Ore);
         _recipes = RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.ParseJson(
-            "{\"recipes\":[{\"id\":99,\"outputItemType\":\"Iron\",\"craftTime\":1," +
-            "\"ingredients\":[{\"itemType\":\"Iron_Ore\",\"amount\":" + (maxStack + 1) + "}]}]}"));
+            "{\"recipes\":[{\"id\":99,\"outputItemId\":12000005,\"craftTime\":1," +
+            "\"ingredients\":[{\"itemId\":12000001,\"amount\":" + (maxStack + 1) + "}]}]}", RegisteredItemIds()));
         Entities.AllowAllConfiguredRecipes();
 
         Entity crafter = SpawnCrafter();
@@ -291,8 +291,8 @@ public class Phase5CrafterInputPipelineTests : EcsWorldTestFixture
         // Publish the invalid-slot fixture alongside the normal recipes before gameplay starts.
         var config = RecipeConfigLoader.LoadFromResources(itemIds: RegisteredItemIds());
         var invalidConfig = RecipeConfigLoader.ParseJson(
-            "{\"recipes\":[{\"id\":99,\"outputItemType\":\"Iron\",\"craftTime\":1," +
-            "\"ingredients\":[{\"itemType\":\"Iron_Ore\",\"amount\":100000}]}]}");
+            "{\"recipes\":[{\"id\":99,\"outputItemId\":12000005,\"craftTime\":1," +
+            "\"ingredients\":[{\"itemId\":12000001,\"amount\":100000}]}]}", RegisteredItemIds());
         var invalidRecipe = invalidConfig.Recipes[0];
         invalidRecipe.IngredientStart += config.Ingredients.Count;
         invalidRecipe.OutputStart += config.Outputs.Count;
