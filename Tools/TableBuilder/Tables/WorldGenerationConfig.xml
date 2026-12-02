@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='utf-8'?>
+<WorldGenerationConfig worldSeed="1" initialChunkSize="3" startingWaterSourceCount="2">
+  <Resources>
+    <Resource weight="0.35" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="100" maxAmount="300" itemId="12000001" />
+    <Resource weight="0.3" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="100" maxAmount="300" itemId="12000002" />
+    <Resource weight="0.25" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="120" maxAmount="350" itemId="12000003" />
+    <Resource weight="0.3" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="80" maxAmount="250" itemId="12000004" />
+  </Resources>
+  <Floor biomeRegionSizeInChunks="3" transitionWidthInChunks="2" boundaryNoiseScaleInCells="24.0" boundaryNoiseAmplitudeInCells="6.0" nearBiomePreferenceExponent="0.5">
+    <TransitionFloorVariants>
+      <Variant spriteResourcePath="Sprites/Floor/GroundTransition01" weight="1.0" />
+      <Variant spriteResourcePath="Sprites/Floor/GroundTransition02" weight="1.0" />
+      <Variant spriteResourcePath="Sprites/Floor/GroundTransition03" weight="1.0" />
+    </TransitionFloorVariants>
+    <Biomes>
+      <Biome selectionWeight="1.0" name="Grass" biomeId="15000001">
+        <FloorVariants>
+          <Variant spriteResourcePath="Sprites/Floor/GroundGrass" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundGrass02" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundGrass03" weight="1.0" />
+        </FloorVariants>
+      </Biome>
+      <Biome selectionWeight="1.0" name="Sand" biomeId="15000002">
+        <FloorVariants>
+          <Variant spriteResourcePath="Sprites/Floor/GroundDirt" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundDirt02" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundDirt03" weight="1.0" />
+        </FloorVariants>
+      </Biome>
+      <Biome selectionWeight="1.0" name="RedDirt" biomeId="15000004">
+        <FloorVariants>
+          <Variant spriteResourcePath="Sprites/Floor/GroundTransition01" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundTransition02" weight="1.0" />
+          <Variant spriteResourcePath="Sprites/Floor/GroundTransition03" weight="1.0" />
+        </FloorVariants>
+      </Biome>
+    </Biomes>
+    <!-- 잔디 꼭짓점은 왼쪽 아래/오른쪽 아래/오른쪽 위/왼쪽 위부터 1/2/4/8이다. 혼합 조합 1~14 순으로 기록한다. -->
+    <CornerTiles grassBiomeId="15000001" dirtBiomeId="15000002">
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_01_outer" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_02_outer" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_03_straight" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_04_outer" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_05_diagonal" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_06_straight" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_07_inner" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_08_outer" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_09_straight" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_10_diagonal" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_11_inner" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_12_straight" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_13_inner" />
+      <Tile spriteResourcePath="Sprites/Floor/GrassDirt/GrassDirt_14_inner" />
+    </CornerTiles>
+  </Floor>
+</WorldGenerationConfig>

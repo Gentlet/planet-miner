@@ -1,0 +1,63 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ResearchConfig>
+  <InitiallyUnlockedRecipes>
+    <Recipe id="13000001" />
+    <Recipe id="13000002" />
+    <Recipe id="13000006" />
+    <Recipe id="13000007" />
+  </InitiallyUnlockedRecipes>
+  <Researches>
+    <Research displayName="물류 분배" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000001">
+      <Description>물류 흐름을 나누고 합치는 기초 설비를 해금합니다.</Description>
+      <Prerequisites />
+      <Ingredients>
+        <Ingredient amount="1" itemId="12000005" />
+        <Ingredient amount="1" itemId="12000006" />
+      </Ingredients>
+      <Rewards>
+        <BuildingUnlock buildingId="11000006" />
+        <BuildingUnlock buildingId="11000007" />
+      </Rewards>
+    </Research>
+    <Research displayName="소재 가공" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000002">
+      <Description>철봉과 구리봉 제작 기술을 해금합니다.</Description>
+      <Prerequisites />
+      <Ingredients>
+        <Ingredient amount="1" itemId="12000005" />
+        <Ingredient amount="1" itemId="12000006" />
+      </Ingredients>
+      <Rewards>
+        <RecipeUnlock recipeId="13000003" />
+        <RecipeUnlock recipeId="13000004" />
+      </Rewards>
+    </Research>
+    <Research displayName="석탄 발전" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000003">
+      <Description>석탄을 연료로 사용하는 발전 설비를 해금합니다.</Description>
+      <Prerequisites>
+        <Research id="14000002" />
+      </Prerequisites>
+      <Ingredients>
+        <Ingredient amount="1" itemId="12000007" />
+        <Ingredient amount="1" itemId="12000008" />
+      </Ingredients>
+      <Rewards>
+        <BuildingUnlock buildingId="11000008" />
+      </Rewards>
+    </Research>
+    <Research displayName="드론 물류" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000004">
+      <Description>드론 제작과 전용 정거장 운용 기술을 해금합니다.</Description>
+      <Prerequisites>
+        <Research id="14000001" />
+        <Research id="14000002" />
+      </Prerequisites>
+      <Ingredients>
+        <Ingredient amount="2" itemId="12000007" />
+        <Ingredient amount="2" itemId="12000008" />
+      </Ingredients>
+      <Rewards>
+        <BuildingUnlock buildingId="11000009" />
+        <RecipeUnlock recipeId="13000005" />
+      </Rewards>
+    </Research>
+  </Researches>
+</ResearchConfig>

@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="PositiveInt">
+    <xs:restriction base="xs:int"><xs:minInclusive value="1" /></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="NonnegativeInt">
+    <xs:restriction base="xs:int"><xs:minInclusive value="0" /></xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="SpeedFeature">
+    <xs:attribute name="speed" type="xs:float" use="required" />
+  </xs:complexType>
+  <xs:complexType name="BuildingFeatures">
+    <xs:all>
+      <xs:element name="BeltTransport" type="SpeedFeature" minOccurs="0" />
+      <xs:element name="Mining" type="SpeedFeature" minOccurs="0" />
+      <xs:element name="Crafting" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="speed" type="xs:float" use="required" />
+          <xs:attribute name="fluidInputPerSecond" type="xs:double" />
+          <xs:attribute name="fluidOutputPerSecond" type="xs:double" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="Research" type="SpeedFeature" minOccurs="0" />
+      <xs:element name="FluidStorage" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="kind" use="required">
+            <xs:simpleType><xs:restriction base="xs:string">
+              <xs:enumeration value="Pipe" /><xs:enumeration value="Tank" />
+            </xs:restriction></xs:simpleType>
+          </xs:attribute>
+          <xs:attribute name="capacity" type="xs:double" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="FluidPump" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="maximumTransferPerSecond" type="xs:double" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="WaterIntake" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="fluidId" type="PositiveInt" use="required" />
+          <xs:attribute name="cycleSeconds" type="xs:double" use="required" />
+          <xs:attribute name="amountPerCycle" type="xs:double" use="required" />
+          <xs:attribute name="outputCapacity" type="xs:double" use="required" />
+          <xs:attribute name="maximumTransferPerSecond" type="xs:double" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="BeltRouting" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="mode" use="required">
+            <xs:simpleType><xs:restriction base="xs:string">
+              <xs:enumeration value="Split" /><xs:enumeration value="Merge" />
+            </xs:restriction></xs:simpleType>
+          </xs:attribute>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="ItemStorage" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="slots" type="PositiveInt" use="required" />
+          <xs:attribute name="filterEditable" type="xs:boolean" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="PowerGrid" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="supplyRange" type="NonnegativeInt" use="required" />
+          <xs:attribute name="connectionRange" type="NonnegativeInt" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="WorkPower" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="maximumConsumption" type="xs:float" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="PowerGeneration" minOccurs="0">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="FuelStorage" minOccurs="0">
+              <xs:complexType>
+                <xs:sequence>
+                  <xs:element name="Fuel" minOccurs="1" maxOccurs="unbounded">
+                    <xs:complexType>
+                      <xs:attribute name="itemId" type="PositiveInt" use="required" />
+                      <xs:attribute name="energyPerItem" type="xs:float" use="required" />
+                    </xs:complexType>
+                  </xs:element>
+                </xs:sequence>
+                <xs:attribute name="slots" type="PositiveInt" use="required" />
+                <xs:attribute name="beltOutput" type="xs:boolean" use="required" />
+              </xs:complexType>
+            </xs:element>
+          </xs:sequence>
+          <xs:attribute name="maximumGeneration" type="xs:float" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="DroneStation" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="rangeInChunks" type="xs:int" use="required" />
+          <xs:attribute name="droneSlots" type="PositiveInt" use="required" />
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="DroneCharging" minOccurs="0"><xs:complexType /></xs:element>
+      <xs:element name="Placement" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="mode" use="required">
+            <xs:simpleType><xs:restriction base="xs:string">
+              <xs:enumeration value="Normal" /><xs:enumeration value="BootstrapOnly" />
+            </xs:restriction></xs:simpleType>
+          </xs:attribute>
+          <xs:attribute name="indestructible" type="xs:boolean" use="required" />
+        </xs:complexType>
+      </xs:element>
+    </xs:all>
+  </xs:complexType>
+  <xs:element name="BuildingDefinitions">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Buildings">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Building" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Features" type="BuildingFeatures" />
+                  </xs:sequence>
+                  <xs:attribute name="buildingId" type="PositiveInt" use="required" />
+                  <xs:attribute name="displayName" type="xs:string" use="required" />
+                  <xs:attribute name="textureResourcePath" type="xs:string" use="required" />
+                  <xs:attribute name="cornerTextureResourcePath" type="xs:string" use="optional" />
+                  <xs:attribute name="isUnlockedByDefault" type="xs:boolean" use="required" />
+                  <xs:attribute name="requiredResearchId" type="NonnegativeInt" use="required" />
+                  <xs:attribute name="width" type="PositiveInt" use="required" />
+                  <xs:attribute name="height" type="PositiveInt" use="required" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+    <xs:key name="BuildingId">
+      <xs:selector xpath="Buildings/Building" />
+      <xs:field xpath="@buildingId" />
+    </xs:key>
+  </xs:element>
+  <xs:element name="BuildingConstructionMaterials">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Material" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="buildingId" type="PositiveInt" use="required" />
+            <xs:attribute name="itemId" type="PositiveInt" use="required" />
+            <xs:attribute name="quantity" type="PositiveInt" use="required" />
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+    <xs:key name="MaterialTypePerBuilding">
+      <xs:selector xpath="Material" />
+      <xs:field xpath="@buildingId" />
+      <xs:field xpath="@itemId" />
+    </xs:key>
+  </xs:element>
+</xs:schema>

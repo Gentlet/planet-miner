@@ -1,0 +1,93 @@
+<?xml version='1.0' encoding='utf-8'?>
+<BuildingDefinitions>
+  <Buildings>
+    <Building buildingId="11000001" textureResourcePath="Sprites/Building/belt" cornerTextureResourcePath="Sprites/Building/belt_corner" displayName="Belt" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features>
+        <BeltTransport speed="7.5" />
+      </Features>
+    </Building>
+    <Building buildingId="11000002" textureResourcePath="Sprites/Building/Miner" displayName="Miner" isUnlockedByDefault="true" width="2" height="2" requiredResearchId="0">
+      <Features>
+        <Mining speed="5" />
+        <WorkPower maximumConsumption="10" />
+      </Features>
+    </Building>
+    <Building buildingId="11000003" textureResourcePath="Sprites/Building/Crafter" displayName="Crafter" isUnlockedByDefault="true" width="2" height="2" requiredResearchId="0">
+      <Features>
+        <Crafting speed="1" fluidInputPerSecond="4" fluidOutputPerSecond="4" />
+        <WorkPower maximumConsumption="20" />
+      </Features>
+    </Building>
+    <Building buildingId="11000004" textureResourcePath="Sprites/Building/StorageCargo" displayName="Storage" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features>
+        <ItemStorage slots="10" filterEditable="true" />
+      </Features>
+    </Building>
+    <Building buildingId="11000005" textureResourcePath="Sprites/Building/PowerPole" displayName="PowerPole" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features>
+        <PowerGrid supplyRange="5" connectionRange="8" />
+      </Features>
+    </Building>
+    <Building buildingId="11000006" textureResourcePath="Sprites/Building/splitter" displayName="Splitter" isUnlockedByDefault="false" width="1" height="1" requiredResearchId="14000001">
+      <Features>
+        <BeltRouting mode="Split" />
+      </Features>
+    </Building>
+    <Building buildingId="11000007" textureResourcePath="Sprites/Building/merger" displayName="Merger" isUnlockedByDefault="false" width="1" height="1" requiredResearchId="14000001">
+      <Features>
+        <BeltRouting mode="Merge" />
+      </Features>
+    </Building>
+    <Building buildingId="11000008" textureResourcePath="Sprites/Building/CoalGenerator" displayName="CoalGenerator" isUnlockedByDefault="false" width="3" height="3" requiredResearchId="14000003">
+      <Features>
+        <PowerGeneration maximumGeneration="100">
+          <FuelStorage slots="1" beltOutput="true">
+            <Fuel itemId="12000003" energyPerItem="600" />
+          </FuelStorage>
+        </PowerGeneration>
+      </Features>
+    </Building>
+    <Building buildingId="11000009" textureResourcePath="Sprites/Building/DroneStation" displayName="DroneStation" isUnlockedByDefault="false" width="3" height="3" requiredResearchId="14000004">
+      <Features>
+        <ItemStorage slots="20" filterEditable="false" />
+        <DroneStation rangeInChunks="1" droneSlots="5" />
+        <DroneCharging />
+      </Features>
+    </Building>
+    <Building buildingId="11000010" textureResourcePath="Sprites/Building/ResearchBuilding" displayName="ResearchBuilding" isUnlockedByDefault="true" width="3" height="3" requiredResearchId="0">
+      <Features>
+        <Research speed="1" />
+        <WorkPower maximumConsumption="20" />
+      </Features>
+    </Building>
+    <Building buildingId="11000011" textureResourcePath="Sprites/Building/MainStation" displayName="MainFacility" isUnlockedByDefault="true" width="3" height="3" requiredResearchId="0">
+      <Features>
+        <ItemStorage slots="50" filterEditable="false" />
+        <DroneStation rangeInChunks="1" droneSlots="5" />
+        <DroneCharging />
+        <PowerGrid supplyRange="0" connectionRange="8" />
+        <PowerGeneration maximumGeneration="40" />
+        <Placement mode="BootstrapOnly" indestructible="true" />
+      </Features>
+    </Building>
+    <Building buildingId="11000012" textureResourcePath="Sprites/Building/FluidPipe" displayName="파이프" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features><FluidStorage kind="Pipe" capacity="2" /></Features>
+    </Building>
+    <Building buildingId="11000013" textureResourcePath="Sprites/Building/FluidPump" displayName="펌프" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features>
+        <FluidPump maximumTransferPerSecond="12" />
+        <WorkPower maximumConsumption="5" />
+      </Features>
+    </Building>
+    <Building buildingId="11000014" textureResourcePath="Sprites/Building/FluidTank" displayName="저장 탱크" isUnlockedByDefault="true" width="2" height="2" requiredResearchId="0">
+      <Features>
+        <FluidStorage kind="Tank" capacity="64" />
+      </Features>
+    </Building>
+    <Building buildingId="11000015" textureResourcePath="Sprites/Building/WaterIntake" displayName="취수기" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+      <Features>
+        <WaterIntake fluidId="16000001" cycleSeconds="1" amountPerCycle="6" outputCapacity="12" maximumTransferPerSecond="12" />
+      </Features>
+    </Building>
+  </Buildings>
+</BuildingDefinitions>

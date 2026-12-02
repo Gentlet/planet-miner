@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="PositiveInt">
+    <xs:restriction base="xs:int"><xs:minInclusive value="1" /></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="NonnegativeInt">
+    <xs:restriction base="xs:int"><xs:minInclusive value="0" /></xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="ItemAmount">
+    <xs:attribute name="itemId" type="PositiveInt" use="required" />
+    <xs:attribute name="amount" type="PositiveInt" use="required" />
+  </xs:complexType>
+  <xs:complexType name="Ingredients">
+    <xs:sequence>
+      <xs:element name="Ingredient" type="ItemAmount" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="FluidAmounts">
+    <xs:sequence>
+      <xs:element name="Fluid" minOccurs="1" maxOccurs="7">
+        <xs:complexType>
+          <xs:attribute name="fluidId" type="PositiveInt" use="required" />
+          <xs:attribute name="amount" type="xs:double" use="required" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:element name="FluidConfig">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Fluid" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="fluidId" type="PositiveInt" use="required" />
+            <xs:attribute name="displayName" type="xs:string" use="required" />
+            <xs:attribute name="maxStack" type="PositiveInt" use="required" />
+            <xs:attribute name="phase" use="required">
+              <xs:simpleType><xs:restriction base="xs:string">
+                <xs:enumeration value="Liquid" /><xs:enumeration value="Gas" />
+              </xs:restriction></xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="maximumNetworkSpan" type="PositiveInt" use="required" />
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="FloorVariants">
+    <xs:sequence>
+      <xs:element name="Variant" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="spriteResourcePath" type="xs:string" use="required" />
+          <xs:attribute name="weight" type="xs:float" use="required" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:element name="ItemConfig">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Item" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="itemId" type="PositiveInt" use="required" />
+            <xs:attribute name="itemType" type="xs:string" use="required" />
+            <xs:attribute name="maxStack" type="PositiveInt" use="required" />
+            <xs:attribute name="textureResourcePath" type="xs:string" use="required" />
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="StartingItemConfig">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Item" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="itemId" type="PositiveInt" use="required" />
+            <xs:attribute name="quantity" type="PositiveInt" use="required" />
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="CrafterRecipeConfig">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Recipe" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Conditions">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Condition" type="xs:string" minOccurs="0" maxOccurs="unbounded" />
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="Ingredients" type="Ingredients" />
+              <xs:element name="Byproducts" minOccurs="0">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Output" type="ItemAmount" minOccurs="0" maxOccurs="unbounded" />
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="FluidIngredients" type="FluidAmounts" minOccurs="0" />
+              <xs:element name="FluidOutputs" type="FluidAmounts" minOccurs="0" />
+            </xs:sequence>
+            <xs:attribute name="id" type="PositiveInt" use="required" />
+            <xs:attribute name="outputItemId" type="PositiveInt" />
+            <xs:attribute name="outputAmount" type="PositiveInt" />
+            <xs:attribute name="craftTime" type="xs:float" use="required" />
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="ResearchConfig">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="InitiallyUnlockedRecipes">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Recipe" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="id" type="PositiveInt" use="required" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Researches">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Research" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Description" type="xs:string" />
+                    <xs:element name="Prerequisites">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="Research" minOccurs="0" maxOccurs="unbounded">
+                            <xs:complexType>
+                              <xs:attribute name="id" type="PositiveInt" use="required" />
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="Ingredients" type="Ingredients" />
+                    <xs:element name="Rewards">
+                      <xs:complexType>
+                        <xs:choice minOccurs="0" maxOccurs="unbounded">
+                          <xs:element name="BuildingUnlock">
+                            <xs:complexType>
+                              <xs:attribute name="buildingId" type="PositiveInt" use="required" />
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="RecipeUnlock">
+                            <xs:complexType>
+                              <xs:attribute name="recipeId" type="PositiveInt" use="required" />
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="StatModifier">
+                            <xs:complexType>
+                              <xs:attribute name="statKey" type="xs:string" use="required" />
+                              <xs:attribute name="bonus" type="xs:float" use="required" />
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:choice>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                  <xs:attribute name="researchId" type="PositiveInt" use="required" />
+                  <xs:attribute name="displayName" type="xs:string" use="required" />
+                  <xs:attribute name="cycleDuration" type="xs:float" use="required" />
+                  <xs:attribute name="progressPerCycle" type="xs:float" use="required" />
+                  <xs:attribute name="requiredProgress" type="xs:float" use="required" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="DroneConfig">
+    <xs:complexType>
+      <xs:attribute name="carryingCapacity" type="PositiveInt" use="required" />
+      <xs:attribute name="movementSpeed" type="xs:float" use="required" />
+      <xs:attribute name="emergencyMovementSpeed" type="xs:float" use="required" />
+      <xs:attribute name="maximumBattery" type="xs:float" use="required" />
+      <xs:attribute name="batteryConsumptionPerDistance" type="xs:float" use="required" />
+      <xs:attribute name="chargingSpeed" type="xs:float" use="required" />
+      <xs:attribute name="chargingPowerConsumptionPerDrone" type="xs:float" use="required" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="WorldGenerationConfig">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Resources">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Resource" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="itemId" type="PositiveInt" use="required" />
+                  <xs:attribute name="weight" type="xs:float" use="required" />
+                  <xs:attribute name="minPatchRadius" type="NonnegativeInt" use="required" />
+                  <xs:attribute name="maxPatchRadius" type="NonnegativeInt" use="required" />
+                  <xs:attribute name="cellFillChance" type="xs:float" use="required" />
+                  <xs:attribute name="minAmount" type="PositiveInt" use="required" />
+                  <xs:attribute name="maxAmount" type="PositiveInt" use="required" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Floor">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="TransitionFloorVariants" type="FloorVariants" />
+              <xs:element name="Biomes">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Biome" maxOccurs="unbounded">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="FloorVariants" type="FloorVariants" />
+                        </xs:sequence>
+                        <xs:attribute name="biomeId" type="PositiveInt" use="required" />
+                        <xs:attribute name="name" type="xs:string" use="required" />
+                        <xs:attribute name="selectionWeight" type="xs:float" use="required" />
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="CornerTiles" minOccurs="0">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Tile" minOccurs="14" maxOccurs="14">
+                      <xs:complexType>
+                        <xs:attribute name="spriteResourcePath" type="xs:string" use="required" />
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                  <xs:attribute name="grassBiomeId" type="PositiveInt" use="required" />
+                  <xs:attribute name="dirtBiomeId" type="PositiveInt" use="required" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <xs:attribute name="biomeRegionSizeInChunks" type="PositiveInt" use="required" />
+            <xs:attribute name="transitionWidthInChunks" type="NonnegativeInt" use="required" />
+            <xs:attribute name="boundaryNoiseScaleInCells" type="xs:float" use="required" />
+            <xs:attribute name="boundaryNoiseAmplitudeInCells" type="xs:float" use="required" />
+            <xs:attribute name="nearBiomePreferenceExponent" type="xs:float" use="required" />
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="worldSeed" type="xs:unsignedInt" use="required" />
+      <xs:attribute name="initialChunkSize" type="NonnegativeInt" use="required" />
+      <xs:attribute name="startingWaterSourceCount" type="NonnegativeInt" />
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

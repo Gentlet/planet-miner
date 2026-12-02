@@ -76,7 +76,7 @@
 
 ## JSON과 검증
 
-- 입력: 외부 [ResearchConfig.xml](../../../../TableBuilder/Tables/ResearchConfig.xml)에서 생성한 `Assets/Resources/Config/ResearchConfig.json`. 루트의 `initiallyUnlockedRecipeIds`와 `researches`, 각 연구의 `prerequisiteIds`/`ingredients`/`rewards`는 명시적 배열이다. 빈 배열은 표현 가능하며 생략/null과 구분한다.
+- 입력: 외부 [ResearchConfig.xml](../../../Tools/TableBuilder/Tables/ResearchConfig.xml)에서 생성한 `Assets/Resources/Config/ResearchConfig.json`. 루트의 `initiallyUnlockedRecipeIds`와 `researches`, 각 연구의 `prerequisiteIds`/`ingredients`/`rewards`는 명시적 배열이다. 빈 배열은 표현 가능하며 생략/null과 구분한다.
 - 현재 임시 연구 4개/정의 순서를 보존한다. UI는 부모 DAG의 최대 깊이와 같은 깊이의 정의 순서로 자동 배치하며 좌표를 설정 입력으로 추가하지 않는다.
 - JSON의 `researchId`와 `prerequisiteIds`는 구분 140의 정수다. Unity는 정의/선행/진행/선택 요청/건물 해금/UI에 같은 `int` ID를 사용하며 선택 없음과 빈 로컬 주기는 0으로 표현한다. 표시 이름/설명은 각각 `FixedString128Bytes`/`FixedString512Bytes` 한도다. 전체 ID는 유일하고 선행은 존재/비자기/비중복/비순환이어야 한다. 위상 검사는 호출 스택 깊이에 의존하지 않는다.
 - 주기 시간/회당 진척도/필요 진척도는 유한 양수다. 재료는 설정된 실제 품목/중복 없는 양수 Int32 수량이며 2주기 수량도 Int32에 들어가야 한다. 문자열/소수 토큰을 정수로 보정하지 않는다.

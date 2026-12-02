@@ -64,6 +64,11 @@ ExportedObj/
 *.opendb
 *.VC.db
 
+# Standalone TableBuilder project
+!/Tools/TableBuilder/TableBuilder.csproj
+/Tools/TableBuilder/bin/
+/Tools/TableBuilder/obj/
+
 # Unity3D generated meta files
 *.pidb.meta
 *.pdb.meta

@@ -53,7 +53,7 @@
 
 ## 바닥 선택과 진단 표시 계약
 
-- 자원과 바닥은 외부 [WorldGenerationConfig.xml](../../../../TableBuilder/Tables/WorldGenerationConfig.xml)에서 생성한 `WorldGenerationConfig.json`의 `worldSeed`를 공유한다. 제품 경계는 네 꼭짓점의 바이옴과 월드 좌표로 계산한다. 고정 입력의 결과는 청크/카메라 로드 순서에 의존하지 않는다. [청크 바닥 렌더링](../../Specifications/FloorChunkRendering.md)
+- 자원과 바닥은 외부 [WorldGenerationConfig.xml](../../../Tools/TableBuilder/Tables/WorldGenerationConfig.xml)에서 생성한 `WorldGenerationConfig.json`의 `worldSeed`를 공유한다. 제품 경계는 네 꼭짓점의 바이옴과 월드 좌표로 계산한다. 고정 입력의 결과는 청크/카메라 로드 순서에 의존하지 않는다. [청크 바닥 렌더링](../../Specifications/FloorChunkRendering.md)
 - 현재 설정의 바이옴 영역은 3청크다. 셀 단위 미리보기는 2청크 전이 폭과 0.5의 가까운 바이옴 선택 편향 지수를 적용한다. 제품 바닥 셰이더는 인접 월드 영역의 바닥 무늬를 섞고, 셀 안의 바이옴 경계에 좁은 혼합 띠를 그린다.
 - 제품 렌더러의 Sprite 경로와 변형 가중치는 바이옴별 `floorVariants`를 읽는다. `transitionFloorVariants`의 셀 단위 전이는 진단 미리보기에서 쓰고, `cornerTiles`는 기존 설정을 읽을 수 있도록 로더에서 계속 검증한다.
 - `FloorChunkRenderController`는 생성 완료 청크 중 카메라 시야와 여유 범위에 있는 바닥만 구성한다. 범위를 벗어난 객체/메시는 표시 소유자가 정리한다. `V2FloorBiomePreview`는 기본 비활성 상태로 보존하고 끌 때 임시 표시를 해제한다. [표시 수명 계약](../../Specifications/FloorChunkRendering.md)

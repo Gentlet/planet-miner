@@ -77,7 +77,7 @@ $ownsMutex = $false
 try {
     $ProjectPath = (Resolve-Path -LiteralPath $ProjectPath).Path.TrimEnd('\', '/')
     if (!$TableBuilderRoot) {
-        $TableBuilderRoot = Join-Path (Split-Path -Parent $ProjectPath) 'TableBuilder'
+        $TableBuilderRoot = Join-Path $ProjectPath 'Tools/TableBuilder'
     }
     $TableBuilderRoot = (Resolve-Path -LiteralPath $TableBuilderRoot).Path
     $builderProject = Join-Path $TableBuilderRoot 'TableBuilder.csproj'

@@ -41,7 +41,7 @@
 
 ## Table 설정과 첫 생산 흐름
 
-TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생성하고 다음 게임 시작 또는 불러오기에서 읽는다. TableBuilder와 Unity 초기화는 용량/처리량/전력 값의 범위와 유체 ID 참조, 유체별 `MaxStack`, 한 주기 출력량이 해당 유체의 한 스택에 들어가는지를 검증한다. [TableBuilder 사용법](../../../TableBuilder/README.md)
+TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생성하고 다음 게임 시작 또는 불러오기에서 읽는다. TableBuilder와 Unity 초기화는 용량/처리량/전력 값의 범위와 유체 ID 참조, 유체별 `MaxStack`, 한 주기 출력량이 해당 유체의 한 스택에 들어가는지를 검증한다. [TableBuilder 사용법](../../Tools/TableBuilder/README.md)
 
 | Table | 설정 | 초기값 |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생�
 | `CrafterRecipeConfig.xml` | 기존 제작기의 첫 유체 레시피 | 두 레시피 기본 해금. 물 2단위 → 증기 2단위 / 1초, 철 2개 + 증기 2단위 → 철봉 1개 / 1초 |
 | `BuildingConstructionMaterials.xml` | 네 건물의 건설 자재 | [건설 자재](#건설-자재)의 확정 수량 적용 |
 
-증기 사용 철봉은 기존 철봉 레시피와 함께 선택할 수 있는 별도 레시피다. 정격 기준으로 취수기 한 대는 초당 물 2단위를 쓰는 증기 제작기 세 대를 지원한다. 증기 제작기 한 대의 정격 생산량은 증기 소비 제작기 한 대의 정격 수요와 같다. [현재 철봉 레시피](../../../TableBuilder/Tables/CrafterRecipeConfig.xml)
+증기 사용 철봉은 기존 철봉 레시피와 함께 선택할 수 있는 별도 레시피다. 정격 기준으로 취수기 한 대는 초당 물 2단위를 쓰는 증기 제작기 세 대를 지원한다. 증기 제작기 한 대의 정격 생산량은 증기 소비 제작기 한 대의 정격 수요와 같다. [현재 철봉 레시피](../../Tools/TableBuilder/Tables/CrafterRecipeConfig.xml)
 
 ## 시스템 역할과 공개 경계
 
@@ -182,7 +182,7 @@ TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생�
 
 ## 건설 자재
 
-현재 벨트는 철 1개, 채굴기와 제작기는 철 3개, 창고는 철 2개, 전신주는 구리 1개다. 시작 지급은 철과 구리 각각 30개다. [현재 건설 자재](../../../TableBuilder/Tables/BuildingConstructionMaterials.xml) / [시작 지급품](../../../TableBuilder/Tables/StartingItemConfig.xml)
+현재 벨트는 철 1개, 채굴기와 제작기는 철 3개, 창고는 철 2개, 전신주는 구리 1개다. 시작 지급은 철과 구리 각각 30개다. [현재 건설 자재](../../Tools/TableBuilder/Tables/BuildingConstructionMaterials.xml) / [시작 지급품](../../Tools/TableBuilder/Tables/StartingItemConfig.xml)
 
 | 건물 | 건설 자재 | 이유 |
 | --- | --- | --- |
@@ -195,7 +195,7 @@ TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생�
 
 ## 취수 위치와 공급
 
-**육지에 생성되는 샘 위에 1×1 취수기를 건설**한다. 샘은 시드 기반 청크 생성으로 배치하는 별도 수원이다. [현재 월드 생성 Table](../../../TableBuilder/Tables/WorldGenerationConfig.xml)
+**육지에 생성되는 샘 위에 1×1 취수기를 건설**한다. 샘은 시드 기반 청크 생성으로 배치하는 별도 수원이다. [현재 월드 생성 Table](../../Tools/TableBuilder/Tables/WorldGenerationConfig.xml)
 
 현재 시작 지역의 샘 위치를 선정하고 게시하는 `WaterSourceInitializationSystem`은 **임시 시스템**으로 둔다. [현재 샘 생성 시스템](../../Assets/Scripts/Systems/Command/WaterSourceInitializationSystem.cs)
 
@@ -205,7 +205,7 @@ TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생�
 - 완공한 취수기는 전력 소비와 수원 고갈 없이 **1초에 물 6단위**를 생산한다. 내부 출력 버퍼는 **12단위**이며, 다음 생산량 6단위가 모두 들어갈 공간을 확보할 때까지 생산을 대기한다.
 - 취수기의 실제 철거가 확정되면 내부 버퍼에 있던 물만 폐기한다. 샘은 다시 취수기를 건설할 수 있는 상태가 된다.
 
-주 시설의 정격 발전 40은 제작기 두 대의 정격 소비 40과 같다. 두 제작기에 정격을 공급하려면 일반 전신주로 주 시설과 연결하고 정박 드론 충전 등 다른 부하에 필요한 발전량을 별도로 확보해야 한다. 장거리로 확장하면 펌프 한 대당 최대 5에너지/초가 추가된다. [주 시설의 기초 발전](GameBootstrap.md) / [전력 공급 범위](PowerGrid.md) / [제작기 정격과 주 시설 발전](../../../TableBuilder/Tables/BuildingDefinitions.xml)
+주 시설의 정격 발전 40은 제작기 두 대의 정격 소비 40과 같다. 두 제작기에 정격을 공급하려면 일반 전신주로 주 시설과 연결하고 정박 드론 충전 등 다른 부하에 필요한 발전량을 별도로 확보해야 한다. 장거리로 확장하면 펌프 한 대당 최대 5에너지/초가 추가된다. [주 시설의 기초 발전](GameBootstrap.md) / [전력 공급 범위](PowerGrid.md) / [제작기 정격과 주 시설 발전](../../Tools/TableBuilder/Tables/BuildingDefinitions.xml)
 
 ### 기존 저장의 임시 수원 보완
 

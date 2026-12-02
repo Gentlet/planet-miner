@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CrafterRecipeConfig>
+  <Recipe id="13000001" craftTime="1.0" outputItemId="12000005">
+    <Conditions />
+    <Ingredients>
+      <Ingredient amount="1" itemId="12000001" />
+    </Ingredients>
+  </Recipe>
+  <Recipe id="13000002" craftTime="1.0" outputItemId="12000006">
+    <Conditions />
+    <Ingredients>
+      <Ingredient amount="1" itemId="12000002" />
+    </Ingredients>
+  </Recipe>
+  <Recipe id="13000003" craftTime="1.5" outputItemId="12000007">
+    <Conditions />
+    <Ingredients>
+      <Ingredient amount="2" itemId="12000005" />
+    </Ingredients>
+  </Recipe>
+  <Recipe id="13000004" craftTime="1.5" outputItemId="12000008">
+    <Conditions />
+    <Ingredients>
+      <Ingredient amount="2" itemId="12000006" />
+    </Ingredients>
+  </Recipe>
+  <Recipe id="13000005" craftTime="4.0" outputItemId="12000009">
+    <Conditions />
+    <Ingredients>
+      <Ingredient amount="2" itemId="12000007" />
+      <Ingredient amount="2" itemId="12000008" />
+    </Ingredients>
+  </Recipe>
+  <Recipe id="13000006" craftTime="1.0">
+    <Conditions />
+    <Ingredients />
+    <FluidIngredients><Fluid fluidId="16000001" amount="2" /></FluidIngredients>
+    <FluidOutputs><Fluid fluidId="16000002" amount="2" /></FluidOutputs>
+  </Recipe>
+  <Recipe id="13000007" craftTime="1.0" outputItemId="12000007">
+    <Conditions />
+    <Ingredients><Ingredient amount="2" itemId="12000005" /></Ingredients>
+    <FluidIngredients><Fluid fluidId="16000002" amount="2" /></FluidIngredients>
+  </Recipe>
+</CrafterRecipeConfig>

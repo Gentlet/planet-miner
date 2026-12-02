@@ -17,7 +17,7 @@ description: Planet Miner의 건물/아이템 이미지 교체, HUD와 메뉴 �
    .\Tools\Sync-TableTextures.ps1
    ```
 
-   TableBuilder가 형제 폴더 밖에 있으면 `-TableBuilderRoot`를 지정한다. 경로 규칙은 [TableBuilder 사용법](../../../../TableBuilder/README.md)을 따른다. 명령은 생성 JSON을 갱신하고 임포트한 뒤 변경된 머티리얼을 저장한다. 종료 상태와 저장 건수, 오류에 포함된 행 ID와 경로를 확인한다. 이미 생성한 JSON만 적용할 때는 Unity의 `Tools > Planet Miner > Apply Table Textures`를 사용한다.
+   프로젝트의 `Tools/TableBuilder/` 이외 위치에서 생성기를 실행할 때는 `-TableBuilderRoot`를 지정한다. 경로 규칙은 [TableBuilder 사용법](../../../Tools/TableBuilder/README.md)을 따른다. 명령은 생성 JSON을 갱신하고 임포트한 뒤 변경된 머티리얼을 저장한다. 종료 상태와 저장 건수, 오류에 포함된 행 ID와 경로를 확인한다. 이미 생성한 JSON만 적용할 때는 Unity의 `Tools > Planet Miner > Apply Table Textures`를 사용한다.
 4. 행 ID, 프리팹과 메시, 셀 점유, 방향, 기존 셰이더 설정을 유지한다. Build Validator가 연결 불일치를 보고하면 해당 Table 경로와 머티리얼을 확인하고 위 명령으로 다시 적용한다. 연결이 끊기거나 시간 초과가 발생하면 [AGENTS.md](../../../AGENTS.md)의 순서에 따라 기존 작업 상태를 확인하고 중복 제출을 방지한다.
 
 ## HUD와 메뉴
