@@ -21,6 +21,43 @@ public sealed partial class GameWorldSaveTests
     private static readonly Assembly Runtime = typeof(GameSaveSlot).Assembly;
 
     [UnityTest]
+    public IEnumerator SameCellBeltItemsRejectOverlappingProgressOnCaptureAndRestore()
+    {
+        using var source = Prepare();
+        yield return WaitUntilReady(source);
+        var world = BeginDroneScenario(source);
+        var manager = world.EntityManager;
+        var cell = new int2(9, 8);
+        const float progress = 0.5f;
+        SpawnBuilding(manager, TestBuildingIds.Belt, cell, DirectionEnum.Right);
+        Tick(world);
+
+        SpawnBeltItem(manager, cell, progress, DirectionEnum.Right);
+        var firstItem = At<BeltMovementState>(manager, cell);
+        SpawnBeltItem(manager, cell, progress, DirectionEnum.Right);
+        var captureError = Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager));
+        StringAssert.Contains("같은 벨트 칸의 아이템 간격", captureError.Message);
+
+        manager.SetComponentData(firstItem, new BeltMovementState(progress + GameConstants.ItemSpacing, DirectionEnum.Right));
+        var snapshot = GameWorldCapture.Capture(manager);
+        using (var valid = Prepare())
+        {
+            yield return WaitUntilReady(valid);
+            ((GameLoadWorldPreparation)valid).RestoreSnapshot(snapshot);
+        }
+
+        var beltItems = snapshot.WorldItems.FindAll(item =>
+            item.BeltProgress.HasValue && GameWorldSnapshot.ReadCell(item.Cell).Equals(cell));
+        Assert.AreEqual(2, beltItems.Count);
+        beltItems[1].BeltProgress = beltItems[0].BeltProgress;
+        using var invalid = Prepare();
+        yield return WaitUntilReady(invalid);
+        var restoreError = Assert.Throws<InvalidDataException>(() =>
+            ((GameLoadWorldPreparation)invalid).RestoreSnapshot(snapshot));
+        StringAssert.Contains("같은 벨트 칸의 아이템 간격", restoreError.Message);
+    }
+
+    [UnityTest]
     public IEnumerator WorkingBeltRedirectRespectsNewEntryAndEveryAcceptedSaveRestores()
     {
         string root = DroneSaveDirectory();
