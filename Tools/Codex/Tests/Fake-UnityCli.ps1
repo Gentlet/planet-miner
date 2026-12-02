@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $case = Get-Content -LiteralPath $CasePath -Raw | ConvertFrom-Json
 $callArguments = @($args)
 $call = $callArguments -join ' '
-if ($call -match '^command (test run|run_tests)' -and
+if ($call -match '^command test run' -and
     ($callArguments -contains '--async_tests' -or $callArguments -notcontains '--async-tests')) {
     Write-Output 'test run requires --async-tests'
     exit 2
@@ -24,16 +24,20 @@ function ReplyNestedError($code, $message, [object[]]$prefixErrors = @()) {
     @{success=$true;data=@{success=$false;errors=@($prefixErrors)+@(@{code=$code;message=$message})};errors=@();warnings=@()} |
         ConvertTo-Json -Depth 6 -Compress
 }
+function Get-CaseNames([string]$filter) {
+    if ($case.scenario -eq 'NoTests') { return }
+    if (-not $filter) { $filter = 'Related.Tests' }
+    "$filter.A"
+    if ($case.scenario -eq 'RepeatedCaseName') { "$filter.A" } else { "$filter.B" }
+}
 if ($case.scenario -eq 'RequestTimeout') { Start-Sleep -Seconds 3 }
 if ($callArguments[0] -eq '--version') { '1.0.0-mock'; exit }
 if ($callArguments[0] -eq 'status') {
     @{success=$true;data=@{instances=@(@{project=$case.project;state='ready'})};errors=@();warnings=@()} | ConvertTo-Json -Depth 6 -Compress
     exit
 }
-if ($call -match '--group-by') {
-    $names = if ($case.scenario -eq 'LegacyCommands') {
-        @('recompile','recompile_status','run_tests','test_status','editor_status','eval')
-    } else { @('script recompile','script recompile_status','test run','test status','editor status','script eval') }
+if ($call -match '^command pipeline list_commands --group-by flat') {
+    $names = @('script recompile','script recompile_status','test run','test status','editor status','script eval')
     if ($case.scenario -eq 'MissingCommand') { $names = @($names | Where-Object { $_ -ne 'test run' }) }
     if ($case.scenario -eq 'RawCatalogError') { '{"success":false,"commands":[],"error":"mock catalog failure"}'; exit }
     $catalog = @{commands=@($names | ForEach-Object { @{command=$_} })}
@@ -41,7 +45,7 @@ if ($call -match '--group-by') {
     @{success=$true;data=$catalog;errors=@();warnings=@()} | ConvertTo-Json -Depth 6 -Compress
     exit
 }
-if ($call -match '^command (editor status|editor_status)') {
+if ($call -match '^command editor status') {
     if ($case.scenario -eq 'RawExplicitError') { '{"error":"mock command failure"}'; exit }
     if ($case.scenario -eq 'RawInvalidShape') { '{}'; exit }
     if ($case.scenario -eq 'RawArrayShape') { '[{"status":"ready","playMode":"stopped","compiling":false}]'; exit }
@@ -74,10 +78,10 @@ if ($call -match '^command (editor status|editor_status)') {
             exit 1
         }
     }
-    if ($case.scenario -eq 'LegacyPlaying') { Reply @{isPlaying=$true;isCompiling=$false};exit }
+    if ($case.scenario -eq 'MissingPlayMode') { Reply @{status='ready';compiling=$false};exit }
     Reply @{status= $(if ($case.scenario -eq 'Playing') {'playing'} else {'ready'});playMode= $(if ($case.scenario -eq 'Playing') {'playing'} else {'stopped'});compiling=$false}; exit
 }
-if ($call -match '^command (script recompile_status|recompile_status)') {
+if ($call -match '^command script recompile_status') {
     if ($case.scenario -eq 'ExistingCompile') { Reply @{status='compiling'};exit }
     if ($state.compile) {
         $state.polls++
@@ -103,47 +107,94 @@ if ($call -match '^command (script recompile_status|recompile_status)') {
     }
     Reply @{status='completed';failed=($state.compile -and $case.scenario -eq 'CompileFailure');errors=@()}; exit
 }
-if ($call -match '^command (script recompile|recompile)( |$)') {
+if ($call -match '^command script recompile( |$)') {
     $state.compile=$true
     Reply @{status='queued';operationId='compile-mock'}; exit
 }
-if ($call -match '^command (test status|test_status)') {
+if ($call -match '^command test status') {
     if ($case.scenario -eq 'ExistingTest') { Reply @{status='running'};exit }
+    if (-not $state.tests -and $case.scenario -eq 'PreviousNoTests') {
+        Reply @{status='completed';summary=@{total=0;passed=0;failed=0;skipped=0;inconclusive=0};duration=0;results=@()}
+        exit 2
+    }
+    if (-not $state.tests -and $case.scenario -eq 'PreviousTestError') {
+        Reply @{status='error';message='mock previous discovery failure'}
+        exit 6
+    }
     if (-not $state.tests -and $case.scenario -ne 'RejectedReceipt') { Reply @{status='idle'};exit }
-    if ($case.scenario -eq 'ExecutionError') { Reply @{status='error';message='mock scene setup failed'};exit }
+    if ($case.scenario -eq 'ExecutionError') {
+        Reply @{status='error';message='mock scene setup failed'}
+        if ($case.rawPayload) { exit 6 }
+        exit
+    }
     if ($case.scenario -eq 'ExecutionCancelled') { Reply @{status='cancelled';message='mock execution was cancelled'};exit }
     if ($case.scenario -eq 'MissingSummary') { Reply @{status='completed'};exit }
     $stats=@{total=2;passed=2;failed=0;skipped=0;inconclusive=0}
-    $results=@()
+    $results=@(Get-CaseNames $state.submittedFilter | ForEach-Object { @{FullName=$_;Status='Passed'} })
     switch ($case.scenario) {
+        'OtherJobResults' { $results=@(@{FullName='Unrelated.A';Status='Passed'},@{FullName='Unrelated.B';Status='Passed'}) }
+        { $_ -in @('SubsetResults','StructuredSubset') } { $stats.total=1;$stats.passed=1;$results=@($results[0]) }
+        'DuplicateResults' { $results=@($results[0],$results[0]) }
         'NoTests' { $stats.total=0;$stats.passed=0 }
-        'Skipped' { $stats.passed=1;$stats.skipped=1 }
-        'Inconclusive' { $stats.passed=1;$stats.inconclusive=1 }
+        'Skipped' { $stats.passed=1;$stats.skipped=1;$results[1].Status='Skipped' }
+        'Inconclusive' { $stats.passed=1;$stats.inconclusive=1;$results[1].Status='Inconclusive' }
         'TestFailure' {
             $stats.passed=1;$stats.failed=1
-            $results=@(@{Status='Failed';FullName='Regression.Broken';Message='expected failure';StackTrace="one`ntwo`nthree"})
+            $results[1].Status='Failed'
+            $results[1].Message='expected failure'
+            $results[1].StackTrace="one`ntwo`nthree"
         }
     }
-    Reply @{status='completed';summary=$stats;duration=0.1;results=$results}; exit
+    Reply @{status='completed';summary=$stats;duration=0.1;results=$results}
+    if ($case.rawPayload -and $stats.total -eq 0) { exit 2 }
+    if ($case.rawPayload -and $stats.failed -gt 0) { exit 6 }
+    exit
 }
-if ($call -match '^command (test run|run_tests)( |$)') {
-    if ($case.scenario -eq 'MissingReceipt') { Reply $null;exit }
-    if ($case.scenario -eq 'RejectedReceipt') {
-        Reply @{success=$false;result='error';message='request setup failed; old completed status remains'};exit
-    }
-    $state.tests=$true
-    if ($case.scenario -eq 'TestSubmitTimeout') {
-        $state | ConvertTo-Json -Compress | Set-Content -LiteralPath "$CasePath.state"
-        Start-Sleep -Seconds 3
-    }
+if ($call -match '^command test run( |$)') {
+    if ($callArguments -notcontains '--detach') { 'missing --detach'; exit 2 }
+    if ($case.scenario -eq 'MissingReceipt') { Reply $null; exit }
     $filterIndex=[Array]::IndexOf($callArguments,'--filter')
-    $filter=if($filterIndex -ge 0) {$callArguments[$filterIndex+1]} else {''}
-    if($case.scenario -eq 'WrongReceiptFilter') {$filter='Unrelated.Tests'}
-    Reply @{success=$true;result='running';Mode='EditMode';FilterApplied=$(if($filter){"testname: $filter"}else{$null});runId='test-mock'}; exit
+    $state.submittedFilter=if($filterIndex -ge 0) {$callArguments[$filterIndex+1]} else {''}
+    if ($case.scenario -eq 'TestSubmitTimeout') { Start-Sleep -Seconds 3 }
+    $state | ConvertTo-Json -Compress | Set-Content -LiteralPath "$CasePath.state"
+    @{success=$true;data=@{command='test run';jobId='mock-job';state='queued';detached=$true};errors=@();warnings=@()} | ConvertTo-Json -Compress
+    exit
 }
-if ($call -match '^command (script eval|eval)( |$)') {
+if ($call -match '^job status mock-job( |$)') {
+    if ($case.scenario -eq 'SlowJob') {
+        if (-not $state.jobPolled) {
+            $state.jobPolled=$true
+            $state | ConvertTo-Json -Compress | Set-Content -LiteralPath "$CasePath.state"
+            Start-Sleep -Milliseconds 1200
+            @{success=$true;data=@{command='test run';jobId='mock-job';state='running';result=$null};errors=@();warnings=@()} | ConvertTo-Json -Depth 8 -Compress
+            exit
+        }
+        Start-Sleep -Milliseconds 5200
+    }
+    if ($case.scenario -eq 'JobConnectionError' -and -not $state.jobPolled) {
+        $state.jobPolled=$true
+        ReplyNestedError 'CONNECTION_RESET' 'mock transient job status failure'
+        exit 1
+    }
+    $filter=$state.submittedFilter
+    if($case.scenario -eq 'WrongReceiptFilter') {$filter='Unrelated.Tests'}
+    $value=if ($case.scenario -eq 'RejectedReceipt') { @{success=$false;result='error';message='request setup failed; old completed status remains'} }
+        elseif ($case.scenario -notin @('NullJobResult','OtherJobResults','SubsetResults','DuplicateResults')) { @{success=$true;result='running';Mode='EditMode';FilterApplied=$(if($filter){"testname: $filter"}else{$null});runId='test-mock'} }
+    if ($case.scenario -ne 'RejectedReceipt') { $state.tests=$true }
+    $state | ConvertTo-Json -Compress | Set-Content -LiteralPath "$CasePath.state"
+    @{success=$true;data=@{command='test run';jobId='mock-job';state='completed';result=$value};errors=@();warnings=@()} | ConvertTo-Json -Depth 8 -Compress
+    exit
+}
+if ($call -match '^command script eval( |$)') {
+    if ($callArguments -contains '--file') {
+        $filters=@($case.parameters.TestFilter | Where-Object { $_ })
+        if ($filters.Count -eq 0) { $filters=@('') }
+        $names=@(foreach ($f in $filters) { Get-CaseNames $f })
+        Reply @{testNames=$names}
+        exit
+    }
     if ($case.scenario -eq 'RawRefreshError') { Reply @{success=$true;diagnostics=@();error='mock refresh failure'};exit }
     if ($case.scenario -eq 'RawRefreshMissing') { Reply @{success=$true};exit }
-    Reply @{success=$true;diagnostics=@();result=$null};exit
+    Reply @{refreshed=$true};exit
 }
 throw "Unexpected mock invocation: $call"

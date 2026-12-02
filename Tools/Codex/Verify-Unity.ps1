@@ -50,7 +50,7 @@ function Stop-Validation {
 
 # CLI 프로세스만 제한한다. 응답 중단 시 Editor 작업은 계속될 수 있으므로 재제출하지 않는다.
 function Invoke-UnityProcess {
-    param([Parameter(Mandatory)][string[]]$Arguments, [int]$RequestTimeoutSeconds = $CommandTimeoutSeconds)
+    param([Parameter(Mandatory)][string[]]$Arguments, [double]$RequestTimeoutSeconds = $CommandTimeoutSeconds)
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $UnityCliPath
     $startInfo.UseShellExecute = $false
@@ -66,7 +66,7 @@ function Invoke-UnityProcess {
         if (-not $process.Start()) { Stop-Validation 'ConnectionError' 'Unity CLI 프로세스를 시작하지 못했습니다.' }
         $stdoutTask = $process.StandardOutput.ReadToEndAsync()
         $stderrTask = $process.StandardError.ReadToEndAsync()
-        if (-not $process.WaitForExit($RequestTimeoutSeconds * 1000)) {
+        if (-not $process.WaitForExit([int][Math]::Floor($RequestTimeoutSeconds * 1000))) {
             $process.Kill($true)
             $process.WaitForExit()
             Stop-Validation 'ConnectionError' "CLI 응답 제한 ${RequestTimeoutSeconds}초를 넘었습니다. Editor 작업의 상태는 미확인입니다."
@@ -99,7 +99,7 @@ function Get-CompactErrorText {
 
 # stdout/stderr를 따로 모으되 JSON/CLI 종료 오류를 함께 판정한다. 접수 성공과 Editor 작업 완료를 구분한다.
 function Invoke-UnityJson {
-    param([Parameter(Mandatory)][string[]]$Arguments, [int]$RequestTimeoutSeconds = $CommandTimeoutSeconds,
+    param([Parameter(Mandatory)][string[]]$Arguments, [double]$RequestTimeoutSeconds = $CommandTimeoutSeconds,
         [ValidateSet('Envelope', 'Catalog', 'EditorCommand')][string]$ResponseKind = 'Envelope', [string]$EditorCommand = '')
 
     $invocation = Invoke-UnityProcess -Arguments ($Arguments + @('--format', 'json', '--no-banner', '--no-pager', '--non-interactive')) -RequestTimeoutSeconds $RequestTimeoutSeconds
@@ -121,6 +121,29 @@ function Invoke-UnityJson {
 
     # CLI의 root payload는 요청 종류를 확인한 뒤에만 기존 내부 응답 형태로 옮긴다.
     # data가 있는 envelope의 실패/누락을 다른 형식의 성공으로 재해석하지 않는다.
+    # test status는 직전 실행의 종료 코드를 반복한다. 상태 조회는 허용하고 실행 결과는 소비자가 판정한다.
+    if ($exitCode -ne 0 -and $EditorCommand -eq 'TestStatus' -and $null -ne $response -and
+        $response.PSObject.Properties['status'] -and -not $response.PSObject.Properties['data'] -and
+        -not $response.PSObject.Properties['command']) {
+        switch ($response.status) {
+            'completed' {
+                if ($response.PSObject.Properties['summary'] -and $response.summary -and
+                    $response.summary.PSObject.Properties['failed'] -and $response.summary.PSObject.Properties['total']) {
+                    $summary = $response.summary
+                    if (($exitCode -eq 2 -and $summary.total -eq 0 -and $summary.failed -eq 0) -or
+                        ($exitCode -eq 6 -and $summary.failed -gt 0 -and $summary.total -ge $summary.failed)) {
+                        $exitCode = 0
+                    }
+                }
+            }
+            'error' {
+                if ($exitCode -eq 6 -and $response.PSObject.Properties['message'] -and $response.message) { $exitCode = 0 }
+            }
+            'cancelled' {
+                if ($exitCode -eq 130) { $exitCode = 0 }
+            }
+        }
+    }
     if ($exitCode -eq 0 -and $null -ne $response -and $response -isnot [array] -and
         -not $response.PSObject.Properties['data'] -and -not $response.PSObject.Properties['command']) {
         $hasError = ($response.PSObject.Properties['error'] -and $response.error) -or
@@ -137,8 +160,9 @@ function Invoke-UnityJson {
                 'Recompile' { $hasStatus }
                 'RecompileStatus' { $hasStatus }
                 'TestStatus' { $hasStatus }
+                'TestInventory' { $response.PSObject.Properties['testNames'] -and $response.testNames -is [array] }
                 'TestRun' { $response.PSObject.Properties['success'] -and $response.PSObject.Properties['result'] }
-                'Refresh' { $response.PSObject.Properties['success'] -and $response.PSObject.Properties['diagnostics'] }
+                'Refresh' { $response.PSObject.Properties['refreshed'] -and $response.refreshed -eq $true }
                 default { $false }
             }
             # 컴파일 오류 배열은 compile 완료 판정에서 failed와 함께 해석한다.
@@ -236,21 +260,22 @@ function Invoke-EditorRead {
 
 # 현재 목록에 게시된 이름만 선택하며, 변경 명령의 실패 뒤 다른 이름으로 재제출하지 않는다.
 function Resolve-UnityCommands {
-    $response = Invoke-UnityJson -Arguments @('command', '--group-by', 'flat', '--detail', 'compact', '--caller', 'plugin', '--skill', 'unity-cli', '--project-path', $ProjectPath) -ResponseKind Catalog
+    $response = Invoke-UnityJson -Arguments @('command', 'pipeline', 'list_commands', '--group-by', 'flat', '--detail', 'compact', '--caller', 'plugin', '--skill', 'unity-cli', '--project-path', $ProjectPath) -ResponseKind Catalog
     if (-not $response.data.PSObject.Properties['commands']) { Stop-Validation 'SchemaError' 'CLI 명령 목록에 commands가 없습니다.' }
     $available = @($response.data.commands | ForEach-Object { [string]$_.command })
-    $choices = [ordered]@{
-        Recompile = @('script recompile', 'recompile')
-        RecompileStatus = @('script recompile_status', 'recompile_status')
-        TestRun = @('test run', 'run_tests')
-        TestStatus = @('test status', 'test_status')
-        EditorStatus = @('editor status', 'editor_status')
-        Refresh = @('script eval', 'eval')
+    $required = [ordered]@{
+        Recompile = 'script recompile'
+        RecompileStatus = 'script recompile_status'
+        TestRun = 'test run'
+        TestStatus = 'test status'
+        TestInventory = 'script eval'
+        EditorStatus = 'editor status'
+        Refresh = 'script eval'
     }
-    foreach ($name in $choices.Keys) {
-        $selected = $choices[$name] | Where-Object { $available -contains $_ } | Select-Object -First 1
-        if (-not $selected) { Stop-Validation 'SchemaError' "필요한 Unity 명령이 없습니다: $name" }
-        $script:Commands[$name] = [string[]]($selected -split ' ')
+    foreach ($name in $required.Keys) {
+        $command = $required[$name]
+        if ($available -notcontains $command) { Stop-Validation 'SchemaError' "필요한 Unity 명령이 없습니다: $command" }
+        $script:Commands[$name] = [string[]]($command -split ' ')
     }
 }
 
@@ -268,7 +293,52 @@ function Submit-EditorOperation {
     Assert-EditorValidationState
     $validationResult.operation = [ordered]@{ kind=$Name; filter=$Filter; submittedAt=[DateTime]::UtcNow.ToString('o'); status='submitting' }
     Save-ValidationProgress
-    $receipt = Get-UnityCommandResult -Response (Invoke-EditorCommand -Name $Name -Arguments $Arguments)
+    if ($Name -eq 'TestRun') {
+        # 현재 CLI의 비동기 테스트는 빈 본문으로 접수될 수 있다. 제출한 명령의 작업 ID로 접수 완료를 확인한다.
+        $submissionTimer = [Diagnostics.Stopwatch]::StartNew()
+        $submission = Invoke-EditorCommand -Name $Name -Arguments ($Arguments + '--detach')
+        $ticket = $submission.data
+        if (-not $ticket -or -not $ticket.PSObject.Properties['jobId'] -or -not $ticket.jobId -or
+            -not $ticket.PSObject.Properties['command'] -or $ticket.command -ne 'test run') {
+            Stop-Validation 'SchemaError' '테스트 접수 작업 ID를 확인할 수 없습니다.'
+        }
+        $validationResult.operation['jobId'] = $ticket.jobId
+        Save-ValidationProgress
+        $connectionFailures = 0
+        while (($remainingSeconds = $CommandTimeoutSeconds - $submissionTimer.Elapsed.TotalSeconds) -gt 0) {
+            try {
+                $job = (Invoke-UnityJson -Arguments @('job', 'status', $ticket.jobId, '--project-path', $ProjectPath) -RequestTimeoutSeconds $remainingSeconds).data
+                $connectionFailures = 0
+                if (-not $job -or $job.jobId -ne $ticket.jobId -or $job.command -ne 'test run') {
+                    Stop-Validation 'MismatchedReceipt' '제출한 테스트와 다른 접수 작업입니다.'
+                }
+                if ($job.state -eq 'completed') { break }
+                if ($job.state -notin @('queued','running')) {
+                    $reason = if ($job.PSObject.Properties['errorDetails'] -and $job.errorDetails) { $job.errorDetails }
+                        elseif ($job.PSObject.Properties['error'] -and $job.error) { $job.error } else { $job.state }
+                    Stop-Validation 'CommandRejected' "테스트 접수 작업이 종료됐습니다: $reason"
+                }
+            }
+            catch {
+                if ($_.Exception.Data['ValidationKind'] -ne 'ConnectionError') { throw }
+                $connectionFailures++
+                if ($connectionFailures -gt 2 -and $submissionTimer.Elapsed.TotalSeconds -lt $CommandTimeoutSeconds) { throw }
+            }
+            $remainingMs = $CommandTimeoutSeconds * 1000 - $submissionTimer.ElapsedMilliseconds
+            if ($remainingMs -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Min(250, $remainingMs)) }
+        }
+        if ($submissionTimer.Elapsed.TotalSeconds -ge $CommandTimeoutSeconds) {
+            Stop-Validation 'TimedOut' "테스트 접수 작업의 완료를 ${CommandTimeoutSeconds}초 안에 확인하지 못했습니다."
+        }
+        if ($null -eq $job.result) {
+            $validationResult.operation.status = 'submitted'
+            Save-ValidationProgress
+            return
+        }
+        $receipt = $job.result
+    } else {
+        $receipt = Get-UnityCommandResult -Response (Invoke-EditorCommand -Name $Name -Arguments $Arguments)
+    }
     if ($receipt.PSObject.Properties['success']) {
         if (-not [bool]$receipt.success) {
             $validationResult.operation.status = 'unconfirmed'
@@ -300,17 +370,20 @@ function Submit-EditorOperation {
     Save-ValidationProgress
 }
 
-# 현재 Pipeline의 문자열 상태와 이전 응답의 bool 상태를 함께 확인한다.
+# Editor가 현재 실행 상태를 명시한 경우에만 검증 작업을 시작한다.
 function Assert-EditorValidationState {
     $editorState = Get-UnityCommandResult -Response (Invoke-EditorRead -Name EditorStatus)
     $status = if ($editorState.PSObject.Properties['status']) { [string]$editorState.status } else { '' }
     $playMode = if ($editorState.PSObject.Properties['playMode']) { [string]$editorState.playMode } else { '' }
     $validationResult.editorState = @{ status=$status; playMode=$playMode }
+    if (-not $status -or -not $playMode -or -not $editorState.PSObject.Properties['compiling']) {
+        Stop-Validation 'SchemaError' 'Editor의 실행 상태를 확인할 수 없습니다.'
+    }
     $busyStates = @('playing', 'paused', 'starting', 'stopping', 'compiling')
     if ($status -in $busyStates -or $playMode -in $busyStates) {
         Stop-Validation 'EditorBusy' "Editor의 기존 상태를 유지합니다: status=$status, playMode=$playMode"
     }
-    foreach ($flag in @('isPlaying', 'isPaused', 'isCompiling', 'compiling', 'domainReloadInProgress')) {
+    foreach ($flag in @('compiling', 'domainReloadInProgress')) {
         if (-not $editorState.PSObject.Properties[$flag]) {
             continue
         }
@@ -362,7 +435,13 @@ function Wait-UnityOperation {
         $remainingSeconds = ($deadline - [DateTime]::UtcNow).TotalSeconds
         if ($remainingSeconds -le 0) { break }
         $requestLimit = [int][Math]::Ceiling([Math]::Min($CommandTimeoutSeconds, $remainingSeconds))
-        try { $response = Invoke-EditorCommand -Name $StatusCommand -RequestTimeoutSeconds $requestLimit }
+        try {
+            $readArguments = @()
+            if ($StatusCommand -eq 'TestStatus') {
+                $readArguments = @('--detail', 'full')
+            }
+            $response = Invoke-EditorCommand -Name $StatusCommand -Arguments $readArguments -RequestTimeoutSeconds $requestLimit
+        }
         catch {
             if ($_.Exception.Data['ValidationKind'] -ne 'ConnectionError') { throw }
             $connectionFailures++
@@ -486,6 +565,31 @@ function Assert-AssemblyFreshness {
         if ($latestEditorSource -and $editorAssembly.LastWriteTimeUtc -lt $latestEditorSource.LastWriteTimeUtc) {
             throw "Assembly-CSharp-Editor.dll이 최신 Editor C# 소스보다 오래되었습니다: $($latestEditorSource.FullName)"
         }
+    }
+}
+
+# 실행 순서와 관계없이 같은 이름이 탐색된 횟수만큼 완료 결과에 있어야 한다.
+function Assert-TestCaseSet {
+    param([string[]]$ExpectedNames, $TestResult)
+    if (-not $TestResult.PSObject.Properties['results'] -or $TestResult.results -isnot [array]) {
+        Stop-Validation 'SchemaError' '완료된 테스트의 개별 결과 목록이 없습니다.'
+    }
+    if ($TestResult.summary.total -ne $ExpectedNames.Count -or $TestResult.results.Count -ne $ExpectedNames.Count) {
+        Stop-Validation 'MismatchedReceipt' "탐색한 테스트 $($ExpectedNames.Count)건과 완료 통계 $($TestResult.summary.total)건 또는 결과 $($TestResult.results.Count)건이 일치하지 않습니다."
+    }
+    $remaining = [Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
+    foreach ($name in $ExpectedNames) {
+        $count = 0
+        $null = $remaining.TryGetValue($name, [ref]$count)
+        $remaining[$name] = $count + 1
+    }
+    foreach ($row in $TestResult.results) {
+        $count = 0
+        if ($null -eq $row -or -not $row.PSObject.Properties['fullName'] -or $row.fullName -isnot [string] -or
+            -not $remaining.TryGetValue($row.fullName, [ref]$count) -or $count -eq 0) {
+            Stop-Validation 'MismatchedReceipt' '완료된 테스트 이름 또는 중복 횟수가 실행 전 목록과 다릅니다.'
+        }
+        $remaining[$row.fullName] = $count - 1
     }
 }
 
@@ -647,7 +751,7 @@ try {
 
         if ($assetsNeedRefresh) {
             $null = Invoke-EditorCommand -Name Refresh -Arguments @(
-                '--code', 'UnityEditor.AssetDatabase.Refresh(UnityEditor.ImportAssetOptions.ForceUpdate);',
+                '--code', 'UnityEditor.AssetDatabase.Refresh(UnityEditor.ImportAssetOptions.ForceUpdate); return new { refreshed = true };',
                 '--timeout', [string]$CommandTimeoutSeconds
             )
             Wait-EditorReady
@@ -678,9 +782,20 @@ try {
         }
 
         if (-not $CompileOnly) {
+            $inventory = Get-UnityCommandResult -Response (Invoke-EditorCommand -Name TestInventory -Arguments @(
+                '--file', (Join-Path $PSScriptRoot 'List-EditModeTestCases.cs'),
+                '--timeout', [string]$CommandTimeoutSeconds
+            ))
+            if (-not $inventory.PSObject.Properties['testNames'] -or $inventory.testNames -isnot [array] -or
+                @($inventory.testNames | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+                Stop-Validation 'SchemaError' '실행 전 EditMode 테스트 이름 목록을 확인할 수 없습니다.'
+            }
             # 빈 문자열은 명시적 전체 모드의 내부 표식이다. 사용자가 입력한 빈 필터는 앞에서 거부한다.
             $filters = if ($AllEditModeTests) { @('') } else { @($TestFilter) }
             foreach ($filter in $filters) {
+                [string[]]$expectedNames = @($inventory.testNames | Where-Object {
+                    -not $filter -or $_.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0
+                })
                 $testArguments = @(
                     '--mode', 'editor', '--async-tests', 'true'
                 )
@@ -700,6 +815,7 @@ try {
                     }
                 }
 
+                Assert-TestCaseSet -ExpectedNames $expectedNames -TestResult $testResult
                 $failures = Get-FailedTestDetails -TestResult $testResult
                 $testSummary = [ordered]@{
                     filter = if ($AllEditModeTests) { '<all EditMode tests>' } else { $filter }

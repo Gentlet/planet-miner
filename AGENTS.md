@@ -471,9 +471,9 @@ $planetMinerProject = 'C:\Projects\unity\PlanetMiner\planet miner'
 
 일반 검증에서는 `Tools/Codex/Verify-Unity.ps1`을 우선 사용한다. `-CheckOnly`는 연결/현재 명령/기존 작업/Play 상태만 읽으며 컴파일·테스트 통과를 뜻하지 않는다. `-CompileOnly`는 컴파일만, `-TestFilter '<관련 테스트>'`는 컴파일 후 지정한 EditMode 테스트만 실행한다. 빈 필터/0건 실행/생략·불확정 결과는 통과로 처리하지 않는다. 전체 EditMode 테스트는 사용자가 명시적으로 요청한 경우에만 `-AllEditModeTests`로 실행한다.
 
-래퍼는 현재 CLI가 게시한 명령 이름을 실행당 한 번 확인하고 같은 프로젝트의 래퍼 실행을 직렬화한다. 직접 CLI/MCP 호출에도 앞 절의 순차 실행 규칙을 적용한다. CLI 한 호출은 `-CommandTimeoutSeconds`(기본 30초), 컴파일/준비 완료 대기는 `-TimeoutSeconds`(기본 300초), 테스트 완료 대기는 `-TestWaitSeconds`(기본 600초)로 구분한다. 테스트 완료 대기를 늘리는 것은 Pipeline/NUnit 자체의 실행 제한을 바꾸지 않는다. 장시간 부하는 명시적으로 선택한 필터와 해당 테스트의 제한을 별도로 확인하며 일반 회귀에 자동 포함하지 않는다.
+래퍼는 현재 CLI가 게시한 명령 이름을 실행당 한 번 확인하고 같은 프로젝트의 래퍼 실행을 직렬화한다. 직접 CLI/MCP 호출에도 앞 절의 순차 실행 규칙을 적용한다. CLI 한 호출은 `-CommandTimeoutSeconds`(기본 30초), 컴파일/준비 완료 대기는 `-TimeoutSeconds`(기본 300초), 테스트 완료 대기는 `-TestWaitSeconds`(기본 600초)로 구분한다. 비동기 테스트 접수는 제출부터 CLI 작업 완료까지 하나의 단조 시계로 `-CommandTimeoutSeconds`를 적용한다. 상태 조회와 재시도는 남은 시간 안에서 수행한다. 테스트 완료 대기를 늘리는 것은 Pipeline/NUnit 자체의 실행 제한을 바꾸지 않는다. 장시간 부하는 명시적으로 선택한 필터와 해당 테스트의 제한을 별도로 확인하며 일반 회귀에 자동 포함하지 않는다.
 
-결과는 기본 `Logs/Codex/VerifyUnity/<runId>.json` 또는 `-ResultPath`에 단계별로 저장한다. 바깥 CLI 응답뿐 아니라 내부 테스트 접수의 성공/실행 상태/EditMode/적용 필터까지 확인한다. 현재 Pipeline의 정상 접수는 이전 상태를 동기적으로 초기화하므로 ID가 없어도 이 계약과 접수 응답을 확인한 뒤 상태를 읽을 수 있다. 연결 중단/시간 초과 시에는 결과 파일의 작업 종류/필터/접수 식별자(제공된 경우)/StatusPath와 기존 상태부터 확인하며 변경 작업을 자동 재제출하지 않는다. API가 결과를 해당 접수와 연결해 증명하지 못하면 미확인으로 남긴다. 오류 종류/실패명/통계만 요약하고 원본 JSON을 반복 출력하지 않는다. 래퍼 변경은 `Tools/Codex/Tests/Verify-Unity.Tests.ps1`의 모의 CLI 재현으로 먼저 확인한 뒤 필요한 실제 검증을 순차 실행한다. 래퍼가 실행되지 않거나 결과 해석 오류가 있는 경우에만 아래 개별 명령으로 진단한다.
+결과는 기본 `Logs/Codex/VerifyUnity/<runId>.json` 또는 `-ResultPath`에 단계별로 저장한다. 비동기 테스트는 CLI 작업 ID로 제출한 명령의 접수 완료를 확인한 뒤 테스트 상태와 최종 통계를 읽는다. 필터 실행과 전체 EditMode 실행 모두 컴파일 후 탐색한 실행 대상과 완료 결과의 이름 및 각 이름의 출현 횟수를 대조한다. 명시적 실행 전용(Explicit) 테스트와 그 하위 케이스는 탐색 대상에서 제외한다. 직전 실행의 0건 또는 실행 준비 오류는 다음 검증의 접수를 허용한다. 기대 목록과 실제 결과가 모두 비면 NoTests, 일부 케이스가 누락되면 MismatchedReceipt, 실행 준비 오류가 있으면 TestExecutionError로 보고한다. 공용 테스트 상태에는 실행 ID가 없어 외부 CLI가 같은 케이스 전체를 다시 실행하면 두 결과를 구별할 수 없다. 연결 중단/시간 초과 시에는 결과 파일의 작업 종류/필터/접수 식별자(제공된 경우)/StatusPath와 기존 상태부터 확인하며 변경 작업을 자동 재제출하지 않는다. API가 결과를 해당 접수와 연결해 증명하지 못하면 미확인으로 남긴다. 오류 종류/실패명/통계만 요약하고 원본 JSON을 반복 출력하지 않는다. 래퍼 변경은 `Tools/Codex/Tests/Verify-Unity.Tests.ps1`의 모의 CLI 재현으로 먼저 확인한 뒤 필요한 실제 검증을 순차 실행한다. 래퍼가 실행되지 않거나 결과 해석 오류가 있는 경우에만 아래 개별 명령으로 진단한다.
 
 1. 코드·에셋 변경을 한 묶음으로 마친 뒤 검증한다. 대상 프로젝트가 열린 Editor에 연결되어 있으면 `command` 경로를 사용하며 standalone `unity test`를 실행하지 않는다. 연결이 없으면 그 상태를 확인하고 설치된 CLI의 해당 연결/오프라인 절차만 조회한다. Editor 설치·교체나 무조건적인 명령 재시도로 우회하지 않는다.
 2. 아래 명령으로 재컴파일을 시작한 뒤 종료 상태를 확인한다. 명령들은 순차적으로 실행하며, 다음 테스트 명령은 컴파일 확인을 마친 뒤 실행한다.
@@ -488,7 +488,7 @@ $planetMinerProject = 'C:\Projects\unity\PlanetMiner\planet miner'
 5. 위 기준에 따라 테스트 실행이 필요한 경우에만, 컴파일 확인 후 가장 작은 관련 테스트 필터를 지정해 실행한다. `<관련 테스트 클래스 또는 필터>`는 실제 대상 이름으로 바꾼다. 컴파일만으로 충분한 변경에는 이 단계를 생략한다.
 
    ```powershell
-   & $unityCli command test run --mode editor --filter '<관련 테스트 클래스 또는 필터>' --async_tests true --caller plugin --skill unity-cli --project-path $planetMinerProject --format json
+   & $unityCli command test run --mode editor --filter '<관련 테스트 클래스 또는 필터>' --async-tests true --caller plugin --skill unity-cli --project-path $planetMinerProject --format json
    & $unityCli command test status --caller plugin --skill unity-cli --project-path $planetMinerProject --format json
    ```
 

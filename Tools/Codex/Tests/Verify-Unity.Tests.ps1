@@ -18,23 +18,37 @@ $cases = @(
     @{name='compile-only';scenario='Normal';mode=@{CompileOnly=$true};pass=$true;testSubmissions=0},
     @{name='explicit-all-runs-once';scenario='Normal';mode=@{AllEditModeTests=$true};pass=$true;testSubmissions=1},
     @{name='named-filter';scenario='Normal';mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
+    @{name='detached-null-result';scenario='NullJobResult';mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
+    @{name='other-test-results-rejected';scenario='OtherJobResults';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='filtered-subset-rejected';scenario='SubsetResults';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='structured-receipt-subset-rejected';scenario='StructuredSubset';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='all-tests-subset-rejected';scenario='SubsetResults';mode=@{AllEditModeTests=$true};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='duplicate-cannot-replace-missing-case';scenario='DuplicateResults';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='matching-test-name-multiplicity';scenario='RepeatedCaseName';mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
     @{name='check-does-not-submit';scenario='Normal';mode=@{CheckOnly=$true};pass=$true;testSubmissions=0},
     @{name='multiple-filters';scenario='Normal';mode=@{TestFilter=@('A.Tests','B.Tests')};pass=$true;testSubmissions=2},
-    @{name='legacy-advertised-command';scenario='LegacyCommands';mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
     @{name='nested-string-result';scenario='StringResult';mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
     @{name='empty-filter';scenario='Normal';mode=@{TestFilter=@(' ')};pass=$false;kind='InvalidArguments';testSubmissions=0},
     @{name='no-mode';scenario='Normal';mode=@{};pass=$false;kind='InvalidArguments';testSubmissions=0},
     @{name='conflicting-modes';scenario='Normal';mode=@{CompileOnly=$true;AllEditModeTests=$true};pass=$false;kind='InvalidArguments';testSubmissions=0},
     @{name='zero-tests';scenario='NoTests';mode=@{TestFilter=@('Missing')};pass=$false;kind='NoTests';testSubmissions=1},
+    @{name='zero-tests-exit-2';scenario='NoTests';rawPayload=$true;mode=@{TestFilter=@('Missing')};pass=$false;kind='NoTests';testSubmissions=1},
+    @{name='check-after-no-tests';scenario='PreviousNoTests';rawPayload=$true;mode=@{CheckOnly=$true};pass=$true;testSubmissions=0},
+    @{name='new-run-after-no-tests';scenario='PreviousNoTests';rawPayload=$true;mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
+    @{name='new-run-after-discovery-error';scenario='PreviousTestError';rawPayload=$true;mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
+    @{name='active-discovery-error-exit-6';scenario='ExecutionError';rawPayload=$true;mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='TestExecutionError';testSubmissions=1},
+    @{name='detached-receipt-shares-time-budget';scenario='SlowJob';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='TimedOut';testSubmissions=1},
+    @{name='detached-poll-recovers-without-resubmission';scenario='JobConnectionError';mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
     @{name='missing-summary';scenario='MissingSummary';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='SchemaError';testSubmissions=1},
     @{name='failed-test';scenario='TestFailure';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='TestFailure';testSubmissions=1},
+    @{name='failed-test-exit-6';rawPayload=$true;scenario='TestFailure';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='TestFailure';testSubmissions=1},
     @{name='skipped-is-incomplete';scenario='Skipped';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='IncompleteTests';testSubmissions=1},
     @{name='inconclusive-is-incomplete';scenario='Inconclusive';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='IncompleteTests';testSubmissions=1},
     @{name='compile-failure-stops-tests';scenario='CompileFailure';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='CompileFailure';testSubmissions=0;compileStatus='completed'},
     @{name='existing-test-not-resubmitted';scenario='ExistingTest';mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';testSubmissions=0},
     @{name='existing-compile-not-resubmitted';scenario='ExistingCompile';mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';testSubmissions=0},
     @{name='play-state-preserved';scenario='Playing';mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';testSubmissions=0},
-    @{name='legacy-play-state-preserved';scenario='LegacyPlaying';mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';testSubmissions=0},
+    @{name='missing-play-mode';scenario='MissingPlayMode';mode=@{CompileOnly=$true};pass=$false;kind='SchemaError';testSubmissions=0},
     @{name='missing-command-fails-before-submit';scenario='MissingCommand';mode=@{CompileOnly=$true};pass=$false;kind='SchemaError';testSubmissions=0},
     @{name='transient-poll-does-not-resubmit';scenario='TransientPollError';mode=@{CompileOnly=$true};pass=$true;testSubmissions=0},
     @{name='cli-response-bounded';scenario='RequestTimeout';mode=@{CompileOnly=$true};pass=$false;kind='ConnectionError';testSubmissions=0},
@@ -96,6 +110,7 @@ $report = foreach ($case in $cases) {
     }
     if($case.scenario -eq 'RequestTimeout') { $parameters.CommandTimeoutSeconds=1 }
     if($case.scenario -eq 'TestSubmitTimeout') { $parameters.CommandTimeoutSeconds=2 }
+    if($case.scenario -eq 'SlowJob') { $parameters.CommandTimeoutSeconds=6 }
     if($case.scenario -eq 'PollBudget') { $parameters.CommandTimeoutSeconds=30;$parameters.TimeoutSeconds=10 }
     if($case.scenario -in @('ExecutionError','ExecutionCancelled')) { $parameters.TestWaitSeconds=10 }
     foreach($key in $case.mode.Keys) { $parameters[$key]=$case.mode[$key] }
@@ -109,8 +124,8 @@ $report = foreach ($case in $cases) {
         if($case.ContainsKey('compileStatus') -and $result.compile.status -ne $case.compileStatus) { throw "compile status=$($result.compile.status), expected=$($case.compileStatus)" }
         if(($caseExit -eq 0) -ne [bool]$case.pass) { throw "unexpected exit code $caseExit" }
         $calls=if(Test-Path -LiteralPath "$planPath.calls") { @(Get-Content -LiteralPath "$planPath.calls" | ForEach-Object { ($_|ConvertFrom-Json) -join ' ' }) } else { @() }
-        $testRuns=@($calls | Where-Object { $_ -match '^command (test run|run_tests)( |$)' })
-        $compiles=@($calls | Where-Object { $_ -match '^command (script recompile|recompile)( |$)' })
+        $testRuns=@($calls | Where-Object { $_ -match '^command test run( |$)' })
+        $compiles=@($calls | Where-Object { $_ -match '^command script recompile( |$)' })
         if($testRuns.Count -ne $case.testSubmissions) { throw "test submissions=$($testRuns.Count), expected=$($case.testSubmissions)" }
         if($case.ContainsKey('compileSubmissions') -and $compiles.Count -ne $case.compileSubmissions) { throw "compile submissions=$($compiles.Count), expected=$($case.compileSubmissions)" }
         if($case.mode.ContainsKey('CheckOnly') -and $compiles.Count -ne 0) { throw 'check-only submitted a compile' }
@@ -119,6 +134,9 @@ $report = foreach ($case in $cases) {
         if($case.scenario -eq 'PermanentPollError' -and @($calls|Where-Object { $_ -match '^command script recompile_status' }).Count -ne 2) { throw 'permanent state-read error was retried' }
         if($case.scenario -eq 'TestFailure' -and $result.tests[0].failures[0].stack.Count -ne 2) { throw 'failure stack was not bounded' }
         if($case.scenario -eq 'TestSubmitTimeout' -and $result.operation.status -ne 'unconfirmed') { throw 'a timed-out submission was treated as confirmed' }
+        if($case.scenario -eq 'SlowJob' -and $result.operation.status -ne 'unconfirmed') { throw 'late detached completion was accepted' }
+        if($case.scenario -eq 'SlowJob' -and @($calls|Where-Object { $_ -match '^job status mock-job' }).Count -ne 2) { throw 'the timeout did not exercise the final status query' }
+        if($case.scenario -eq 'JobConnectionError' -and @($calls|Where-Object { $_ -match '^job status mock-job' }).Count -ne 2) { throw 'the original job was not polled again' }
         if($case.scenario -eq 'MissingReceipt' -and $result.operation.status -ne 'unconfirmed') { throw 'a missing submission result was treated as confirmed' }
         if($case.scenario -in @('ExecutionError','ExecutionCancelled') -and $result.error -notmatch 'mock') { throw 'original execution error was discarded' }
         [pscustomobject]@{name=$case.name;passed=$true;message=''}
