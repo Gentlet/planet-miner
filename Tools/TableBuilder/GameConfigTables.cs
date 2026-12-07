@@ -16,8 +16,7 @@ internal static partial class Program
         XElement Read(string name) => ReadTable(Path.Combine(tableDirectory, name + ".xml"), name, "GameConfigs.xsd");
 
         var recipeIds = new HashSet<int>();
-        bool hasCrafter = buildings.Any(row => ((Dictionary<string, object>)row["features"]).ContainsKey("crafting"));
-        var recipes = ReadRecipes(Read("CrafterRecipeConfig"), items, recipeIds, fluids, hasCrafter);
+        var recipes = ReadRecipes(Read("CrafterRecipeConfig"), items, recipeIds, fluids, CraftingBuildingIds(buildings));
         var bootstrap = buildings.Select(building => (Dictionary<string, object>)building["features"])
             .Single(features => features.TryGetValue("placement", out var placement) &&
                 JsonSerializer.SerializeToElement(placement).GetProperty("mode").GetString() == "BootstrapOnly");
@@ -119,14 +118,63 @@ internal static partial class Program
         return new { items = startingItems };
     }
 
+    private static HashSet<int> CraftingBuildingIds(IReadOnlyList<Dictionary<string, object>> buildings) =>
+        buildings.Where(row => ((Dictionary<string, object>)row["features"]).ContainsKey("crafting"))
+            .Select(row => (int)row["buildingId"]).ToHashSet();
+
+    private sealed record RecipeBuildingReference(int Id, int BuildingId);
+    private sealed record RecipeBuildingReferences(RecipeBuildingReference[] Recipes);
+
+    private static void ValidateRecipeBuildingOutput(string path, IReadOnlySet<int> craftingBuildingIds)
+    {
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        RecipeBuildingReferences? file;
+        try
+        {
+            file = JsonSerializer.Deserialize<RecipeBuildingReferences>(File.ReadAllText(path), options);
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException($"Invalid recipe JSON: {path}. Run --all.", error);
+        }
+        if (file == null)
+        {
+            throw new InvalidDataException($"Invalid recipe JSON: {path}. Run --all.");
+        }
+        if (file.Recipes == null)
+        {
+            throw new InvalidDataException($"Missing recipes in {path}. Run --all.");
+        }
+        if (file.Recipes.Length == 0)
+        {
+            throw new InvalidDataException($"Empty recipes in {path}. Run --all.");
+        }
+        foreach (var recipe in file.Recipes)
+        {
+            if (recipe == null)
+            {
+                throw new InvalidDataException($"Null recipe in {path}. Run --all.");
+            }
+            if (!craftingBuildingIds.Contains(recipe.BuildingId))
+            {
+                throw new InvalidDataException($"Recipe {recipe.Id} requires buildingId {recipe.BuildingId} to have Crafting. Run --all.");
+            }
+        }
+    }
+
     private static object ReadRecipes(
         XElement table, IReadOnlyDictionary<int, ItemDefinition> items, HashSet<int> recipeIds,
-        FluidTable fluids, bool hasCrafter)
+        FluidTable fluids, IReadOnlySet<int> craftingBuildingIds)
     {
         var recipes = new List<Dictionary<string, object>>();
         foreach (var row in table.Elements("Recipe"))
         {
             int id = ReadId(row, "id", RecipeCategory);
+            int buildingId = ReadId(row, "buildingId", BuildingCategory);
+            if (!craftingBuildingIds.Contains(buildingId))
+            {
+                throw Invalid(row, $"Recipe {id} requires buildingId {buildingId} to have Crafting.");
+            }
             if (!recipeIds.Add(id))
             {
                 throw Invalid(row, $"Duplicate recipe ID {id}.");
@@ -139,10 +187,6 @@ internal static partial class Program
             }
             var fluidIngredients = ReadFluidAmounts(row.Element("FluidIngredients"), fluids);
             var fluidOutputs = ReadFluidAmounts(row.Element("FluidOutputs"), fluids);
-            if (fluidIngredients.Length + fluidOutputs.Length > 0 && !hasCrafter)
-            {
-                throw Invalid(row, $"Recipe {id} needs a building with Crafting.");
-            }
             foreach (var output in fluidOutputs)
             {
                 if (output.Amount > fluids.Definitions[output.FluidId].MaxStack)
@@ -152,7 +196,8 @@ internal static partial class Program
             }
             var recipe = new Dictionary<string, object>
             {
-                ["id"] = id
+                ["id"] = id,
+                ["buildingId"] = buildingId
             };
             if (row.Attribute("outputItemId") != null)
             {

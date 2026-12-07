@@ -104,7 +104,8 @@ internal static partial class Program
             int[] intakeFluidIds = !allConfigs && isRuntimeBuildingOutput
                 ? buildingDefinitions.Descendants("WaterIntake").Select(row => (int)row.Attribute("fluidId")!).Distinct().ToArray()
                 : [];
-            WriteOrCheckOutputs(outputDirectory, outputs, checkOnly, intakeFluidIds);
+            var standaloneCrafterIds = !allConfigs && isRuntimeBuildingOutput ? CraftingBuildingIds(buildings) : null;
+            WriteOrCheckOutputs(outputDirectory, outputs, checkOnly, intakeFluidIds, standaloneCrafterIds);
             Console.WriteLine($"Validated {buildings.Count} buildings and {buildingConstructionMaterials.Count} construction materials.");
             if (allConfigs)
             {
@@ -368,7 +369,8 @@ internal static partial class Program
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
-    private static void WriteOrCheckOutputs(string directory, Dictionary<string, string> outputs, bool checkOnly, int[] intakeFluidIds)
+    private static void WriteOrCheckOutputs(string directory, Dictionary<string, string> outputs, bool checkOnly,
+        int[] intakeFluidIds, IReadOnlySet<int>? standaloneCrafterIds)
     {
         string directoryKey = OperatingSystem.IsWindows() ? directory.ToUpperInvariant() : directory;
         using var outputMutex = new Mutex(false, $"PlanetMinerTableBuilder-{HashText(directoryKey)}");
@@ -384,6 +386,14 @@ internal static partial class Program
 
         try
         {
+            if (standaloneCrafterIds != null)
+            {
+                string recipePath = Path.Combine(directory, "CrafterRecipeConfig.json");
+                if (File.Exists(recipePath))
+                {
+                    ValidateRecipeBuildingOutput(recipePath, standaloneCrafterIds);
+                }
+            }
             if (intakeFluidIds.Length > 0)
             {
                 string fluidPath = Path.Combine(directory, "FluidConfig.json");

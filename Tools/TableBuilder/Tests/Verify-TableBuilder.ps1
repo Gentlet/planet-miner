@@ -155,6 +155,18 @@ try {
         throw "Checking the two generated files failed. $message"
     }
     $compactFluidOutput = $validFluidOutput | ConvertFrom-Json | ConvertTo-Json -Depth 5 -Compress
+    $recipePath = Join-Path $caseDirectory 'CrafterRecipeConfig.json'
+    $recipeJson = [IO.File]::ReadAllText($recipePath)
+    $staleRecipes = $recipeJson | ConvertFrom-Json
+    $staleRecipes.recipes[0].buildingId = 11000004
+    [IO.File]::WriteAllText($recipePath, ($staleRecipes | ConvertTo-Json -Depth 8))
+    $message = dotnet $tool $buildingPath $outputPath 2>&1
+    if ($LASTEXITCODE -ne 1 -or "$message" -notlike '*to have Crafting*' -or
+        [IO.File]::ReadAllText($outputPath) -cne $validOutput -or
+        [IO.File]::ReadAllText($materialOutputPath) -cne $validMaterialOutput) {
+        throw "A building-only export must preserve existing outputs on an invalid recipe building. $message"
+    }
+    [IO.File]::WriteAllText($recipePath, $recipeJson)
     [IO.File]::WriteAllText($generatedFluidPath, $compactFluidOutput)
     $message = dotnet $tool $buildingPath $outputPath --check 2>&1
     if ($LASTEXITCODE -ne 0) {

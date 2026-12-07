@@ -30,6 +30,7 @@ public static class TableTextureSynchronizer
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         string buildingJson = ReadImportedConfig("BuildingDefinitions.json");
         string itemJson = ReadImportedConfig("ItemConfig.json");
+        ValidateFluidTextures();
         // 임포트 이후 Play Mode 전환이 예약된 경우 머티리얼을 저장하지 않는다.
         RequireEditMode();
         return SaveChanges(ReadAssignments(buildingJson, itemJson));
@@ -38,6 +39,7 @@ public static class TableTextureSynchronizer
     /// <summary>빌드가 사용할 생성 JSON과 저장된 머티리얼 참조를 확인한다.</summary>
     internal static void ValidateGeneratedTextures()
     {
+        ValidateFluidTextures();
         var assignments = ReadAssignments(
             ReadImportedConfig("BuildingDefinitions.json"),
             ReadImportedConfig("ItemConfig.json"));
@@ -274,6 +276,18 @@ public static class TableTextureSynchronizer
             if (registrations.Any(other => !entry.HasSameCornerAssets(other)))
             {
                 throw new InvalidDataException($"BuildingDefinitions: shared prefab '{entry.Prefab.name}' has conflicting corner assets.");
+            }
+        }
+    }
+
+    private static void ValidateFluidTextures()
+    {
+        foreach (var row in ReadRows(ReadImportedConfig("FluidConfig.json"), "fluids"))
+        {
+            string path = row.Value<string>("textureResourcePath");
+            if (!string.IsNullOrEmpty(path))
+            {
+                ReadTexture($"Fluid {row.Value<int>("fluidId")}", path);
             }
         }
     }

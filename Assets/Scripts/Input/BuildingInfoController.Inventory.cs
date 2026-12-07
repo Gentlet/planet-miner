@@ -5,19 +5,30 @@ using Unity.Entities;
 internal readonly struct BuildingInfoSlot
 {
     public readonly ItemTypeEnum Type;
-    public readonly int Quantity;
+    public readonly double Quantity;
+    public readonly int FluidId;
+    public readonly string FluidName;
+    public string DisplayName => FluidName ?? BuildingInfoItemCatalog.GetName(Type);
     public readonly int SourceIndex;
     public readonly bool CanActivateStored;
     public readonly int ReservedQuantity;
 
     public BuildingInfoSlot(ItemTypeEnum type, int quantity, int sourceIndex = -1, bool canActivateStored = false,
-        int reservedQuantity = 0)
+        int reservedQuantity = 0) : this()
     {
         Type = type;
         Quantity = quantity;
         SourceIndex = sourceIndex;
         CanActivateStored = canActivateStored;
         ReservedQuantity = reservedQuantity;
+    }
+
+    public BuildingInfoSlot(in FluidRecipeAmount fluid, string name) : this()
+    {
+        FluidId = fluid.FluidId;
+        FluidName = name;
+        Quantity = fluid.Amount;
+        SourceIndex = -1;
     }
 }
 
@@ -26,14 +37,16 @@ internal readonly struct BuildingInfoRecipeChoice
     public readonly int Id;
     public readonly ItemTypeEnum Output;
     public readonly float CraftTime;
+    public readonly int FluidOutputId;
     public readonly string FluidOutputName;
     public string OutputName => FluidOutputName ?? BuildingInfoItemCatalog.GetName(Output);
 
-    public BuildingInfoRecipeChoice(in RecipeConfigElement recipe, ItemTypeEnum output, string fluidOutputName = null)
+    public BuildingInfoRecipeChoice(in RecipeConfigElement recipe, ItemTypeEnum output, int fluidOutputId = 0, string fluidOutputName = null)
     {
         Id = recipe.Id;
         Output = output;
         CraftTime = recipe.CraftTime;
+        FluidOutputId = fluidOutputId;
         FluidOutputName = fluidOutputName;
     }
 }
@@ -175,7 +188,7 @@ public sealed partial class BuildingInfoController
         }
     }
 
-    private void ReadRecipeChoices(EntityManager manager)
+    private void ReadRecipeChoices(EntityManager manager, int buildingId)
     {
         if (!HasCrafting)
         {
@@ -192,7 +205,7 @@ public sealed partial class BuildingInfoController
         var outputs = manager.GetBuffer<RecipeOutputElement>(entity, true);
         foreach (var recipe in manager.GetBuffer<RecipeConfigElement>(entity, true))
         {
-            if (!recipe.IsUnlocked)
+            if (!recipe.CanSelectAt(buildingId))
             {
                 continue;
             }
@@ -203,36 +216,9 @@ public sealed partial class BuildingInfoController
             else if (recipe.FluidOutputs.Length > 0)
             {
                 int fluidId = recipe.FluidOutputs[0].FluidId;
-                Recipes.Add(new BuildingInfoRecipeChoice(recipe, ItemTypeEnum.None, ReadFluidName(manager, fluidId)));
+                Recipes.Add(new BuildingInfoRecipeChoice(recipe, ItemTypeEnum.None, fluidId, ReadFluidName(manager, fluidId)));
             }
         }
-    }
-
-    internal string ReadRecipeFluids(int recipeId)
-    {
-        if (!CanSubmit())
-        {
-            return string.Empty;
-        }
-        var manager = _world.EntityManager;
-        using var registry = manager.CreateEntityQuery(typeof(RecipeRegistry), typeof(RecipeConfigElement));
-        if (!registry.HasSingleton<RecipeRegistry>() || !RecipeConfigLookupUtility.TryGetRecipe(
-                manager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity(), true), recipeId, out var recipe))
-        {
-            return string.Empty;
-        }
-        var parts = new List<string>();
-        for (int i = 0; i < recipe.FluidIngredients.Length; i++)
-        {
-            var row = recipe.FluidIngredients[i];
-            parts.Add($"입력 {ReadFluidName(manager, row.FluidId)} {row.Amount:0.##}");
-        }
-        for (int i = 0; i < recipe.FluidOutputs.Length; i++)
-        {
-            var row = recipe.FluidOutputs[i];
-            parts.Add($"출력 {ReadFluidName(manager, row.FluidId)} {row.Amount:0.##}");
-        }
-        return string.Join(" / ", parts);
     }
 
     private static string ReadFluidName(EntityManager manager, int fluidId)
@@ -306,6 +292,14 @@ public sealed partial class BuildingInfoController
         {
             var product = outputs[index];
             output.Add(new BuildingInfoSlot(product.ItemType, product.Amount));
+        }
+        foreach (var fluid in recipe.FluidIngredients)
+        {
+            input.Add(new BuildingInfoSlot(fluid, ReadFluidName(manager, fluid.FluidId)));
+        }
+        foreach (var fluid in recipe.FluidOutputs)
+        {
+            output.Add(new BuildingInfoSlot(fluid, ReadFluidName(manager, fluid.FluidId)));
         }
     }
 

@@ -34,6 +34,7 @@
           <xs:complexType>
             <xs:attribute name="fluidId" type="PositiveInt" use="required" />
             <xs:attribute name="displayName" type="xs:string" use="required" />
+            <xs:attribute name="textureResourcePath" type="xs:string" />
             <xs:attribute name="maxStack" type="PositiveInt" use="required" />
             <xs:attribute name="phase" use="required">
               <xs:simpleType><xs:restriction base="xs:string">
@@ -110,6 +111,7 @@
               <xs:element name="FluidOutputs" type="FluidAmounts" minOccurs="0" />
             </xs:sequence>
             <xs:attribute name="id" type="PositiveInt" use="required" />
+            <xs:attribute name="buildingId" type="PositiveInt" use="required" />
             <xs:attribute name="outputItemId" type="PositiveInt" />
             <xs:attribute name="outputAmount" type="PositiveInt" />
             <xs:attribute name="craftTime" type="xs:float" use="required" />

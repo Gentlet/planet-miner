@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FluidConfig maximumNetworkSpan="64">
-  <Fluid fluidId="16000001" displayName="물" phase="Liquid" maxStack="100" />
-  <Fluid fluidId="16000002" displayName="증기" phase="Gas" maxStack="100" />
+  <Fluid fluidId="16000001" displayName="물" phase="Liquid" maxStack="100" textureResourcePath="Sprites/Fluid/Water" />
+  <Fluid fluidId="16000002" displayName="증기" phase="Gas" maxStack="100" textureResourcePath="Sprites/Fluid/Steam" />
 </FluidConfig>

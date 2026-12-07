@@ -25,6 +25,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         base.SetUp();
         CreateGameplayPrefabDatabases();
         PrepareProductFluidDefinitions();
+        Entities.PrepareBuildingConfiguration(TestBuildingIds.Crafter);
 
         // 레시피 설정은 각 테스트가 처음 게시할 때 선택한다.
         _itemConfig = ItemConfigInitSystem.InitializeItemRegistry(_entityManager);
@@ -160,6 +161,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
           ""recipes"": [
             {
               ""id"": 10,
+              ""buildingId"": 11000003,
               ""outputItemId"": 12000005,
               ""outputAmount"": 1,
               ""craftTime"": 1.0,
@@ -222,6 +224,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
           ""recipes"": [
             {
               ""id"": 10,
+              ""buildingId"": 11000003,
               ""outputItemId"": 12000005,
               ""outputAmount"": 1,
               ""craftTime"": 1.0,

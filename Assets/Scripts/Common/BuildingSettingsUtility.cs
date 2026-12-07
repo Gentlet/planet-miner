@@ -34,10 +34,10 @@ public static class BuildingSettingsUtility
         {
             return false;
         }
-        return IsAllowed(config.Crafting.IsPresent, config.ItemStorage.FilterEditable, settings, ref read);
+        return IsAllowed(config.BuildingId, config.Crafting.IsPresent, config.ItemStorage.FilterEditable, settings, ref read);
     }
 
-    private static bool IsAllowed(bool supportsRecipe, bool supportsFilter, in PlannedBuildingSettings settings, ref SettingsReadContext read)
+    private static bool IsAllowed(int buildingId, bool supportsRecipe, bool supportsFilter, in PlannedBuildingSettings settings, ref SettingsReadContext read)
     {
         if (settings.HasRecipe)
         {
@@ -52,7 +52,7 @@ public static class BuildingSettingsUtility
                 {
                     return false;
                 }
-                if (!recipe.IsUnlocked)
+                if (!recipe.CanSelectAt(buildingId))
                 {
                     return false;
                 }
@@ -122,7 +122,8 @@ public static class BuildingSettingsUtility
     }
 
     public static bool IsEditableCrafter(EntityManager manager, Entity target) =>
-        manager.HasComponent<CrafterState>(target) && !manager.HasComponent<PendingBuildingDemolition>(target) &&
+        manager.HasComponent<CrafterState>(target) && manager.HasComponent<BuildingIdentity>(target) &&
+        !manager.HasComponent<PendingBuildingDemolition>(target) &&
         !manager.HasComponent<Disabled>(target) && !manager.HasComponent<Prefab>(target);
 
     public static Entity Submit(EntityManager manager, Entity target, in PlannedBuildingSettings settings)
@@ -132,17 +133,14 @@ public static class BuildingSettingsUtility
             return Entity.Null;
         }
         var read = new SettingsReadContext(manager);
-        if (!settings.HasValues || settings.HasPipeConnections || !IsAllowed(IsEditableCrafter(manager, target),
+        int buildingId = manager.GetComponentData<BuildingIdentity>(target).BuildingId;
+        if (!settings.HasValues || settings.HasPipeConnections || !IsAllowed(buildingId, IsEditableCrafter(manager, target),
             manager.HasComponent<EditableStorageFilter>(target), settings, ref read))
         {
             return Entity.Null;
         }
         if (settings.HasRecipe)
         {
-            if (!IsEditableCrafter(manager, target))
-            {
-                return Entity.Null;
-            }
             Entity request = manager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
             manager.SetComponentData(request, new ChangeCrafterRecipeRequest(target, settings.RecipeId));
             return request;

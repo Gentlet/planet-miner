@@ -2,6 +2,7 @@
   "recipes": [
     {
       "id": 13000001,
+      "buildingId": 11000003,
       "outputItemId": 12000005,
       "craftTime": 1,
       "conditions": [],
@@ -14,6 +15,7 @@
     },
     {
       "id": 13000002,
+      "buildingId": 11000003,
       "outputItemId": 12000006,
       "craftTime": 1,
       "conditions": [],
@@ -26,6 +28,7 @@
     },
     {
       "id": 13000003,
+      "buildingId": 11000003,
       "outputItemId": 12000007,
       "craftTime": 1.5,
       "conditions": [],
@@ -38,6 +41,7 @@
     },
     {
       "id": 13000004,
+      "buildingId": 11000003,
       "outputItemId": 12000008,
       "craftTime": 1.5,
       "conditions": [],
@@ -50,6 +54,7 @@
     },
     {
       "id": 13000005,
+      "buildingId": 11000003,
       "outputItemId": 12000009,
       "craftTime": 4,
       "conditions": [],
@@ -66,6 +71,7 @@
     },
     {
       "id": 13000006,
+      "buildingId": 11000003,
       "craftTime": 1,
       "conditions": [],
       "ingredients": [],
@@ -84,6 +90,7 @@
     },
     {
       "id": 13000007,
+      "buildingId": 11000003,
       "outputItemId": 12000007,
       "craftTime": 1,
       "conditions": [],

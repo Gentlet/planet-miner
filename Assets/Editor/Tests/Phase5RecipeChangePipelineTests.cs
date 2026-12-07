@@ -28,6 +28,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         // 1. 아이템 및 레시피 레지스트리 초기화
         ItemConfigInitSystem.InitializeItemRegistry(_entityManager);
         PrepareProductFluidDefinitions();
+        Entities.PrepareBuildingConfiguration(TestBuildingIds.Crafter);
         RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
         Entities.AllowAllConfiguredRecipes();
 
@@ -232,6 +233,42 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         Assert.IsTrue(inputDecision.CanDeposit, "Belt item should be accepted after the StateApply status transition.");
         Assert.AreEqual(crafter, inputDecision.TargetBuilding);
     }
+    [Test]
+    public void OtherCraftingBuildingCannotSelectRecipeByPasteOrDirectRequest()
+    {
+        var crafter = Entities.CreateCrafter(int2.zero, 13000001);
+        var before = _entityManager.GetComponentData<CrafterState>(crafter);
+        before.Progress = .5f;
+        before.IsCraftingActive = true;
+        _entityManager.SetComponentData(crafter, before);
+        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore, 0);
+
+        using var registry = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
+        var recipes = _entityManager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity());
+        Assert.IsTrue(RecipeConfigLookupUtility.TryGetRecipeIndex(recipes, 13000002, out int index));
+        var foreign = recipes[index];
+        foreign.BuildingId = 11000999;
+        recipes[index] = foreign;
+        var settings = new PlannedBuildingSettings { HasRecipe = true, RecipeId = foreign.Id };
+        Assert.AreEqual(Entity.Null, BuildingSettingsUtility.Submit(_entityManager, crafter, settings));
+        using var buildingRegistry = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        var buildings = _entityManager.GetBuffer<BuildingConfigElement>(buildingRegistry.GetSingletonEntity(), true);
+        Assert.IsTrue(BuildingConfigLookupUtility.TryGetConfig(buildings, TestBuildingIds.Crafter, out var planned));
+        var read = new BuildingSettingsUtility.SettingsReadContext(_entityManager);
+        Assert.IsFalse(BuildingSettingsUtility.IsAllowed(planned, settings, ref read));
+        planned.BuildingId = foreign.BuildingId;
+        Assert.IsTrue(BuildingSettingsUtility.IsAllowed(planned, settings, ref read));
+
+        var request = _entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
+        _entityManager.SetComponentData(request, new ChangeCrafterRecipeRequest(crafter, foreign.Id));
+        Simulation.UpdateAndComplete(_crafterCommandHandle);
+        _endCommandEcb.Update();
+        Assert.IsFalse(_entityManager.Exists(request));
+        Assert.AreEqual(before, _entityManager.GetComponentData<CrafterState>(crafter));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemTypeEnum.Iron_Ore));
+        Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
+    }
+
     [Test]
     public void PendingDemolitionCrafterPreservesCycleAndInventoryOnSettingsRequest()
     {

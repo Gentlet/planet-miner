@@ -28,7 +28,7 @@
 
 ## MinerState
 
-불러오기에서는 공개 전 World에서 채굴 진행과 제작의 선소비/진행 상태, 생산품 슬롯을 복원한다. 제작 입력 슬롯은 선택 레시피에서 구성한 뒤 저장 재고를 넣는다. [저장 명세](../../Specifications/GameSaveAndStartup.md)
+불러오기에서는 공개 전 World에서 채굴 진행과 제작의 선소비/진행 상태, 생산품 슬롯을 복원한다. 복원한 연구 해금과 건물 ID에 맞는 선택 레시피로 입력 슬롯을 구성한 뒤 저장 재고를 넣는다. [저장 명세](../../Specifications/GameSaveAndStartup.md)
 
 - **종류·부착 대상·목적:** 일반 `IComponentData`; 완공된 Miner 엔티티의 `MiningSpeed`와 미처리 작업량 `Progress`를 보관한다. [정의](../../../Assets/Scripts/Components/Production/Mining/MinerComponents.cs).
 - **생성·초기화:** 공통 건물 생성 경로가 `MiningSpeed = speed > 0 ? speed : 1`, `Progress = 0`으로 추가한다. 같은 엔티티에 `MinerWorkPreparation`, `MinerDecision`, `ProductResult`, `ProductSlotElement`, `BuildingItemOutputDecision`도 구성한다. 실제 부착은 EndBuilding 재생 시점이다. [초기화](../../../Assets/Scripts/Common/BuildingLifecycleUtility.cs).
@@ -85,7 +85,7 @@
 ## ChangeCrafterRecipeRequest
 
 - **종류·부착 대상·목적:** `IRequestComponent`를 구현한 일반 일회성 요청 컴포넌트; 독립 요청 엔티티에 `TargetCrafter`, `NewRecipeId`를 넣어 레시피 변경·해제를 요청한다. [정의](../../../Assets/Scripts/Components/Production/Crafting/CrafterRequests.cs).
-- **생성 경로:** `BuildingInfoSettingsView.ApplyRecipe`는 `HasRecipe`와 선택한 `RecipeId`를 담은 `PlannedBuildingSettings`를 `BuildingInfoController.SubmitSettings`에 전달한다. 제출 자격을 확인한 뒤 `BuildingSettingsUtility.Submit`이 유효한 설정으로 별도 요청 엔티티를 생성한다. Command 전에 존재하는 요청은 `CrafterRecipeCommandSystem`이 처리한다. [설정 UI](../../../Assets/Scripts/Input/BuildingInfoSettingsView.cs) / [Controller](../../../Assets/Scripts/Input/BuildingInfoController.cs) / [요청 생성](../../../Assets/Scripts/Common/BuildingSettingsUtility.cs)
+- **생성 경로:** `BuildingInfoSettingsView.ApplyRecipe`는 `HasRecipe`와 선택한 `RecipeId`를 담은 `PlannedBuildingSettings`를 `BuildingInfoController.SubmitSettings`에 전달한다. 제출 자격을 확인한 뒤 `BuildingSettingsUtility.Submit`이 유효한 설정으로 별도 요청 엔티티를 생성한다. 완공 현장의 예정 레시피는 EndBuilding에 변경 요청으로 공개한다. 다음 Command에서 실제 건물 ID와 해금을 확인한 뒤 적용한다. [설정 UI](../../../Assets/Scripts/Input/BuildingInfoSettingsView.cs) / [Controller](../../../Assets/Scripts/Input/BuildingInfoController.cs) / [요청 생성](../../../Assets/Scripts/Common/BuildingSettingsUtility.cs)
 - **Consumer 및 준비 검사:** `CrafterRecipeCommandSystem`(Command)이 의존성을 완료한 뒤 메인 스레드에서 처리한다. 음수 ID는 0으로 바꾼다. 철거 승인이 공개된 제작기의 요청은 진행과 입력 재고를 보존한 채 EndCommand에 소비한다. 대상이 유효한 제작기여야 하며 보관, 필터, 입력 슬롯, `StorageSlotElement`와 `ProductSlotElement`가 필요하다. 양수 ID인데 Item/Recipe 설정이 준비되지 않았다면 요청을 유지한다. 해제(0)는 설정이 없어도 처리한다. [소비 시스템](../../../Assets/Scripts/Systems/Command/CrafterRecipeCommandSystem.cs)
 - **성공 처리:** 새 슬롯을 계산한 뒤 성공한 경우에만 제작 진행과 활성 상태를 초기화한다. 양수 수량이 남은 입력 슬롯의 품목과 수량을 1번 또는 마지막 출력 슬롯 바로 다음 번호부터 연속해서 출력 후속 슬롯에 기록한다. 기존 입력 버퍼를 비운 뒤 `Storage.SlotCount`, 품목별 입력 슬롯, Whitelist, 두 레시피 ID와 Status를 함께 갱신한다. 같은 ID 요청도 같은 절차를 거친다. 입력 슬롯 계산은 같은 품목 요구량을 합산한 `ceil(요구량/MaxStack)`을 사용한다. [슬롯 계산](../../../Assets/Scripts/Common/BuildingInputSlotUtility.cs)
 - **실패·소비·ECB:** 잘못된 대상은 변경 없이 소비한다. 입력 구성 누락·알 수 없는 레시피·슬롯 계산 실패는 오류를 기록하고 기존 진행/슬롯/버퍼를 보존한 채 소비한다. 기존 컴포넌트/버퍼 변경은 Command에서 직접 적용하고 요청 삭제는 EndCommand ECB에 기록한다. 해당 ECB 시스템이 없는 독립 실행 경로에서는 임시 ECB를 즉시 재생한다.
@@ -105,8 +105,8 @@
 
 ## RecipeConfigElement
 
-- **종류·부착 대상·목적:** `IBufferElementData`, 내부 버퍼 용량 0; Recipe Registry 엔티티의 레시피 목록 요소다. `Id`, `CraftTime`, `ConditionFlags`, 재료/출력 버퍼 내 시작 인덱스와 개수, 가변 해금 상태 `IsUnlocked`를 보관한다. [정의](../../../Assets/Scripts/Components/Production/Crafting/RecipeConfigComponents.cs).
-- **생성·초기화:** `RecipeConfigLoader`가 JSON 순서로 일반 C# 목록을 만든 뒤 `PublishConfig`에서 ECS 버퍼로 복사한다. JSON 파싱, 직접 게시 및 사전 등록은 공통 `ValidateConfig`에서 제작 시간이 유한한 양수인지, 전체 재료 행의 수량이 양수인지 확인한다. 정의 ID의 양수/유일성과 재료/출력 범위를 검사하며, 아이템 또는 유체 출력이 필요하다. 사전 등록 실패 시 원래 버퍼를 보존한다. [파싱·게시](../../../Assets/Scripts/Config/RecipeConfigLoader.cs).
+- **종류·부착 대상·목적:** `IBufferElementData`, 내부 버퍼 용량 0; Recipe Registry 엔티티의 레시피 목록 요소다. `Id`, 제작 가능 건물의 `BuildingId`, `CraftTime`, `ConditionFlags`, 재료/출력 버퍼 내 시작 인덱스와 개수, 가변 해금 상태 `IsUnlocked`를 보관한다. [정의](../../../Assets/Scripts/Components/Production/Crafting/RecipeConfigComponents.cs).
+- **생성·초기화:** `RecipeConfigLoader`가 JSON 순서로 일반 C# 목록을 만든 뒤 `PublishConfig`에서 ECS 버퍼로 복사한다. JSON 파싱, 직접 게시 및 사전 등록은 공통 `ValidateConfig`에서 제작 시간이 유한한 양수인지, 전체 재료 행의 수량이 양수인지 확인한다. 정의 ID의 양수/유일성과 재료/출력 범위를 검사한다. 직접 게시와 사전 등록은 해당 `BuildingId`에 제작 기능이 있는지 검증한다. 유체 레시피는 이 건물에 유체 제작 역할도 필요하며, 아이템 또는 유체 출력이 필요하다. 사전 등록 실패 시 원래 버퍼를 보존한다. [파싱·게시](../../../Assets/Scripts/Config/RecipeConfigLoader.cs).
 - **Reader·단계:** `CrafterRecipeCommandSystem`은 ID와 재료 범위로 입력 슬롯을 계산한다. `CrafterDecisionSystem`은 재료·출력 범위를 판정하고 `CrafterExecutionSystem`은 선소비·진행·결과 기록에 사용한다. 개발용 검증 시스템은 선택 레시피의 `IngredientCount == 0`인지 확인한다. [Command](../../../Assets/Scripts/Systems/Command/CrafterRecipeCommandSystem.cs), [Decision](../../../Assets/Scripts/Systems/Buildings/Decision/CrafterDecisionSystem.cs), [Execution](../../../Assets/Scripts/Systems/Buildings/Execution/CrafterExecutionSystem.cs).
 - **현재 필드 의미:** `ConditionFlags`는 현재 JSON 로더가 0으로 기록하며 제작 시스템에서 조건 판정에 사용하지 않는다. 입력 JSON의 `conditions` 목록 존재만으로 실행 조건이 구현된 것은 아니다. `CraftTime`은 Execution에서 다시 최소 0.01초로 제한하여 사용한다.
 - **조회/결합.** `TryGetPrimaryOutput`은 첫 `IsByproduct == false` 출력을 찾고 없으면 첫 출력을 사용한다. `HasRequiredIngredients`는 현재 재료 행의 요구량이 양수인지 확인하고 이후 행에 같은 품목이 있으면 거부한다. 유효한 요구량은 해당 품목의 저장 수량과 비교한다. 실제 실행의 출력 슬롯은 해당 레시피 출력 범위 내 순번이다. ID 검색은 첫 일치이며 버퍼 인덱스와 레시피 ID를 혼동하지 않는다. [조회 유틸리티](../../../Assets/Scripts/Common/RecipeConfigLookupUtility.cs).

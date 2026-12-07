@@ -15,6 +15,13 @@ using UnityEngine.TestTools;
 /// </summary>
 public class Phase5RecipeConfigTests : EcsWorldTestFixture
 {
+    [SetUp]
+    public override void SetUp()
+    {
+        base.SetUp();
+        Entities.PrepareBuildingConfiguration(TestBuildingIds.Crafter);
+    }
+
     [Test]
     public void RequiredRecipeIds_AllowAdditionalRecipe()
     {
@@ -32,6 +39,41 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         Assert.Throws<ArgumentException>(() => RecipeConfigLoader.ValidateRequiredRecipes(config));
     }
 
+    [Test]
+    public void FluidRecipeRequiresFluidCapabilityOnItsSpecifiedCraftingBuilding()
+    {
+        PrepareProductFluidDefinitions();
+        var config = RecipeConfigLoader.LoadFromResources(itemIds: RegisteredItemIds());
+        using var registry = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        var buildings = _entityManager.GetBuffer<BuildingConfigElement>(registry.GetSingletonEntity());
+        var alternate = buildings[0];
+        alternate.BuildingId = 11000999;
+        alternate.Fluid = default;
+        buildings.Add(alternate);
+        int index = config.Recipes.FindIndex(row => row.FluidOutputs.Length != 0);
+        var recipe = config.Recipes[index];
+        recipe.BuildingId = alternate.BuildingId;
+        config.Recipes[index] = recipe;
+        var error = Assert.Throws<ArgumentException>(() => RecipeConfigLoader.PublishConfig(_entityManager, config));
+        StringAssert.Contains("requires fluid crafting", error.Message);
+        using var recipes = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
+        Assert.IsTrue(recipes.IsEmptyIgnoreFilter);
+        alternate.Fluid = buildings[0].Fluid;
+        buildings[1] = alternate;
+        Entity published = RecipeConfigLoader.PublishConfig(_entityManager, config);
+        Assert.AreEqual(published, recipes.GetSingletonEntity());
+
+        buildings = _entityManager.GetBuffer<BuildingConfigElement>(registry.GetSingletonEntity());
+        alternate.Fluid = default;
+        buildings[1] = alternate;
+        LogAssert.Expect(LogType.Error, new Regex(Regex.Escape(error.Message)));
+        _world.GetOrCreateSystemManaged<RecipeInitSystem>().Update();
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(published, recipes.GetSingletonEntity());
+        Assert.AreEqual(recipe.BuildingId, _entityManager.GetBuffer<RecipeConfigElement>(published)[index].BuildingId);
+    }
+
+    [TestCase("buildingId", 0)]
     [TestCase("craftTime", 0)]
     [TestCase("amount", 0)]
     [TestCase("outputAmount", -1)]
@@ -131,6 +173,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
           ""recipes"": [
             {
               ""id"": 10,
+              ""buildingId"": 11000003,
               ""outputItemId"": 12000005,
               ""outputAmount"": 2,
               ""craftTime"": 2.5,
@@ -185,7 +228,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
     {
         EnsureItemConfig();
         var config = new RecipeConfigData();
-        config.Recipes.Add(new RecipeConfigElement { Id = 10, CraftTime = 1f, IngredientCount = 2, OutputCount = 1 });
+        config.Recipes.Add(new RecipeConfigElement { Id = 10, BuildingId = TestBuildingIds.Crafter, CraftTime = 1f, IngredientCount = 2, OutputCount = 1 });
         config.Ingredients.Add(new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, firstAmount));
         config.Ingredients.Add(new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, secondAmount));
         config.Outputs.Add(new RecipeOutputElement(ItemTypeEnum.Iron, 1));
@@ -272,7 +315,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
     }
 
     private static string CreateRecipeJson(string ingredientsJson)
-        => @"{ ""recipes"": [{ ""id"": 10, ""outputItemId"": 12000005, ""craftTime"": 1,
+        => @"{ ""recipes"": [{ ""id"": 10, ""buildingId"": 11000003, ""outputItemId"": 12000005, ""craftTime"": 1,
             ""ingredients"": [" + ingredientsJson + @"] }] }";
     [TestCase(false)]
     [TestCase(true)]
@@ -280,7 +323,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
     {
         EnsureItemConfig();
         var config = new RecipeConfigData();
-        config.Recipes.Add(new RecipeConfigElement { Id = 10, OutputCount = byproduct ? 2 : 1, CraftTime = 1 });
+        config.Recipes.Add(new RecipeConfigElement { Id = 10, BuildingId = TestBuildingIds.Crafter, OutputCount = byproduct ? 2 : 1, CraftTime = 1 });
         config.Outputs.Add(new RecipeOutputElement(ItemTypeEnum.Iron, byproduct ? 1 : 101));
         if (byproduct) config.Outputs.Add(new RecipeOutputElement(ItemTypeEnum.Coal, 51, isByproduct: true));
         Assert.Throws<ArgumentException>(() => RecipeConfigLoader.PublishConfig(_entityManager, config));

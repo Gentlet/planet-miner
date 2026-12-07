@@ -111,6 +111,26 @@ public sealed partial class GameWorldSaveTests
             Type fileType = file.GetType();
             Assert.AreEqual(GameSaveStatusEnum.Success, fileType.GetField("Status").GetValue(file));
             object snapshot = fileType.GetField("Snapshot").GetValue(file);
+            using (var incompatible = Prepare())
+            {
+                yield return WaitUntilReady(incompatible);
+                World restoreWorld = PreparedWorld(incompatible);
+                var targetManager = restoreWorld.EntityManager;
+                using var configs = targetManager.CreateEntityQuery(typeof(BuildingConfig));
+                var buildings = targetManager.GetBuffer<BuildingConfigElement>(configs.GetSingletonEntity());
+                Assert.IsTrue(BuildingConfigLookupUtility.TryGetConfig(buildings, TestBuildingIds.Crafter, out var alternate));
+                alternate.BuildingId = 11000999;
+                buildings.Add(alternate);
+                using var registry = targetManager.CreateEntityQuery(typeof(RecipeRegistry));
+                var recipes = targetManager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity());
+                Assert.IsTrue(RecipeConfigLookupUtility.TryGetRecipeIndex(recipes, recipeId, out int index));
+                var restricted = recipes[index];
+                restricted.BuildingId = alternate.BuildingId;
+                recipes[index] = restricted;
+                var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(restoreWorld, (GameWorldSnapshot)snapshot));
+                StringAssert.Contains($"레시피 {recipeId}를 건물 {TestBuildingIds.Crafter}", error.Message);
+                Assert.AreNotSame(restoreWorld, World.DefaultGameObjectInjectionWorld);
+            }
             using var setup = Prepare();
             yield return WaitUntilReady(setup);
             loaded = (World)Invoke(setup, "RestoreAndActivate", snapshot, previous);

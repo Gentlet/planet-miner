@@ -27,13 +27,10 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         CreateGameplayPrefabDatabases();
         _elapsedTime = 0.0f;
 
-        // 아이템 및 레시피 레지스트리 초기화
         ItemConfigInitSystem.InitializeItemRegistry(_entityManager);
         PrepareProductFluidDefinitions();
-        RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
-
-        // BuildingConfig 기본 설정 게시 (Belt, Miner, Crafter, Storage)
         SetupBuildingConfigs();
+        RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
 
         // 테스트의 시뮬레이션 그룹과 건물 도메인 하위 그룹 구성
         _simulationGroup = _world.GetOrCreateSystemManaged<GameSimulationGroup>();

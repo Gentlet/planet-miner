@@ -74,19 +74,56 @@ internal static class FluidConfigLoader
 {
     private const string ResourcePath = "Config/FluidConfig";
 
-    internal static Entity LoadAndPublish(EntityManager manager)
+    private static FluidFile ReadFile()
     {
         var asset = Resources.Load<TextAsset>(ResourcePath);
-        if (asset == null)
+        return asset == null ? null : JsonConvert.DeserializeObject<FluidFile>(asset.text);
+    }
+
+    // 대표 이미지는 UI에서만 읽는다. 유체망과 생산이 순회하는 ECS 정의에는 경로를 복사하지 않는다.
+    internal static Dictionary<int, string> ReadTexturePaths()
+    {
+        var paths = new Dictionary<int, string>();
+        FluidFile file;
+        try
+        {
+            file = ReadFile();
+        }
+        catch (JsonException error)
+        {
+            Debug.LogWarning($"유체 대표 이미지 설정을 읽을 수 없습니다. {error.Message}");
+            return paths;
+        }
+        if (file == null)
+        {
+            return paths;
+        }
+        foreach (var row in file.Fluids)
+        {
+            if (row == null)
+            {
+                continue;
+            }
+            if (string.IsNullOrEmpty(row.TextureResourcePath))
+            {
+                continue;
+            }
+            paths[row.FluidId] = row.TextureResourcePath;
+        }
+        return paths;
+    }
+
+    internal static Entity LoadAndPublish(EntityManager manager)
+    {
+        var file = ReadFile();
+        if (file == null)
         {
             throw new ArgumentException($"Missing Resources/{ResourcePath}.json.");
         }
-        var file = JsonConvert.DeserializeObject<FluidFile>(asset.text);
-        if (file == null || file.MaximumNetworkSpan <= 0 || file.Fluids.Count == 0)
+        if (file.MaximumNetworkSpan <= 0 || file.Fluids.Count == 0)
         {
             throw new ArgumentException("Fluid configuration requires a positive network span and fluid definitions.");
         }
-
         var definitions = new List<FluidDefinitionElement>(file.Fluids.Count);
         var ids = new HashSet<int>();
         foreach (var row in file.Fluids)
@@ -181,5 +218,6 @@ internal static class FluidConfigLoader
         [JsonProperty(Required = Required.Always)] public string DisplayName { get; set; }
         [JsonProperty(Required = Required.Always)] public string Phase { get; set; }
         [JsonProperty(Required = Required.Always)] public int MaxStack { get; set; }
+        public string TextureResourcePath { get; set; }
     }
 }

@@ -19,6 +19,7 @@ namespace PlanetMiner.Config
     public class RecipeJsonEntry
     {
         public int id;
+        public int buildingId;
         public int outputItemId;
         public int outputAmount = 1;
         public float craftTime;
@@ -120,6 +121,7 @@ namespace PlanetMiner.Config
                 var recipe = new RecipeConfigElement
                 {
                     Id = entry.id,
+                    BuildingId = entry.buildingId,
                     CraftTime = entry.craftTime,
                     ConditionFlags = 0,
                     IngredientStart = config.Ingredients.Count,
@@ -256,6 +258,7 @@ namespace PlanetMiner.Config
             config.Recipes.Add(new RecipeConfigElement
             {
                 Id = id,
+                BuildingId = 11000003,
                 CraftTime = craftTime,
                 IngredientStart = config.Ingredients.Count,
                 IngredientCount = ingredients.Length,
@@ -288,6 +291,7 @@ namespace PlanetMiner.Config
             // 전체 입력을 검증한 뒤에만 World 수명 레지스트리를 만든다. 후반 부산물 오류도 부분 게시하지 않는다.
             ValidateConfig(config);
             ValidateOutputStacks(entityManager, config);
+            ValidateCraftingBuildings(entityManager, config);
             ValidateFluidReferences(entityManager, config);
             Entity registryEntity = entityManager.CreateEntity(
                 typeof(RecipeRegistry), typeof(RecipeConfigElement),
@@ -344,12 +348,39 @@ namespace PlanetMiner.Config
             }
         }
 
+        internal static void ValidateCraftingBuildings(EntityManager manager, RecipeConfigData config)
+        {
+            using var query = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+            if (query.CalculateEntityCount() != 1)
+            {
+                throw new ArgumentException("Recipes require a single published building configuration.");
+            }
+            var buildings = manager.GetBuffer<BuildingConfigElement>(query.GetSingletonEntity(), true);
+            foreach (var recipe in config.Recipes)
+            {
+                if (!BuildingConfigLookupUtility.TryGetConfig(buildings, recipe.BuildingId, out var building) ||
+                    !building.Crafting.IsPresent)
+                {
+                    throw new ArgumentException($"Recipe {recipe.Id} requires buildingId {recipe.BuildingId} to have Crafting.");
+                }
+                if ((recipe.FluidIngredients.Length > 0 || recipe.FluidOutputs.Length > 0) &&
+                    building.Fluid.Role != FluidBuildingRole.Crafter)
+                {
+                    throw new ArgumentException($"Fluid recipe {recipe.Id} requires fluid crafting on buildingId {recipe.BuildingId}.");
+                }
+            }
+        }
+
         internal static void ValidateConfig(RecipeConfigData config)
         {
             var recipeIds = new HashSet<int>();
             foreach (var recipe in config.Recipes)
             {
                 ValidateRecipeId(recipe.Id, recipeIds);
+                if (!ConfigIdUtility.IsInCategory(recipe.BuildingId, ConfigIdUtility.BuildingCategory))
+                {
+                    throw new ArgumentException($"Recipe {recipe.Id} has an invalid buildingId {recipe.BuildingId}.", nameof(config));
+                }
                 if (!math.isfinite(recipe.CraftTime) || recipe.CraftTime <= 0f)
                 {
                     throw new ArgumentException($"Recipe {recipe.Id} requires a finite positive craftTime.", nameof(config));

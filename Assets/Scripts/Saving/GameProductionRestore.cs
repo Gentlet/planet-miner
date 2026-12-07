@@ -127,8 +127,12 @@ internal sealed class GameProductionRestore
         FixedList512Bytes<BuildingInputSlotElement> layout = default;
         if (saved.RecipeId != 0)
         {
-            if (!RecipeConfigLookupUtility.TryGetRecipe(_recipes, saved.RecipeId, out var recipe) || !recipe.IsUnlocked ||
-                !BuildingInputSlotUtility.TryCalculate(_recipeIngredients, recipe.IngredientStart, recipe.IngredientCount,
+            int buildingId = _manager.GetComponentData<BuildingIdentity>(building).BuildingId;
+            if (!RecipeConfigLookupUtility.TryGetRecipe(_recipes, saved.RecipeId, out var recipe) || !recipe.CanSelectAt(buildingId))
+            {
+                throw new InvalidDataException($"저장한 레시피 {saved.RecipeId}를 건물 {buildingId}에서 선택할 수 없습니다.");
+            }
+            if (!BuildingInputSlotUtility.TryCalculate(_recipeIngredients, recipe.IngredientStart, recipe.IngredientCount,
                     _items, out layout, out _))
             {
                 throw new InvalidDataException("저장한 레시피의 입력 슬롯을 계산할 수 없습니다.");

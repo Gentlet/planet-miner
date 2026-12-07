@@ -175,6 +175,7 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
     {
         ItemConfigInitSystem.InitializeItemRegistry(_entityManager);
         PrepareProductFluidDefinitions();
+        Entities.PrepareBuildingConfiguration(TestBuildingIds.Crafter);
         Entity recipeConfig = RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
         // 제작 가능한 상태에서 철거 승인 전후의 선소비를 검사하도록 레시피 해금을 준비한다.
         Entities.AllowAllConfiguredRecipes();

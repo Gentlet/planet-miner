@@ -19,7 +19,8 @@ internal sealed class BuildingInfoItemCatalog
     }
 
     private readonly Dictionary<ItemTypeEnum, string> _paths = new();
-    private readonly Dictionary<ItemTypeEnum, Texture2D> _textures = new();
+    private Dictionary<int, string> _fluidPaths;
+    private readonly Dictionary<string, Texture2D> _textures = new();
 
     public BuildingInfoItemCatalog()
     {
@@ -44,12 +45,20 @@ internal sealed class BuildingInfoItemCatalog
         }
     }
 
-    public Texture2D GetTexture(ItemTypeEnum type)
+    public Texture2D GetTexture(ItemTypeEnum type) => _paths.TryGetValue(type, out var path) ? LoadTexture(path) : null;
+
+    public Texture2D GetFluidTexture(int fluidId)
     {
-        if (!_textures.TryGetValue(type, out var texture) && _paths.TryGetValue(type, out var path))
+        _fluidPaths ??= FluidConfigLoader.ReadTexturePaths();
+        return _fluidPaths.TryGetValue(fluidId, out var path) ? LoadTexture(path) : null;
+    }
+
+    private Texture2D LoadTexture(string path)
+    {
+        if (!_textures.TryGetValue(path, out var texture))
         {
             texture = Resources.Load<Texture2D>(path);
-            _textures[type] = texture;
+            _textures[path] = texture;
         }
         return texture;
     }
@@ -119,12 +128,22 @@ internal sealed class BuildingInfoItemTile : Button
 
     public void Show(ItemTypeEnum type, string value, string description = null, bool marked = false)
     {
-        _filled = type != ItemTypeEnum.None || !string.IsNullOrEmpty(value);
+        string label = type == ItemTypeEnum.None ? null : BuildingInfoItemCatalog.GetName(type);
+        ShowTexture(_catalog.GetTexture(type), label, value, description, marked);
+    }
+
+    public void ShowFluid(int fluidId, string label, string value = null)
+    {
+        ShowTexture(_catalog.GetFluidTexture(fluidId), label, value, label, false);
+    }
+
+    private void ShowTexture(Texture2D texture, string label, string value, string description, bool marked)
+    {
+        _filled = label != null || !string.IsNullOrEmpty(value);
         _marked = marked;
-        Texture2D texture = type == ItemTypeEnum.None ? null : _catalog.GetTexture(type);
         _icon.image = texture;
-        text = type != ItemTypeEnum.None && texture == null ? BuildingInfoItemCatalog.GetName(type) : string.Empty;
-        tooltip = description ?? (type == ItemTypeEnum.None ? "빈 슬롯" : BuildingInfoItemCatalog.GetName(type));
+        text = texture == null ? label ?? string.Empty : string.Empty;
+        tooltip = description ?? label ?? "빈 슬롯";
         _value.text = value;
         _value.style.display = string.IsNullOrEmpty(value) ? DisplayStyle.None : DisplayStyle.Flex;
         SetSelected(false);

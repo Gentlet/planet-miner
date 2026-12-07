@@ -104,7 +104,10 @@ namespace PlanetMiner.Tests
             {
                 case TestBuildingIds.Belt: config.BeltTransport = new BuildingSpeedConfig(speed); break;
                 case TestBuildingIds.Miner: config.Mining = new BuildingSpeedConfig(speed); break;
-                case TestBuildingIds.Crafter: config.Crafting = new BuildingSpeedConfig(speed); break;
+                case TestBuildingIds.Crafter:
+                    config.Crafting = new BuildingSpeedConfig(speed);
+                    config.Fluid = new BuildingFluidConfig { Role = FluidBuildingRole.Crafter, InputPerSecond = 4, OutputPerSecond = 4 };
+                    break;
                 case TestBuildingIds.ResearchBuilding: config.Research = new BuildingSpeedConfig(speed); break;
                 case TestBuildingIds.Splitter: config.BeltRouting = BeltRoutingMode.Split; break;
                 case TestBuildingIds.Merger: config.BeltRouting = BeltRoutingMode.Merge; break;
@@ -250,7 +253,7 @@ namespace PlanetMiner.Tests
                     typeof(RecipeIngredientElement), typeof(RecipeOutputElement));
                 _entityManager.GetBuffer<RecipeConfigElement>(entity).Add(new RecipeConfigElement
                 {
-                    Id = 1, CraftTime = 1f, IngredientCount = 1, OutputCount = 1, IsUnlocked = true
+                    Id = 1, BuildingId = TestBuildingIds.Crafter, CraftTime = 1f, IngredientCount = 1, OutputCount = 1, IsUnlocked = true
                 });
                 _entityManager.GetBuffer<RecipeIngredientElement>(entity).Add(new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, 1));
                 _entityManager.GetBuffer<RecipeOutputElement>(entity).Add(new RecipeOutputElement(ItemTypeEnum.Iron, 1));

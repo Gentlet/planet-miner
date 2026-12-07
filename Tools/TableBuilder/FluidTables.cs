@@ -1,10 +1,12 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Xml.Linq;
 
 internal static partial class Program
 {
-    private sealed record FluidDefinition(int FluidId, string DisplayName, string Phase, int MaxStack);
+    private sealed record FluidDefinition(int FluidId, string DisplayName, string Phase, int MaxStack,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TextureResourcePath);
     private sealed record FluidTable(int MaximumNetworkSpan, IReadOnlyDictionary<int, FluidDefinition> Definitions);
     private sealed record FluidConfigOutput(int MaximumNetworkSpan, IEnumerable<FluidDefinition> Fluids);
     private sealed record FluidAmount(int FluidId, double Amount);
@@ -62,7 +64,9 @@ internal static partial class Program
                 throw Invalid(row, $"Fluid displayName must be nonempty and fit {DisplayNameCapacity} UTF-8 bytes.");
             }
             int maxStack = (int)row.Attribute("maxStack")!;
-            if (!definitions.TryAdd(id, new(id, name, (string)row.Attribute("phase")!, maxStack)))
+            string? texture = (string?)row.Attribute("textureResourcePath");
+            if (!definitions.TryAdd(id, new(id, name, (string)row.Attribute("phase")!, maxStack,
+                string.IsNullOrEmpty(texture) ? null : ReadTextureResourcePath(row, id))))
             {
                 throw Invalid(row, $"Duplicate fluidId {id}.");
             }

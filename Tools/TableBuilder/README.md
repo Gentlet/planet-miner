@@ -37,7 +37,11 @@ dotnet run --project ./TableBuilder.csproj -- ./Tables/BuildingDefinitions.xml '
 
 연료식 발전은 `PowerGeneration` 아래 `FuelStorage slots="…" beltOutput="…"`로 정의한다. `Fuel itemId="…" energyPerItem="…"` 행을 하나 이상 사용한다. 목록 순서와 독립적으로 연료함의 낮은 슬롯 번호부터 소비한다. `ItemStorage`도 선언한 경우 보관 용량과 필터를 분리한다. 벨트는 허용 연료를 연료함에 먼저 넣으며 연료함이 가득 차면 일반 창고를 검사한다. 드론은 요청에 명시된 영역으로 입출고한다. 채굴기에도 일반 보관 기능을 둘 수 있다. 벨트로 출고할 때 채굴 생산품을 먼저 내보내며 생산품이 비면 보관품을 내보낸다.
 
+`CrafterRecipeConfig.xml`의 각 `Recipe`에 `buildingId`로 제작 건물 하나를 지정한다. 이 건물의 `Features`에는 `Crafting`이 필요하다. 건물 전용 출력도 같은 디렉터리의 기존 `CrafterRecipeConfig.json`과 이 참조를 대조한다. 제작처를 함께 옮길 때는 `--all`로 두 테이블을 갱신한다.
+
 건물과 연구의 해금 관계를 함께 편집한 경우 `--all`로 건물 정의와 `ResearchConfig.json`을 함께 갱신한다.
+
+유체의 선택적 `textureResourcePath`는 `Sprites/Fluid/Water`처럼 확장자를 생략한다. 경로를 생략하거나 비우면 레시피 화면에 유체명이 표시된다. 지정한 텍스처는 에디터의 테이블 이미지 검사와 Player 빌드 검사에서 확인한다.
 
 유체 종류와 `maxStack`, 망 최대 범위는 `FluidConfig.xml`에서 편집한다. 건물의 `FluidStorage`, `FluidPump`, `WaterIntake`는 설비의 역할과 한도를 정한다. 제작기의 방향별 합계 이송률은 `Crafting`의 `fluidInputPerSecond`와 `fluidOutputPerSecond`에 둔다. 두 속성의 기본값은 각각 4단위/초다. 제작의 `FluidIngredients`와 `FluidOutputs`는 `fluidId`를 참조한다. 제작기 한 주기의 유체 생산량은 생산품별 한 스택에 들어가야 한다. 시작 수원 수는 `WorldGenerationConfig.xml`의 `startingWaterSourceCount`에 둔다.
 

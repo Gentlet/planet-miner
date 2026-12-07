@@ -26,6 +26,7 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
         // 아이템 및 레시피 레지스트리 초기화
         ItemConfigInitSystem.InitializeItemRegistry(_entityManager);
         PrepareProductFluidDefinitions();
+        Entities.PrepareBuildingConfiguration(TestBuildingIds.Crafter);
         RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
         Entities.AllowAllConfiguredRecipes();
 

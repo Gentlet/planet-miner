@@ -54,6 +54,8 @@ public struct RecipeOutputElement : IBufferElementData
 public struct RecipeConfigElement : IBufferElementData
 {
     public int Id;
+    /// <summary>이 레시피를 선택할 수 있는 건물 정의의 ID. 연구 해금과 별도로 검사한다.</summary>
+    public int BuildingId;
     /// <summary>연구 초기화가 초기 목록/완료 원본으로 구성하고 완료 Apply가 EndBuilding에 해금한다. Command의 선택 권위다.</summary>
     public bool IsUnlocked;
     public float CraftTime;
@@ -64,6 +66,8 @@ public struct RecipeConfigElement : IBufferElementData
     public int OutputCount;
     public FixedList128Bytes<FluidRecipeAmount> FluidIngredients;
     public FixedList128Bytes<FluidRecipeAmount> FluidOutputs;
+
+    public bool CanSelectAt(int buildingId) => IsUnlocked && BuildingId == buildingId;
 
     public bool TryGetPrimaryOutput(DynamicBuffer<RecipeOutputElement> outputs, out RecipeOutputElement primaryOutput)
     {

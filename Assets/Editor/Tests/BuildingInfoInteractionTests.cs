@@ -366,17 +366,28 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         var target = Building(TestBuildingIds.Crafter);
         const int recipeId = 13000006;
         const int steamId = 16000002;
+        const int waterId = 16000001;
         _entityManager.AddComponentData(target, new CrafterState(selectedRecipeId: recipeId));
         Entity fluids = _entityManager.CreateEntity(typeof(FluidConfig));
         _entityManager.AddBuffer<FluidDefinitionElement>(fluids).Add(new FluidDefinitionElement
         {
             FluidId = steamId, DisplayName = "증기", MaxStack = 100, Phase = FluidPhase.Gas
         });
+        _entityManager.GetBuffer<FluidDefinitionElement>(fluids).Add(new FluidDefinitionElement
+        {
+            FluidId = waterId, DisplayName = "물", MaxStack = 100, Phase = FluidPhase.Liquid
+        });
         Entity recipes = _entityManager.CreateEntity(typeof(RecipeRegistry));
         _entityManager.AddBuffer<RecipeOutputElement>(recipes);
-        var recipe = new RecipeConfigElement { Id = recipeId, IsUnlocked = true, CraftTime = 1 };
+        _entityManager.AddBuffer<RecipeIngredientElement>(recipes);
+        var recipe = new RecipeConfigElement { Id = recipeId, BuildingId = TestBuildingIds.Crafter, IsUnlocked = true, CraftTime = 1 };
         recipe.FluidOutputs.Add(new FluidRecipeAmount { FluidId = steamId, Amount = 2 });
+        recipe.FluidIngredients.Add(new FluidRecipeAmount { FluidId = waterId, Amount = 1.5 });
         _entityManager.AddBuffer<RecipeConfigElement>(recipes).Add(recipe);
+        var other = recipe;
+        other.Id++;
+        other.BuildingId = 11000999;
+        _entityManager.GetBuffer<RecipeConfigElement>(recipes).Add(other);
         var controller = _object.AddComponent<BuildingInfoController>();
         if (typeof(BuildingInfoController).GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller) == null)
             Invoke(controller, "OnEnable");
@@ -385,6 +396,19 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         var settingsView = new BuildingInfoSettingsView(controller, new BuildingInfoItemCatalog());
         settingsView.Render();
         StringAssert.EndsWith("증기", settingsView.Root.Q<Button>("open-recipe").text);
+        Invoke(settingsView, "ToggleRecipe");
+        Assert.IsNull(settingsView.Root.Q<Button>("recipe-" + other.Id));
+        var steam = Resources.Load<Texture2D>("Sprites/Fluid/Steam");
+        var water = Resources.Load<Texture2D>("Sprites/Fluid/Water");
+        Assert.IsNotNull(steam);
+        Assert.IsNotNull(water);
+        Assert.AreSame(steam, settingsView.Root.Q<Button>("recipe-" + recipeId).Q<Image>().image);
+        Assert.AreSame(water, settingsView.Root.Q<Button>("recipe-ingredients-0").Q<Image>().image);
+        Assert.AreSame(steam, settingsView.Root.Q<Button>("recipe-outputs-0").Q<Image>().image);
+        var unpictured = new BuildingInfoItemTile(new BuildingInfoItemCatalog());
+        unpictured.ShowFluid(16000999, "냉각수");
+        Assert.IsNull(unpictured.Q<Image>().image);
+        Assert.AreEqual("냉각수", unpictured.text);
         _entityManager.AddComponent<PendingBuildingDemolition>(target);
         controller.Refresh();
         Assert.IsFalse(controller.CanEditRecipe);

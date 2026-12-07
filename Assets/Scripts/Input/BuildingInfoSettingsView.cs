@@ -164,11 +164,13 @@ internal sealed class BuildingInfoSettingsView
         foreach (var choice in _recipeChoices)
         {
             var tile = new BuildingInfoItemTile(_catalog, () => SelectRecipe(choice.Id)) { name = $"recipe-{choice.Id}" };
-            tile.Show(choice.Output, null);
-            if (choice.FluidOutputName != null)
+            if (choice.FluidOutputId != 0)
             {
-                tile.text = choice.FluidOutputName;
-                tile.tooltip = choice.FluidOutputName;
+                tile.ShowFluid(choice.FluidOutputId, choice.FluidOutputName);
+            }
+            else
+            {
+                tile.Show(choice.Output, null);
             }
             _recipeTiles.Add(tile);
             if (_recipeChoices.Exists(other => other.Id != choice.Id && other.OutputName == choice.OutputName))
@@ -189,11 +191,6 @@ internal sealed class BuildingInfoSettingsView
         string ingredients = FormatRecipeStacks(_input);
         string results = FormatRecipeStacks(_output);
         string description = $"재료 {ingredients} / {choice.CraftTime:0.##}초\n결과 {results}";
-        string fluids = _controller.ReadRecipeFluids(choice.Id);
-        if (fluids.Length > 0)
-        {
-            description += "\n" + fluids;
-        }
         var variant = new VisualElement();
         variant.style.maxWidth = 152;
         variant.style.marginRight = 5;
@@ -209,7 +206,7 @@ internal sealed class BuildingInfoSettingsView
     private static string FormatRecipeStacks(List<BuildingInfoSlot> slots)
     {
         return slots.Count == 0 ? "없음" :
-            string.Join(" + ", slots.ConvertAll(slot => $"{BuildingInfoItemCatalog.GetName(slot.Type)} {slot.Quantity}"));
+            string.Join(" + ", slots.ConvertAll(slot => $"{slot.DisplayName} {slot.Quantity}"));
     }
 
     private void SelectRecipe(int id)
@@ -236,11 +233,6 @@ internal sealed class BuildingInfoSettingsView
         var recipe = _recipeChoices[index];
         _recipeTitle.text = recipe.OutputName;
         _recipeTime.text = $"◷  제작시간  {recipe.CraftTime:0.##}초";
-        string fluids = _controller.ReadRecipeFluids(id);
-        if (fluids.Length > 0)
-        {
-            _recipeTime.text += " / " + fluids;
-        }
         _recipeTime.style.display = DisplayStyle.Flex;
         _controller.ReadRecipeStacks(id, _input, _output);
         _recipeInput.Render(_input);

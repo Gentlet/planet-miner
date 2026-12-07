@@ -68,7 +68,14 @@ internal sealed class BuildingInfoInventoryView
             bool hasReservation = data.ReservedQuantity > 0;
             string description = hasReservation ? $"이관 예약 {data.ReservedQuantity}기" : null;
             string value = data.Quantity > 0 ? data.Quantity.ToString() : hasReservation ? $"예약 {data.ReservedQuantity}" : null;
-            tile.Show(data.Type, value, description, hasReservation);
+            if (data.FluidId != 0)
+            {
+                tile.ShowFluid(data.FluidId, data.FluidName, value);
+            }
+            else
+            {
+                tile.Show(data.Type, value, description, hasReservation);
+            }
             tile.focusable = data.CanActivateStored;
             tile.SetSelected(index == _selectedSlot && data.CanActivateStored);
             if (data.Quantity > 0)

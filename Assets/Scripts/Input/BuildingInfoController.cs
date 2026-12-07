@@ -133,10 +133,11 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         HasInput = DroneTransportEndpointUtility.IsArea(manager, entity, DroneTransportAreaEnum.Input);
         HasProductOutput = DroneTransportEndpointUtility.IsArea(manager, entity, DroneTransportAreaEnum.Product);
         BuildingConfigElement buildingConfig = default;
+        int buildingId = 0;
         bool site = manager.HasComponent<ConstructionSite>(entity);
         if (site || manager.HasComponent<BuildingIdentity>(entity))
         {
-            int buildingId = site ? manager.GetComponentData<ConstructionSite>(entity).TargetBuildingId
+            buildingId = site ? manager.GetComponentData<ConstructionSite>(entity).TargetBuildingId
                 : manager.GetComponentData<BuildingIdentity>(entity).BuildingId;
             Title = site ? "공사 현장" : "건물 " + buildingId;
             using var configs = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
@@ -239,7 +240,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         AppendUndergroundStatus(manager, entity);
         AppendFluidStatus(manager, entity);
         ReadTasks(manager, entity);
-        ReadCatalog(manager);
+        ReadCatalog(manager, buildingId);
         HasPowerGridSection = manager.HasComponent<PowerPole>(entity);
         if (HasPowerGridSection)
         {
@@ -436,7 +437,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         }
     }
 
-    private void ReadCatalog(EntityManager manager)
+    private void ReadCatalog(EntityManager manager, int buildingId)
     {
         using (var query = manager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement)))
         {
@@ -452,7 +453,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             }
         }
 
-        ReadRecipeChoices(manager);
+        ReadRecipeChoices(manager, buildingId);
     }
 
     public void RequestTransport(DroneLogisticsTaskKindEnum kind, DroneTransportAreaEnum area, ItemTypeEnum type, int quantity)

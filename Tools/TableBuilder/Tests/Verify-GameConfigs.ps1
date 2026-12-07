@@ -48,6 +48,18 @@ $cases = @(
         param($xml)
         $xml.SelectSingleNode('//WaterIntake').SetAttribute('cycleSeconds', '1e-320')
     } },
+    @{ Name = 'recipe without a crafting building'; Table = 'CrafterRecipeConfig'; Expected = 'buildingId'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Recipe').RemoveAttribute('buildingId')
+    } },
+    @{ Name = 'recipe on a storage building'; Table = 'CrafterRecipeConfig'; Expected = 'to have Crafting'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Recipe').SetAttribute('buildingId', '11000004')
+    } },
+    @{ Name = 'fluid icon path with extension'; Table = 'FluidConfig'; Expected = 'textureResourcePath'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Fluid').SetAttribute('textureResourcePath', 'Sprites/Fluid/Water.png')
+    } },
     @{ Name = 'unknown fluid ingredient'; Table = 'CrafterRecipeConfig'; Expected = 'Unknown fluidId'; Edit = {
         param($xml)
         $xml.SelectSingleNode('//FluidIngredients/Fluid').SetAttribute('fluidId', '16099999')
@@ -251,6 +263,21 @@ try {
 
     $message = dotnet $tool --all $inputs $outputs --check 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Checking all configurations failed. $message" }
+
+    $fluidPath = Join-Path $inputs 'FluidConfig.xml'
+    $fluidSource = [IO.File]::ReadAllText($fluidPath)
+    [xml]$optionalIcons = $fluidSource
+    $optionalIcons.SelectSingleNode('//Fluid[@fluidId="16000001"]').RemoveAttribute('textureResourcePath')
+    $optionalIcons.SelectSingleNode('//Fluid[@fluidId="16000002"]').SetAttribute('textureResourcePath', '')
+    $optionalIcons.Save($fluidPath)
+    $message = dotnet $tool --all $inputs $outputs 2>&1
+    $fluidOutput = Get-Content -LiteralPath (Join-Path $outputs 'FluidConfig.json') -Raw | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or @($fluidOutput.fluids | Where-Object { $_.PSObject.Properties['textureResourcePath'] }).Count) {
+        throw "Missing and empty fluid icon paths must remain optional. $message"
+    }
+    [IO.File]::WriteAllText($fluidPath, $fluidSource)
+    $message = dotnet $tool --all $inputs $outputs 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Restoring the fluid icon configuration failed. $message" }
 
     foreach ($case in $cases) {
         $path = Join-Path $inputs "$($case.Table).xml"

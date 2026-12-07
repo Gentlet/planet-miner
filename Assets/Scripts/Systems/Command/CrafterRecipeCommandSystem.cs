@@ -133,9 +133,10 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                         continue;
                     }
 
-                    if (!recipe.IsUnlocked)
+                    int buildingId = state.EntityManager.GetComponentData<BuildingIdentity>(crafter).BuildingId;
+                    if (!recipe.CanSelectAt(buildingId))
                     {
-                        // 잠긴 선택은 정상 거부다. 기존 주기/재료/필터는 변경하지 않는다.
+                        // 잠긴 레시피와 다른 건물의 레시피는 기존 주기와 재고를 건드리기 전에 거부한다.
                         ecb.DestroyEntity(reqEntity);
                         continue;
                     }
