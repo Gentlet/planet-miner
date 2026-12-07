@@ -267,7 +267,7 @@
       </xs:sequence>
       <xs:attribute name="worldSeed" type="xs:unsignedInt" use="required" />
       <xs:attribute name="initialChunkSize" type="NonnegativeInt" use="required" />
-      <xs:attribute name="startingWaterSourceCount" type="NonnegativeInt" />
+      <xs:attribute name="waterSourceChancePerChunk" type="xs:float" />
     </xs:complexType>
   </xs:element>
 </xs:schema>

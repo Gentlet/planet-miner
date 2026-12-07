@@ -43,7 +43,9 @@ dotnet run --project ./TableBuilder.csproj -- ./Tables/BuildingDefinitions.xml '
 
 유체의 선택적 `textureResourcePath`는 `Sprites/Fluid/Water`처럼 확장자를 생략한다. 경로를 생략하거나 비우면 레시피 화면에 유체명이 표시된다. 지정한 텍스처는 에디터의 테이블 이미지 검사와 Player 빌드 검사에서 확인한다.
 
-유체 종류와 `maxStack`, 망 최대 범위는 `FluidConfig.xml`에서 편집한다. 건물의 `FluidStorage`, `FluidPump`, `WaterIntake`는 설비의 역할과 한도를 정한다. 제작기의 방향별 합계 이송률은 `Crafting`의 `fluidInputPerSecond`와 `fluidOutputPerSecond`에 둔다. 두 속성의 기본값은 각각 4단위/초다. 제작의 `FluidIngredients`와 `FluidOutputs`는 `fluidId`를 참조한다. 제작기 한 주기의 유체 생산량은 생산품별 한 스택에 들어가야 한다. 시작 수원 수는 `WorldGenerationConfig.xml`의 `startingWaterSourceCount`에 둔다.
+유체 종류와 `maxStack`, 망 최대 범위는 `FluidConfig.xml`에서 편집한다. 건물의 `FluidStorage`, `FluidPump`, `WaterIntake`는 설비의 역할과 한도를 정한다. 제작기의 방향별 합계 이송률은 `Crafting`의 `fluidInputPerSecond`와 `fluidOutputPerSecond`에 둔다. 두 속성의 기본값은 각각 4단위/초다. 제작의 `FluidIngredients`와 `FluidOutputs`는 `fluidId`를 참조한다. 제작기 한 주기의 유체 생산량은 생산품별 한 스택에 들어가야 한다.
+
+수원은 `WorldGenerationConfig.xml`의 `waterSourceChancePerChunk`에서 설정한다. 새로 생성하는 청크마다 샘 한 칸을 배치할 확률이며 프로젝트 설정값은 `0.4`다. 허용 범위는 `0`~`1`이다. 생략하거나 `0`이면 새 수원을 생성하지 않는다. 이미 생성한 청크의 수원 좌표는 저장에서 복원한다.
 
 검증 실패 시 기존 JSON을 보존한다. 출력 교체에 실패하면 해당 실행에서 먼저 교체한 파일의 복구를 시도한다. 복구에도 실패하면 기존 파일의 백업 경로를 오류로 안내한다. 검증 또는 파일 처리 실패는 종료 코드 1, 명령 인자 사용법 오류는 종료 코드 2를 반환한다.
 

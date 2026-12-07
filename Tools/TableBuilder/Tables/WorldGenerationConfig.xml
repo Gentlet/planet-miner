@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<WorldGenerationConfig worldSeed="1" initialChunkSize="3" startingWaterSourceCount="2">
+<WorldGenerationConfig worldSeed="1" initialChunkSize="3" waterSourceChancePerChunk="0.4">
   <Resources>
     <Resource weight="0.35" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="100" maxAmount="300" itemId="12000001" />
     <Resource weight="0.3" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="100" maxAmount="300" itemId="12000002" />

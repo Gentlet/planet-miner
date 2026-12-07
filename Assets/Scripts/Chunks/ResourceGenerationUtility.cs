@@ -5,7 +5,7 @@ using Unity.Mathematics;
 using Unity.Transforms;
 
 /// <summary>
-/// 역할·목적: 시드와 후보 청크/자원 종류로 광맥을 계산하고 타깃 청크 안의 자원 실물만 생성 기록한다.
+/// 역할·목적: 시드와 후보 청크/자원 종류로 광맥을 계산하고 대상 청크 안에 생성 기록한다. 수원 후보는 광맥과 건물 점유를 피한다.
 /// 입력·출력: 자원 설정과 등록 프리팹/해결된 참조 배열을 읽어 위치·품목·잔량·Transform을 호출자의 ECB에 기록한다.
 /// 이용: ResourceGenerationCommandSystem이 청크 생성 요청에서 호출한다. 필요한 프리팹 조회 실패는 생성 기록 전에 false로 반환한다.
 /// 수명·경계: 후보별 RNG는 시드 해시로 재생성하고 주변 후보 청크를 평가하므로 로드 순서가 광맥 경계를 바꾸지 않는다.
@@ -106,6 +106,18 @@ public static class ResourceGenerationUtility
         in DynamicBuffer<ResourceGenerationConfigElement> configs,
         NativeArray<Entity> resolvedPrefabs)
     {
+        using var occupied = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
+        GenerateChunkResources(ref ecb, targetChunkCoord, worldSeed, configs, resolvedPrefabs, occupied);
+    }
+
+    internal static void GenerateChunkResources(
+        ref EntityCommandBuffer ecb,
+        int2 targetChunkCoord,
+        uint worldSeed,
+        in DynamicBuffer<ResourceGenerationConfigElement> configs,
+        NativeArray<Entity> resolvedPrefabs,
+        NativeParallelHashSet<int2> occupied)
+    {
         // 무효 입력을 정상적인 빈 생성으로 처리하지 않고 ECB 기록 전에 거절한다.
         ChunkUtility.GetChunkBounds(targetChunkCoord, out int2 minCell, out int2 maxCell);
         for (int i = 0; i < configs.Length; i++)
@@ -120,7 +132,6 @@ public static class ResourceGenerationUtility
 
         int maxPatchRadius = GetMaxPatchRadius(configs);
         int neighborRange = maxPatchRadius / ChunkUtility.ChunkSize + 1;
-        var occupied = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
 
         for (int y = -neighborRange; y <= neighborRange; y++)
         {
@@ -138,12 +149,37 @@ public static class ResourceGenerationUtility
                         worldSeed,
                         configs[i],
                         resolvedPrefabs[i],
-                        ref occupied);
+                        occupied);
                 }
             }
         }
+    }
 
-        occupied.Dispose();
+    internal static bool TrySelectWaterSourceCell(int2 chunk, in ResourceGenerationSettings settings,
+        in NativeParallelHashSet<int2> resourceCells, in NativeParallelHashMap<int2, BuildingInfo>.ReadOnly buildings,
+        int2 mainFacilityFootprint, out int2 cell)
+    {
+        cell = default;
+        uint seed = math.hash(new uint3((uint)chunk.x, (uint)chunk.y, settings.WorldSeed ^ 0x9E3779B9u));
+        var random = new Unity.Mathematics.Random(seed == 0 ? 1u : seed);
+        if (random.NextFloat() >= settings.WaterSourceChancePerChunk)
+            return false;
+
+        ChunkUtility.GetChunkBounds(chunk, out int2 minimum, out _);
+        int first = random.NextInt(ChunkUtility.CellCount);
+        for (int offset = 0; offset < ChunkUtility.CellCount; offset++)
+        {
+            int index = (first + offset) % ChunkUtility.CellCount;
+            int2 candidate = minimum + new int2(index % ChunkUtility.ChunkSize, index / ChunkUtility.ChunkSize);
+            // 초기 주 시설은 같은 틱 EndBuilding까지 공간 인덱스에 없다.
+            if ((math.all(candidate >= 0) && math.all(candidate < mainFacilityFootprint)) ||
+                resourceCells.Contains(candidate) || buildings.ContainsKey(candidate))
+                continue;
+
+            cell = candidate;
+            return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -157,7 +193,7 @@ public static class ResourceGenerationUtility
         uint worldSeed,
         in ResourceGenerationConfigElement config,
         Entity prefabEntity,
-        ref NativeParallelHashSet<int2> occupied)
+        NativeParallelHashSet<int2> occupied)
     {
         if (!IsValidConfig(config))
             return;

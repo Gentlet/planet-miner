@@ -78,7 +78,7 @@ internal static class GameWorldRestore
         manager.SetComponentData(generation.GetSingletonEntity(), generationSettings);
         RestoreChunkProgress(manager, generatedChunks, pendingChunks);
         RestoreSequences(manager, savedWorld);
-        GameFluidSave.Restore(manager, restoredTargets, snapshot.Fluids);
+        GameFluidSave.Restore(manager, restoredTargets, snapshot.Fluids, generatedChunks);
         GameDroneSaveValidation.Validate(manager);
         world.GetExistingSystemManaged<SynchronizationGroup>().Update();
         manager.CompleteAllTrackedJobs();

@@ -39,6 +39,21 @@ public static class BuildingConfigLookupUtility
         return TryGetConfig(configs.AsNativeArray(), buildingId, out config);
     }
 
+    // 설정 검증은 시작 전용 건물 하나를 보장한다.
+    public static bool TryGetMainFacilityConfig(in DynamicBuffer<BuildingConfigElement> configs, out BuildingConfigElement config)
+    {
+        foreach (var definition in configs)
+        {
+            if (definition.Placement.BootstrapOnly)
+            {
+                config = definition;
+                return true;
+            }
+        }
+        config = default;
+        return false;
+    }
+
     /// <summary>
     /// 지정된 건물이 현재 연구 해금되어 건설 가능한 상태인지 확인.
     /// </summary>

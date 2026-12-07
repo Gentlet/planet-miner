@@ -48,7 +48,7 @@ TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생�
 | Table | 설정 | 초기값 |
 | --- | --- | --- |
 | `FluidConfig.xml` | 유체 ID, 액체/기체 구분, `MaxStack`, 망 최대 범위 | 물/증기 각 100단위, 가로/세로 각각 64칸 |
-| `WorldGenerationConfig.xml` | 시작 지역 수원 생성 | 초기 버전은 시작 3×3 청크 안에만 샘 2곳 |
+| `WorldGenerationConfig.xml` | 새 청크의 수원 생성 확률 | `waterSourceChancePerChunk=0.4`, 청크당 최대 한 칸 |
 | `BuildingDefinitions.xml` | 초기 유체 설비 해금 | 공용 파이프, 탱크, 펌프, 취수기 기본 해금 |
 | `BuildingDefinitions.xml` | 공용 파이프 및 탱크 | 파이프 2단위/칸, 외곽 8면을 연결하는 2×2 탱크 64단위 |
 | `BuildingDefinitions.xml` | `Crafting`의 `fluidInputPerSecond`와 `fluidOutputPerSecond` | 건물 한 대당 입력 합계 4단위/초, 출력 합계 4단위/초 |
@@ -203,9 +203,8 @@ Unity 6000.6.8f1에서 컴파일 상태와 어셈블리 최신성을 확인했�
 
 **육지에 생성되는 샘 위에 1×1 취수기를 건설**한다. 샘은 시드 기반 청크 생성으로 배치하는 별도 수원이다. [현재 월드 생성 Table](../../Tools/TableBuilder/Tables/WorldGenerationConfig.xml)
 
-현재 시작 지역의 샘 위치를 선정하고 게시하는 `WaterSourceInitializationSystem`은 **임시 시스템**으로 둔다. [현재 샘 생성 시스템](../../Assets/Scripts/Systems/Command/WaterSourceInitializationSystem.cs)
-
-- 초기 버전은 시작 3×3 청크 안에만 기존 광물/시작 시설과 겹치지 않고 드론이 공사할 수 있는 샘 두 곳을 둔다. 두 취수기의 정격 생산 합계는 펌프 한 대의 초당 12단위와 같다. 시작 지역 밖의 샘 생성 규칙은 후속 기획에서 정한다.
+- `ResourceGenerationCommandSystem`은 시작 청크와 탐험으로 요청한 청크에 같은 규칙을 적용한다. 시드와 청크 좌표로 선정하고 광맥/주 시설 자리/기존 건물 점유를 피한다. 빈 후보가 없으면 해당 청크의 생성을 수원 없이 완료한다. [수원 게시 시스템](../../Assets/Scripts/Systems/Command/ResourceGenerationCommandSystem.cs)
+- Command에서 확정한 셀은 같은 틱 일반 건설의 점유에서 제외한다. 수원 좌표는 광맥 및 청크 완료 알림과 함께 EndCommand에 공개한다. 취수기 배치 Command는 다음 틱부터 새 수원을 사용한다.
 - 초기 버전의 취수기는 기본 해금한다. 이후 버전의 연구 해금 정책은 후속 기획에서 정한다. 샘 한 칸에 취수기 한 대를 허용하고 수원 셀은 취수기 전용으로 둔다. 상하좌우 네 면의 파이프로 물을 보낼 수 있고, 건물 한 대의 출력 합계는 **초당 12단위**까지다.
 - 취수기는 물을 받을 수 있는 서로 다른 배관망에 균등하게 출력한다. 같은 망에 여러 면이 연결되면 배분 대상 한 곳으로 센다. 한 망이 덜 받을 수 있으면 남은 몫을 여유가 있는 다른 망에 다시 나눈다.
 - 완공한 취수기는 전력 소비와 수원 고갈 없이 **1초에 물 6단위**를 생산한다. 내부 출력 버퍼는 **12단위**이며, 다음 생산량 6단위가 모두 들어갈 공간을 확보할 때까지 생산을 대기한다.
@@ -215,6 +214,6 @@ Unity 6000.6.8f1에서 컴파일 상태와 어셈블리 최신성을 확인했�
 
 ### 수원 복원
 
-저장된 샘 좌표를 그대로 복원한다. 새 게임은 시작 지역에 샘 두 곳을 보장한다.
+이미 생성한 청크는 저장된 샘 좌표를 그대로 복원한다. 이후 새 청크는 복원한 시드와 현재 수원 생성 확률을 사용한다.
 
 

@@ -547,12 +547,13 @@ internal static partial class Program
             }
             configs.Add(new { itemId, weight, minPatchRadius, maxPatchRadius, cellFillChance, minAmount, maxAmount });
         }
-        int startingWaterSourceCount = (int?)table.Attribute("startingWaterSourceCount") ?? 0;
-        if (startingWaterSourceCount > 2)
+        float waterSourceChancePerChunk = table.Attribute("waterSourceChancePerChunk") == null
+            ? 0f : ReadPositiveFloat(table, "waterSourceChancePerChunk", allowZero: true);
+        if (waterSourceChancePerChunk > 1f)
         {
-            throw Invalid(table, "The starting area supports up to two water sources.");
+            throw Invalid(table, "waterSourceChancePerChunk must be in 0..1.");
         }
-        return new { worldSeed, initialChunkSize, startingWaterSourceCount, configs, floor = ReadFloor(table.Element("Floor")!) };
+        return new { worldSeed, initialChunkSize, waterSourceChancePerChunk, configs, floor = ReadFloor(table.Element("Floor")!) };
     }
 
     private static object ReadFloor(XElement table)

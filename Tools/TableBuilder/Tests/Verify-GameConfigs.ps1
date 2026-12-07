@@ -201,6 +201,14 @@ $cases = @(
         param($xml)
         $xml.DocumentElement.SetAttribute('initialChunkSize', '4')
     } },
+    @{ Name = 'water source chance above one'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.DocumentElement.SetAttribute('waterSourceChancePerChunk', '1.01')
+    } },
+    @{ Name = 'nonfinite water source chance'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.DocumentElement.SetAttribute('waterSourceChancePerChunk', 'NaN')
+    } },
     @{ Name = 'reversed resource amounts'; Table = 'WorldGenerationConfig'; Edit = {
         param($xml)
         $xml.SelectSingleNode('//Resource').SetAttribute('minAmount', '999')

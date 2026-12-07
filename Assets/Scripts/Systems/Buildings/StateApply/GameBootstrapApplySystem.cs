@@ -135,7 +135,7 @@ public struct ApplyGameBootstrapJob : IJob
 
         Entity request = Requests[0];
         var configs = BuildingConfigs[ConfigEntity];
-        bool hasMainFacilityConfig = TryGetMainFacilityConfig(configs, out var config);
+        bool hasMainFacilityConfig = BuildingConfigLookupUtility.TryGetMainFacilityConfig(configs, out var config);
         if (Records.Length == 1)
         {
             if (!hasMainFacilityConfig || !IsValidRecord(RecordData[Records[0]].MainFacility, config.BuildingId))
@@ -189,21 +189,6 @@ public struct ApplyGameBootstrapJob : IJob
         Entity record = ECB.CreateEntity();
         ECB.AddComponent(record, new GameBootstrapState { MainFacility = main });
         ECB.DestroyEntity(request);
-    }
-
-    // 설정 검증에서 시작 전용 건물 하나를 보장한다. 생성과 완료 기록 검증은 이 건물의 ID를 사용한다.
-    private static bool TryGetMainFacilityConfig(in DynamicBuffer<BuildingConfigElement> configs, out BuildingConfigElement config)
-    {
-        foreach (var definition in configs)
-        {
-            if (definition.Placement.BootstrapOnly)
-            {
-                config = definition;
-                return true;
-            }
-        }
-        config = default;
-        return false;
     }
 
     private bool IsValidRecord(Entity main, int expectedBuildingId)

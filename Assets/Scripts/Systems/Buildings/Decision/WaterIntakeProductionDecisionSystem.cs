@@ -1,6 +1,7 @@
 using System;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 
 /// <summary>샘과 현재 버퍼 공간으로 이번 틱의 취수 생산 자격과 주기 한도를 정한다.</summary>
 [UpdateInGroup(typeof(BuildingDecisionGroup))]
@@ -23,15 +24,23 @@ public partial class WaterIntakeProductionDecisionSystem : SystemBase
     {
         var decisions = EntityManager.GetBuffer<WaterIntakeProductionDecisionElement>(_configuration.GetSingletonEntity());
         decisions.Clear();
-        if (!SystemAPI.TryGetSingleton<WaterSourceWorldState>(out var sources))
+        if (!SystemAPI.TryGetSingletonBuffer<WaterSourceElement>(out var sources, true))
+        {
+            return;
+        }
+        if (sources.IsEmpty || _intakes.IsEmptyIgnoreFilter)
         {
             return;
         }
 
+        using var waterCells = new NativeParallelHashSet<int2>(sources.Length, Allocator.Temp);
+        foreach (var source in sources)
+            waterCells.Add(source.Cell);
+
         using var intakes = _intakes.ToEntityArray(Allocator.Temp);
         foreach (Entity intake in intakes)
         {
-            if (!sources.Contains(EntityManager.GetComponentData<GridPosition>(intake).Value))
+            if (!waterCells.Contains(EntityManager.GetComponentData<GridPosition>(intake).Value))
             {
                 continue;
             }

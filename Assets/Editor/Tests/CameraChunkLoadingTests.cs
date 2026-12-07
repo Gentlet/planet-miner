@@ -49,7 +49,17 @@ public class CameraChunkLoadingTests : EcsWorldTestFixture
     public void InitialRequests_PendingCompletionAndRevisit_DoNotGenerateResourcesTwice()
     {
         EnsureItemConfig();
+        PrepareProductFluidDefinitions();
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingSpatialSyncSystem>());
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<WorldGenerationConfigLoadSystem>());
+        using (var settings = _entityManager.CreateEntityQuery(typeof(ResourceGenerationSettings)))
+        {
+            // 수원 생성 경로는 테이블의 출현 확률과 무관하게 검증한다.
+            var generation = settings.GetSingleton<ResourceGenerationSettings>();
+            generation.WaterSourceChancePerChunk = 1f;
+            _entityManager.SetComponentData(settings.GetSingletonEntity(), generation);
+        }
         TestPrefabDatabaseFactory.CreateResources(_entityManager);
         _load = _world.GetOrCreateSystem<ChunkLoadCommandSystem>();
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<InitialChunkLoadBootstrapSystem>());
@@ -69,10 +79,14 @@ public class CameraChunkLoadingTests : EcsWorldTestFixture
         var generate = _world.GetOrCreateSystem<ResourceGenerationCommandSystem>();
         Simulation.UpdateAndComplete(generate);
         using var resources = _entityManager.CreateEntityQuery(typeof(ResourceNode));
+        using var waterSources = _entityManager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceElement>());
         Assert.AreEqual(0, resources.CalculateEntityCount());
+        Assert.IsTrue(waterSources.GetSingletonBuffer<WaterSourceElement>(true).IsEmpty);
         Simulation.Playback(end);
         int generatedCount = resources.CalculateEntityCount();
+        int waterSourceCount = waterSources.GetSingletonBuffer<WaterSourceElement>(true).Length;
         Assert.Greater(generatedCount, 0);
+        Assert.Greater(waterSourceCount, 0);
         Assert.AreEqual(9, Tracker.Pending.Count());
         Assert.AreEqual(0, Tracker.Map.Count());
         Assert.AreEqual(0, Request(), "EndCommand 직후도 Pending이 재요청을 막아야 한다.");
@@ -84,6 +98,7 @@ public class CameraChunkLoadingTests : EcsWorldTestFixture
         Simulation.UpdateAndComplete(generate);
         Simulation.Playback(end);
         Assert.AreEqual(generatedCount, resources.CalculateEntityCount());
+        Assert.AreEqual(waterSourceCount, waterSources.GetSingletonBuffer<WaterSourceElement>(true).Length);
     }
 
     [Test]

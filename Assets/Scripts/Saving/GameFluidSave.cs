@@ -65,13 +65,13 @@ internal static class GameFluidSave
     internal static SavedFluidWorld Capture(EntityManager manager, Dictionary<Entity, string> ids)
     {
         var saved = new SavedFluidWorld();
-        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
-        if (sources.TryGetSingleton(out WaterSourceWorldState sourceState))
+        using var sources = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceElement>());
+        if (sources.TryGetSingletonBuffer<WaterSourceElement>(out var cells, true) && !cells.IsEmpty)
         {
             saved.HasWaterSources = true;
-            for (int i = 0; i < sourceState.Cells.Length; i++)
+            foreach (var source in cells)
             {
-                saved.WaterSources.Add(sourceState.Cells[i]);
+                saved.WaterSources.Add(source.Cell);
             }
         }
         foreach (var entry in ids)
@@ -120,16 +120,20 @@ internal static class GameFluidSave
         return saved.HasWaterSources || saved.Buildings.Count > 0 || saved.PipeSites.Count > 0 ? saved : null;
     }
 
-    internal static void Restore(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved)
+    internal static void Restore(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved,
+        HashSet<int2> generatedChunks)
     {
         if (saved?.HasWaterSources == true)
         {
-            var sourceState = new WaterSourceWorldState();
+            using var sources = manager.CreateEntityQuery(ComponentType.ReadWrite<WaterSourceElement>());
+            var cells = sources.GetSingletonBuffer<WaterSourceElement>();
             foreach (int2 cell in saved.WaterSources)
             {
-                sourceState.Cells.Add(cell);
+                if (!generatedChunks.Contains(ChunkUtility.ToChunkPosition(cell)))
+                    throw new InvalidDataException("생성이 완료되지 않은 청크에 저장된 수원이 있습니다.");
+
+                cells.Add(new WaterSourceElement { Cell = cell });
             }
-            WaterSourcePlacementUtility.Publish(manager, sourceState);
         }
         using var config = manager.CreateEntityQuery(typeof(FluidConfig));
         if (saved != null)
@@ -322,7 +326,7 @@ internal static class GameFluidSave
 
     private static void Validate(SavedFluidWorld saved)
     {
-        if (saved.WaterSources.Count > 2 || !saved.HasWaterSources && saved.WaterSources.Count > 0 ||
+        if (!saved.HasWaterSources && saved.WaterSources.Count > 0 ||
             new HashSet<int2>(saved.WaterSources).Count != saved.WaterSources.Count || saved.ConnectionSequence == ulong.MaxValue)
         {
             throw new InvalidDataException("저장한 수원 수 또는 유체 연결 순번이 잘못되었습니다.");

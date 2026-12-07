@@ -11,7 +11,7 @@ public struct WorldGenerationConfigData
 {
     public uint WorldSeed;
     public int InitialChunkSize;
-    public int StartingWaterSourceCount;
+    public float WaterSourceChancePerChunk;
     public List<ResourceGenerationConfigElement> Resources;
     public WorldGenerationConfigLoader.FloorGenerationDefinition Floor;
 }
@@ -32,7 +32,7 @@ public static class WorldGenerationConfigLoader
     {
         public uint worldSeed;
         public int initialChunkSize;
-        public int startingWaterSourceCount;
+        public float waterSourceChancePerChunk;
         public List<ResourceGenerationConfigData> configs;
         public FloorGenerationConfigData floor;
     }
@@ -138,9 +138,9 @@ public static class WorldGenerationConfigLoader
         WorldGenerationConfigFile configFile;
         try
         {
-            if (!TryValidateIntegerTokens(JObject.Parse(jsonText), out string integerError))
+            if (!TryValidateNumericTokens(JObject.Parse(jsonText), out string numericError))
             {
-                Debug.LogError($"[WorldGenerationConfigLoader] {integerError}");
+                Debug.LogError($"[WorldGenerationConfigLoader] {numericError}");
                 return false;
             }
             configFile = JsonUtility.FromJson<WorldGenerationConfigFile>(jsonText);
@@ -218,12 +218,6 @@ public static class WorldGenerationConfigLoader
             return false;
         }
 
-        if (!TryValidateStartingWaterSourceCount(configFile.startingWaterSourceCount, out string waterError))
-        {
-            Debug.LogError($"[WorldGenerationConfigLoader] {waterError}");
-            return false;
-        }
-
         result = new WorldGenerationConfigData
         {
             WorldSeed = configFile.worldSeed,
@@ -231,7 +225,7 @@ public static class WorldGenerationConfigLoader
                 ? configFile.initialChunkSize
                 : GameConstants.DefaultInitialChunkSize,
             Resources = validatedList,
-            StartingWaterSourceCount = configFile.startingWaterSourceCount,
+            WaterSourceChancePerChunk = configFile.waterSourceChancePerChunk,
             Floor = validatedFloor
         };
         return true;
@@ -406,11 +400,21 @@ public static class WorldGenerationConfigLoader
     private static bool IsPositiveFinite(float value) => value > 0f && !float.IsNaN(value) && !float.IsInfinity(value);
     private static bool IsNonNegativeFinite(float value) => value >= 0f && !float.IsNaN(value) && !float.IsInfinity(value);
 
-    private static bool TryValidateIntegerTokens(JObject config, out string error)
+    private static bool TryValidateNumericTokens(JObject config, out string error)
     {
-        if (!TryValidateIntegerToken(config["initialChunkSize"], "initialChunkSize", out error) ||
-            !TryValidateIntegerToken(config["startingWaterSourceCount"], "startingWaterSourceCount", out error))
+        if (!TryValidateIntegerToken(config["initialChunkSize"], "initialChunkSize", out error))
             return false;
+
+        if (config["waterSourceChancePerChunk"] is JToken chance)
+        {
+            if (chance.Type is not (JTokenType.Integer or JTokenType.Float))
+            {
+                error = "waterSourceChancePerChunk must be numeric.";
+                return false;
+            }
+            if (!TryValidateWaterSourceChance(chance.Value<float>(), out error))
+                return false;
+        }
 
         if (config["configs"] is JArray resources)
         {
@@ -545,7 +549,7 @@ public static class WorldGenerationConfigLoader
         var settings = entityManager.GetComponentData<ResourceGenerationSettings>(entity);
         if (!TryValidateWorldSettings(settings.WorldSeed, settings.InitialChunkSize, out error))
             return false;
-        if (!TryValidateStartingWaterSourceCount(settings.StartingWaterSourceCount, out error))
+        if (!TryValidateWaterSourceChance(settings.WaterSourceChancePerChunk, out error))
             return false;
 
         for (int i = 0; i < resources.Length; i++)
@@ -624,7 +628,7 @@ public static class WorldGenerationConfigLoader
 
         if (!TryValidateWorldSettings(worldSeed, initialChunkSize, out string settingsError))
             throw new ArgumentException(settingsError);
-        if (!TryValidateStartingWaterSourceCount(config.StartingWaterSourceCount, out string waterError))
+        if (!TryValidateWaterSourceChance(config.WaterSourceChancePerChunk, out string waterError))
             throw new ArgumentException(waterError);
         if (elements == null)
             throw new ArgumentNullException(nameof(elements));
@@ -647,7 +651,7 @@ public static class WorldGenerationConfigLoader
         Entity entity = entityManager.CreateEntity(typeof(ResourceGenerationSettings));
         try
         {
-            entityManager.SetComponentData(entity, new ResourceGenerationSettings(worldSeed, initialChunkSize, config.StartingWaterSourceCount));
+            entityManager.SetComponentData(entity, new ResourceGenerationSettings(worldSeed, initialChunkSize, config.WaterSourceChancePerChunk));
             DynamicBuffer<ResourceGenerationConfigElement> buffer = entityManager.AddBuffer<ResourceGenerationConfigElement>(entity);
             for (int i = 0; i < elements.Count; i++)
             {
@@ -673,11 +677,11 @@ public static class WorldGenerationConfigLoader
         }
     }
 
-    private static bool TryValidateStartingWaterSourceCount(int count, out string error)
+    private static bool TryValidateWaterSourceChance(float chance, out string error)
     {
-        if (count < 0 || count > 2)
+        if (!(chance >= 0f && chance <= 1f))
         {
-            error = "The starting area supports zero to two water sources.";
+            error = "waterSourceChancePerChunk must be in 0..1.";
             return false;
         }
         error = null;

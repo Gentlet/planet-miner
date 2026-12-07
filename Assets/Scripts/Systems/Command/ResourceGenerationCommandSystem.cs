@@ -4,14 +4,15 @@ using Unity.Mathematics;
 using Unity.Transforms;
 
 /// <summary>
-/// 역할·목적: Command에서 청크 준비 요청의 광맥을 계산하여 자원 실물 생성과 완료 알림을 기록한다.
+/// 역할·목적: Command에서 청크별 광맥과 수원을 선정한다. 실물과 수원 좌표, 완료 알림은 같은 EndCommand에 공개한다.
 /// 입력·생성자: ChunkLoadCommandSystem의 GeneratedChunkReadyElement, WorldGeneration 설정과 베이킹된 ResourcePrefabDatabase.
 /// 출력·소유권: ResourceGenerationUtility의 직접 스폰과 같은 순서의 완료 알림을 EndCommand ECB에 기록한다. Tracker의 완료 Map은 쓰지 않는다.
-/// 이용·정리: 준비 버퍼만 Clear하고 Pending은 유지한다. 다음 Command의 ChunkLoadCommandSystem이 재생된 완료 알림으로 완료 상태를 확정한다.
+/// 이용·정리: 준비 버퍼를 소비해도 GeneratedChunkTracker.Pending은 유지한다. 다음 Command에 ChunkLoadCommandSystem이 완료를 확정한다.
 /// 가시화: 필수 프리팹/Transform 준비 전에는 요청을 보존한다. 자원은 EndCommand에 실체화하고 인덱스 등록은 Synchronization에서 수행한다.
 /// </summary>
 [UpdateInGroup(typeof(CommandGroup))]
 [UpdateAfter(typeof(ChunkLoadCommandSystem))]
+[UpdateBefore(typeof(BuildingPlacementCommandSystem))]
 public partial struct ResourceGenerationCommandSystem : ISystem
 {
     public void OnCreate(ref SystemState state)
@@ -25,6 +26,8 @@ public partial struct ResourceGenerationCommandSystem : ISystem
     {
         Entity trackerEntity = SystemAPI.GetSingletonEntity<GeneratedChunkTracker>();
         var readyBuffer = state.EntityManager.GetBuffer<GeneratedChunkReadyElement>(trackerEntity);
+        var pendingWater = state.EntityManager.GetBuffer<WaterSourcePendingElement>(trackerEntity);
+        pendingWater.Clear();
 
         if (readyBuffer.IsEmpty)
         {
@@ -77,16 +80,43 @@ public partial struct ResourceGenerationCommandSystem : ISystem
         }
 
         ResourceGenerationSettings settings = SystemAPI.GetSingleton<ResourceGenerationSettings>();
+        bool generateWater = settings.WaterSourceChancePerChunk > 0f;
+        NativeParallelHashMap<int2, BuildingInfo>.ReadOnly buildings = default;
+        int2 mainFacilityFootprint = default;
+        if (generateWater)
+        {
+            if (!SystemAPI.TryGetSingleton<BuildingSpatialIndex>(out var buildingIndex) ||
+                !SystemAPI.TryGetSingleton<BuildingSpatialIndexFence>(out var buildingFence) ||
+                !SystemAPI.TryGetSingletonBuffer<BuildingConfigElement>(out var buildingConfigs, true))
+            {
+                return;
+            }
+
+            buildingFence.State.GetReaderDependency().Complete();
+            buildings = buildingIndex.Map.AsReadOnly();
+            if (BuildingConfigLookupUtility.TryGetMainFacilityConfig(buildingConfigs, out var mainFacility))
+                mainFacilityFootprint = mainFacility.Footprint;
+        }
+
+        using var resourceCells = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
         var ecb = ecbSystem.CreateCommandBuffer();
         for (int i = 0; i < readyBuffer.Length; i++)
         {
             int2 chunkCoord = readyBuffer[i].ChunkCoord;
+            resourceCells.Clear();
             ResourceGenerationUtility.GenerateChunkResources(
                 ref ecb,
                 chunkCoord,
                 settings.WorldSeed,
                 configs,
-                resolvedPrefabs);
+                resolvedPrefabs,
+                resourceCells);
+            if (generateWater && ResourceGenerationUtility.TrySelectWaterSourceCell(chunkCoord, settings,
+                    resourceCells, buildings, mainFacilityFootprint, out int2 waterCell))
+            {
+                pendingWater.Add(new WaterSourcePendingElement { Cell = waterCell });
+                ecb.AppendToBuffer(trackerEntity, new WaterSourceElement { Cell = waterCell });
+            }
             ecb.AppendToBuffer(trackerEntity, new GeneratedChunkCompletedElement { ChunkCoord = chunkCoord });
         }
 

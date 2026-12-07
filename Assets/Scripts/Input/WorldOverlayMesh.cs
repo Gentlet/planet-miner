@@ -8,18 +8,24 @@ internal sealed class WorldOverlayMesh
     private const float Depth = -0.16f;
     private readonly List<Vector3> _vertices = new();
     private readonly List<Color32> _colors = new();
+    private readonly List<Vector2> _textureCoordinates;
     private readonly List<int> _indices = new();
     private readonly GameObject _root;
     private readonly Mesh _mesh;
     private readonly Material _material;
     private readonly MeshRenderer _renderer;
 
-    public WorldOverlayMesh(Shader shader, string name, int sortingOrder)
+    public WorldOverlayMesh(Shader shader, string name, int sortingOrder, Texture2D texture = null)
     {
         _root = new GameObject(name) { hideFlags = HideFlags.DontSave, layer = 2 };
         _mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave, indexFormat = IndexFormat.UInt32 };
         _mesh.MarkDynamic();
         _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+        if (texture != null)
+        {
+            _material.mainTexture = texture;
+            _textureCoordinates = new List<Vector2>();
+        }
         _root.AddComponent<MeshFilter>().sharedMesh = _mesh;
         _renderer = _root.AddComponent<MeshRenderer>();
         _renderer.sharedMaterial = _material;
@@ -47,6 +53,7 @@ internal sealed class WorldOverlayMesh
     {
         _vertices.Clear();
         _colors.Clear();
+        _textureCoordinates?.Clear();
         _indices.Clear();
     }
 
@@ -94,6 +101,13 @@ internal sealed class WorldOverlayMesh
         {
             _colors.Add(color);
         }
+        if (_textureCoordinates != null)
+        {
+            _textureCoordinates.Add(Vector2.zero);
+            _textureCoordinates.Add(Vector2.right);
+            _textureCoordinates.Add(Vector2.one);
+            _textureCoordinates.Add(Vector2.up);
+        }
         _indices.Add(first);
         _indices.Add(first + 2);
         _indices.Add(first + 1);
@@ -110,6 +124,8 @@ internal sealed class WorldOverlayMesh
         {
             _mesh.SetVertices(_vertices);
             _mesh.SetColors(_colors);
+            if (_textureCoordinates != null)
+                _mesh.SetUVs(0, _textureCoordinates);
             _mesh.SetTriangles(_indices, 0);
         }
     }

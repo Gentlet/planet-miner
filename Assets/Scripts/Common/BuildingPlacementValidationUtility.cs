@@ -21,7 +21,8 @@ public static class BuildingPlacementValidationUtility
         in BuildingConfigElement config,
         in NativeParallelHashMap<int2, DirectionEnum> batchRedirects,
         in NativeParallelHashMap<int2, DirectionEnum> approvedRedirects,
-        in WaterSourceWorldState waterSources)
+        in DynamicBuffer<WaterSourceElement> waterSources,
+        in NativeParallelHashSet<int2> pendingWaterSources = default)
     {
         if (config.Placement.BootstrapOnly)
         {
@@ -43,7 +44,7 @@ public static class BuildingPlacementValidationUtility
             return new PlacementValidationResult(PlacementValidationCode.InvalidFootprint);
         }
         bool isWaterIntake = config.Fluid.Role == FluidBuildingRole.WaterIntake;
-        if (isWaterIntake && !waterSources.Contains(candidate.OriginPosition))
+        if (isWaterIntake && !WaterSourceElement.Contains(waterSources, candidate.OriginPosition))
         {
             return new PlacementValidationResult(PlacementValidationCode.RequiresWaterSource);
         }
@@ -73,7 +74,8 @@ public static class BuildingPlacementValidationUtility
             for (int x = 0; x < effectiveSize.x; x++)
             {
                 int2 cell = candidate.OriginPosition + new int2(x, y);
-                if (!isWaterIntake && waterSources.Contains(cell))
+                if (!isWaterIntake && (WaterSourceElement.Contains(waterSources, cell) ||
+                    pendingWaterSources.IsCreated && pendingWaterSources.Contains(cell)))
                 {
                     return new PlacementValidationResult(PlacementValidationCode.ReservedForWaterIntake);
                 }
@@ -253,15 +255,16 @@ public static class BuildingPlacementValidationUtility
         NativeParallelHashSet<int2> approvedCells = default,
         NativeArray<PlacementValidationCode> settingsRejections = default,
         NativeParallelHashMap<int2, DirectionEnum> approvedRedirects = default,
-        System.Collections.Generic.List<UndergroundSegment> approvedTunnels = null)
+        System.Collections.Generic.List<UndergroundSegment> approvedTunnels = null,
+        NativeParallelHashSet<int2> pendingWaterSources = default)
     {
         var claimedCells = new NativeParallelHashSet<int2>(math.max(16, candidates.Length * 4), allocator);
         // 같은 묶음에서 먼저 승인한 방향도 후속 후보의 인접 경계가 된다.
         using var batchRedirects = new NativeParallelHashMap<int2, DirectionEnum>(candidates.Length, allocator);
         System.Collections.Generic.List<UndergroundSegment> tunnels = null;
         bool anyFailed = false;
-        using var waterSourceQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceWorldState>());
-        var waterSources = waterSourceQuery.IsEmptyIgnoreFilter ? default : waterSourceQuery.GetSingleton<WaterSourceWorldState>();
+        using var waterSourceQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceElement>());
+        waterSourceQuery.TryGetSingletonBuffer<WaterSourceElement>(out var waterSources, true);
 
         for (int i = 0; i < candidates.Length; i++)
         {
@@ -316,7 +319,8 @@ public static class BuildingPlacementValidationUtility
                 config,
                 batchRedirects,
                 approvedRedirects,
-                waterSources);
+                waterSources,
+                pendingWaterSources);
 
             if (!singleResult.IsValid)
             {

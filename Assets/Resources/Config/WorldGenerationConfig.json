@@ -1,7 +1,7 @@
 {
   "worldSeed": 1,
   "initialChunkSize": 3,
-  "startingWaterSourceCount": 2,
+  "waterSourceChancePerChunk": 0.4,
   "configs": [
     {
       "itemId": 12000001,

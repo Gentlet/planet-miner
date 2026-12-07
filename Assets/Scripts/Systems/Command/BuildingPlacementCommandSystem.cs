@@ -12,6 +12,7 @@ using UnityEngine;
 /// 출력·소유권: 현장 생성, PlacementStamp와 요구/보관 버퍼 초기화, 벨트 방향과 표시 회전을 EndCommand에 기록한다.
 /// StrictAllOrNothing은 요청 묶음 전체를 거부하고 부분 배치 정책은 승인 후보만 기록한다. 드론 작업/순번 생성은 담당하지 않는다.
 /// 요청 간 중재: Submit의 ReceiptSequence 순서로 처리하고 최종 승인 후보의 셀만 임시 공유한다. 기존 벨트 방향 변경도 첫 승인 우선이다.
+/// 수원: 같은 Command에서 선택한 수원 셀은 일반 배치 점유에서 제외한다. 취수기는 공개된 수원만 사용한다.
 /// 정리·가시화: 처리한 요청/후보는 EndCommand에서 삭제하고 생성 현장도 이때 실체화한다. 공간 점유 등록은 Synchronization까지 기다린다.
 /// </summary>
 [UpdateInGroup(typeof(CommandGroup))]
@@ -113,6 +114,13 @@ public partial struct BuildingPlacementCommandSystem : ISystem
         // 묶음 내부의 임시 선점과 구분한다. 최종 승인 뒤에만 쓰므로 Strict 실패가 후속 요청을 막지 않는다.
         using var approvedCells = new NativeParallelHashSet<int2>(16, Allocator.Temp);
         using var approvedRedirects = new NativeParallelHashMap<int2, DirectionEnum>(16, Allocator.Temp);
+        SystemAPI.TryGetSingletonBuffer<WaterSourcePendingElement>(out var pendingWater, true);
+        using var pendingWaterCells = new NativeParallelHashSet<int2>(pendingWater.IsCreated ? pendingWater.Length : 0, Allocator.Temp);
+        if (pendingWater.IsCreated)
+        {
+            foreach (var source in pendingWater)
+                pendingWaterCells.Add(source.Cell);
+        }
         var approvedTunnels = new System.Collections.Generic.List<UndergroundSegment>();
         var settingsRead = new BuildingSettingsUtility.SettingsReadContext(state.EntityManager);
         ulong currentTick = 0;
@@ -169,7 +177,8 @@ public partial struct BuildingPlacementCommandSystem : ISystem
                 itemMap.AsReadOnly(),
                 results,
                 configs,
-                approvedCells: approvedCells, settingsRejections: settingsRejections, approvedRedirects: approvedRedirects, approvedTunnels: approvedTunnels);
+                approvedCells: approvedCells, settingsRejections: settingsRejections, approvedRedirects: approvedRedirects,
+                approvedTunnels: approvedTunnels, pendingWaterSources: pendingWaterCells);
 
             var tunnelSites = new NativeArray<Entity>(count, Allocator.Temp);
             // 후보의 명시 Tick을 우선하되 버퍼 순서를 유지한다. 이 Stamp가 이후 최초 공급 우선순위의 근거가 된다.

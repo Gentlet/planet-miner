@@ -13,6 +13,15 @@ public sealed partial class GameWorldSaveTests
     private const int TestWaterId = 16000001;
     private const int TestSteamId = 16000002;
 
+    private static void SetTestWaterSources(EntityManager manager, params int2[] cells)
+    {
+        using var sources = manager.CreateEntityQuery(typeof(WaterSourceElement));
+        var buffer = sources.GetSingletonBuffer<WaterSourceElement>();
+        buffer.Clear();
+        foreach (int2 cell in cells)
+            buffer.Add(new WaterSourceElement { Cell = cell });
+    }
+
     private static void UpdateFluidTransferPhases(World world)
     {
         world.GetExistingSystemManaged<FluidTransferDecisionSystem>().Update();
@@ -61,16 +70,11 @@ public sealed partial class GameWorldSaveTests
         yield return WaitUntilReady(setup);
         World world = BeginDroneScenario(setup);
         var manager = world.EntityManager;
-        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
-        RunDroneTicksUntil(world, () => sources.CalculateEntityCount() == 1);
         var intakeCell = new int2(4, 5);
         var waterCell = new int2(5, 5);
         var crafterCell = new int2(6, 5);
         var steamCell = new int2(8, 5);
-        var springs = new WaterSourceWorldState();
-        springs.Cells.Add(intakeCell);
-        springs.Cells.Add(new int2(5, 4));
-        manager.SetComponentData(sources.GetSingletonEntity(), springs);
+        SetTestWaterSources(manager, intakeCell, new int2(5, 4));
         SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000012, waterCell, DirectionEnum.Up);
         SpawnBuilding(manager, TestBuildingIds.Crafter, crafterCell, DirectionEnum.Up);
@@ -146,13 +150,9 @@ public sealed partial class GameWorldSaveTests
         yield return WaitUntilReady(setup);
         World world = BeginDroneScenario(setup);
         var manager = world.EntityManager;
-        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
-        RunDroneTicksUntil(world, () => sources.CalculateEntityCount() == 1);
         var intakeCell = new int2(4, 5);
         var pipeCell = new int2(5, 5);
-        var springs = new WaterSourceWorldState();
-        springs.Cells.Add(intakeCell);
-        manager.SetComponentData(sources.GetSingletonEntity(), springs);
+        SetTestWaterSources(manager, intakeCell);
         SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
         TickDroneWorld(world);
 
@@ -339,28 +339,38 @@ public sealed partial class GameWorldSaveTests
         yield return WaitUntilReady(original);
         World world = BeginDroneScenario(original);
         var manager = world.EntityManager;
-        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
-        RunDroneTicksUntil(world, () => sources.CalculateEntityCount() == 1);
-        Entity sourcesEntity = sources.GetSingletonEntity();
-        var springState = sources.GetSingleton<WaterSourceWorldState>();
-        Assert.AreEqual(2, springState.Cells.Length);
-        Assert.AreNotEqual(springState.Cells[0], springState.Cells[1]);
-        foreach (int2 cell in springState.Cells)
-        {
-            Assert.That(cell.x, Is.InRange(-16, 31));
-            Assert.That(cell.y, Is.InRange(-16, 31));
-        }
-
         // 수량 검증용 생산 라인은 주 시설과 기존 전신주 범위 안의 고정 위치를 사용한다.
         var intakeCell = new int2(4, 5);
         var waterPipeCell = new int2(5, 5);
         var steamCrafterCell = new int2(6, 5);
         var steamPipeCell = new int2(8, 5);
         var ironCrafterCell = new int2(9, 5);
-        springState.Cells.Clear();
-        springState.Cells.Add(intakeCell);
-        springState.Cells.Add(new int2(4, 4));
-        manager.SetComponentData(sourcesEntity, springState);
+        using var sources = manager.CreateEntityQuery(typeof(WaterSourceElement));
+        Assert.IsFalse(sources.GetSingletonBuffer<WaterSourceElement>(true).IsEmpty);
+        SetTestWaterSources(manager, intakeCell, new int2(4, 4));
+
+        using var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings));
+        var settings = generation.GetSingleton<ResourceGenerationSettings>();
+        settings.WaterSourceChancePerChunk = 1f;
+        manager.SetComponentData(generation.GetSingletonEntity(), settings);
+        using var chunkRequests = manager.CreateEntityQuery(typeof(ChunkLoadRequestQueue));
+        int2[] distantChunks = { new(-4, -1), new(3, 0), new(3, 1) };
+        var requests = manager.GetBuffer<ChunkLoadRequestElement>(chunkRequests.GetSingletonEntity());
+        foreach (int2 chunk in distantChunks)
+            requests.Add(new ChunkLoadRequestElement(chunk));
+        requests.Add(new ChunkLoadRequestElement(distantChunks[0]));
+        TickDroneWorld(world);
+
+        var published = sources.GetSingletonBuffer<WaterSourceElement>(true);
+        Assert.AreEqual(5, published.Length);
+        using var ore = manager.CreateEntityQuery(typeof(ResourceSpatialIndex));
+        var oreMap = ore.GetSingleton<ResourceSpatialIndex>().Map;
+        for (int i = 0; i < distantChunks.Length; i++)
+        {
+            int2 cell = published[i + 2].Cell;
+            Assert.AreEqual(distantChunks[i], ChunkUtility.ToChunkPosition(cell));
+            Assert.IsFalse(oreMap.ContainsKey(cell));
+        }
 
         SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000012, waterPipeCell, DirectionEnum.Up);
@@ -467,16 +477,11 @@ public sealed partial class GameWorldSaveTests
         yield return WaitUntilReady(setup);
         World world = BeginDroneScenario(setup);
         var manager = world.EntityManager;
-        using var sources = manager.CreateEntityQuery(typeof(WaterSourceWorldState));
-        RunDroneTicksUntil(world, () => sources.CalculateEntityCount() == 1);
         var intakeCell = new int2(4, 5);
         var inputCell = new int2(4, 6);
         var pumpCell = new int2(4, 7);
         var outputCell = new int2(4, 8);
-        var water = new WaterSourceWorldState();
-        water.Cells.Add(intakeCell);
-        water.Cells.Add(new int2(5, 5));
-        manager.SetComponentData(sources.GetSingletonEntity(), water);
+        SetTestWaterSources(manager, intakeCell, new int2(5, 5));
         SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000012, inputCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000013, pumpCell, DirectionEnum.Up);

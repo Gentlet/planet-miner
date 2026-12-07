@@ -13,6 +13,18 @@ using UnityEngine.TestTools;
 /// </summary>
 public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
 {
+    [TestCase("1.01")]
+    [TestCase("-0.01")]
+    [TestCase("\"invalid\"")]
+    public void WaterSourceChance_RejectsInvalidJson(string invalidValue)
+    {
+        string json = Resources.Load<TextAsset>(WorldGenerationConfigLoader.DefaultResourcePath).text;
+        json = Regex.Replace(json, "\"waterSourceChancePerChunk\"\\s*:\\s*[^,]+",
+            $"\"waterSourceChancePerChunk\": {invalidValue}");
+        LogAssert.Expect(LogType.Error, new Regex("WorldGenerationConfigLoader.*waterSourceChancePerChunk"));
+        Assert.IsFalse(WorldGenerationConfigLoader.TryParseAndValidateJson(json, RegisteredItemIds(), out _));
+    }
+
     [TestCase(nameof(ResourceGenerationConfigElement.Weight))]
     [TestCase(nameof(ResourceGenerationConfigElement.CellFillChance))]
     public void NaNProbability_PublicationRejectsAndPreregisteredInitStops(string probabilityField)
