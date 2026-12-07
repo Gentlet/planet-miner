@@ -105,7 +105,7 @@ Command → EndCommand → Preparation
 | 공개 기록 | `*PublishSystem`. 현재 DroneTaskAssignmentPublishSystem은 DroneStateApply 마지막이며 별도 Publish 페이즈는 없다. ECB 기록과 실제 Playback 공개를 구분한다. |
 | ECB 종료 경계 | `End*EntityCommandBufferSystem` |
 | Synchronization / 인덱스 재구축 | `*SpatialSyncSystem` |
-| Presentation / 표시 | `BeltCornerPresentationSystem` |
+| Presentation / 표시 | `BeltCornerPresentationSystem`, `FluidPipePresentationSystem` |
 | Synchronization / 정합성 검사 | `*ValidationSystem`. 현재 WorldInvariantValidationSystem이 그룹 마지막에 있다. |
 
 - 실제 소속은 `UpdateInGroup`, 같은 그룹 내부 순서는 `UpdateBefore`/`UpdateAfter`/`OrderFirst`/`OrderLast`와 Job 의존성으로 확인한다. 그룹을 가로지르는 순서는 같은 부모의 도메인 그룹 사이에 선언한다. 폴더와 이름만으로 순서를 단정하거나, 그룹 순서만으로 Job 완료와 NativeContainer 안전성을 가정하지 않는다.

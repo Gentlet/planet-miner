@@ -421,7 +421,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
     }
 
     [Test]
-    public void PipeConnectionsCanBeCopiedThroughBlueprint()
+    public void PendingPipeFluidCanBeCopiedThroughBlueprint()
     {
         const int pipeId = 11000012;
         Entity config = _entityManager.CreateEntity(typeof(BuildingConfig));
@@ -431,7 +431,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
             Fluid = new BuildingFluidConfig { Role = FluidBuildingRole.Pipe }
         });
         Entity pipe = Building(pipeId);
-        _entityManager.AddComponentData(pipe, new FluidPipeConnections { UseManualFaces = true, OpenFaces = 2 });
+        _entityManager.AddComponentData(pipe, new FluidPipeState { PendingFluidId = 16000002 });
         var input = PrepareInput();
         var tools = _object.AddComponent<WorldConstructionController>();
         _object.SetActive(true);
@@ -444,8 +444,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
 
         var blueprint = BuildingToolWorld.Copy(_entityManager, int2.zero, int2.zero);
         Assert.AreEqual(1, blueprint.Count);
-        Assert.IsTrue(blueprint[0].Candidate.Settings.PipeConnections.UseManualFaces);
-        Assert.AreEqual(2, blueprint[0].Candidate.Settings.PipeConnections.OpenFaces);
+        Assert.AreEqual(16000002, blueprint[0].Candidate.Settings.InitialPipeFluidId);
     }
 
 }

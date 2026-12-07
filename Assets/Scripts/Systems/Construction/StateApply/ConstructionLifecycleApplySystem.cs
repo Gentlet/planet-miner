@@ -250,15 +250,16 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
             // 두 끝은 배치에서 같은 건물 ID, 프리팹, 방향과 1×1 크기를 검증했다.
             Entity other = BuildingLifecycleUtility.SpawnBuilding(ref ECB, site.TargetBuildingId,
                 Positions[entrance.Partner].Value, dir.dir, footprint.Size, StampLookup[entrance.Partner],
-                PrefabDbEntity, ConfigEntity, in PrefabBufferLookup, in ConfigBufferLookup, in PrefabPostTransforms, ref registryRead);
+                PrefabDbEntity, ConfigEntity, in PrefabBufferLookup, in ConfigBufferLookup, in PrefabPostTransforms, ref registryRead,
+                rotateVisualHalfTurn: entrance.Transport.Kind == UndergroundTransportKind.Pipe);
             UndergroundBuildingUtility.Attach(ECB, building, other, entrance.Transport);
             ECB.DestroyEntity(entrance.Partner);
         }
         if (PlannedSettings.TryGetComponent(siteEntity, out var settings))
         {
-            if (settings.HasPipeConnections)
+            if (settings.InitialPipeFluidId != 0)
             {
-                ECB.SetComponent(building, settings.PipeConnections);
+                ECB.SetComponent(building, new FluidPipeState { PendingFluidId = settings.InitialPipeFluidId });
             }
             if (settings.HasStorageFilter)
             {

@@ -7,6 +7,7 @@ using PlanetMiner.Tests;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Transforms;
 using UnityEngine.TestTools;
 
 public sealed partial class GameWorldSaveTests
@@ -112,6 +113,20 @@ public sealed partial class GameWorldSaveTests
         DeliverTunnelIron(manager, a);
         DeliverTunnelIron(manager, b);
         Tick(world);
+        void AssertSurfacePorts(EntityManager em)
+        {
+            Entity entrance = At<FluidBuilding>(em, a);
+            Entity exit = At<FluidBuilding>(em, b);
+            Assert.AreEqual(DirectionEnum.Right, em.GetComponentData<Direction>(entrance).dir);
+            Assert.AreEqual(DirectionEnum.Right, em.GetComponentData<Direction>(exit).dir);
+            var localPort = new float3(0f, -1f, 0f);
+            float3 entrancePort = math.rotate(em.GetComponentData<LocalTransform>(entrance).Rotation, localPort);
+            float3 exitPort = math.rotate(em.GetComponentData<LocalTransform>(exit).Rotation,
+                math.rotate(em.GetComponentData<PostTransformMatrix>(exit).Value, localPort));
+            Assert.Less(math.distance(entrancePort, new float3(-1f, 0f, 0f)), 0.0001f);
+            Assert.Less(math.distance(exitPort, new float3(1f, 0f, 0f)), 0.0001f);
+        }
+        AssertSurfacePorts(manager);
         FluidNetwork Network(EntityManager em, int2 cell)
         {
             using var query = em.CreateEntityQuery(typeof(FluidConfig));
@@ -128,6 +143,7 @@ public sealed partial class GameWorldSaveTests
         var frozen = PreparedWorld(reduced).EntityManager;
         SetTunnelRange(frozen, UndergroundPipeId, 2);
         ((GameLoadWorldPreparation)reduced).RestoreSnapshot(snapshot);
+        AssertSurfacePorts(frozen);
         Assert.AreEqual(6, Network(frozen, a).Amount);
         Assert.AreEqual(12, Network(frozen, a).Capacity);
         Assert.AreEqual(1, Network(frozen, b + new int2(1,0)).Amount);
@@ -136,6 +152,72 @@ public sealed partial class GameWorldSaveTests
         yield return WaitUntilReady(expanded);
         ((GameLoadWorldPreparation)expanded).RestoreSnapshot(TunnelRoundTrip(frozen));
         Assert.AreEqual(8, Network(PreparedWorld(expanded).EntityManager, a).Amount);
+    }
+
+    private static readonly bool[] PipeAuthoredTransformCases = { false, true };
+
+    [UnityTest]
+    public IEnumerator UndergroundPipeExitPreservesFitAndPlacementOnCompletionAndRestore(
+        [ValueSource(nameof(PipeAuthoredTransformCases))] bool useAuthoredTransform)
+    {
+        var authored = float4x4.TRS(new float3(0.25f, 0.75f, 0f), quaternion.RotateZ(0.2f), new float3(0.8f, 2.5f, 1f));
+        var fitted = float4x4.TRS(new float3(0f, 0.5f, 0f), quaternion.identity, new float3(1f, 2f, 1f));
+        float4x4 expectedEntrance = useAuthoredTransform ? authored : fitted;
+        var expectedExit = new float4x4(-expectedEntrance.c0, -expectedEntrance.c1, expectedEntrance.c2, expectedEntrance.c3);
+        int2 entranceCell = new(20, 20);
+        int2 exitCell = new(20, 25);
+
+        void ConfigureVisual(EntityManager manager)
+        {
+            using var database = manager.CreateEntityQuery(typeof(BuildingPrefabDatabase), typeof(BuildingPrefabElement));
+            var entries = manager.GetBuffer<BuildingPrefabElement>(database.GetSingletonEntity());
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var entry = entries[i];
+                if (entry.BuildingId != UndergroundPipeId)
+                {
+                    continue;
+                }
+                entry.TextureHeightToWidth = 2f;
+                entries[i] = entry;
+                if (useAuthoredTransform)
+                {
+                    manager.AddComponentData(entry.Prefab, new PostTransformMatrix { Value = authored });
+                }
+                return;
+            }
+            Assert.Fail("Missing underground pipe prefab.");
+        }
+
+        void AssertVisuals(EntityManager manager)
+        {
+            Entity entrance = At<FluidBuilding>(manager, entranceCell);
+            Entity exit = At<FluidBuilding>(manager, exitCell);
+            Assert.AreEqual(DirectionEnum.Up, manager.GetComponentData<Direction>(entrance).dir);
+            Assert.AreEqual(DirectionEnum.Up, manager.GetComponentData<Direction>(exit).dir);
+            Assert.AreEqual(expectedEntrance, manager.GetComponentData<PostTransformMatrix>(entrance).Value);
+            Assert.AreEqual(expectedExit, manager.GetComponentData<PostTransformMatrix>(exit).Value);
+        }
+
+        using var original = Prepare();
+        yield return WaitUntilReady(original);
+        World world = BeginDroneScenario(original);
+        var manager = world.EntityManager;
+        ConfigureVisual(manager);
+        PlaceTunnel(manager, UndergroundPipeId, entranceCell, exitCell);
+        Tick(world);
+        DeliverTunnelIron(manager, entranceCell);
+        DeliverTunnelIron(manager, exitCell);
+        Tick(world);
+        AssertVisuals(manager);
+
+        var snapshot = TunnelRoundTrip(manager);
+        using var restored = Prepare();
+        yield return WaitUntilReady(restored);
+        var restoredManager = PreparedWorld(restored).EntityManager;
+        ConfigureVisual(restoredManager);
+        ((GameLoadWorldPreparation)restored).RestoreSnapshot(snapshot);
+        AssertVisuals(restoredManager);
     }
 
     [UnityTest]

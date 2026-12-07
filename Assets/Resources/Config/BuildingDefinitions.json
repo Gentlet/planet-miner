@@ -226,7 +226,7 @@
     {
       "buildingId": 11000012,
       "displayName": "\uD30C\uC774\uD504",
-      "textureResourcePath": "Sprites/Building/FluidPipe",
+      "textureResourcePath": "Sprites/Building/FluidPipeStraight",
       "isUnlockedByDefault": true,
       "requiredResearchId": 0,
       "footprint": [
@@ -316,7 +316,7 @@
     {
       "buildingId": 11000017,
       "displayName": "\uC9C0\uD558\uD30C\uC774\uD504",
-      "textureResourcePath": "Sprites/Building/FluidPipe",
+      "textureResourcePath": "Sprites/Building/UndergroundPipe",
       "isUnlockedByDefault": true,
       "requiredResearchId": 0,
       "footprint": [

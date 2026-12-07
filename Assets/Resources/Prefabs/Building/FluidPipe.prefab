@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 3662064138837210591}
   - component: {fileID: 835122933961717769}
   - component: {fileID: 2232660643360401227}
+  - component: {fileID: 3709791864944659074}
   m_Layer: 0
   m_Name: FluidPipe
   m_TagString: Untagged
@@ -90,3 +91,21 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &3709791864944659074
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 450404972060160161}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a750f2cb68b3044b8dbc8fac2eb0673, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::FluidPipeVisualAuthoring
+  elbow: {fileID: 2100000, guid: 05f6c7ca459dd4649aef88d089b13116, type: 2}
+  tee: {fileID: 2100000, guid: bef5210d6c38e6542be183c6cefc442e, type: 2}
+  cross: {fileID: 2100000, guid: af4ea94ee5e6b844abaedf9d7b47ef16, type: 2}
+  clockwise90: {fileID: 4300000, guid: 5325110d1afc027479faa458e33d3944, type: 2}
+  clockwise180: {fileID: 4300000, guid: 1f72f02d8c0f64f478054ecfbaec5f0e, type: 2}
+  clockwise270: {fileID: 4300000, guid: 6be0277b4ebc61a499003ef6e12ddf90, type: 2}

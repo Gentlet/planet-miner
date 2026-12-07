@@ -1,0 +1,535 @@
+fileFormatVersion: 2
+guid: 69aeab8f5f54df94bbb5c8f50665b9c5
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 4826465902410156729
+    second: FluidPipeTee_0
+  - first:
+      213: 7926492838948923423
+    second: FluidPipeTee_1
+  - first:
+      213: -7479102146478565313
+    second: FluidPipeTee_2
+  - first:
+      213: -538868395801820213
+    second: FluidPipeTee_3
+  - first:
+      213: -3844323193070368014
+    second: FluidPipeTee_4
+  - first:
+      213: -2681732248553810051
+    second: FluidPipeTee_5
+  - first:
+      213: -9085729880429899467
+    second: FluidPipeTee_6
+  - first:
+      213: 3896795908575153036
+    second: FluidPipeTee_7
+  - first:
+      213: 8521746878453718820
+    second: FluidPipeTee_8
+  - first:
+      213: -6571506733079772574
+    second: FluidPipeTee_9
+  - first:
+      213: -8783360220539737243
+    second: FluidPipeTee_10
+  - first:
+      213: -3026818637926793631
+    second: FluidPipeTee_11
+  - first:
+      213: -7906708146574533731
+    second: FluidPipeTee_12
+  - first:
+      213: 5466884306334632567
+    second: FluidPipeTee_13
+  - first:
+      213: 1470273627457467507
+    second: FluidPipeTee_14
+  - first:
+      213: 4364653695128137160
+    second: FluidPipeTee_15
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 0
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: FluidPipeTee_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 306
+        width: 1254
+        height: 948
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9ba41b1aa2d0bf240800000000000000
+      internalID: 4826465902410156729
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_1
+      rect:
+        serializedVersion: 2
+        x: 458
+        y: 306
+        width: 13
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f186a3c9d3f800e60800000000000000
+      internalID: 7926492838948923423
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_2
+      rect:
+        serializedVersion: 2
+        x: 496
+        y: 350
+        width: 7
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f3898484934e43890800000000000000
+      internalID: -7479102146478565313
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_3
+      rect:
+        serializedVersion: 2
+        x: 498
+        y: 315
+        width: 22
+        height: 28
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bc34c8f8c0e8588f0800000000000000
+      internalID: -538868395801820213
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_4
+      rect:
+        serializedVersion: 2
+        x: 517
+        y: 317
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2face3b8c6836aac0800000000000000
+      internalID: -3844323193070368014
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_5
+      rect:
+        serializedVersion: 2
+        x: 532
+        y: 318
+        width: 20
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d779d367ab298cad0800000000000000
+      internalID: -2681732248553810051
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_6
+      rect:
+        serializedVersion: 2
+        x: 549
+        y: 306
+        width: 54
+        height: 37
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 531d2dfdfc009e180800000000000000
+      internalID: -9085729880429899467
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_7
+      rect:
+        serializedVersion: 2
+        x: 606
+        y: 352
+        width: 9
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c8b41d49b33341630800000000000000
+      internalID: 3896795908575153036
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_8
+      rect:
+        serializedVersion: 2
+        x: 625
+        y: 306
+        width: 28
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 42f1704c2a3534670800000000000000
+      internalID: 8521746878453718820
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_9
+      rect:
+        serializedVersion: 2
+        x: 663
+        y: 306
+        width: 34
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 26241bf81715dc4a0800000000000000
+      internalID: -6571506733079772574
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_10
+      rect:
+        serializedVersion: 2
+        x: 686
+        y: 350
+        width: 13
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 56bae686a6c3b1680800000000000000
+      internalID: -8783360220539737243
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_11
+      rect:
+        serializedVersion: 2
+        x: 694
+        y: 307
+        width: 12
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 16e77de4c749ef5d0800000000000000
+      internalID: -3026818637926793631
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_12
+      rect:
+        serializedVersion: 2
+        x: 703
+        y: 353
+        width: 12
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d9bdcbc05dab54290800000000000000
+      internalID: -7906708146574533731
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_13
+      rect:
+        serializedVersion: 2
+        x: 709
+        y: 315
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 77acb33df464edb40800000000000000
+      internalID: 5466884306334632567
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_14
+      rect:
+        serializedVersion: 2
+        x: 711
+        y: 350
+        width: 6
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3743a370316776410800000000000000
+      internalID: 1470273627457467507
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FluidPipeTee_15
+      rect:
+        serializedVersion: 2
+        x: 717
+        y: 307
+        width: 9
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8cd65b9296d529c30800000000000000
+      internalID: 4364653695128137160
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      FluidPipeTee_0: 4826465902410156729
+      FluidPipeTee_1: 7926492838948923423
+      FluidPipeTee_10: -8783360220539737243
+      FluidPipeTee_11: -3026818637926793631
+      FluidPipeTee_12: -7906708146574533731
+      FluidPipeTee_13: 5466884306334632567
+      FluidPipeTee_14: 1470273627457467507
+      FluidPipeTee_15: 4364653695128137160
+      FluidPipeTee_2: -7479102146478565313
+      FluidPipeTee_3: -538868395801820213
+      FluidPipeTee_4: -3844323193070368014
+      FluidPipeTee_5: -2681732248553810051
+      FluidPipeTee_6: -9085729880429899467
+      FluidPipeTee_7: 3896795908575153036
+      FluidPipeTee_8: 8521746878453718820
+      FluidPipeTee_9: -6571506733079772574
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

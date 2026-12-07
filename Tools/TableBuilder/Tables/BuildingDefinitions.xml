@@ -70,7 +70,7 @@
         <Placement mode="BootstrapOnly" indestructible="true" />
       </Features>
     </Building>
-    <Building buildingId="11000012" textureResourcePath="Sprites/Building/FluidPipe" displayName="파이프" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+    <Building buildingId="11000012" textureResourcePath="Sprites/Building/FluidPipeStraight" displayName="파이프" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
       <Features><FluidStorage kind="Pipe" capacity="2" /></Features>
     </Building>
     <Building buildingId="11000013" textureResourcePath="Sprites/Building/FluidPump" displayName="펌프" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
@@ -92,7 +92,7 @@
     <Building buildingId="11000016" textureResourcePath="Sprites/Building/belt" displayName="지하벨트" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
       <Features><UndergroundBelt maximumGap="4" speed="7.5" /></Features>
     </Building>
-    <Building buildingId="11000017" textureResourcePath="Sprites/Building/FluidPipe" displayName="지하파이프" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
+    <Building buildingId="11000017" textureResourcePath="Sprites/Building/UndergroundPipe" displayName="지하파이프" isUnlockedByDefault="true" width="1" height="1" requiredResearchId="0">
       <Features><UndergroundPipe maximumGap="8" /><FluidStorage kind="Pipe" capacity="2" /></Features>
     </Building>
   </Buildings>

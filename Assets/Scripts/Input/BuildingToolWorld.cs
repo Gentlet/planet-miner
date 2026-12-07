@@ -32,6 +32,37 @@ public readonly struct BuildingToolPreviewItem
 /// <summary>입력/표시용 읽기와 공개 요청 접수만 담당한다. UI는 점유나 소유권 원본을 쓰지 않는다.</summary>
 public static class BuildingToolWorld
 {
+    internal static void ReadAdjacentPipeFluids(EntityManager manager,
+        List<PlacementRequestCandidateElement> candidates, SortedSet<int> options)
+    {
+        options.Clear();
+        using var query = manager.CreateEntityQuery(typeof(FluidConfig), typeof(FluidNetworkWorldState));
+        if (query.IsEmptyIgnoreFilter)
+        {
+            return;
+        }
+
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(query.GetSingletonEntity());
+        foreach (var candidate in candidates)
+        {
+            for (int i = 0; i < (int)DirectionEnum.Count; i++)
+            {
+                var face = (DirectionEnum)i;
+                if (!FluidConnectionGeometry.TryGetAdjacentCell(candidate.OriginPosition, face, out int2 adjacent) ||
+                    !state.StorageByFace.TryGetValue((adjacent, FluidConnectionGeometry.OppositeFace(face)), out int index))
+                {
+                    continue;
+                }
+
+                var network = state.Topology.NetworkByBuilding[state.Members[index].Building];
+                if (network.Amount > 0)
+                {
+                    options.Add(network.FluidId);
+                }
+            }
+        }
+    }
+
     public static bool IsAvailable(World world)
     {
         if (world == null)
@@ -122,10 +153,9 @@ public static class BuildingToolWorld
             if (!manager.HasComponent<BuildingIdentity>(entity))
                 return false;
             buildingId = manager.GetComponentData<BuildingIdentity>(entity).BuildingId;
-            if (manager.HasComponent<FluidPipeConnections>(entity) && !manager.HasComponent<UndergroundEndpoint>(entity))
+            if (manager.HasComponent<FluidPipeState>(entity))
             {
-                settings.HasPipeConnections = true;
-                settings.PipeConnections = manager.GetComponentData<FluidPipeConnections>(entity);
+                settings.InitialPipeFluidId = manager.GetComponentData<FluidPipeState>(entity).PendingFluidId;
             }
             if (manager.HasComponent<CrafterState>(entity))
             {

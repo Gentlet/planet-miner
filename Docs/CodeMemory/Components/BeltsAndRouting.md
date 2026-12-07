@@ -27,9 +27,11 @@
 
 `BuildingCornerRenderVariants`는 프리팹 베이킹에서 정한 직선/코너/시계 방향 코너의 공통 렌더 인덱스다. `BuildingPrefabDatabaseAuthoring`은 건물 항목에서 코너 머티리얼과 회전 메시를 받는다. Table의 `cornerTextureResourcePath`로 지정한 텍스처를 코너 머티리얼에 적용하면 베이킹 후처리에서 코너 외형을 등록한다. 경로를 비우고 적용하면 코너 머티리얼의 텍스처를 지우고 기본 외형을 사용한다. 완공 벨트는 인덱스와 렌더 배열을 함께 상속한다. 오른쪽에서 위로 꺾이는 경우에는 UV만 회전한 Quad를 사용한다.
 
-`BeltCornerPresentationSystem`은 Presentation에서 `EntitiesGraphicsSystem`보다 먼저 실행한다. Synchronization이 재구축한 벨트/건물 맵을 이동과 같은 `BeltPathUtility.GetEntryDirection`으로 읽고 두 Fence에 Reader를 등록한다. 벨트의 출구를 기준으로 표시 모양을 선택하고 공통 렌더 인덱스를 `MaterialMeshInfo`에 적용한다. 파이프는 이후 자체 연결 판정 결과를 같은 표시 처리에 전달할 수 있다. 복원 과정에서 맵을 먼저 재구축하고 복원된 World의 첫 Presentation에서 외형을 다시 고른다. [외형 갱신](../../../Assets/Scripts/Systems/Presentation/BeltCornerPresentationSystem.cs) / [프리팹 베이킹](../../../Assets/Scripts/Authoring/BuildingPrefabDatabaseAuthoring.cs)
+`BeltCornerPresentationSystem`은 Presentation에서 `EntitiesGraphicsSystem`보다 먼저 실행한다. Synchronization이 재구축한 벨트/건물 맵을 이동과 같은 `BeltPathUtility.GetEntryDirection`으로 읽고 두 Fence에 Reader를 등록한다. 벨트의 출구를 기준으로 표시 모양을 선택하고 공통 렌더 인덱스를 `MaterialMeshInfo`에 적용한다. 복원 과정에서 맵을 먼저 재구축하고 복원된 World의 첫 Presentation에서 외형을 다시 고른다. [외형 갱신](../../../Assets/Scripts/Systems/Presentation/BeltCornerPresentationSystem.cs) / [프리팹 베이킹](../../../Assets/Scripts/Authoring/BuildingPrefabDatabaseAuthoring.cs)
 
-스테이징된 변경만 반영한 별도 EditMode 프로젝트에서 코너 등록/해제/재등록, Presentation 실행 순서, 코너 8방향과 직선 예외 4가지, 연결 변경과 아이템 이동 및 크기를 확인했다. 같은 베이킹 World에서 공유 프리팹 등록과 코너 제거 뒤 기본 렌더 복원도 확인했다. Game View의 시각 결과는 미확인이다.
+지상 파이프는 EndBuilding에서 게시한 접속 면으로 `FluidPipePresentationSystem`이 외형을 선택한다. [유체 물류](../../Specifications/FluidLogistics.md#배관-연결과-유체-종류)
+
+벨트 코너는 스테이징된 변경만 반영한 별도 EditMode 프로젝트에서 등록/해제/재등록, Presentation 실행 순서, 코너 8방향과 직선 예외 4가지, 연결 변경과 아이템 이동 및 크기를 확인했다. 같은 베이킹 World에서 공유 프리팹 등록과 코너 제거 뒤 기본 렌더 복원도 확인했다. Game View의 시각 결과는 미확인이다.
 
 
 ## BeltMovementState

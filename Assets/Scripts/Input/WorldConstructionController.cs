@@ -21,9 +21,11 @@ public sealed class WorldConstructionController : MonoBehaviour
     private List<BuildingBlueprintElement> _blueprint = new List<BuildingBlueprintElement>();
     private readonly List<PlacementRequestCandidateElement> _candidates = new List<PlacementRequestCandidateElement>();
     private readonly List<BuildingToolPreviewItem> _preview = new List<BuildingToolPreviewItem>();
+    private readonly SortedSet<int> _pipeFluidOptions = new();
     private PlacementRequestCandidateElement _selected;
     private bool _selectedCanRotate;
     private bool _selectedIsPipe;
+    private int _initialPipeFluidId;
     private UndergroundTransportConfig _underground;
     private bool _choosingSecondEnd;
     internal bool HasTunnelPreview => Mode == BuildingToolModeEnum.Building && _choosingSecondEnd && _hasPointer;
@@ -40,8 +42,9 @@ public sealed class WorldConstructionController : MonoBehaviour
     public int CatalogVersion { get; private set; }
     public bool CanRotate => Mode == BuildingToolModeEnum.Blueprint ||
         (Mode == BuildingToolModeEnum.Building && _selectedCanRotate);
-    internal bool CanConfigurePipe => Mode == BuildingToolModeEnum.Building && _selectedIsPipe;
-    internal FluidPipeConnections SelectedPipeConnections => _selected.Settings.PipeConnections;
+    private bool IsPlacingPipe => Mode == BuildingToolModeEnum.Building && _selectedIsPipe;
+    internal bool CanSelectPipeFluid => IsPlacingPipe && _pipeFluidOptions.Count > 1;
+    internal string PipeFluidSelection { get; private set; } = string.Empty;
     public IReadOnlyList<BuildingToolCatalogEntry> Catalog => _catalog;
     public IReadOnlyList<BuildingToolPreviewItem> Preview => _preview;
     public bool HasSelectionRectangle => _dragging && Mode is BuildingToolModeEnum.None or BuildingToolModeEnum.CopyRange or BuildingToolModeEnum.DemolitionRange;
@@ -132,23 +135,13 @@ public sealed class WorldConstructionController : MonoBehaviour
             _underground = config.Underground;
             _choosingSecondEnd = false;
             _selectedIsPipe = config.Fluid.Role == FluidBuildingRole.Pipe && _underground.Kind == UndergroundTransportKind.None;
+            _initialPipeFluidId = 0;
             Mode = BuildingToolModeEnum.Building;
             _dragging = false;
             Status = _underground.Kind == UndergroundTransportKind.None ? config.DisplayName.ToString() : "첫 번째 끝을 선택하세요";
             UpdatePreview();
             return;
         }
-    }
-
-    internal void SetPipeConnections(bool manual, byte faces)
-    {
-        if (!CanConfigurePipe)
-        {
-            return;
-        }
-        _selected.Settings.HasPipeConnections = true;
-        _selected.Settings.PipeConnections = new FluidPipeConnections { UseManualFaces = manual, OpenFaces = faces };
-        UpdatePreview();
     }
 
     public void BeginCopyRange() => SetRangeMode(BuildingToolModeEnum.CopyRange, "복사할 범위를 드래그하세요");
@@ -175,6 +168,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         _dragging = false;
         _preview.Clear();
         _candidates.Clear();
+        ResetPipeFluidSelection();
         Status = "건물을 선택하세요";
         Changed?.Invoke();
     }
@@ -188,6 +182,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         if (!RefreshWorld())
         {
             _preview.Clear();
+            ResetPipeFluidSelection();
             return;
         }
         if (frame.Construction.Has(WorldConstructionCommandEnum.Cancel))
@@ -208,7 +203,8 @@ public sealed class WorldConstructionController : MonoBehaviour
         {
             BeginDemolitionRange();
         }
-        if (frame.Construction.Has(WorldConstructionCommandEnum.Rotate))
+        bool rotatePressed = frame.Construction.Has(WorldConstructionCommandEnum.Rotate);
+        if (rotatePressed && !IsPlacingPipe)
         {
             Rotate();
         }
@@ -225,10 +221,20 @@ public sealed class WorldConstructionController : MonoBehaviour
             // UI/포커스 취소는 제스처만 버린다. 선택/복사본은 World 교체나 비활성화 때 정리한다.
             _dragging = false;
             _preview.Clear();
+            ResetPipeFluidSelection();
             Changed?.Invoke();
             return;
         }
+        if (IsPlacingPipe && !_dragging && !_pointer.Equals(frame.GridCell))
+        {
+            _initialPipeFluidId = 0;
+        }
         _pointer = frame.GridCell;
+        if (rotatePressed && IsPlacingPipe)
+        {
+            UpdatePreview();
+            AdvancePipeFluidSelection();
+        }
         if (frame.Secondary.HasFlag(WorldPointerButtonStateEnum.Pressed))
         {
             if (frame.Construction.SettingsModifier)
@@ -294,6 +300,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         _hasPointer = false;
         _preview.Clear();
         _candidates.Clear();
+        ResetPipeFluidSelection();
         Changed?.Invoke();
     }
 
@@ -369,6 +376,8 @@ public sealed class WorldConstructionController : MonoBehaviour
     private void UpdatePreview()
     {
         _preview.Clear();
+        _pipeFluidOptions.Clear();
+        PipeFluidSelection = string.Empty;
         if (!_hasPointer || !BuildingToolWorld.IsAvailable(_world))
         {
             Changed?.Invoke();
@@ -426,10 +435,52 @@ public sealed class WorldConstructionController : MonoBehaviour
             }
             else
             {
-                BuildingToolWorld.Preview(_world.EntityManager, _candidates, _preview);
+                bool ready = BuildingToolWorld.Preview(_world.EntityManager, _candidates, _preview);
+                if (ready && IsPlacingPipe)
+                {
+                    UpdatePipeFluidOptions();
+                }
             }
         }
         Changed?.Invoke();
+    }
+
+    private void UpdatePipeFluidOptions()
+    {
+        EntityManager manager = _world.EntityManager;
+        BuildingToolWorld.ReadAdjacentPipeFluids(manager, _candidates, _pipeFluidOptions);
+        if (_initialPipeFluidId != 0 && FluidConfigLoader.TryGetDefinition(manager, _initialPipeFluidId, out var fluid))
+        {
+            PipeFluidSelection = fluid.DisplayName.ToString();
+        }
+        else if (CanSelectPipeFluid)
+        {
+            PipeFluidSelection = "자동";
+        }
+    }
+
+    private void AdvancePipeFluidSelection()
+    {
+        if (!CanSelectPipeFluid)
+        {
+            return;
+        }
+        foreach (int fluidId in _pipeFluidOptions)
+        {
+            if (fluidId > _initialPipeFluidId)
+            {
+                _initialPipeFluidId = fluidId;
+                return;
+            }
+        }
+        _initialPipeFluidId = 0;
+    }
+
+    private void ResetPipeFluidSelection()
+    {
+        _initialPipeFluidId = 0;
+        _pipeFluidOptions.Clear();
+        PipeFluidSelection = string.Empty;
     }
 
     private void CompleteGesture()
@@ -454,6 +505,15 @@ public sealed class WorldConstructionController : MonoBehaviour
             bool ready = BuildingToolWorld.Preview(_world.EntityManager, _candidates, _preview);
             if (ready && _candidates.Count > 0)
             {
+                if (IsPlacingPipe && _initialPipeFluidId != 0)
+                {
+                    for (int i = 0; i < _candidates.Count; i++)
+                    {
+                        var candidate = _candidates[i];
+                        candidate.Settings.InitialPipeFluidId = _initialPipeFluidId;
+                        _candidates[i] = candidate;
+                    }
+                }
                 BuildingPlacementRequestUtility.Submit(_world.EntityManager,
                     new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), _candidates.ToArray());
                 Status = _candidates.Count + "개 묶음 요청 접수";
@@ -462,6 +522,7 @@ public sealed class WorldConstructionController : MonoBehaviour
             {
                 Status = "배치 불가능한 후보가 있어 전체 요청을 보내지 않았습니다";
             }
+            ResetPipeFluidSelection();
         }
     }
 
@@ -481,9 +542,9 @@ public sealed class WorldConstructionController : MonoBehaviour
             Changed?.Invoke();
             return;
         }
-        if (candidate.Settings.HasPipeConnections)
+        if (candidate.Settings.InitialPipeFluidId != 0)
         {
-            Status = "파이프 연결은 범위 복사로 복사할 수 있습니다";
+            Status = "첫 연결 유체는 범위 복사에 포함됩니다";
             Changed?.Invoke();
             return;
         }

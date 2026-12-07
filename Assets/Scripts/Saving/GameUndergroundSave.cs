@@ -4,6 +4,7 @@ using System.IO;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Transforms;
 
 internal sealed class SavedUndergroundPair
 {
@@ -87,7 +88,21 @@ internal static class GameUndergroundSave
                 commands.AddComponent(entrance, new UndergroundEndpoint { Partner = exit, IsEntrance = true, Transport = building.Underground });
                 commands.AddComponent(exit, new UndergroundEndpoint { Partner = entrance, Transport = building.Underground });
             }
-            else UndergroundBuildingUtility.Attach(commands, entrance, exit, building.Underground);
+            else
+            {
+                UndergroundBuildingUtility.Attach(commands, entrance, exit, building.Underground);
+                if (building.Underground.Kind == UndergroundTransportKind.Pipe)
+                {
+                    // 공통 건물 복원이 기록한 기본 행렬에 출구의 시각 방향만 합성한다.
+                    var postTransform = manager.HasComponent<PostTransformMatrix>(exit)
+                        ? manager.GetComponentData<PostTransformMatrix>(exit).Value
+                        : float4x4.identity;
+                    commands.AddComponent(exit, new PostTransformMatrix
+                    {
+                        Value = BuildingFootprintUtility.RotateVisualHalfTurn(postTransform)
+                    });
+                }
+            }
 
             if (pair.Cargo.Count == 0) continue;
             if (site || building.Underground.Kind != UndergroundTransportKind.Belt)

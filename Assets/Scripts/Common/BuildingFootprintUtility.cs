@@ -10,7 +10,7 @@ using Unity.Mathematics;
 public static class BuildingFootprintUtility
 {
     // 벨트와 건물 사이의 경계를 덮는 표시 전용 겹침 폭이다. 단위는 변당 월드 칸 수다.
-    public const float VisualOverlapPerSide = 0.2f;
+    public const float VisualOverlapPerSide = 0f;
 
     /// <summary>
     /// 각 축을 최소 1칸으로 정규화하고 Left / Right 방향이면 가로·세로를 교환한다.
@@ -51,6 +51,10 @@ public static class BuildingFootprintUtility
         float2 visualSize = localSize * scaleToFitWidth + 2f * overlapPerSide;
         return float4x4.TRS(localOffset, quaternion.identity, new float3(visualSize, 1f));
     }
+
+    // 메시의 로컬 방향만 반전해 기본 메시를 배치한 위치와 두 축의 크기를 유지한다.
+    internal static float4x4 RotateVisualHalfTurn(float4x4 postTransform) =>
+        math.mul(postTransform, float4x4.Scale(-1f, -1f, 1f));
 
     private static bool SwapsAxes(DirectionEnum direction) =>
         direction == DirectionEnum.Left || direction == DirectionEnum.Right;

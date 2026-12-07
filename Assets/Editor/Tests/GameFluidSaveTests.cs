@@ -5,6 +5,7 @@ using NUnit.Framework;
 using PlanetMiner.Tests;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 using UnityEngine.TestTools;
 
 public sealed partial class GameWorldSaveTests
@@ -18,6 +19,39 @@ public sealed partial class GameWorldSaveTests
         world.GetExistingSystemManaged<FluidTransferReservationSystem>().Update();
         world.GetExistingSystemManaged<FluidTransferExecutionSystem>().Update();
         world.GetExistingSystemManaged<FluidTransportApplySystem>().Update();
+    }
+
+    [UnityTest]
+    public IEnumerator FluidPipeUsesBakedV4MaterialsAndConnectionRotations()
+    {
+        using var setup = Prepare();
+        yield return WaitUntilReady(setup);
+        World world = BeginDroneScenario(setup);
+        var manager = world.EntityManager;
+        var cell = new int2(5, 9);
+        SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
+        TickDroneWorld(world);
+        var pipe = At<FluidPipeState>(manager, cell);
+        Assert.IsTrue(manager.HasComponent<FluidPipeRenderVariants>(pipe));
+        var meshes = manager.GetSharedComponent<RenderMeshArray>(pipe);
+        var cases = new (string Sprite, int Degrees)[]
+        {
+            ("Straight", 0), ("Straight", 0), ("Straight", 90), ("Elbow", 0),
+            ("Straight", 0), ("Straight", 0), ("Elbow", 90), ("Tee", 90),
+            ("Straight", 90), ("Elbow", 270), ("Straight", 90), ("Tee", 0),
+            ("Elbow", 180), ("Tee", 270), ("Tee", 180), ("Cross", 0)
+        };
+        for (byte faces = 0; faces < cases.Length; faces++)
+        {
+            manager.SetComponentData(pipe, new FluidPipeState { ConnectedFaces = faces });
+            world.GetOrCreateSystem<FluidPipePresentationSystem>().Update(world.Unmanaged);
+            var chosen = manager.GetComponentData<MaterialMeshInfo>(pipe);
+            var texture = meshes.GetMaterial(chosen).GetTexture("_BaseMap");
+            Assert.AreEqual("FluidPipe" + cases[faces].Sprite, texture.name, $"mask {faces}");
+            Assert.AreEqual(1254, texture.width, $"mask {faces}");
+            var expectedMesh = cases[faces].Degrees == 0 ? "Quad" : "FluidPipeClockwise" + cases[faces].Degrees;
+            Assert.AreEqual(expectedMesh, meshes.GetMesh(chosen).name, $"mask {faces}");
+        }
     }
 
     [UnityTest]
@@ -46,8 +80,8 @@ public sealed partial class GameWorldSaveTests
 
         Entity intake = At<WaterIntakeState>(manager, intakeCell);
         Entity crafter = At<CrafterState>(manager, crafterCell);
-        Entity waterPipe = At<FluidPipeConnections>(manager, waterCell);
-        Entity steamPipe = At<FluidPipeConnections>(manager, steamCell);
+        Entity waterPipe = At<FluidPipeState>(manager, waterCell);
+        Entity steamPipe = At<FluidPipeState>(manager, steamCell);
         manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(crafter, 13000006));
         TickDroneWorld(world);
         var crafting = manager.GetComponentData<CrafterState>(crafter);
@@ -171,7 +205,7 @@ public sealed partial class GameWorldSaveTests
         using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
         Entity fluidConfig = owner.GetSingletonEntity();
         var topology = manager.GetComponentObject<FluidNetworkWorldState>(fluidConfig).Topology;
-        FluidNetwork NetworkAt(int2 cell) => topology.NetworkByBuilding[At<FluidPipeConnections>(manager, cell)];
+        FluidNetwork NetworkAt(int2 cell) => topology.NetworkByBuilding[At<FluidPipeState>(manager, cell)];
         var water = NetworkAt(waterCell);
         water.FluidId = TestWaterId;
         water.Amount = 1;
@@ -351,12 +385,16 @@ public sealed partial class GameWorldSaveTests
         Assert.AreEqual(ItemTypeEnum.Iron_Stick, manager.GetBuffer<ProductSlotElement>(ironCrafter)[0].ItemType);
 
         var siteCell = new int2(6, 8);
+        var waitingPipeCell = new int2(4, 8);
+        SpawnBuilding(manager, 11000012, waitingPipeCell, DirectionEnum.Up);
+        TickDroneWorld(world);
+        Entity waitingPipe = At<FluidPipeState>(manager, waitingPipeCell);
+        manager.SetComponentData(waitingPipe, new FluidPipeState { PendingFluidId = TestSteamId });
         var candidate = new PlacementRequestCandidateElement(11000012, new int2(1), siteCell)
         {
             Settings = new PlannedBuildingSettings
             {
-                HasPipeConnections = true,
-                PipeConnections = new FluidPipeConnections { UseManualFaces = true, OpenFaces = 2 }
+                InitialPipeFluidId = TestSteamId
             }
         };
         BuildingPlacementRequestUtility.Submit(manager, new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), new[] { candidate });
@@ -364,7 +402,7 @@ public sealed partial class GameWorldSaveTests
         Assert.AreNotEqual(Entity.Null, At<ConstructionSite>(manager, siteCell));
 
         Entity intake = At<FluidBuilding>(manager, intakeCell);
-        Entity waterPipe = At<FluidPipeConnections>(manager, waterPipeCell);
+        Entity waterPipe = At<FluidPipeState>(manager, waterPipeCell);
         using var fluidConfig = manager.CreateEntityQuery(typeof(FluidConfig));
         var fluidState = manager.GetComponentObject<FluidNetworkWorldState>(fluidConfig.GetSingletonEntity());
         ulong connectionOrder = fluidState.ConnectionOrders[(intake, waterPipe)];
@@ -381,7 +419,7 @@ public sealed partial class GameWorldSaveTests
         Assert.AreEqual(0, waterNetwork.Amount);
 
         var snapshot = GameWorldCapture.Capture(manager);
-        Assert.That(snapshot.Fluids.Networks.Count, Is.EqualTo(2));
+        Assert.That(snapshot.Fluids.Networks.Count, Is.EqualTo(3));
         Assert.That(snapshot.Fluids.Connections.Count, Is.GreaterThanOrEqualTo(4));
         using var bytes = new MemoryStream();
         GameWorldBinarySnapshot.Write(bytes, snapshot, System.DateTimeOffset.UnixEpoch);
@@ -395,8 +433,9 @@ public sealed partial class GameWorldSaveTests
         var restoredState = GameWorldCapture.Capture(restoredManager);
         Entity restoredSite = At<ConstructionSite>(restoredManager, siteCell);
         var restoredSettings = restoredManager.GetComponentData<PlannedBuildingSettings>(restoredSite);
-        Assert.IsTrue(restoredSettings.HasPipeConnections && restoredSettings.PipeConnections.UseManualFaces);
-        Assert.AreEqual(2, restoredSettings.PipeConnections.OpenFaces);
+        Assert.AreEqual(TestSteamId, restoredSettings.InitialPipeFluidId);
+        Assert.AreEqual(TestSteamId, restoredManager.GetComponentData<FluidPipeState>(
+            At<FluidPipeState>(restoredManager, waitingPipeCell)).PendingFluidId);
         CollectionAssert.AreEquivalent(snapshot.Fluids.WaterSources, restoredState.Fluids.WaterSources);
         foreach (var oldNetwork in snapshot.Fluids.Networks)
         {
@@ -405,7 +444,7 @@ public sealed partial class GameWorldSaveTests
             Assert.That(newNetwork.Amount, Is.EqualTo(oldNetwork.Amount).Within(0.000001));
         }
         Entity restoredIntake = At<FluidBuilding>(restoredManager, intakeCell);
-        Entity restoredPipe = At<FluidPipeConnections>(restoredManager, waterPipeCell);
+        Entity restoredPipe = At<FluidPipeState>(restoredManager, waterPipeCell);
         using var restoredConfig = restoredManager.CreateEntityQuery(typeof(FluidConfig));
         var restoredFluids = restoredManager.GetComponentObject<FluidNetworkWorldState>(restoredConfig.GetSingletonEntity());
         Assert.AreEqual(connectionOrder, restoredFluids.ConnectionOrders[(restoredIntake, restoredPipe)]);
@@ -446,8 +485,8 @@ public sealed partial class GameWorldSaveTests
         using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
         var state = manager.GetComponentObject<FluidNetworkWorldState>(owner.GetSingletonEntity());
         Entity pump = At<FluidPumpWorkPreparation>(manager, pumpCell);
-        Entity input = At<FluidPipeConnections>(manager, inputCell);
-        Entity output = At<FluidPipeConnections>(manager, outputCell);
+        Entity input = At<FluidPipeState>(manager, inputCell);
+        Entity output = At<FluidPipeState>(manager, outputCell);
         RunDroneTicksUntil(world, () => state.Topology.NetworkByBuilding[input].Amount >= 2);
         Assert.AreNotSame(state.Topology.NetworkByBuilding[input], state.Topology.NetworkByBuilding[output]);
         Assert.AreEqual(0, state.Topology.NetworkByBuilding[output].Amount);
@@ -533,6 +572,80 @@ public sealed partial class GameWorldSaveTests
         Assert.IsTrue(manager.GetComponentData<FluidPumpWorkPreparation>(pump).CanTransfer);
         Assert.AreEqual(4 - expected, source.Amount);
         Assert.AreEqual(expected, target.Amount);
+    }
+
+    [Test]
+    public void PipeBatchWaitsForSelectedFluidAndPublishesConnectedFaces()
+    {
+        using var world = new World(nameof(PipeBatchWaitsForSelectedFluidAndPublishesConnectedFaces));
+        var manager = world.EntityManager;
+        var config = manager.CreateEntity(typeof(FluidConfig));
+        manager.SetComponentData(config, new FluidConfig { MaximumNetworkSpan = 64 });
+        using var configQuery = manager.CreateEntityQuery(typeof(FluidConfig));
+
+        Entity CreatePipe(int x, int preferredFluid = 0)
+        {
+            var pipe = manager.CreateEntity(typeof(FluidBuilding), typeof(GridPosition), typeof(Direction),
+                typeof(BuildingFootprint), typeof(PlacementStamp), typeof(FluidPipeState));
+            manager.SetComponentData(pipe, new FluidBuilding
+            {
+                Config = new BuildingFluidConfig { Role = FluidBuildingRole.Pipe, NetworkCapacity = 2 }
+            });
+            manager.SetComponentData(pipe, new GridPosition { Value = new int2(x, 0) });
+            manager.SetComponentData(pipe, new BuildingFootprint { Size = new int2(1) });
+            manager.SetComponentData(pipe, new FluidPipeState { PendingFluidId = preferredFluid });
+            return pipe;
+        }
+
+        var waterPipe = CreatePipe(0);
+        var steamPipe = CreatePipe(3);
+        FluidNetworkPublication.Publish(manager, configQuery);
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(config);
+        FluidNetwork Network(Entity pipe) => state.Topology.NetworkByBuilding[pipe];
+        Network(waterPipe).FluidId = TestWaterId;
+        Network(waterPipe).Amount = 1;
+        Network(steamPipe).FluidId = TestSteamId;
+        Network(steamPipe).Amount = 1;
+
+        var candidates = new List<PlacementRequestCandidateElement>
+        {
+            new(11000012, new int2(1), new int2(1, 0)),
+            new(11000012, new int2(1), new int2(2, 0))
+        };
+        var options = new SortedSet<int>();
+        BuildingToolWorld.ReadAdjacentPipeFluids(manager, candidates, options);
+        CollectionAssert.AreEqual(new[] { TestWaterId, TestSteamId }, options);
+
+        Network(steamPipe).FluidId = 0;
+        Network(steamPipe).Amount = 0;
+        var first = CreatePipe(1, TestSteamId);
+        var second = CreatePipe(2, TestSteamId);
+        FluidNetworkPublication.Publish(manager, configQuery);
+        foreach (var pipe in new[] { first, second })
+        {
+            Assert.AreEqual(0, Network(pipe).Amount);
+            Assert.AreEqual(TestSteamId, manager.GetComponentData<FluidPipeState>(pipe).PendingFluidId);
+            Assert.AreEqual(0, manager.GetComponentData<FluidPipeState>(pipe).ConnectedFaces);
+        }
+
+        Network(steamPipe).FluidId = TestSteamId;
+        Network(steamPipe).Amount = 1;
+        FluidNetworkPublication.Publish(manager, configQuery);
+        Assert.AreSame(Network(steamPipe), Network(first));
+        Assert.AreSame(Network(first), Network(second));
+        Assert.AreNotSame(Network(waterPipe), Network(first));
+        Assert.AreEqual(1, Network(first).Amount);
+        Assert.AreEqual(0, manager.GetComponentData<FluidPipeState>(first).PendingFluidId);
+        Assert.AreEqual(0, manager.GetComponentData<FluidPipeState>(second).PendingFluidId);
+        Assert.AreEqual(2, manager.GetComponentData<FluidPipeState>(first).ConnectedFaces);
+        Assert.AreEqual(10, manager.GetComponentData<FluidPipeState>(second).ConnectedFaces);
+        Assert.AreEqual(0, manager.GetComponentData<FluidPipeState>(waterPipe).ConnectedFaces);
+
+        Network(waterPipe).FluidId = 0;
+        Network(waterPipe).Amount = 0;
+        FluidNetworkPublication.Publish(manager, configQuery);
+        Assert.AreSame(Network(waterPipe), Network(first));
+        Assert.AreEqual(10, manager.GetComponentData<FluidPipeState>(first).ConnectedFaces);
     }
 
     [Test]

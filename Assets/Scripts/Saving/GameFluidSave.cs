@@ -18,8 +18,7 @@ internal sealed class SavedFluidWorld
 internal struct SavedFluidBuilding
 {
     public string Id;
-    public bool ManualFaces;
-    public byte OpenFaces;
+    public int InitialPipeFluidId;
     public double IntakeProgress;
     public List<FluidInventoryElement> Inventory;
 }
@@ -27,8 +26,7 @@ internal struct SavedFluidBuilding
 internal struct SavedFluidPipeSite
 {
     public string Id;
-    public bool ManualFaces;
-    public byte OpenFaces;
+    public int InitialPipeFluidId;
 }
 
 internal struct SavedFluidNetwork
@@ -82,11 +80,11 @@ internal static class GameFluidSave
             if (manager.HasComponent<ConstructionSite>(entity) && manager.HasComponent<PlannedBuildingSettings>(entity))
             {
                 var planned = manager.GetComponentData<PlannedBuildingSettings>(entity);
-                if (planned.HasPipeConnections)
+                if (planned.InitialPipeFluidId != 0)
                 {
                     saved.PipeSites.Add(new SavedFluidPipeSite
                     {
-                        Id = entry.Value, ManualFaces = planned.PipeConnections.UseManualFaces, OpenFaces = planned.PipeConnections.OpenFaces
+                        Id = entry.Value, InitialPipeFluidId = planned.InitialPipeFluidId
                     });
                 }
                 continue;
@@ -96,11 +94,9 @@ internal static class GameFluidSave
                 continue;
             }
             var row = new SavedFluidBuilding { Id = entry.Value, Inventory = new List<FluidInventoryElement>() };
-            if (manager.HasComponent<FluidPipeConnections>(entity))
+            if (manager.HasComponent<FluidPipeState>(entity))
             {
-                var pipe = manager.GetComponentData<FluidPipeConnections>(entity);
-                row.ManualFaces = pipe.UseManualFaces;
-                row.OpenFaces = pipe.OpenFaces;
+                row.InitialPipeFluidId = manager.GetComponentData<FluidPipeState>(entity).PendingFluidId;
             }
             if (manager.HasComponent<WaterIntakeState>(entity))
             {
@@ -254,9 +250,15 @@ internal static class GameFluidSave
             {
                 throw new InvalidDataException("저장한 유체 설비가 현재 건물 정의와 맞지 않습니다.");
             }
-            if (manager.HasComponent<FluidPipeConnections>(building))
+            if (row.InitialPipeFluidId != 0)
             {
-                manager.SetComponentData(building, new FluidPipeConnections { UseManualFaces = row.ManualFaces, OpenFaces = row.OpenFaces });
+                if (!manager.HasComponent<FluidPipeState>(building) ||
+                    !FluidConfigLoader.TryGetDefinition(manager, row.InitialPipeFluidId, out _))
+                {
+                    throw new InvalidDataException("저장한 파이프의 첫 연결 유체가 현재 설정과 맞지 않습니다.");
+                }
+
+                manager.SetComponentData(building, new FluidPipeState { PendingFluidId = row.InitialPipeFluidId });
             }
             if (manager.HasComponent<WaterIntakeState>(building))
             {
@@ -281,14 +283,23 @@ internal static class GameFluidSave
         foreach (var row in saved.PipeSites)
         {
             Entity site = Resolve(ids, row.Id);
-            if (!manager.HasComponent<ConstructionSite>(site))
+            if (!manager.HasComponent<ConstructionSite>(site) ||
+                !FluidConfigLoader.TryGetDefinition(manager, row.InitialPipeFluidId, out _))
             {
                 throw new InvalidDataException("저장한 파이프 공사 설정에 대상이 없습니다.");
             }
             var settings = manager.HasComponent<PlannedBuildingSettings>(site)
                 ? manager.GetComponentData<PlannedBuildingSettings>(site) : default;
-            settings.HasPipeConnections = true;
-            settings.PipeConnections = new FluidPipeConnections { UseManualFaces = row.ManualFaces, OpenFaces = row.OpenFaces };
+            settings.InitialPipeFluidId = row.InitialPipeFluidId;
+            var construction = manager.GetComponentData<ConstructionSite>(site);
+            using var definitions = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+            var catalog = manager.GetBuffer<BuildingConfigElement>(definitions.GetSingletonEntity(), true);
+            var read = new BuildingSettingsUtility.SettingsReadContext(manager);
+            if (!BuildingConfigLookupUtility.TryGetConfig(catalog, construction.TargetBuildingId, out var definition) ||
+                !BuildingSettingsUtility.IsAllowed(definition, settings, ref read))
+            {
+                throw new InvalidDataException("저장한 첫 연결 유체를 이 공사 현장에 적용할 수 없습니다.");
+            }
             if (manager.HasComponent<PlannedBuildingSettings>(site))
             {
                 manager.SetComponentData(site, settings);
@@ -319,7 +330,8 @@ internal static class GameFluidSave
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var building in saved.Buildings)
         {
-            if (string.IsNullOrEmpty(building.Id) || !ids.Add(building.Id) || building.OpenFaces > 15 ||
+            if (string.IsNullOrEmpty(building.Id) || !ids.Add(building.Id) ||
+                (building.InitialPipeFluidId != 0 && !ConfigIdUtility.IsInCategory(building.InitialPipeFluidId, ConfigIdUtility.FluidCategory)) ||
                 !math.isfinite(building.IntakeProgress) || building.IntakeProgress < 0)
             {
                 throw new InvalidDataException("저장한 유체 설비 기록이 잘못되었습니다.");
@@ -336,7 +348,8 @@ internal static class GameFluidSave
         }
         foreach (var site in saved.PipeSites)
         {
-            if (string.IsNullOrEmpty(site.Id) || !ids.Add(site.Id) || site.OpenFaces > 15)
+            if (string.IsNullOrEmpty(site.Id) || !ids.Add(site.Id) ||
+                !ConfigIdUtility.IsInCategory(site.InitialPipeFluidId, ConfigIdUtility.FluidCategory))
             {
                 throw new InvalidDataException("저장한 파이프 공사 설정이 잘못되었습니다.");
             }
@@ -395,8 +408,7 @@ internal static class GameFluidSave
     private static void TransferBuilding(GameSnapshotArchive archive, ref SavedFluidBuilding row)
     {
         archive.Value(ref row.Id);
-        archive.Value(ref row.ManualFaces);
-        archive.Value(ref row.OpenFaces);
+        archive.Value(ref row.InitialPipeFluidId);
         archive.Value(ref row.IntakeProgress);
         archive.List(ref row.Inventory, (GameSnapshotArchive fields, ref FluidInventoryElement item) =>
         {
@@ -409,8 +421,7 @@ internal static class GameFluidSave
     private static void TransferPipeSite(GameSnapshotArchive archive, ref SavedFluidPipeSite row)
     {
         archive.Value(ref row.Id);
-        archive.Value(ref row.ManualFaces);
-        archive.Value(ref row.OpenFaces);
+        archive.Value(ref row.InitialPipeFluidId);
     }
 
     private static void TransferNetwork(GameSnapshotArchive archive, ref SavedFluidNetwork row)

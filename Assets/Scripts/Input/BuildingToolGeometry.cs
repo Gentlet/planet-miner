@@ -100,11 +100,6 @@ public static class BuildingToolGeometry
             {
                 value.Candidate.Direction = RoutingDirectionUtility.RotateQuarterTurns(value.Candidate.Direction, 1);
             }
-            if (value.Candidate.Settings.HasPipeConnections && value.Candidate.Settings.PipeConnections.UseManualFaces)
-            {
-                int faces = value.Candidate.Settings.PipeConnections.OpenFaces;
-                value.Candidate.Settings.PipeConnections.OpenFaces = (byte)(((faces << 1) | (faces >> 3)) & 15);
-            }
             rotated.Add(value);
         }
         blueprint.Clear();

@@ -9,13 +9,15 @@ internal readonly struct FluidStorageMember
     public readonly int2 Origin;
     public readonly int2 Footprint;
     public readonly double Capacity;
+    public readonly int PendingFluidId;
 
-    public FluidStorageMember(Entity building, int2 origin, int2 footprint, double capacity)
+    public FluidStorageMember(Entity building, int2 origin, int2 footprint, double capacity, int pendingFluidId = 0)
     {
         Building = building;
         Origin = origin;
         Footprint = footprint;
         Capacity = capacity;
+        PendingFluidId = pendingFluidId;
     }
 }
 
@@ -48,7 +50,9 @@ internal sealed class FluidNetwork
 internal sealed class FluidTopologyResult
 {
     public readonly List<FluidNetwork> Networks = new();
+    public readonly List<FluidStorageConnection> ConnectedFaces = new();
     public readonly List<FluidStorageConnection> BlockedConnections = new();
+    public readonly List<(int Waiting, int Neighbor)> WaitingConnections = new();
     public readonly Dictionary<Entity, FluidNetwork> NetworkByBuilding = new();
 }
 
@@ -83,7 +87,7 @@ internal static class FluidNetworkTopology
 
         var stock = DividePreviousStock(previous, indices, ref nextConnectionOrder);
         ResolveStoredFluidComponents(members, adjacency, stock, supplyOrders);
-        var kinds = AssignFluidTypes(stock, adjacency);
+        var kinds = AssignFluidTypes(members, stock, adjacency);
         return AssembleNetworks(members, connections, adjacency, stock, kinds, maximumSpan, ref nextConnectionOrder);
     }
 
@@ -189,7 +193,7 @@ internal static class FluidNetworkTopology
         }
     }
 
-    private static int[] AssignFluidTypes(MemberStock[] stock, List<int>[] adjacency)
+    private static int[] AssignFluidTypes(IReadOnlyList<FluidStorageMember> members, MemberStock[] stock, List<int>[] adjacency)
     {
         var kinds = new int[stock.Length];
         var occupied = new List<int>();
@@ -218,7 +222,9 @@ internal static class FluidNetworkTopology
             {
                 foreach (int neighbor in adjacency[current])
                 {
-                    if (visited[neighbor] || (kinds[neighbor] != 0 && kinds[neighbor] != fluidId))
+                    int preferred = members[neighbor].PendingFluidId;
+                    if (visited[neighbor] || (preferred != 0 && preferred != fluidId) ||
+                        (kinds[neighbor] != 0 && kinds[neighbor] != fluidId))
                     {
                         continue;
                     }
@@ -286,7 +292,7 @@ internal static class FluidNetworkTopology
                 maximumCell = math.max(maximumCell, member.Origin + (member.Footprint - new int2(1)));
                 foreach (int neighbor in adjacency[current])
                 {
-                    if (!visited[neighbor] && kinds[neighbor] == network.FluidId)
+                    if (!visited[neighbor] && CanJoin(members, kinds, current, neighbor))
                     {
                         visited[neighbor] = true;
                         pending.Enqueue(neighbor);
@@ -307,13 +313,39 @@ internal static class FluidNetworkTopology
 
         foreach (var link in connections)
         {
-            if (kinds[link.First] != kinds[link.Second])
+            bool firstWaiting = IsWaiting(members, kinds, link.First);
+            bool secondWaiting = IsWaiting(members, kinds, link.Second);
+            if (firstWaiting)
+            {
+                result.WaitingConnections.Add((link.First, link.Second));
+            }
+            if (secondWaiting)
+            {
+                result.WaitingConnections.Add((link.Second, link.First));
+            }
+
+            if (firstWaiting || secondWaiting)
+            {
+                continue;
+            }
+
+            if (kinds[link.First] == kinds[link.Second])
+            {
+                result.ConnectedFaces.Add(link);
+            }
+            else
             {
                 result.BlockedConnections.Add(link);
             }
         }
         return result;
     }
+
+    private static bool CanJoin(IReadOnlyList<FluidStorageMember> members, int[] kinds, int first, int second) =>
+        kinds[first] == kinds[second] && !IsWaiting(members, kinds, first) && !IsWaiting(members, kinds, second);
+
+    private static bool IsWaiting(IReadOnlyList<FluidStorageMember> members, int[] kinds, int index) =>
+        kinds[index] == 0 && members[index].PendingFluidId != 0;
 
     private static double SumNetworkStock(List<int> component, MemberStock[] stock,
         Dictionary<FluidNetwork, int> previousMemberCounts)

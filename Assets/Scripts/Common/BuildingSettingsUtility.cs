@@ -29,8 +29,9 @@ public static class BuildingSettingsUtility
 
     internal static bool IsAllowed(in BuildingConfigElement config, in PlannedBuildingSettings settings, ref SettingsReadContext read)
     {
-        if (settings.HasPipeConnections && (config.Fluid.Role != FluidBuildingRole.Pipe || config.Underground.Kind != UndergroundTransportKind.None ||
-                (settings.PipeConnections.OpenFaces & ~15) != 0 || settings.HasRecipe || settings.HasStorageFilter))
+        if (settings.InitialPipeFluidId != 0 && (config.Fluid.Role != FluidBuildingRole.Pipe ||
+                config.Underground.Kind != UndergroundTransportKind.None || settings.HasRecipe || settings.HasStorageFilter ||
+                !read.HasFluid(settings.InitialPipeFluidId)))
         {
             return false;
         }
@@ -77,6 +78,8 @@ public static class BuildingSettingsUtility
         private readonly EntityManager _manager;
         private bool _recipesRead;
         private DynamicBuffer<RecipeConfigElement> _recipes;
+        private bool _fluidsRead;
+        private DynamicBuffer<FluidDefinitionElement> _fluids;
         private bool _itemMaskRead;
         private bool _hasItemMask;
         private FixedBitSet _itemMask;
@@ -102,6 +105,20 @@ public static class BuildingSettingsUtility
                 }
                 return _recipes;
             }
+        }
+
+        internal bool HasFluid(int fluidId)
+        {
+            if (!_fluidsRead)
+            {
+                using var query = _manager.CreateEntityQuery(typeof(FluidConfig), typeof(FluidDefinitionElement));
+                if (query.CalculateEntityCount() == 1)
+                {
+                    _fluids = _manager.GetBuffer<FluidDefinitionElement>(query.GetSingletonEntity(), true);
+                }
+                _fluidsRead = true;
+            }
+            return _fluids.IsCreated && FluidConfigLoader.TryGetDefinition(_fluids, fluidId, out _);
         }
 
         internal bool TryReadItemMask(out FixedBitSet mask)
@@ -134,7 +151,7 @@ public static class BuildingSettingsUtility
         }
         var read = new SettingsReadContext(manager);
         int buildingId = manager.GetComponentData<BuildingIdentity>(target).BuildingId;
-        if (!settings.HasValues || settings.HasPipeConnections || !IsAllowed(buildingId, IsEditableCrafter(manager, target),
+        if (!settings.HasValues || settings.InitialPipeFluidId != 0 || !IsAllowed(buildingId, IsEditableCrafter(manager, target),
             manager.HasComponent<EditableStorageFilter>(target), settings, ref read))
         {
             return Entity.Null;

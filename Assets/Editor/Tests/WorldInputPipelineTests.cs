@@ -1017,6 +1017,113 @@ public class WorldInputPipelineTests
         Assert.IsTrue(_input.CurrentFrame.Construction.SettingsModifier, "A fresh press must work after release.");
     }
 
+    [Test]
+    public void PipeRotationBindingSelectsFirstFluidForWholeDrag()
+    {
+        const int pipeBuildingId = 11000012;
+        const int waterId = 16000001;
+        const int steamId = 16000002;
+        var tools = CreateBuildingTools();
+        var manager = _world.EntityManager;
+        PublishFilledPipes((new int2(-1, 0), waterId), (new int2(2, 0), steamId));
+
+        tools.SelectBuilding(pipeBuildingId);
+        Vector2 start = _camera.WorldToScreenPoint(Vector3.zero);
+        Vector2 end = _camera.WorldToScreenPoint(Vector3.right);
+        StepMouse(start, true);
+        StepMouse(end, true);
+        Assert.IsTrue(tools.CanSelectPipeFluid);
+        Assert.AreEqual("자동", tools.PipeFluidSelection);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
+        StepMouse(end, true);
+        Assert.IsTrue(FluidConfigLoader.TryGetDefinition(manager, waterId, out var waterDefinition));
+        Assert.AreEqual(waterDefinition.DisplayName.ToString(), tools.PipeFluidSelection);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        StepMouse(end, true);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
+        StepMouse(end, false);
+
+        using var requests = manager.CreateEntityQuery(typeof(BuildingPlacementRequest), typeof(PlacementRequestCandidateElement));
+        var candidates = manager.GetBuffer<PlacementRequestCandidateElement>(requests.GetSingletonEntity(), true);
+        Assert.AreEqual(2, candidates.Length);
+        Assert.AreEqual(steamId, candidates[0].Settings.InitialPipeFluidId);
+        Assert.AreEqual(steamId, candidates[1].Settings.InitialPipeFluidId);
+    }
+
+    [Test]
+    public void PipeRejectedDragClearsSelectionBeforePlacementAtSameCell()
+    {
+        const int pipeBuildingId = 11000012;
+        const int waterId = 16000001;
+        const int steamId = 16000002;
+        var tools = CreateBuildingTools();
+        var manager = _world.EntityManager;
+        PublishFilledPipes((new int2(-2, 1), waterId), (new int2(0, 1), steamId), (new int2(2, 1), waterId));
+
+        var blockerCell = new int2(1, 0);
+        var blocker = manager.CreateEntity(typeof(BuildingIdentity));
+        manager.SetComponentData(blocker, new BuildingIdentity(TestBuildingIds.Storage));
+        using var buildings = manager.CreateEntityQuery(typeof(BuildingSpatialIndex));
+        var occupiedCells = buildings.GetSingleton<BuildingSpatialIndex>().Map;
+        occupiedCells.Add(blockerCell, new BuildingInfo(blocker, DirectionEnum.Up, TestBuildingIds.Storage, blockerCell));
+
+        tools.SelectBuilding(pipeBuildingId);
+        Vector2 start = _camera.WorldToScreenPoint(Vector3.left * 2f);
+        Vector2 selectableEnd = _camera.WorldToScreenPoint(Vector3.zero);
+        Vector2 retryCell = _camera.WorldToScreenPoint(Vector3.right * 2f);
+        StepMouse(start, true);
+        StepMouse(selectableEnd, true);
+        Assert.IsTrue(tools.CanSelectPipeFluid);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
+        StepMouse(selectableEnd, true);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        StepMouse(selectableEnd, true);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
+        StepMouse(selectableEnd, true);
+        Assert.IsTrue(FluidConfigLoader.TryGetDefinition(manager, steamId, out var steamDefinition));
+        Assert.AreEqual(steamDefinition.DisplayName.ToString(), tools.PipeFluidSelection);
+
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        StepMouse(retryCell, false);
+        using var requests = manager.CreateEntityQuery(typeof(BuildingPlacementRequest), typeof(PlacementRequestCandidateElement));
+        Assert.AreEqual(0, requests.CalculateEntityCount());
+        Assert.IsEmpty(tools.PipeFluidSelection);
+
+        StepMouse(retryCell, true);
+        StepMouse(retryCell, false);
+        var candidates = manager.GetBuffer<PlacementRequestCandidateElement>(requests.GetSingletonEntity(), true);
+        Assert.AreEqual(1, candidates.Length);
+        Assert.AreEqual(new int2(2, 0), candidates[0].OriginPosition);
+        Assert.AreEqual(0, candidates[0].Settings.InitialPipeFluidId);
+    }
+
+    private void PublishFilledPipes(params (int2 Cell, int FluidId)[] fixtures)
+    {
+        var manager = _world.EntityManager;
+        var pipes = new Entity[fixtures.Length];
+        for (int i = 0; i < fixtures.Length; i++)
+        {
+            var pipe = manager.CreateEntity(typeof(FluidBuilding), typeof(GridPosition), typeof(Direction),
+                typeof(BuildingFootprint), typeof(PlacementStamp), typeof(FluidPipeState));
+            manager.SetComponentData(pipe, new FluidBuilding
+            {
+                Config = new BuildingFluidConfig { Role = FluidBuildingRole.Pipe, NetworkCapacity = 2 }
+            });
+            manager.SetComponentData(pipe, new GridPosition(fixtures[i].Cell));
+            manager.SetComponentData(pipe, new BuildingFootprint(1, 1));
+            pipes[i] = pipe;
+        }
+        using var fluidConfig = manager.CreateEntityQuery(typeof(FluidConfig));
+        FluidNetworkPublication.Publish(manager, fluidConfig);
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(fluidConfig.GetSingletonEntity());
+        for (int i = 0; i < fixtures.Length; i++)
+        {
+            var network = state.Topology.NetworkByBuilding[pipes[i]];
+            network.FluidId = fixtures[i].FluidId;
+            network.Amount = 1;
+        }
+    }
+
     private UIDocument CreateConstructionBlockingUi(out WorldInputUiBlocker blocker)
     {
         _panelSettings = Object.Instantiate(AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/UI Toolkit/PanelSettings.asset"));

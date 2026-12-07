@@ -13,6 +13,7 @@ internal sealed class FluidNetworkWorldState : IComponentData
     public int MaximumSpan;
     public Dictionary<(Entity Building, Entity Storage), ulong> ConnectionOrders = new();
     public Dictionary<Entity, List<FluidBuildingConnection>> ConnectionsByBuilding = new();
+    public Dictionary<(int2 Cell, DirectionEnum Face), int> StorageByFace = new();
 }
 
 internal readonly struct FluidBuildingConnection
@@ -76,7 +77,8 @@ internal static class FluidNetworkPublication
                 continue;
             }
             double capacity = building.Config.NetworkCapacity;
-            if (manager.HasComponent<UndergroundEndpoint>(building.Entity))
+            bool isUnderground = manager.HasComponent<UndergroundEndpoint>(building.Entity);
+            if (isUnderground)
             {
                 var end = manager.GetComponentData<UndergroundEndpoint>(building.Entity);
                 var segment = new UndergroundSegment(building.Origin, manager.GetComponentData<GridPosition>(end.Partner).Value);
@@ -85,11 +87,24 @@ internal static class FluidNetworkPublication
                 // 거리 초과 또는 한쪽 비활성은 지상 접속만 닫고, 두 끝이 소유한 유체를 같은 독립 망에 보존한다.
                 if (segment.Distance - 1 <= end.Transport.MaximumGap &&
                     !manager.HasComponent<Disabled>(building.Entity) && !manager.HasComponent<Disabled>(end.Partner))
+                {
                     faces.Add((building.Origin, FluidConnectionGeometry.OppositeFace(segment.Direction)), members.Count);
+                }
             }
-            else AddStorageFaces(manager, building, members.Count, faces);
-            members.Add(new FluidStorageMember(building.Entity, building.Origin,
-                BuildingFootprintUtility.GetEffectiveSize(building.Footprint, building.Direction), capacity));
+            int2 size = BuildingFootprintUtility.GetEffectiveSize(building.Footprint, building.Direction);
+            int preferredFluid = 0;
+            if (!isUnderground)
+            {
+                foreach (var face in FluidConnectionGeometry.EnumerateOuterFaces(building.Origin, size))
+                {
+                    faces.Add(face, members.Count);
+                }
+                if (manager.HasComponent<FluidPipeState>(building.Entity))
+                {
+                    preferredFluid = manager.GetComponentData<FluidPipeState>(building.Entity).PendingFluidId;
+                }
+            }
+            members.Add(new FluidStorageMember(building.Entity, building.Origin, size, capacity, preferredFluid));
         }
         var connections = FindConnections(faces);
         foreach (var entry in undergroundIndices)
@@ -100,18 +115,69 @@ internal static class FluidNetworkPublication
             var segment = new UndergroundSegment(members[entry.Value].Origin, members[mate].Origin);
             connections.Add(new FluidStorageConnection(entry.Value, mate, segment.Start, segment.Direction));
         }
-        PublishBuildingConnections(manager, state, buildings, members, faces);
-        if (MatchesTopology(state, members, connections, maximumSpan) && !HasRecoveredFace(state))
+        var connectedFaces = new byte[members.Count];
+        PublishBuildingConnections(state, buildings, members, faces, connectedFaces);
+        if (!MatchesTopology(state, members, connections, maximumSpan) || HasRecoveredFace(state))
         {
-            return;
-        }
+            var supplyOrders = ReadSupplyOrders(manager, state, buildings, BuildStorageAdjacency(members, connections));
+            state.Topology = FluidNetworkTopology.Rebuild(members, connections, state.Topology.Networks,
+                supplyOrders, maximumSpan, ref state.NextConnectionOrder);
+            if (ResolveInitialConnections(state.Topology, members))
+            {
+                PublishBuildingConnections(state, buildings, members, faces, connectedFaces);
+            }
 
-        var supplyOrders = ReadSupplyOrders(manager, state, buildings, BuildStorageAdjacency(members, connections));
-        state.Topology = FluidNetworkTopology.Rebuild(members, connections, state.Topology.Networks,
-            supplyOrders, maximumSpan, ref state.NextConnectionOrder);
-        state.Members = members;
-        state.Connections = connections;
-        state.MaximumSpan = maximumSpan;
+            state.Members = members;
+            state.Connections = connections;
+            state.MaximumSpan = maximumSpan;
+        }
+        state.StorageByFace = faces;
+        PublishPipeFaces(manager, state.Topology, members, connectedFaces);
+    }
+
+    private static bool ResolveInitialConnections(FluidTopologyResult topology, List<FluidStorageMember> members)
+    {
+        bool changed = false;
+        for (int i = 0; i < members.Count; i++)
+        {
+            var member = members[i];
+            if (member.PendingFluidId == 0 || topology.NetworkByBuilding[member.Building].FluidId != member.PendingFluidId)
+            {
+                continue;
+            }
+
+            members[i] = new FluidStorageMember(member.Building, member.Origin, member.Footprint, member.Capacity);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static void PublishPipeFaces(EntityManager manager, FluidTopologyResult topology,
+        List<FluidStorageMember> members, byte[] connectedFaces)
+    {
+        foreach (var link in topology.ConnectedFaces)
+        {
+            connectedFaces[link.First] |= (byte)(1 << (int)link.FirstFace);
+            connectedFaces[link.Second] |= (byte)(1 << (int)FluidConnectionGeometry.OppositeFace(link.FirstFace));
+        }
+        for (int i = 0; i < members.Count; i++)
+        {
+            var member = members[i];
+            if (!manager.HasComponent<FluidPipeState>(member.Building))
+            {
+                continue;
+            }
+
+            var pipe = manager.GetComponentData<FluidPipeState>(member.Building);
+            if (pipe.PendingFluidId != member.PendingFluidId || pipe.ConnectedFaces != connectedFaces[i])
+            {
+                manager.SetComponentData(member.Building, new FluidPipeState
+                {
+                    PendingFluidId = member.PendingFluidId,
+                    ConnectedFaces = connectedFaces[i]
+                });
+            }
+        }
     }
 
     private static List<PlacedFluidBuilding> ReadBuildings(EntityManager manager)
@@ -135,8 +201,8 @@ internal static class FluidNetworkPublication
         return buildingsSnapshot;
     }
 
-    private static void PublishBuildingConnections(EntityManager manager, FluidNetworkWorldState state, List<PlacedFluidBuilding> buildings,
-        List<FluidStorageMember> members, Dictionary<(int2 Cell, DirectionEnum Face), int> faces)
+    private static void PublishBuildingConnections(FluidNetworkWorldState state, List<PlacedFluidBuilding> buildings,
+        List<FluidStorageMember> members, Dictionary<(int2 Cell, DirectionEnum Face), int> faces, byte[] connectedFaces)
     {
         var orders = new Dictionary<(Entity Building, Entity Storage), ulong>();
         state.ConnectionsByBuilding.Clear();
@@ -154,10 +220,12 @@ internal static class FluidNetworkPublication
             {
                 if ((isPump && face != building.Direction && face != inputFace) ||
                     !FluidConnectionGeometry.TryGetAdjacentCell(cell, face, out int2 adjacent) ||
-                    !faces.TryGetValue((adjacent, FluidConnectionGeometry.OppositeFace(face)), out int storageIndex))
+                    !faces.TryGetValue((adjacent, FluidConnectionGeometry.OppositeFace(face)), out int storageIndex) ||
+                    members[storageIndex].PendingFluidId != 0)
                 {
                     continue;
                 }
+                connectedFaces[storageIndex] |= (byte)(1 << (int)FluidConnectionGeometry.OppositeFace(face));
                 Entity storage = members[storageIndex].Building;
                 var key = (building.Entity, storage);
                 if (orders.ContainsKey(key))
@@ -181,7 +249,7 @@ internal static class FluidNetworkPublication
     }
 
     private static Dictionary<(Entity Member, int FluidId), ulong> ReadSupplyOrders(EntityManager manager,
-        FluidNetworkWorldState state, List<PlacedFluidBuilding> buildings, Dictionary<Entity, List<Entity>> adjacency)
+        FluidNetworkWorldState state, List<PlacedFluidBuilding> buildings, Dictionary<Entity, List<FluidStorageMember>> adjacency)
     {
         using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<RecipeRegistry>(), ComponentType.ReadOnly<RecipeConfigElement>());
         DynamicBuffer<RecipeConfigElement> recipes = query.CalculateEntityCount() == 1
@@ -236,25 +304,25 @@ internal static class FluidNetworkPublication
         return orders;
     }
 
-    private static Dictionary<Entity, List<Entity>> BuildStorageAdjacency(List<FluidStorageMember> members,
+    private static Dictionary<Entity, List<FluidStorageMember>> BuildStorageAdjacency(List<FluidStorageMember> members,
         List<FluidStorageConnection> connections)
     {
-        var adjacency = new Dictionary<Entity, List<Entity>>(members.Count);
+        var adjacency = new Dictionary<Entity, List<FluidStorageMember>>(members.Count);
         foreach (var member in members)
         {
-            adjacency.Add(member.Building, new List<Entity>());
+            adjacency.Add(member.Building, new List<FluidStorageMember>());
         }
         foreach (var edge in connections)
         {
-            Entity first = members[edge.First].Building;
-            Entity second = members[edge.Second].Building;
-            adjacency[first].Add(second);
-            adjacency[second].Add(first);
+            var first = members[edge.First];
+            var second = members[edge.Second];
+            adjacency[first.Building].Add(second);
+            adjacency[second.Building].Add(first);
         }
         return adjacency;
     }
 
-    private static bool HasStorageBypass(Entity input, Entity output, int fluidId, Dictionary<Entity, List<Entity>> adjacency,
+    private static bool HasStorageBypass(Entity input, Entity output, int fluidId, Dictionary<Entity, List<FluidStorageMember>> adjacency,
         Dictionary<Entity, FluidNetwork> previousNetworks)
     {
         // 우회된 펌프는 공급원이 아니다. 이번에 실제 완공 또는 철거된 저장 설비 연결을 사용한다.
@@ -267,15 +335,16 @@ internal static class FluidNetworkPublication
             {
                 return true;
             }
-            foreach (Entity neighbor in adjacency[current])
+            foreach (var neighbor in adjacency[current])
             {
-                if (previousNetworks.TryGetValue(neighbor, out var existing) && existing.Amount > 0 && existing.FluidId != fluidId)
+                if ((neighbor.PendingFluidId != 0 && neighbor.PendingFluidId != fluidId) ||
+                    (previousNetworks.TryGetValue(neighbor.Building, out var existing) && existing.Amount > 0 && existing.FluidId != fluidId))
                 {
                     continue;
                 }
-                if (visited.Add(neighbor))
+                if (visited.Add(neighbor.Building))
                 {
-                    pending.Enqueue(neighbor);
+                    pending.Enqueue(neighbor.Building);
                 }
             }
         }
@@ -289,29 +358,6 @@ internal static class FluidNetworkPublication
         if (!orders.TryGetValue(key, out ulong order) || connection.Order < order)
         {
             orders[key] = connection.Order;
-        }
-    }
-
-    private static void AddStorageFaces(EntityManager manager, in PlacedFluidBuilding building, int index,
-        Dictionary<(int2 Cell, DirectionEnum Face), int> faces)
-    {
-        if (building.Config.Role == FluidBuildingRole.Pipe)
-        {
-            var connection = manager.GetComponentData<FluidPipeConnections>(building.Entity);
-            for (int face = 0; face < (int)DirectionEnum.Count; face++)
-            {
-                if (!connection.UseManualFaces || (connection.OpenFaces & (1 << face)) != 0)
-                {
-                    faces.Add((building.Origin, (DirectionEnum)face), index);
-                }
-            }
-            return;
-        }
-
-        int2 size = BuildingFootprintUtility.GetEffectiveSize(building.Footprint, building.Direction);
-        foreach (var face in FluidConnectionGeometry.EnumerateOuterFaces(building.Origin, size))
-        {
-            faces.Add(face, index);
         }
     }
 
@@ -343,6 +389,7 @@ internal static class FluidNetworkPublication
             var current = members[i];
             var previous = state.Members[i];
             if (current.Building != previous.Building || current.Capacity != previous.Capacity ||
+                current.PendingFluidId != previous.PendingFluidId ||
                 math.any(current.Origin != previous.Origin) || math.any(current.Footprint != previous.Footprint))
             {
                 return false;
@@ -363,6 +410,14 @@ internal static class FluidNetworkPublication
 
     private static bool HasRecoveredFace(FluidNetworkWorldState state)
     {
+        foreach (var (waiting, neighbor) in state.Topology.WaitingConnections)
+        {
+            var attached = state.Topology.NetworkByBuilding[state.Members[neighbor].Building];
+            if (attached.Amount > 0 && attached.FluidId == state.Members[waiting].PendingFluidId)
+            {
+                return true;
+            }
+        }
         foreach (var blocked in state.Topology.BlockedConnections)
         {
             var first = state.Topology.NetworkByBuilding[state.Members[blocked.First].Building];

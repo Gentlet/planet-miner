@@ -28,7 +28,7 @@ PrefabDatabaseInitializationSystem은 Config의 모든 건물 ID에 정확히 �
 
 완공 건물과 공사 현장의 미리보기는 Up(+Y) 기준의 표시 메시를 건물 `Direction`에 맞춰 회전한다. `Apply Table Textures`가 머티리얼에 연결한 `_BaseMap` 텍스처의 높이 / 너비를 건물 DB Baker가 `BuildingPrefabElement`에 저장한다. 자동 표시 변환은 단위 Quad의 로컬 X를 기본 footprint의 너비에 맞추고 Y는 너비에 저장한 비율을 곱한다. 텍스처 비율을 얻을 수 없으면 기본 footprint의 높이를 사용한다. 이미지 크기는 투명 여백을 포함해 계산한다. 회전 후 월드 X 너비가 점유 너비를 초과하면 두 축을 같은 배율로 줄인다. 이렇게 계산한 기본 메시를 점유 중앙에 놓고, 점유 높이를 넘으면 하단을 점유 영역 하단에 맞춘다.
 
-[`BuildingFootprintUtility`](../../Assets/Scripts/Common/BuildingFootprintUtility.cs)의 `VisualOverlapPerSide`는 기본 메시의 각 변에 추가할 월드 칸 수다. 기본값은 변당 `0.2`칸이며 `0`이면 기본 메시 크기를 사용한다. 실제 건물과 공사 미리보기는 건물 설정의 `BeltTransport`로 벨트를 구분한다. 벨트의 겹침 폭은 0이다. 공통 표시 변환은 기본 메시의 위치를 잡은 뒤 가로와 세로에 겹침 폭의 두 배를 더한다. 점유와 벨트 연결은 원래 footprint를 사용한다. 프리팹 루트에 작성된 `PostTransformMatrix`가 있으면 그 행렬을 건물 방향 회전과 합성한다. 저장 복원은 같은 건물 생성 경로를 사용한다. 기존 벨트의 방향 변경은 `Direction`과 표시 변환을 함께 EndCommand에 공개한다.
+[`BuildingFootprintUtility`](../../Assets/Scripts/Common/BuildingFootprintUtility.cs)의 `VisualOverlapPerSide`는 기본 메시의 각 변에 추가할 월드 칸 수다. 현재 값은 `0`이므로 실제 건물과 공사 미리보기는 기본 메시를 1배로 표시한다. 겹침을 설정하면 공통 표시 변환은 기본 메시의 위치를 잡은 뒤 가로와 세로에 겹침 폭의 두 배를 더하며, 벨트와 지하 운송 끝에는 겹침을 적용하지 않는다. 점유와 벨트 연결은 원래 footprint를 사용한다. 프리팹 루트에 작성된 `PostTransformMatrix`가 있으면 그 행렬을 건물 방향 회전과 합성한다. 저장 복원은 같은 건물 생성 경로를 사용한다. 기존 벨트의 방향 변경은 `Direction`과 표시 변환을 함께 EndCommand에 공개한다.
 
 표시 이름은 건물 ID로 조회하며 건물마다 복제하지 않는다. 해금 상태와 RequiredResearch는 건물 ID별 행이다. SetBuildingUnlocked는 지정한 ID만 갱신하며, 실제 연구 완료의 해금 Writer와 공개 경계는 [연구 계약](../CodeMemory/Components/Research.md)에 연결되어 있다. 티어 변경·기존 건물 승급 Writer는 추가하지 않았다.
 

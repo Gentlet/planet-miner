@@ -48,7 +48,8 @@ public static class BuildingLifecycleUtility
         in BufferLookup<BuildingPrefabElement> prefabBufferLookup,
         in BufferLookup<BuildingConfigElement> configBufferLookup,
         in ComponentLookup<PostTransformMatrix> prefabPostTransforms,
-        ref SpawnRegistryReadContext registryRead)
+        ref SpawnRegistryReadContext registryRead,
+        bool rotateVisualHalfTurn = false)
     {
         if (buildingId == 0)
         {
@@ -70,7 +71,7 @@ public static class BuildingLifecycleUtility
         }
 
         return SpawnConfiguredBuilding(ref ecb, position, direction, footprintSize,
-            stamp, prefabDbEntity, config, prefabBufferLookup, prefabPostTransforms, ref registryRead);
+            stamp, prefabDbEntity, config, prefabBufferLookup, prefabPostTransforms, ref registryRead, rotateVisualHalfTurn);
     }
 
     // 같은 실행에서 검증한 설정의 크기로 생성한다. 별도 승인 크기가 있는 요청은 SpawnBuilding에서 대조한다.
@@ -99,7 +100,8 @@ public static class BuildingLifecycleUtility
         in BuildingConfigElement config,
         in BufferLookup<BuildingPrefabElement> prefabBufferLookup,
         in ComponentLookup<PostTransformMatrix> prefabPostTransforms,
-        ref SpawnRegistryReadContext registryRead)
+        ref SpawnRegistryReadContext registryRead,
+        bool rotateVisualHalfTurn = false)
     {
         // Config가 유일한 크기 원본이다. 전달 크기는 승인된 현장/요청의 일치 확인용이며 덮어쓰기 입력이 아니다.
         int2 baseFootprint = config.Footprint;
@@ -122,13 +124,14 @@ public static class BuildingLifecycleUtility
         {
             return RejectMissingDefinition(ref ecb, config.BuildingId, (FixedString32Bytes)"prefab");
         }
-        return SpawnConfiguredBuilding(ref ecb, position, direction, stamp, config, buffer, prefabPostTransforms);
+        return SpawnConfiguredBuilding(ref ecb, position, direction, stamp, config, buffer, prefabPostTransforms, rotateVisualHalfTurn);
     }
 
     // 준비된 설정과 프리팹으로 생성할 때 역할과 월드 수명의 초기화를 공유한다.
     private static Entity SpawnConfiguredBuilding(ref EntityCommandBuffer ecb, int2 position,
         DirectionEnum direction, PlacementStamp stamp, in BuildingConfigElement config,
-        in DynamicBuffer<BuildingPrefabElement> prefabs, in ComponentLookup<PostTransformMatrix> prefabPostTransforms)
+        in DynamicBuffer<BuildingPrefabElement> prefabs, in ComponentLookup<PostTransformMatrix> prefabPostTransforms,
+        bool rotateVisualHalfTurn)
     {
         if (!PrefabLookupUtility.TryGetBuildingPrefab(prefabs, config.BuildingId, out Entity prefabEntity,
                 out float textureHeightToWidth))
@@ -136,13 +139,15 @@ public static class BuildingLifecycleUtility
             return RejectMissingDefinition(ref ecb, config.BuildingId, (FixedString32Bytes)"prefab");
         }
 
+        bool hasAuthoredPostTransform = prefabPostTransforms.TryGetComponent(prefabEntity, out var authoredPostTransform);
         return InstantiateConfiguredBuilding(ref ecb, position, direction, stamp, config, prefabEntity,
-            prefabPostTransforms.HasComponent(prefabEntity), textureHeightToWidth);
+            hasAuthoredPostTransform, textureHeightToWidth, rotateVisualHalfTurn, authoredPostTransform.Value);
     }
 
     internal static Entity InstantiateConfiguredBuilding(ref EntityCommandBuffer ecb, int2 position,
         DirectionEnum direction, PlacementStamp stamp, in BuildingConfigElement config, Entity prefabEntity,
-        bool hasAuthoredPostTransform, float textureHeightToWidth)
+        bool hasAuthoredPostTransform, float textureHeightToWidth, bool rotateVisualHalfTurn = false,
+        float4x4 authoredPostTransform = default)
     {
         float3 spawnPosition = new float3(position.x, position.y, 0f);
 
@@ -157,7 +162,8 @@ public static class BuildingLifecycleUtility
         ecb.AddComponent(newBuilding, stamp);
         RecordVisualTransform(ref ecb, newBuilding, LocalTransform.FromPosition(spawnPosition), config.Footprint,
             direction, textureHeightToWidth, fitFootprint: !hasAuthoredPostTransform,
-            overlapPerSide: BuildingFootprintUtility.GetVisualOverlapPerSide(config));
+            overlapPerSide: BuildingFootprintUtility.GetVisualOverlapPerSide(config),
+            rotateVisualHalfTurn: rotateVisualHalfTurn, authoredPostTransform: authoredPostTransform);
 
         AttachConfiguredFeatures(ref ecb, newBuilding, config, direction);
 
@@ -166,19 +172,28 @@ public static class BuildingLifecycleUtility
 
     // 생성과 승인된 벨트 방향 변경은 격자 원점을 그대로 두고 같은 표시 변환을 기록한다.
     internal static void RecordVisualTransform(ref EntityCommandBuffer ecb, Entity building, LocalTransform transform,
-        int2 footprint, DirectionEnum direction, float textureHeightToWidth, bool fitFootprint, float overlapPerSide = 0f)
+        int2 footprint, DirectionEnum direction, float textureHeightToWidth, bool fitFootprint, float overlapPerSide = 0f,
+        bool rotateVisualHalfTurn = false, float4x4 authoredPostTransform = default)
     {
         transform.Rotation = direction.ToWorldRotation();
         ecb.SetComponent(building, transform);
         bool nonSquareTexture = textureHeightToWidth > 0f && textureHeightToWidth != 1f;
-        if (fitFootprint && (overlapPerSide > 0f || math.any(footprint > 1) || nonSquareTexture))
+        bool needsFit = fitFootprint && (overlapPerSide > 0f || math.any(footprint > 1) || nonSquareTexture);
+        if (!needsFit && !rotateVisualHalfTurn)
         {
-            ecb.AddComponent(building, new PostTransformMatrix
-            {
-                Value = BuildingFootprintUtility.GetVisualPostTransform(footprint, direction, textureHeightToWidth,
-                    overlapPerSide)
-            });
+            return;
         }
+
+        float4x4 postTransform = fitFootprint ? float4x4.identity : authoredPostTransform;
+        if (needsFit)
+        {
+            postTransform = BuildingFootprintUtility.GetVisualPostTransform(footprint, direction, textureHeightToWidth, overlapPerSide);
+        }
+        if (rotateVisualHalfTurn)
+        {
+            postTransform = BuildingFootprintUtility.RotateVisualHalfTurn(postTransform);
+        }
+        ecb.AddComponent(building, new PostTransformMatrix { Value = postTransform });
     }
 
     private static Entity RejectMissingDefinition(ref EntityCommandBuffer ecb, int buildingId, FixedString32Bytes definitionName)
@@ -198,9 +213,9 @@ public static class BuildingLifecycleUtility
         if (config.Fluid.Role != FluidBuildingRole.None)
         {
             ecb.AddComponent(building, new FluidBuilding { Config = config.Fluid });
-            if (config.Fluid.Role == FluidBuildingRole.Pipe)
+            if (config.Fluid.Role == FluidBuildingRole.Pipe && config.Underground.Kind == UndergroundTransportKind.None)
             {
-                ecb.AddComponent<FluidPipeConnections>(building);
+                ecb.AddComponent<FluidPipeState>(building);
             }
             if (config.Fluid.Role == FluidBuildingRole.Pump)
             {

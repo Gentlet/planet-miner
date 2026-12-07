@@ -40,11 +40,11 @@ public struct FluidBuilding : IComponentData
     public BuildingFluidConfig Config;
 }
 
-/// <summary>공사에서 완공으로 전달하는 파이프 면 설정. 저장 복원이 함께 게시하고 EndBuilding이 이웃의 실제 연결을 계산한다.</summary>
-public struct FluidPipeConnections : IComponentData
+/// <summary>지상 파이프의 첫 연결 목표와 실제 접속 면. 완공/복원에서 초기화하고 EndBuilding에서 갱신한다.</summary>
+public struct FluidPipeState : IComponentData
 {
-    public bool UseManualFaces;
-    public byte OpenFaces;
+    public int PendingFluidId;
+    public byte ConnectedFaces;
 }
 
 /// <summary>취수 생산 진행도. WaterIntakeProductionApplySystem이 이송 뒤 갱신하며 저장/복원으로 보존한다.</summary>

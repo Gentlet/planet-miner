@@ -173,33 +173,34 @@ internal struct BuildingCornerBakingEntry : IBufferElementData
 }
 
 [BakingType]
-internal struct BuildingCornerBaseRender : ISharedComponentData, IRefCounted
+internal struct BuildingBaseRender : ISharedComponentData, IRefCounted
 {
     public RenderMeshArray Meshes;
     public MaterialMeshInfo Selection;
 
-    // 코너 배열을 설치한 동안에도 기본 배열의 Entities Graphics 호스트를 유지한다.
+    // 모양별 배열을 설치한 동안에도 기본 배열의 Entities Graphics 호스트를 유지한다.
     public void Retain() => Meshes.Retain();
     public void Release() => Meshes.Release();
 }
 
 [WorldSystemFilter(WorldSystemFilterFlags.BakingSystem)]
 [UpdateInGroup(typeof(PreBakingSystemGroup))]
-internal partial class BuildingCornerVisualBakingCleanupSystem : SystemBase
+internal partial class BuildingVisualBakingCleanupSystem : SystemBase
 {
     protected override void OnUpdate()
     {
-        var previousVariants = SystemAPI.QueryBuilder().WithAll<BuildingCornerBaseRender>()
+        var previousVariants = SystemAPI.QueryBuilder().WithAll<BuildingBaseRender>()
             .WithOptions(EntityQueryOptions.IncludePrefab | EntityQueryOptions.IncludeDisabledEntities).Build();
         using var prefabs = previousVariants.ToEntityArray(Allocator.Temp);
         foreach (Entity prefab in prefabs)
         {
             // 증분 베이킹에서 기본 렌더러가 재실행되지 않아도 원래 배열과 인덱스가 서로 맞아야 한다.
-            var original = EntityManager.GetSharedComponent<BuildingCornerBaseRender>(prefab);
+            var original = EntityManager.GetSharedComponent<BuildingBaseRender>(prefab);
             EntityManager.SetSharedComponent(prefab, original.Meshes);
             EntityManager.SetComponentData(prefab, original.Selection);
             EntityManager.RemoveComponent<BuildingCornerRenderVariants>(prefab);
-            EntityManager.RemoveComponent<BuildingCornerBaseRender>(prefab);
+            EntityManager.RemoveComponent<FluidPipeRenderVariants>(prefab);
+            EntityManager.RemoveComponent<BuildingBaseRender>(prefab);
         }
     }
 }
@@ -242,7 +243,7 @@ internal partial class BuildingCornerVisualBakingSystem : SystemBase
             ClockwiseCorner = MaterialMeshInfo.FromRenderMeshArrayIndices(1, 1)
         };
         // 기본 메시 베이킹 뒤에 전용 렌더 배열과 그 배열을 가리키는 인덱스를 함께 게시한다.
-        EntityManager.AddSharedComponent(prefab, new BuildingCornerBaseRender
+        EntityManager.AddSharedComponent(prefab, new BuildingBaseRender
         {
             Meshes = EntityManager.GetSharedComponent<RenderMeshArray>(prefab),
             Selection = EntityManager.GetComponentData<MaterialMeshInfo>(prefab)
