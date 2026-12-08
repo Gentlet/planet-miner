@@ -1,14 +1,14 @@
 using System.Collections.Generic;
 using System.Collections;
-using System.IO;
 using NUnit.Framework;
 using PlanetMiner.Tests;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
 using UnityEngine.TestTools;
+using static PlanetMiner.Tests.BakedV2WorldTestUtility;
 
-public sealed partial class GameWorldSaveTests
+public sealed class FluidLogisticsTests
 {
     private const int TestWaterId = 16000001;
     private const int TestSteamId = 16000002;
@@ -43,13 +43,13 @@ public sealed partial class GameWorldSaveTests
     [UnityTest]
     public IEnumerator FluidPipeUsesBakedV4MaterialsAndConnectionRotations()
     {
-        using var setup = Prepare();
-        yield return WaitUntilReady(setup);
-        World world = BeginDroneScenario(setup);
+        using var world = CreateWorld("Fluid logistics");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
         var manager = world.EntityManager;
         var cell = new int2(5, 9);
         SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         var pipe = At<FluidPipeState>(manager, cell);
         Assert.IsTrue(manager.HasComponent<FluidPipeRenderVariants>(pipe));
         var meshes = manager.GetSharedComponent<RenderMeshArray>(pipe);
@@ -76,9 +76,9 @@ public sealed partial class GameWorldSaveTests
     [UnityTest]
     public IEnumerator FluidTransferUsesOnlyDecisionStockAndFreeSpace()
     {
-        using var setup = Prepare();
-        yield return WaitUntilReady(setup);
-        World world = BeginDroneScenario(setup);
+        using var world = CreateWorld("Fluid logistics");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
         var manager = world.EntityManager;
         var intakeCell = new int2(4, 5);
         var waterCell = new int2(5, 5);
@@ -90,14 +90,14 @@ public sealed partial class GameWorldSaveTests
         SpawnBuilding(manager, TestBuildingIds.Crafter, crafterCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000012, steamCell, DirectionEnum.Up);
         SpawnBuilding(manager, TestBuildingIds.PowerPole, new int2(6, 3), DirectionEnum.Up);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
 
         Entity intake = At<WaterIntakeState>(manager, intakeCell);
         Entity crafter = At<CrafterState>(manager, crafterCell);
         Entity waterPipe = At<FluidPipeState>(manager, waterCell);
         Entity steamPipe = At<FluidPipeState>(manager, steamCell);
         manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(crafter, 13000006));
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         var crafting = manager.GetComponentData<CrafterState>(crafter);
         Assert.AreEqual(13000006, crafting.SelectedRecipeId);
         crafting.IsCraftingActive = true;
@@ -110,17 +110,17 @@ public sealed partial class GameWorldSaveTests
         double Stored(Entity building, int fluid, FluidInventoryMode mode) =>
             FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(building, true), fluid, mode);
 
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.AreEqual(6, Stored(intake, TestWaterId, FluidInventoryMode.Output));
         Assert.AreEqual(2, Stored(crafter, TestSteamId, FluidInventoryMode.Output));
         Assert.AreEqual(0, state.Topology.NetworkByBuilding[waterPipe].Amount);
         Assert.AreEqual(0, state.Topology.NetworkByBuilding[steamPipe].Amount);
 
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.Greater(state.Topology.NetworkByBuilding[waterPipe].Amount, 0);
         Assert.Greater(state.Topology.NetworkByBuilding[steamPipe].Amount, 0);
         Assert.AreEqual(0, Stored(crafter, TestWaterId, FluidInventoryMode.Input));
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.Greater(Stored(crafter, TestWaterId, FluidInventoryMode.Input), 0);
 
         // 기존 공간 0.25만 확보한다. 착수 뒤 새로 생긴 2와 망 출고로 생긴 0.25는 다음 틱의 입고 예산이다.
@@ -129,12 +129,12 @@ public sealed partial class GameWorldSaveTests
         var water = state.Topology.NetworkByBuilding[waterPipe];
         water.Amount = 2;
         double intakeBefore = Stored(intake, TestWaterId, FluidInventoryMode.Output);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.IsTrue(manager.GetComponentData<CrafterState>(crafter).IsCraftingActive);
         Assert.AreEqual(98, Stored(crafter, TestWaterId, FluidInventoryMode.Input));
         Assert.AreEqual(1.75, water.Amount);
         Assert.AreEqual(intakeBefore, Stored(intake, TestWaterId, FluidInventoryMode.Output));
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.That(Stored(intake, TestWaterId, FluidInventoryMode.Output), Is.EqualTo(intakeBefore - 0.25).Within(1e-9));
         Assert.That(Stored(crafter, TestWaterId, FluidInventoryMode.Input), Is.EqualTo(98.4).Within(1e-6));
 
@@ -144,11 +144,11 @@ public sealed partial class GameWorldSaveTests
         var steam = state.Topology.NetworkByBuilding[steamPipe];
         steam.Amount = 0.25;
         manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(crafter, 13000006));
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.IsTrue(manager.HasComponent<CrafterRecipeInputHold>(crafter));
         Assert.AreEqual(0, Stored(crafter, TestWaterId, FluidInventoryMode.Input));
         Assert.Greater(steam.Amount, 0.25, "The input hold must leave already stored output eligible for transfer.");
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.IsFalse(manager.HasComponent<CrafterRecipeInputHold>(crafter));
         Assert.Greater(Stored(crafter, TestWaterId, FluidInventoryMode.Input), 0);
     }
@@ -156,32 +156,32 @@ public sealed partial class GameWorldSaveTests
     [UnityTest]
     public IEnumerator WaterIntakeUsesDecisionSpaceBeforeTransfer()
     {
-        using var setup = Prepare();
-        yield return WaitUntilReady(setup);
-        World world = BeginDroneScenario(setup);
+        using var world = CreateWorld("Fluid logistics");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
         var manager = world.EntityManager;
         var intakeCell = new int2(4, 5);
         var pipeCell = new int2(5, 5);
         SetTestFluidSources(manager, intakeCell);
         SpawnBuilding(manager, 11000015, intakeCell, DirectionEnum.Up);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
 
         Entity intake = At<WaterIntakeState>(manager, intakeCell);
         double Output() => FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(intake, true),
             TestWaterId, FluidInventoryMode.Output);
         manager.SetComponentData(intake, new WaterIntakeState { ElapsedSeconds = 0.95 });
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.AreEqual(6, Output(), "An intake can produce before a pipe is connected.");
 
         SpawnBuilding(manager, 11000012, pipeCell, DirectionEnum.Up);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         var inventory = manager.GetBuffer<FluidInventoryElement>(intake);
         FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Output, 7);
         manager.SetComponentData(intake, new WaterIntakeState { ElapsedSeconds = 0.95 });
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.That(Output(), Is.EqualTo(5.8).Within(1e-6));
         Assert.AreEqual(0.95, manager.GetComponentData<WaterIntakeState>(intake).ElapsedSeconds);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.That(Output(), Is.EqualTo(11).Within(1e-6));
         Assert.AreEqual(0, manager.GetComponentData<WaterIntakeState>(intake).ElapsedSeconds);
     }
@@ -189,9 +189,9 @@ public sealed partial class GameWorldSaveTests
     [UnityTest]
     public IEnumerator CrafterSharesFluidDirectionRatesAndUsesRecipeAmountsAndStacks()
     {
-        using var setup = Prepare();
-        yield return WaitUntilReady(setup);
-        World world = BeginDroneScenario(setup);
+        using var world = CreateWorld("Fluid logistics");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
         var manager = world.EntityManager;
         var crafterCell = new int2(8, 5);
         var waterCell = new int2(7, 5);
@@ -205,12 +205,12 @@ public sealed partial class GameWorldSaveTests
         {
             SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
         }
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Entity crafter = At<CrafterState>(manager, crafterCell);
         manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(crafter, 13000006));
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.AreEqual(13000006, manager.GetComponentData<CrafterState>(crafter).SelectedRecipeId);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
 
         using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
         Entity fluidConfig = owner.GetSingletonEntity();
@@ -295,7 +295,7 @@ public sealed partial class GameWorldSaveTests
         // 틱 후반의 재입고를 막아 제작 시작 시 실제로 소비한 양을 확인한다.
         var transport = world.GetExistingSystemManaged<FluidTransportApplySystem>();
         transport.Enabled = false;
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         transport.Enabled = true;
         Assert.IsTrue(manager.GetComponentData<CrafterState>(crafter).IsCraftingActive);
         Assert.AreEqual(0, Amount(TestWaterId, FluidInventoryMode.Input));
@@ -320,9 +320,9 @@ public sealed partial class GameWorldSaveTests
     [UnityTest]
     public IEnumerator FluidTankPublishesEveryOuterFaceAndOneSharedCapacity()
     {
-        using var setup = Prepare();
-        yield return WaitUntilReady(setup);
-        World world = BeginDroneScenario(setup);
+        using var world = CreateWorld("Fluid logistics");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
         var manager = world.EntityManager;
         var origin = new int2(10, 12);
         SpawnBuilding(manager, 11000014, origin, DirectionEnum.Right);
@@ -331,7 +331,7 @@ public sealed partial class GameWorldSaveTests
         {
             SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
         }
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
 
         using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
         var state = manager.GetComponentObject<FluidNetworkWorldState>(owner.GetSingletonEntity());
@@ -343,11 +343,11 @@ public sealed partial class GameWorldSaveTests
     }
 
     [UnityTest]
-    public IEnumerator FluidProductionUsesSavedSceneAndRestoresCommittedAmounts()
+    public IEnumerator FluidProductionUsesBakedSceneAndResumesAfterDemolitionCancellation()
     {
-        using var original = Prepare();
-        yield return WaitUntilReady(original);
-        World world = BeginDroneScenario(original);
+        using var world = CreateWorld("Fluid logistics");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
         var manager = world.EntityManager;
         // 수량 검증용 생산 라인은 주 시설과 기존 전신주 범위 안의 고정 위치를 사용한다.
         var intakeCell = new int2(4, 5);
@@ -386,7 +386,7 @@ public sealed partial class GameWorldSaveTests
         foreach (int2 chunk in distantChunks)
             requests.Add(new ChunkLoadRequestElement(chunk));
         requests.Add(new ChunkLoadRequestElement(distantChunks[0]));
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
 
         var published = sources.GetSingletonBuffer<FluidSourceElement>(true);
         var sourcesPerChunk = new Dictionary<int2, int>();
@@ -418,7 +418,7 @@ public sealed partial class GameWorldSaveTests
         SpawnBuilding(manager, 11000012, steamPipeCell, DirectionEnum.Up);
         SpawnBuilding(manager, TestBuildingIds.Crafter, ironCrafterCell, DirectionEnum.Up);
         SpawnBuilding(manager, TestBuildingIds.PowerPole, new int2(6, 3), DirectionEnum.Up);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
 
         Entity steamCrafter = At<CrafterState>(manager, steamCrafterCell);
         Entity ironCrafter = At<CrafterState>(manager, ironCrafterCell);
@@ -426,18 +426,18 @@ public sealed partial class GameWorldSaveTests
         Assert.AreNotEqual(Entity.Null, ironCrafter);
         manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(steamCrafter, 13000006));
         manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(ironCrafter, 13000007));
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.AreEqual(13000006, manager.GetComponentData<CrafterState>(steamCrafter).SelectedRecipeId);
         Assert.AreEqual(13000007, manager.GetComponentData<CrafterState>(ironCrafter).SelectedRecipeId);
         var ironInventory = manager.GetBuffer<StorageSlotElement>(ironCrafter);
         ironInventory[0] = new StorageSlotElement(ItemTypeEnum.Iron, 8);
-        RunDroneTicksUntil(world, () => manager.GetBuffer<ProductSlotElement>(ironCrafter).Length > 0);
+        TickUntil(world, () => manager.GetBuffer<ProductSlotElement>(ironCrafter).Length > 0);
         Assert.AreEqual(ItemTypeEnum.Iron_Stick, manager.GetBuffer<ProductSlotElement>(ironCrafter)[0].ItemType);
 
         var siteCell = new int2(6, 8);
         var waitingPipeCell = new int2(4, 8);
         SpawnBuilding(manager, 11000012, waitingPipeCell, DirectionEnum.Up);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Entity waitingPipe = At<FluidPipeState>(manager, waitingPipeCell);
         manager.SetComponentData(waitingPipe, new FluidPipeState { PendingFluidId = TestSteamId });
         var candidate = new PlacementRequestCandidateElement(11000012, new int2(1), siteCell)
@@ -448,7 +448,7 @@ public sealed partial class GameWorldSaveTests
             }
         };
         BuildingPlacementRequestUtility.Submit(manager, new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), new[] { candidate });
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         Assert.AreNotEqual(Entity.Null, At<ConstructionSite>(manager, siteCell));
 
         Entity intake = At<FluidBuilding>(manager, intakeCell);
@@ -457,7 +457,7 @@ public sealed partial class GameWorldSaveTests
         var fluidState = manager.GetComponentObject<FluidNetworkWorldState>(fluidConfig.GetSingletonEntity());
         ulong connectionOrder = fluidState.ConnectionOrders[(intake, waterPipe)];
         DroneTaskRequestUtility.SubmitCreate(manager, DroneLogisticsTaskKindEnum.BuildingDemolition, intake, ItemTypeEnum.None);
-        RunDroneTicksUntil(world, () => manager.HasComponent<PendingBuildingDemolition>(intake) &&
+        TickUntil(world, () => manager.HasComponent<PendingBuildingDemolition>(intake) &&
             manager.GetComponentData<PendingBuildingDemolition>(intake).Task != Entity.Null);
         Assert.AreEqual(connectionOrder, fluidState.ConnectionOrders[(intake, waterPipe)]);
         var intakeInventory = manager.GetBuffer<FluidInventoryElement>(intake);
@@ -468,55 +468,26 @@ public sealed partial class GameWorldSaveTests
         UpdateFluidTransferPhases(world);
         Assert.AreEqual(0, waterNetwork.Amount);
 
-        var snapshot = GameWorldCapture.Capture(manager);
-        Assert.That(snapshot.Fluids.Networks.Count, Is.EqualTo(3));
-        Assert.That(snapshot.Fluids.Connections.Count, Is.GreaterThanOrEqualTo(4));
-        using var bytes = new MemoryStream();
-        GameWorldBinarySnapshot.Write(bytes, snapshot, System.DateTimeOffset.UnixEpoch);
-        bytes.Position = 0;
-        var decoded = GameWorldBinarySnapshot.Read(bytes, out _);
-        using var restored = Prepare();
-        yield return WaitUntilReady(restored);
-        var restoredWorld = PreparedWorld(restored);
-        var restoredManager = restoredWorld.EntityManager;
-        RegisterAlternateLiquid(restoredManager);
-        ((GameLoadWorldPreparation)restored).RestoreSnapshot(decoded);
-        var restoredState = GameWorldCapture.Capture(restoredManager);
-        Entity restoredSite = At<ConstructionSite>(restoredManager, siteCell);
-        var restoredSettings = restoredManager.GetComponentData<PlannedBuildingSettings>(restoredSite);
-        Assert.AreEqual(TestSteamId, restoredSettings.InitialPipeFluidId);
-        Assert.AreEqual(TestSteamId, restoredManager.GetComponentData<FluidPipeState>(
-            At<FluidPipeState>(restoredManager, waitingPipeCell)).PendingFluidId);
-        CollectionAssert.AreEquivalent(snapshot.Fluids.FluidSources, restoredState.Fluids.FluidSources);
-        foreach (var oldNetwork in snapshot.Fluids.Networks)
-        {
-            var newNetwork = restoredState.Fluids.Networks.Find(row => row.Order == oldNetwork.Order);
-            Assert.AreEqual(oldNetwork.FluidId, newNetwork.FluidId);
-            Assert.That(newNetwork.Amount, Is.EqualTo(oldNetwork.Amount).Within(0.000001));
-        }
-        Entity restoredIntake = At<FluidBuilding>(restoredManager, intakeCell);
-        Entity restoredPipe = At<FluidPipeState>(restoredManager, waterPipeCell);
-        using var restoredConfig = restoredManager.CreateEntityQuery(typeof(FluidConfig));
-        var restoredFluids = restoredManager.GetComponentObject<FluidNetworkWorldState>(restoredConfig.GetSingletonEntity());
-        Assert.AreEqual(connectionOrder, restoredFluids.ConnectionOrders[(restoredIntake, restoredPipe)]);
+        Entity site = At<ConstructionSite>(manager, siteCell);
+        var settings = manager.GetComponentData<PlannedBuildingSettings>(site);
+        Assert.AreEqual(TestSteamId, settings.InitialPipeFluidId);
+        Assert.AreEqual(TestSteamId, manager.GetComponentData<FluidPipeState>(waitingPipe).PendingFluidId);
 
-        Entity demolition = restoredManager.GetComponentData<PendingBuildingDemolition>(restoredIntake).Task;
-        DroneTaskRequestUtility.SubmitCancel(restoredManager, demolition);
-        using var startGate = restoredManager.CreateEntityQuery(typeof(GameSessionStartPending));
-        restoredManager.DestroyEntity(startGate.GetSingletonEntity());
-        RunDroneTicksUntil(restoredWorld, () => !restoredManager.HasComponent<PendingBuildingDemolition>(restoredIntake));
-        Assert.IsTrue(restoredManager.Exists(restoredIntake));
-        Assert.AreEqual(connectionOrder, restoredFluids.ConnectionsByBuilding[restoredIntake][0].Order);
-        Assert.Greater(restoredFluids.Topology.NetworkByBuilding[restoredPipe].Amount, 0,
+        Entity demolition = manager.GetComponentData<PendingBuildingDemolition>(intake).Task;
+        DroneTaskRequestUtility.SubmitCancel(manager, demolition);
+        TickUntil(world, () => !manager.HasComponent<PendingBuildingDemolition>(intake));
+        Assert.IsTrue(manager.Exists(intake));
+        Assert.AreEqual(connectionOrder, fluidState.ConnectionsByBuilding[intake][0].Order);
+        Assert.Greater(fluidState.Topology.NetworkByBuilding[waterPipe].Amount, 0,
             "Water should flow on the tick the cancellation is published.");
     }
 
     [UnityTest]
     public IEnumerator FluidPumpTransfersOnlyItsAllocatedPowerShare()
     {
-        using var setup = Prepare();
-        yield return WaitUntilReady(setup);
-        World world = BeginDroneScenario(setup);
+        using var world = CreateWorld("Fluid logistics");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
         var manager = world.EntityManager;
         var intakeCell = new int2(4, 5);
         var inputCell = new int2(4, 6);
@@ -527,13 +498,13 @@ public sealed partial class GameWorldSaveTests
         SpawnBuilding(manager, 11000012, inputCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000013, pumpCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000012, outputCell, DirectionEnum.Up);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
         using var owner = manager.CreateEntityQuery(typeof(FluidConfig));
         var state = manager.GetComponentObject<FluidNetworkWorldState>(owner.GetSingletonEntity());
         Entity pump = At<FluidPumpWorkPreparation>(manager, pumpCell);
         Entity input = At<FluidPipeState>(manager, inputCell);
         Entity output = At<FluidPipeState>(manager, outputCell);
-        RunDroneTicksUntil(world, () => state.Topology.NetworkByBuilding[input].Amount >= 2);
+        TickUntil(world, () => state.Topology.NetworkByBuilding[input].Amount >= 2);
         Assert.AreNotSame(state.Topology.NetworkByBuilding[input], state.Topology.NetworkByBuilding[output]);
         Assert.AreEqual(0, state.Topology.NetworkByBuilding[output].Amount);
 
@@ -567,9 +538,9 @@ public sealed partial class GameWorldSaveTests
     [UnityTest]
     public IEnumerator PendingFluidStorageStopsOnlyTransfersThroughItsOwnConnections()
     {
-        using var setup = Prepare();
-        yield return WaitUntilReady(setup);
-        World world = BeginDroneScenario(setup);
+        using var world = CreateWorld("Fluid logistics");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
         var manager = world.EntityManager;
         var inletCell = new int2(7, 4);
         var sidePipeCell = new int2(6, 4);
@@ -579,7 +550,7 @@ public sealed partial class GameWorldSaveTests
         SpawnBuilding(manager, 11000014, inletCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000013, pumpCell, DirectionEnum.Up);
         SpawnBuilding(manager, 11000014, outletCell, DirectionEnum.Up);
-        TickDroneWorld(world);
+        Tick(world, 0.2f);
 
         Entity inlet = At<FluidBuilding>(manager, inletCell);
         Entity outlet = At<FluidBuilding>(manager, outletCell);

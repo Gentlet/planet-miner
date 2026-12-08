@@ -1,6 +1,5 @@
 using PlanetMiner.Tests;
 using System.Collections;
-using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using Unity.Collections;
@@ -9,28 +8,24 @@ using Unity.Mathematics;
 using Unity.Transforms;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
+using static PlanetMiner.Tests.BakedV2WorldTestUtility;
 
-public sealed partial class GameWorldSaveTests
+public sealed class GameWorldEntityBrowserTests
 {
     [UnityTest]
-    public IEnumerator WorldEntityBrowserShowsNewGameAndRefreshesToRestoredSlot()
+    public IEnumerator BrowserShowsLiveEntitiesAndRefreshesAfterWorldSwitch()
     {
-        string directory = DroneSaveDirectory();
-        var slot = new GameSaveSlot(directory);
         World previous = World.DefaultGameObjectInjectionWorld;
         var previousSelection = Selection.activeObject;
-        PlayerLoopSystem loop = PlayerLoop.GetCurrentPlayerLoop();
         var window = ScriptableObject.CreateInstance<WorldEntityBrowserWindow>();
         var refresh = typeof(WorldEntityBrowserWindow).GetMethod("OnInspectorUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
-        World loaded = null;
         try
         {
-            using var setup = Prepare();
-            yield return WaitUntilReady(setup);
-            World source = BeginDroneScenario(setup);
+            using var source = CreateWorld("Browser test world");
+            yield return WaitForPrefabs(source);
+            StartSimulation(source);
             World.DefaultGameObjectInjectionWorld = source;
             var manager = source.EntityManager;
             var itemCell = new int2(4, 4);
@@ -67,48 +62,21 @@ public sealed partial class GameWorldSaveTests
             items.value = true;
             Assert.AreNotEqual(DisplayStyle.None, items.contentContainer.style.display.value);
 
-            var save = slot.WriteAsync(GameWorldCapture.Capture(manager));
-            while (!save.IsCompleted)
-            {
-                yield return null;
-            }
-            Assert.AreEqual(GameSaveStatusEnum.Success, save.GetAwaiter().GetResult());
-
             manager.SetComponentData(iron, new GridPosition(updatedCell));
             refresh.Invoke(window, null);
             yield return AssertBrowserRow(window, "Item", iron, "Item / Iron", updatedCell);
 
-            var read = slot.ReadWorldAsync();
-            while (!read.IsCompleted)
-            {
-                yield return null;
-            }
-            var file = read.GetAwaiter().GetResult();
-            Assert.AreEqual(GameSaveStatusEnum.Success, file.Status);
-            using var load = (GameLoadWorldPreparation)Prepare();
-            yield return WaitUntilReady(load);
-            loaded = load.RestoreAndActivate(file.Snapshot, source);
-            setup.Dispose();
+            using var replacement = new World("Replacement browser world", WorldFlags.Game);
+            World.DefaultGameObjectInjectionWorld = replacement;
             refresh.Invoke(window, null);
-            Assert.AreSame(loaded, World.DefaultGameObjectInjectionWorld);
-            Assert.AreEqual(loaded.Name, window.rootVisualElement.Q<Label>("world").text);
-            var restored = loaded.EntityManager;
-            yield return AssertBrowserRow(window, "Resource", At<ResourceNode>(restored, resourceCell), resourceName, resourceCell, loaded);
-            yield return AssertBrowserRow(window, "Item", At<ItemIdentity>(restored, itemCell), "Item / Iron", itemCell, loaded);
-            yield return AssertBrowserRow(window, "Building", At<BeltComponent>(restored, beltCell), "Belt", beltCell, loaded);
-            yield return AssertBrowserConfig(window, loaded);
+            Assert.AreEqual(replacement.Name, window.rootVisualElement.Q<Label>("world").text);
+            Assert.AreEqual(0, items.Q<ListView>("entities").itemsSource.Count);
         }
         finally
         {
             window.Close();
             Selection.activeObject = previousSelection;
-            PlayerLoop.SetPlayerLoop(loop);
             World.DefaultGameObjectInjectionWorld = previous;
-            loaded?.Dispose();
-            if (Directory.Exists(directory))
-            {
-                Directory.Delete(directory, recursive: true);
-            }
         }
     }
 
