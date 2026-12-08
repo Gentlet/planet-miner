@@ -58,20 +58,24 @@ public sealed partial class GameWorldSaveTests
         return GameWorldBinarySnapshot.Read(data, out _);
     }
 
-    // 고정 좌표를 사용하는 지하 벨트 시나리오가 수원 생성 위치에 의존하지 않게 한다.
-    private static void DisableFluidSourceGeneration(EntityManager manager)
+    // 지하 벨트와 파이프의 고정 설치 좌표를 수원 생성 설정과 분리한다.
+    private static World BeginUndergroundScenario(IDisposable preparation)
     {
-        using var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings), typeof(ResourceGenerationConfigElement));
-        var resources = generation.GetSingletonBuffer<ResourceGenerationConfigElement>();
-        for (int i = 0; i < resources.Length; i++)
+        var manager = PreparedWorld(preparation).EntityManager;
+        using (var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings), typeof(ResourceGenerationConfigElement)))
         {
-            var resource = resources[i];
-            if (resource.IsFluidSource)
+            var resources = generation.GetSingletonBuffer<ResourceGenerationConfigElement>();
+            for (int i = 0; i < resources.Length; i++)
             {
-                resource.Weight = 0f;
-                resources[i] = resource;
+                var resource = resources[i];
+                if (resource.IsFluidSource)
+                {
+                    resource.Weight = 0f;
+                    resources[i] = resource;
+                }
             }
         }
+        return BeginDroneScenario(preparation);
     }
 
     [UnityTest]
@@ -79,8 +83,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        DisableFluidSourceGeneration(PreparedWorld(original).EntityManager);
-        var world = BeginDroneScenario(original);
+        var world = BeginUndergroundScenario(original);
         var manager = world.EntityManager;
         int2 a = new(20,20), b = new(25,20), c = new(22,18), d = new(22,23);
         PlaceTunnel(manager, UndergroundBeltId, a, b);
@@ -119,7 +122,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var world = BeginDroneScenario(original);
+        var world = BeginUndergroundScenario(original);
         var manager = world.EntityManager;
         int2 a = new(20,20), b = new(25,20);
         PlaceTunnel(manager, UndergroundPipeId, a, b);
@@ -218,7 +221,7 @@ public sealed partial class GameWorldSaveTests
 
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        World world = BeginDroneScenario(original);
+        World world = BeginUndergroundScenario(original);
         var manager = world.EntityManager;
         ConfigureVisual(manager);
         PlaceTunnel(manager, UndergroundPipeId, entranceCell, exitCell);
@@ -242,7 +245,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var world = BeginDroneScenario(original);
+        var world = BeginUndergroundScenario(original);
         var manager = world.EntityManager;
         int2 a = new(20,20), b = new(25,20);
         PlaceTunnel(manager, UndergroundBeltId, a, b);
@@ -282,7 +285,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var source = BeginDroneScenario(original);
+        var source = BeginUndergroundScenario(original);
         var manager = source.EntityManager;
         int2 entranceCell = new(20, 20), exitCell = new(20, 24);
         PlaceTunnel(manager, UndergroundBeltId, entranceCell, exitCell);
@@ -330,7 +333,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var world = BeginDroneScenario(original);
+        var world = BeginUndergroundScenario(original);
         var manager = world.EntityManager;
         int2 a = new(20,20), b = new(24,20);
         PlaceTunnel(manager, UndergroundBeltId, a, b);
@@ -369,7 +372,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var world = BeginDroneScenario(original);
+        var world = BeginUndergroundScenario(original);
         var em = world.EntityManager;
         int2 a = new(6,0), b = new(10,0);
         PlaceTunnel(em, UndergroundBeltId, a, b);
@@ -396,7 +399,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var world = BeginDroneScenario(original);
+        var world = BeginUndergroundScenario(original);
         var em = world.EntityManager;
         void SetLargeCapacity(EntityManager manager)
         {
@@ -439,7 +442,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var world = BeginDroneScenario(original);
+        var world = BeginUndergroundScenario(original);
         var em = world.EntityManager;
         int2 a = new(57,20), b = new(62,20);
         PlaceTunnel(em, UndergroundPipeId, a, b);
@@ -496,7 +499,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var source = BeginDroneScenario(original);
+        var source = BeginUndergroundScenario(original);
         var manager = source.EntityManager;
         int2 a = new(6,0), b = new(10,0);
         PlaceTunnel(manager, UndergroundBeltId, a, b);
@@ -550,7 +553,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var source = BeginDroneScenario(original);
+        var source = BeginUndergroundScenario(original);
         var manager = source.EntityManager;
         int2 a = new(20,20), b = new(25,20);
         PlaceTunnel(manager, UndergroundPipeId, a, b);
@@ -618,7 +621,7 @@ public sealed partial class GameWorldSaveTests
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
-        var world = BeginDroneScenario(original);
+        var world = BeginUndergroundScenario(original);
         var em = world.EntityManager;
         int2 a = new(6, 0), b = new(10, 0), c = new(11, 0);
         PlaceTunnel(em, UndergroundBeltId, a, b);
@@ -713,8 +716,7 @@ public sealed partial class GameWorldSaveTests
         {
             using var original = Prepare();
             yield return WaitUntilReady(original);
-            DisableFluidSourceGeneration(PreparedWorld(original).EntityManager);
-            var world = BeginDroneScenario(original);
+            var world = BeginUndergroundScenario(original);
             var em = world.EntityManager;
             int2 inletA = new(4,20), left = new(8,20), middle = new(9,20), right = new(10,20), inletB = new(15,20);
             PlaceTunnel(em, UndergroundBeltId, inletA, left);

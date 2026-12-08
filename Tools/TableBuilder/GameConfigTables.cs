@@ -6,7 +6,7 @@ using System.Xml.Linq;
 internal static partial class Program
 {
     private const int MaxInitialChunkSize = 3;
-    private const int MaxResourcePatchRadius = 2;
+    private const int MaxResourcePatchRadius = 5;
     private const int ChunkSize = 16;
 
     private static Dictionary<string, object> ReadGameConfigs(

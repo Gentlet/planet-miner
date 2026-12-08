@@ -1,5 +1,7 @@
-using Unity.Entities;
 using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>공개된 유체원 위치와 충돌로 차단된 배관 면을 표시한다.</summary>
@@ -8,7 +10,7 @@ using UnityEngine;
 public sealed class WorldFluidOverlayView : PeriodicWorldView
 {
     private static readonly Color SourceFallback = new(0.12f, 0.53f, 0.83f, 0.85f);
-    private static readonly Rect SourceTileUv = ResourceTileAtlasLayout.GetTileUv(0, 0);
+    private static readonly Rect SourceSurfaceUv = ResourceTileAtlasLayout.GetTileUv(0, 0);
     private const float SourceRadius = 0.44f;
     private static readonly Color BlockedFace = new(1f, 0.34f, 0.23f, 0.95f);
     private readonly Plane[] _viewFrustum = new Plane[6];
@@ -69,7 +71,8 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
         }
         DisposeSourceMeshes();
         var manager = world.EntityManager;
-        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ResourceGenerationConfigElement>());
+        using var query = manager.CreateEntityQuery(
+            ComponentType.ReadOnly<ResourceGenerationSettings>(), ComponentType.ReadOnly<ResourceGenerationConfigElement>());
         if (query.TryGetSingletonBuffer<ResourceGenerationConfigElement>(out var resources, true))
         {
             foreach (var resource in resources)
@@ -103,6 +106,13 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
             return;
         }
 
+        // 시야 밖의 이웃도 연결에 포함하도록 전체 공개 버퍼를 먼저 읽는다.
+        using var sourceFluids = new NativeParallelHashMap<int2, int>(sources.Length, Allocator.Temp);
+        foreach (var source in sources)
+        {
+            sourceFluids.TryAdd(source.Cell, source.FluidId);
+        }
+        var sourceCells = new FluidTileCells(sourceFluids.AsReadOnly());
         GeometryUtility.CalculateFrustumPlanes(_camera, _viewFrustum);
         _fallbackSourceMesh.Begin();
         foreach (var mesh in _sourceMeshes.Values)
@@ -120,11 +130,19 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
             Vector2 center = (min + max) * 0.5f;
             if (_sourceMeshes.TryGetValue(source.FluidId, out var mesh))
             {
-                mesh.FillDisc(center, SourceRadius, Color.white, SourceTileUv);
+                var neighbors = ResourceTileSelector.ReadNeighbors(cell, source.FluidId, sourceCells);
+                if ((neighbors & ResourceTileNeighbors.Sides) == 0)
+                {
+                    mesh.FillDisc(center, SourceRadius, Color.white, SourceSurfaceUv);
+                }
+                else
+                {
+                    mesh.FillWaterCell(cell, min, max, neighbors, SourceSurfaceUv);
+                }
             }
             else
             {
-                _fallbackSourceMesh.FillDisc(center, SourceRadius, SourceFallback, SourceTileUv);
+                _fallbackSourceMesh.FillDisc(center, SourceRadius, SourceFallback, new Rect(0, 0, 1, 1));
             }
         }
         _fallbackSourceMesh.Publish();
@@ -170,5 +188,15 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
             Vector2 span = new(step.y * 0.4f, step.x * 0.4f);
             _mesh.Line(center - span, center + span, BlockedFace, thickness: 0.12f);
         }
+    }
+
+    private readonly struct FluidTileCells : IResourceTileCells
+    {
+        private readonly NativeParallelHashMap<int2, int>.ReadOnly _cells;
+
+        public FluidTileCells(NativeParallelHashMap<int2, int>.ReadOnly cells) => _cells = cells;
+
+        public bool Contains(int2 cell, int resourceId) =>
+            _cells.TryGetValue(cell, out int fluidId) && fluidId == resourceId;
     }
 }

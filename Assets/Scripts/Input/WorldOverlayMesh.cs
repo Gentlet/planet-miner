@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>월드 오버레이의 면과 선을 한 메시로 그리며 자신이 생성한 렌더 리소스를 회수한다.</summary>
-internal sealed class WorldOverlayMesh
+internal sealed partial class WorldOverlayMesh
 {
     private const float Depth = -0.16f;
     private const int DiscSegments = 32;
@@ -62,7 +62,7 @@ internal sealed class WorldOverlayMesh
 
     public void Fill(Vector2 min, Vector2 max, Color color)
     {
-        Quad(min, new Vector2(max.x, min.y), max, new Vector2(min.x, max.y), color);
+        Quad(min, new Vector2(max.x, min.y), max, new Vector2(min.x, max.y), color, new Rect(0, 0, 1, 1));
     }
 
     public void FillDisc(Vector2 center, float radius, Color32 color, Rect uv)
@@ -115,17 +115,17 @@ internal sealed class WorldOverlayMesh
         {
             Vector2 first = start + offset * (i / (float)segments);
             Vector2 last = start + offset * ((i + (dashed ? 0.6f : 1f)) / segments);
-            Quad(first - normal, last - normal, last + normal, first + normal, color);
+            Quad(first - normal, last - normal, last + normal, first + normal, color, new Rect(0, 0, 1, 1));
         }
     }
 
-    private void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color)
+    private void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color, Rect uv)
     {
         int first = _vertices.Count;
-        AddVertex(a, color, Vector2.zero);
-        AddVertex(b, color, Vector2.right);
-        AddVertex(c, color, Vector2.one);
-        AddVertex(d, color, Vector2.up);
+        AddVertex(a, color, uv.min);
+        AddVertex(b, color, new Vector2(uv.xMax, uv.yMin));
+        AddVertex(c, color, uv.max);
+        AddVertex(d, color, new Vector2(uv.xMin, uv.yMax));
         AddTriangle(first, first + 2, first + 1);
         AddTriangle(first, first + 3, first + 2);
     }

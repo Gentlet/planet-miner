@@ -211,7 +211,7 @@ $cases = @(
     } },
     @{ Name = 'water patch radius out of range'; Table = 'WorldGenerationConfig'; Edit = {
         param($xml)
-        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('maxPatchRadius', '3')
+        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('maxPatchRadius', '6')
     } },
     @{ Name = 'resource row with two identities'; Table = 'WorldGenerationConfig'; Edit = {
         param($xml)

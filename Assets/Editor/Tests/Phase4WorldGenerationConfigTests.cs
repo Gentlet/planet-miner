@@ -48,7 +48,7 @@ public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
     [TestCase("weight", "-0.01")]
     [TestCase("weight", "\"invalid\"")]
     [TestCase("cellFillChance", "1.01")]
-    [TestCase("maxPatchRadius", "3")]
+    [TestCase("maxPatchRadius", "6")]
     [TestCase("atlasResourcePath", "\"Sprites/Resource/Atlases/MissingTestAtlas\"")]
     public void FluidResource_RejectsInvalidJson(string property, string invalidValue)
     {

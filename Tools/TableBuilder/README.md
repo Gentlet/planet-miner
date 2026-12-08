@@ -13,7 +13,7 @@
 
 자재 행은 `buildingId + itemId`로 연결한다. 시작 지급품, 레시피와 연구 재료는 `itemId`를 사용한다. 월드 자원 행은 `itemId` 또는 액체 `fluidId`를 참조한다. Unity는 같은 World의 `ItemRegistry`에 게시한 ID를 기존 품목 인덱스로 해석한다. 연구와 바이옴 ID는 Unity에서도 정수로 저장한다. 기존 번호는 행 순서나 표시 이름이 바뀌어도 유지한다.
 
-.NET 8 SDK가 설치된 환경에서 프로젝트 루트의 `.\Tools\TableBuilder\build-tables.bat`를 실행하면 설정 JSON 9개를 생성한다. `--check`를 붙이면 파일을 쓰지 않고 원본과 생성 JSON의 일치 여부를 확인한다. 아래 `dotnet` 명령은 `Tools/TableBuilder/`에서 실행한다.
+.NET 8 SDK가 설치된 환경에서 프로젝트 루트의 `.\Tools\TableBuilder\build-tables.bat`를 실행하면 설정 JSON 9개를 생성한다. `--check`를 붙이면 파일을 쓰지 않고 원본과 생성 JSON의 일치 여부를 확인한다. 실행이 끝나면 `[OK]` 또는 `[FAILED]`와 결과를 표시한다. 탐색기에서 더블클릭하면 결과를 확인한 뒤 키를 눌러 창을 닫을 수 있다. 아래 `dotnet` 명령은 `Tools/TableBuilder/`에서 실행한다.
 
 ```powershell
 dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../../Assets/Resources/Config'

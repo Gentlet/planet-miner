@@ -48,7 +48,7 @@ TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생�
 | Table | 설정 | 초기값 |
 | --- | --- | --- |
 | `FluidConfig.xml` | 유체 ID, 액체/기체 구분, `MaxStack`, 망 최대 범위 | 물/증기 각 100단위, 가로/세로 각각 64칸 |
-| `WorldGenerationConfig.xml` | `Resource`의 `fluidId` 행에서 유체원 출현 확률, 패치 반경, 칸 채움과 아틀라스 | `weight=0.4`, 반경 1~2칸, `cellFillChance=0.1` |
+| `WorldGenerationConfig.xml` | `Resource`의 `fluidId` 행에서 유체원 출현 확률, 패치 반경, 칸 채움과 아틀라스 | `weight=0.4`, 반경 3~5칸, `cellFillChance=1.0` |
 | `BuildingDefinitions.xml` | 초기 유체 설비 해금 | 공용 파이프, 탱크, 펌프, 취수기 기본 해금 |
 | `BuildingDefinitions.xml` | 공용 파이프 및 탱크 | 파이프 2단위/칸, 외곽 8면을 연결하는 2×2 탱크 64단위 |
 | `BuildingDefinitions.xml` | `Crafting`의 `fluidInputPerSecond`와 `fluidOutputPerSecond` | 건물 한 대당 입력 합계 4단위/초, 출력 합계 4단위/초 |

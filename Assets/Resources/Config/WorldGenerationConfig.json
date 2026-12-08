@@ -5,8 +5,8 @@
     {
       "itemId": 12000001,
       "weight": 0.35,
-      "minPatchRadius": 2,
-      "maxPatchRadius": 2,
+      "minPatchRadius": 3,
+      "maxPatchRadius": 5,
       "cellFillChance": 1,
       "minAmount": 100,
       "maxAmount": 300,
@@ -15,8 +15,8 @@
     {
       "itemId": 12000002,
       "weight": 0.3,
-      "minPatchRadius": 2,
-      "maxPatchRadius": 2,
+      "minPatchRadius": 3,
+      "maxPatchRadius": 5,
       "cellFillChance": 1,
       "minAmount": 100,
       "maxAmount": 300,
@@ -25,8 +25,8 @@
     {
       "itemId": 12000003,
       "weight": 0.25,
-      "minPatchRadius": 2,
-      "maxPatchRadius": 2,
+      "minPatchRadius": 3,
+      "maxPatchRadius": 5,
       "cellFillChance": 1,
       "minAmount": 120,
       "maxAmount": 350,
@@ -35,8 +35,8 @@
     {
       "itemId": 12000004,
       "weight": 0.3,
-      "minPatchRadius": 2,
-      "maxPatchRadius": 2,
+      "minPatchRadius": 3,
+      "maxPatchRadius": 5,
       "cellFillChance": 1,
       "minAmount": 80,
       "maxAmount": 250,
@@ -45,8 +45,8 @@
     {
       "fluidId": 16000001,
       "weight": 0.4,
-      "minPatchRadius": 2,
-      "maxPatchRadius": 2,
+      "minPatchRadius": 3,
+      "maxPatchRadius": 5,
       "cellFillChance": 1,
       "atlasResourcePath": "Sprites/Resource/Atlases/WaterSpring"
     }

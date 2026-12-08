@@ -9,6 +9,8 @@ public static class ResourceTileAtlasLayout
     public const int TileStride = TileSize + Padding * 2;
     public const int AtlasSize = TilesPerSide * TileStride;
 
+    public static Rect GetTileUv(int tileIndex) => GetTileUv(tileIndex / TilesPerSide, tileIndex % TilesPerSide);
+
     public static Rect GetTileUv(int row, int column)
     {
         int x = column * TileStride + Padding;

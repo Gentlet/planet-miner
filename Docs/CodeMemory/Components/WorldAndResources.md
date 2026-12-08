@@ -19,7 +19,7 @@
 ## ResourceGenerationConfigElement
 
 - **목적·필드:** 품목 `ResourceType` 또는 액체 `FluidId`, 패치 확률 `Weight`, 반경 범위, 셀 채움 확률과 아틀라스 경로를 담는다. 품목 행에는 셀별 매장량 범위가 있으며 현재 매장량은 `ResourceNode.Amount`가 소유한다.
-- **부착·생성:** `WorldGenerationConfigLoader.PublishConfig`가 `ResourceGenerationSettings` 엔티티에 버퍼를 추가하고 검증된 목록 순서로 채운다. 반경은 0≤min≤max≤GameConstants.MaxResourcePatchRadius(현재 2), 품목 행의 매장량은 1≤min≤max<int.MaxValue이고, 유체원은 매장량 없이 등록된 액체 ID를 사용한다. JSON·공개 게시·사전 등록이 같은 수치 검사를 사용한다. JSON의 반경/매장량 정수 토큰은 int 표현 범위도 검사하며 자동 경로의 종류/중복/바닥 검증은 유지한다.
+- **부착·생성:** `WorldGenerationConfigLoader.PublishConfig`가 `ResourceGenerationSettings` 엔티티에 버퍼를 추가하고 검증된 목록 순서로 채운다. 반경은 0≤min≤max≤GameConstants.MaxResourcePatchRadius(현재 5), 품목 행의 매장량은 1≤min≤max<int.MaxValue이고, 유체원은 매장량 없이 등록된 액체 ID를 사용한다. TableBuilder와 Unity의 JSON·공개 게시·사전 등록은 같은 반경 상한을 적용한다. JSON의 반경/매장량 정수 토큰은 int 표현 범위도 검사하며 자동 경로의 종류/중복/바닥 검증은 유지한다.
 - **Reader·처리:** Initialization의 `PrefabDatabaseInitializationSystem`이 활성 품목 행에 필요한 자원 프리팹을 검사한다. 활성 품목 행이 없으면 등록된 자원 프리팹 DB의 빈 버퍼를 허용한다. Command의 `ResourceGenerationCommandSystem`은 `ResourceGenerationUtility.TryResolvePrefabs`로 활성 품목 프리팹을 먼저 전부 해결하고 `GenerateChunkResources`에 버퍼를 전달한다.
 - **생성 계산:** `IsValidConfig`를 통과한 활성 항목을 대상으로 시드·후보 청크·품목 또는 유체 ID에서 난수를 만든다. 지원 반경/매장량을 벗어난 직접 생성 입력은 기록 전에 예외로 거절한다. 이웃 청크의 광맥도 같은 RNG 순서로 계산하며 중심·셀·거리 제곱은 long을 사용한다. 표현 가능한 목표 청크 내부인지 검사한 뒤에만 int 셀로 변환한다. 품목 후보는 후보 청크와 행의 순회 순서로 `occupied`에 등록한다. 유체원은 전체 품목 후보를 처리한 뒤 후보 순회 순서로 빈 셀을 차지한다. 이는 지도 표시 정밀도나 큰 맵 성능의 보장이 아니다.
 - **생명주기·경계:** 설정 자체는 소비하거나 Clear하지 않는다. 생성기는 설정/프리팹이 준비되지 않으면 Ready를 유지한다. 자원 인스턴스의 생성은 EndCommand ECB로 확정한다. 설정 버퍼는 ECS가 소유하며 게시 후 변경·삭제하는 제품 코드 경로는 없다.
@@ -67,7 +67,11 @@ Unity Editor는 `Assets/Resources/Sprites/Resource/Tiles/`의 직속 하위 폴�
 
 생성기는 16장을 모두 읽은 후 결과를 교체한다. 파일이 누락되거나 타일 크기가 다르면 오류를 표시하고 마지막 정상 아틀라스를 보존한다. 원본 폴더를 제거하거나 이름을 바꿔도 참조 중일 수 있는 이전 아틀라스는 보존하며, 이름을 바꾼 폴더는 새 이름으로 생성한다. 생성한 PNG 바이트가 기존 파일과 같으면 교체를 생략한다. PNG를 교체해도 기존 `.meta`의 GUID를 유지한다.
 
-광물 프리팹의 머티리얼은 `Resource` 행에서 지정한 아틀라스의 `center-1` 구간을 샘플링한다. 에디터의 테이블 텍스처 적용이 연결과 UV를 저장한다. `WorldFluidOverlayView`는 자원 설정 버퍼의 유체 ID별 아틀라스로 유체원 셀을 그리며, 메시 외곽의 알파를 보간해 바닥으로 부드럽게 이어진다. 생성기와 표시는 `ResourceTileAtlasLayout`의 픽셀 배치를 공유한다. [배치 정의](../../../Assets/Scripts/Chunks/ResourceTileAtlasLayout.cs) / [수원 표시](../../../Assets/Scripts/Input/WorldFluidOverlayView.cs)
+에디터의 테이블 텍스처 적용은 `Resource` 행의 아틀라스와 `center-1` UV를 광물 프리팹의 기본 머티리얼에 저장한다. `ResourceTilePresentationSystem`은 현재 World의 표시 변형만 등록하고, Synchronization이 게시한 `ResourceSpatialIndex`와 `ResourceNode`를 읽어 같은 품목의 이웃을 고른다. Job은 인덱스 Fence에 Reader로 등록하고 인스턴스 렌더러의 머티리얼 선택을 갱신한다. World 종료 시 등록한 변형을 해제한다. [광물 표시](../../../Assets/Scripts/Systems/Presentation/ResourceTilePresentationSystem.cs)
+
+광물과 유체원은 같은 방향 규칙으로 각각 품목과 유체 ID가 같은 이웃을 찾는다. 광물의 중앙 변형은 시드와 위치로 고정된다. 광물에서 맞은편이 열린 칸은 변 하나, 세 면이 열린 칸은 바깥 모서리 하나, 여러 안쪽 모서리가 열린 칸은 아틀라스 순서의 첫 모서리를 사용한다. 청크 추가나 광물 고갈 뒤 공개 데이터에서 다시 계산하며 외형 선택은 저장하지 않는다. [이웃과 광물 타일 규칙](../../../Assets/Scripts/Chunks/ResourceTileSelector.cs)
+
+`WorldFluidOverlayView`는 공개 수원 전체에서 이웃을 찾고 시야 안의 셀을 그린다. 연결된 수면은 맞닿은 변을 유지하면서 열린 모서리를 둥글리고 바깥쪽 알파를 보간한다. 연결된 칸은 같은 아틀라스 중앙 칸을 샘플링하며 좌표의 홀짝에 따라 UV를 반전해 공유 변의 무늬를 맞춘다. 고립된 수원과 아틀라스가 없는 유체원은 원형으로 표시한다. [수원 표시](../../../Assets/Scripts/Input/WorldFluidOverlayView.cs) / [수면 메시](../../../Assets/Scripts/Input/WorldOverlayMesh.WaterSurface.cs)
 
 ## 바닥 선택과 진단 표시 계약
 
