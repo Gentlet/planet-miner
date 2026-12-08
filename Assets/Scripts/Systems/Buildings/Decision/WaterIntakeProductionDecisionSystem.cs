@@ -24,7 +24,7 @@ public partial class WaterIntakeProductionDecisionSystem : SystemBase
     {
         var decisions = EntityManager.GetBuffer<WaterIntakeProductionDecisionElement>(_configuration.GetSingletonEntity());
         decisions.Clear();
-        if (!SystemAPI.TryGetSingletonBuffer<WaterSourceElement>(out var sources, true))
+        if (!SystemAPI.TryGetSingletonBuffer<FluidSourceElement>(out var sources, true))
         {
             return;
         }
@@ -33,18 +33,21 @@ public partial class WaterIntakeProductionDecisionSystem : SystemBase
             return;
         }
 
-        using var waterCells = new NativeParallelHashSet<int2>(sources.Length, Allocator.Temp);
+        using var sourceFluids = new NativeParallelHashMap<int2, int>(sources.Length, Allocator.Temp);
         foreach (var source in sources)
-            waterCells.Add(source.Cell);
+        {
+            sourceFluids.TryAdd(source.Cell, source.FluidId);
+        }
 
         using var intakes = _intakes.ToEntityArray(Allocator.Temp);
         foreach (Entity intake in intakes)
         {
-            if (!waterCells.Contains(EntityManager.GetComponentData<GridPosition>(intake).Value))
+            var config = EntityManager.GetComponentData<FluidBuilding>(intake).Config;
+            if (!sourceFluids.TryGetValue(EntityManager.GetComponentData<GridPosition>(intake).Value, out int fluidId) ||
+                fluidId != config.ProducedFluidId)
             {
                 continue;
             }
-            var config = EntityManager.GetComponentData<FluidBuilding>(intake).Config;
             var inventory = EntityManager.GetBuffer<FluidInventoryElement>(intake, true);
             double amount = FluidInventoryUtility.GetAmount(inventory, config.ProducedFluidId, FluidInventoryMode.Output);
             // 이송으로 비워지는 공간을 이 틱의 취수 생산에 사용하지 않는다.

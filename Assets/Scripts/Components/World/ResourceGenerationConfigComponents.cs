@@ -1,4 +1,24 @@
 using Unity.Entities;
+using Unity.Collections;
+
+/// <summary>후보 청크마다 광맥과 수원에 같은 반경과 셀 선택 규칙을 적용하는 값이다.</summary>
+public struct ResourcePatchSettings
+{
+    public float Weight;
+    public int MinRadius;
+    public int MaxRadius;
+    public float CellFillChance;
+
+    public bool IsEnabled => Weight > 0f && CellFillChance > 0f;
+
+    public ResourcePatchSettings(float weight, int minRadius, int maxRadius, float cellFillChance)
+    {
+        Weight = weight;
+        MinRadius = minRadius;
+        MaxRadius = maxRadius;
+        CellFillChance = cellFillChance;
+    }
+}
 
 /// <summary>
 /// 역할·목적: 자원 품목별 생성 가중치·광맥 반경·셀 채움 확률·매장량 범위를 정의한다.
@@ -10,12 +30,18 @@ using Unity.Entities;
 public struct ResourceGenerationConfigElement : IBufferElementData
 {
     public ItemTypeEnum ResourceType;
+    public int FluidId;
     public float Weight;
     public int MinPatchRadius;
     public int MaxPatchRadius;
     public float CellFillChance;
     public int MinAmount;
     public int MaxAmount;
+    public FixedString128Bytes AtlasResourcePath;
+
+    public bool IsFluidSource => FluidId > 0;
+
+    public ResourcePatchSettings Patch => new(Weight, MinPatchRadius, MaxPatchRadius, CellFillChance);
 
     public ResourceGenerationConfigElement(
         ItemTypeEnum resourceType,
@@ -27,11 +53,13 @@ public struct ResourceGenerationConfigElement : IBufferElementData
         int maxAmount)
     {
         ResourceType = resourceType;
+        FluidId = 0;
         Weight = weight;
         MinPatchRadius = minPatchRadius;
         MaxPatchRadius = maxPatchRadius;
         CellFillChance = cellFillChance;
         MinAmount = minAmount;
         MaxAmount = maxAmount;
+        AtlasResourcePath = default;
     }
 }

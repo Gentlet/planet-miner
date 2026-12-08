@@ -1,5 +1,8 @@
 using System;
+using System.IO;
 using System.Text.RegularExpressions;
+using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using PlanetMiner.Tests;
 using Unity.Entities;
@@ -13,22 +16,91 @@ using UnityEngine.TestTools;
 /// </summary>
 public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
 {
-    [TestCase("1.01")]
-    [TestCase("-0.01")]
-    [TestCase("\"invalid\"")]
-    public void WaterSourceChance_RejectsInvalidJson(string invalidValue)
+    [TestCase("weight")]
+    [TestCase("cellFillChance")]
+    public void TextureAssignments_InactiveResourceWithoutPrefab_ValidatesOnlyAtlas(string disabledField)
     {
-        string json = Resources.Load<TextAsset>(WorldGenerationConfigLoader.DefaultResourcePath).text;
-        json = Regex.Replace(json, "\"waterSourceChancePerChunk\"\\s*:\\s*[^,]+",
-            $"\"waterSourceChancePerChunk\": {invalidValue}");
-        LogAssert.Expect(LogType.Error, new Regex("WorldGenerationConfigLoader.*waterSourceChancePerChunk"));
-        Assert.IsFalse(WorldGenerationConfigLoader.TryParseAndValidateJson(json, RegisteredItemIds(), out _));
+        string buildings = Resources.Load<TextAsset>("Config/BuildingDefinitions").text;
+        string items = Resources.Load<TextAsset>("Config/ItemConfig").text;
+        var world = JObject.Parse(Resources.Load<TextAsset>(WorldGenerationConfigLoader.DefaultResourcePath).text);
+        var rows = (JArray)world["configs"];
+        var row = (JObject)rows.Children<JObject>().First(entry => entry["itemId"] != null).DeepClone();
+        // 철괴는 품목으로 등록돼 있지만 광맥 프리팹은 없다.
+        row["itemId"] = 12000005;
+        row[disabledField] = 0f;
+        rows.Add(row);
+
+        Assert.DoesNotThrow(() => TableTextureSynchronizer.ReadAssignments(buildings, items, world.ToString()));
+
+        row[disabledField] = 1f;
+        var missingPrefab = Assert.Throws<InvalidDataException>(() =>
+            TableTextureSynchronizer.ReadAssignments(buildings, items, world.ToString()));
+        StringAssert.Contains("missing registered resource prefab", missingPrefab.Message);
+
+        row[disabledField] = 0f;
+        row["atlasResourcePath"] = "Sprites/Resource/Atlases/MissingTestAtlas";
+        var missingAtlas = Assert.Throws<InvalidDataException>(() =>
+            TableTextureSynchronizer.ReadAssignments(buildings, items, world.ToString()));
+        StringAssert.Contains("MissingTestAtlas", missingAtlas.Message);
+    }
+
+    [TestCase("weight", "1.01")]
+    [TestCase("weight", "-0.01")]
+    [TestCase("weight", "\"invalid\"")]
+    [TestCase("cellFillChance", "1.01")]
+    [TestCase("maxPatchRadius", "3")]
+    [TestCase("atlasResourcePath", "\"Sprites/Resource/Atlases/MissingTestAtlas\"")]
+    public void FluidResource_RejectsInvalidJson(string property, string invalidValue)
+    {
+        var json = JObject.Parse(Resources.Load<TextAsset>(WorldGenerationConfigLoader.DefaultResourcePath).text);
+        var source = json["configs"].Children<JObject>().Single(row => row["fluidId"] != null);
+        source[property] = JToken.Parse(invalidValue);
+        LogAssert.Expect(LogType.Error, new Regex("WorldGenerationConfigLoader.*(?:fluidId|Resource weight)"));
+        Assert.IsFalse(WorldGenerationConfigLoader.TryParseAndValidateJson(json.ToString(), RegisteredItemIds(), out _));
+    }
+
+    [Test]
+    public void FluidResource_RequiresAtlasInDirectAndPreregisteredConfig()
+    {
+        PrepareProductFluidDefinitions();
+        Assert.IsTrue(WorldGenerationConfigLoader.TryLoadConfigFromResources(
+            WorldGenerationConfigLoader.DefaultResourcePath, out var config, itemIds: RegisteredItemIds()));
+        Entity configured = WorldGenerationConfigLoader.PublishConfig(_entityManager, config);
+        int index = config.Resources.FindIndex(row => row.IsFluidSource);
+        var source = config.Resources[index];
+        source.AtlasResourcePath = default;
+        var resources = _entityManager.GetBuffer<ResourceGenerationConfigElement>(configured);
+        resources[index] = source;
+        Assert.IsFalse(WorldGenerationConfigLoader.TryValidatePreRegisteredConfig(_entityManager, configured, out var error));
+        StringAssert.Contains("atlasResourcePath", error);
+
+        config.Resources[index] = source;
+        var exception = Assert.Throws<ArgumentException>(() => WorldGenerationConfigLoader.PublishConfig(_entityManager, config));
+        StringAssert.Contains("atlasResourcePath", exception.Message);
+    }
+
+    [Test]
+    public void DuplicateFluidResource_IsRejectedInDirectAndPreregisteredConfig()
+    {
+        PrepareProductFluidDefinitions();
+        Assert.IsTrue(WorldGenerationConfigLoader.TryLoadConfigFromResources(
+            WorldGenerationConfigLoader.DefaultResourcePath, out var config, itemIds: RegisteredItemIds()));
+        Entity configured = WorldGenerationConfigLoader.PublishConfig(_entityManager, config);
+        var source = config.Resources.Find(row => row.IsFluidSource);
+        _entityManager.GetBuffer<ResourceGenerationConfigElement>(configured).Add(source);
+        Assert.IsFalse(WorldGenerationConfigLoader.TryValidatePreRegisteredConfig(_entityManager, configured, out var error));
+        StringAssert.Contains("Duplicate resource entry", error);
+
+        config.Resources.Add(source);
+        var exception = Assert.Throws<ArgumentException>(() => WorldGenerationConfigLoader.PublishConfig(_entityManager, config));
+        StringAssert.Contains("Duplicate resource entry", exception.Message);
     }
 
     [TestCase(nameof(ResourceGenerationConfigElement.Weight))]
     [TestCase(nameof(ResourceGenerationConfigElement.CellFillChance))]
     public void NaNProbability_PublicationRejectsAndPreregisteredInitStops(string probabilityField)
     {
+        PrepareProductFluidDefinitions();
         Assert.IsTrue(WorldGenerationConfigLoader.TryLoadConfigFromResources(
             WorldGenerationConfigLoader.DefaultResourcePath, out var config, itemIds: RegisteredItemIds()));
         var validResource = config.Resources[0];
@@ -212,6 +284,7 @@ public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
     [Test]
     public void ResourceOnlyPublication_PreservesResourcesAndNormalizesInitialSize()
     {
+        PrepareProductFluidDefinitions();
         Assert.IsTrue(WorldGenerationConfigLoader.TryLoadConfigFromResources(
             WorldGenerationConfigLoader.DefaultResourcePath, out var config, itemIds: RegisteredItemIds()));
         config.InitialChunkSize = 0;
@@ -237,6 +310,7 @@ public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
 
     private Entity PublishWorldConfig()
     {
+        PrepareProductFluidDefinitions();
         Assert.IsTrue(WorldGenerationConfigLoader.TryLoadConfigFromResources(
             WorldGenerationConfigLoader.DefaultResourcePath, out var config, itemIds: RegisteredItemIds()));
         return WorldGenerationConfigLoader.PublishConfig(_entityManager, config);

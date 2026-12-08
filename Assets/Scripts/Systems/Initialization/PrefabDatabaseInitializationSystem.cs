@@ -254,11 +254,6 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
             return false;
         }
         var entries = EntityManager.GetBuffer<ResourcePrefabElement>(database, true);
-        if (entries.IsEmpty)
-        {
-            error = "Resource prefab database is empty.";
-            return false;
-        }
         var types = new HashSet<ItemTypeEnum>();
         foreach (var entry in entries)
         {
@@ -281,7 +276,7 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
         var requirements = EntityManager.GetBuffer<ResourceGenerationConfigElement>(configs.GetSingletonEntity(), true);
         foreach (var requirement in requirements)
         {
-            if (ResourceGenerationUtility.IsValidConfig(requirement) && !types.Contains(requirement.ResourceType))
+            if (!requirement.IsFluidSource && ResourceGenerationUtility.IsValidConfig(requirement) && !types.Contains(requirement.ResourceType))
             {
                 error = $"Missing resource prefab: {requirement.ResourceType}.";
                 return false;

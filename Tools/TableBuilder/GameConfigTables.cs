@@ -40,7 +40,7 @@ internal static partial class Program
             ["CrafterRecipeConfig.json"] = recipes,
             ["ResearchConfig.json"] = ReadResearch(researchTable, items, recipeIds, buildings),
             ["DroneConfig.json"] = ReadDrone(Read("DroneConfig")),
-            ["WorldGenerationConfig.json"] = ReadWorldGeneration(Read("WorldGenerationConfig"), items),
+            ["WorldGenerationConfig.json"] = ReadWorldGeneration(Read("WorldGenerationConfig"), items, fluids),
             ["FluidConfig.json"] = CreateFluidConfigOutput(fluids)
         };
     }
@@ -509,7 +509,7 @@ internal static partial class Program
         };
     }
 
-    private static object ReadWorldGeneration(XElement table, IReadOnlyDictionary<int, ItemDefinition> items)
+    private static object ReadWorldGeneration(XElement table, IReadOnlyDictionary<int, ItemDefinition> items, FluidTable fluids)
     {
         uint worldSeed = (uint)table.Attribute("worldSeed")!;
         int initialChunkSize = (int)table.Attribute("initialChunkSize")!;
@@ -522,38 +522,66 @@ internal static partial class Program
         var configs = new List<object>();
         foreach (var row in table.Element("Resources")!.Elements("Resource"))
         {
+            bool hasItem = row.Attribute("itemId") != null;
+            bool hasFluid = row.Attribute("fluidId") != null;
+            if (hasItem == hasFluid)
+            {
+                throw Invalid(row, "Resource requires exactly one of itemId and fluidId.");
+            }
+            var (weight, minPatchRadius, maxPatchRadius, cellFillChance, atlasResourcePath) = ReadResourcePatch(row);
+            if (hasFluid)
+            {
+                var fluid = ReadRegisteredFluid(row, fluids);
+                if (fluid.Phase != "Liquid" || row.Attribute("minAmount") != null || row.Attribute("maxAmount") != null)
+                {
+                    throw Invalid(row, "A fluid source must reference a liquid and omit the finite amount range.");
+                }
+                if (!seen.Add(fluid.FluidId))
+                {
+                    throw Invalid(row, $"Duplicate resource fluidId {fluid.FluidId}.");
+                }
+                configs.Add(new { fluidId = fluid.FluidId, weight, minPatchRadius, maxPatchRadius, cellFillChance, atlasResourcePath });
+                continue;
+            }
+
             int itemId = ReadRegisteredItemId(row, "itemId", items);
             if (!seen.Add(itemId))
             {
                 throw Invalid(row, $"Duplicate resource itemId {itemId}.");
             }
-            float weight = ReadPositiveFloat(row, "weight", allowZero: true);
-            float cellFillChance = ReadPositiveFloat(row, "cellFillChance", allowZero: true);
-            if (weight > 1f || cellFillChance > 1f)
-            {
-                throw Invalid(row, "weight and cellFillChance must be in 0..1.");
-            }
-            int minPatchRadius = (int)row.Attribute("minPatchRadius")!;
-            int maxPatchRadius = (int)row.Attribute("maxPatchRadius")!;
-            if (minPatchRadius > maxPatchRadius || maxPatchRadius > MaxResourcePatchRadius)
-            {
-                throw Invalid(row, $"Patch radii must satisfy 0 <= min <= max <= {MaxResourcePatchRadius}.");
-            }
-            int minAmount = (int)row.Attribute("minAmount")!;
-            int maxAmount = (int)row.Attribute("maxAmount")!;
-            if (minAmount > maxAmount || maxAmount == int.MaxValue)
+            int minAmount = (int?)row.Attribute("minAmount") ?? 0;
+            int maxAmount = (int?)row.Attribute("maxAmount") ?? 0;
+            if (minAmount <= 0 || minAmount > maxAmount || maxAmount == int.MaxValue)
             {
                 throw Invalid(row, "Resource amounts must satisfy 1 <= min <= max < Int32.MaxValue.");
             }
-            configs.Add(new { itemId, weight, minPatchRadius, maxPatchRadius, cellFillChance, minAmount, maxAmount });
+            configs.Add(new { itemId, weight, minPatchRadius, maxPatchRadius, cellFillChance, minAmount, maxAmount, atlasResourcePath });
         }
-        float waterSourceChancePerChunk = table.Attribute("waterSourceChancePerChunk") == null
-            ? 0f : ReadPositiveFloat(table, "waterSourceChancePerChunk", allowZero: true);
-        if (waterSourceChancePerChunk > 1f)
+        return new { worldSeed, initialChunkSize, configs, floor = ReadFloor(table.Element("Floor")!) };
+    }
+
+    private static (float Weight, int MinRadius, int MaxRadius, float CellFillChance, string AtlasPath) ReadResourcePatch(XElement row)
+    {
+        float weight = ReadPositiveFloat(row, "weight", allowZero: true);
+        float fill = ReadPositiveFloat(row, "cellFillChance", allowZero: true);
+        if (weight > 1f || fill > 1f)
         {
-            throw Invalid(table, "waterSourceChancePerChunk must be in 0..1.");
+            throw Invalid(row, "weight and cellFillChance must be in 0..1.");
         }
-        return new { worldSeed, initialChunkSize, waterSourceChancePerChunk, configs, floor = ReadFloor(table.Element("Floor")!) };
+        int minimum = (int)row.Attribute("minPatchRadius")!;
+        int maximum = (int)row.Attribute("maxPatchRadius")!;
+        if (minimum > maximum || maximum > MaxResourcePatchRadius)
+        {
+            throw Invalid(row, $"Patch radii must satisfy 0 <= min <= max <= {MaxResourcePatchRadius}.");
+        }
+        string atlas = (string)row.Attribute("atlasResourcePath")!;
+        const string directory = "Sprites/Resource/Atlases/";
+        if (!IsTextureResourcePath(atlas) || !atlas.StartsWith(directory, StringComparison.Ordinal) ||
+            atlas.IndexOf('/', directory.Length) >= 0)
+        {
+            throw Invalid(row, "atlasResourcePath must name an atlas under Sprites/Resource/Atlases without an extension.");
+        }
+        return (weight, minimum, maximum, fill, atlas);
     }
 
     private static object ReadFloor(XElement table)

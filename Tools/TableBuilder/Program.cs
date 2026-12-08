@@ -309,16 +309,19 @@ internal static partial class Program
     private static string ReadTextureResourcePath(XElement row, int id, string attributeName = "textureResourcePath")
     {
         string path = (string)row.Attribute(attributeName)!;
-        if (!path.StartsWith("Sprites/", StringComparison.Ordinal) || Path.HasExtension(path) ||
-            path.IndexOfAny(new[] { '\\', ':', '*', '?', '"', '<', '>', '|' }) >= 0 ||
-            path.Any(char.IsControl) ||
-            path.Split('/').Any(segment => segment.Length == 0 || segment is "." or ".." || segment != segment.Trim()))
+        if (!IsTextureResourcePath(path))
         {
             throw Invalid(row, $"Row {id}: {attributeName} '{path}' must be an extensionless path under Resources/Sprites.");
         }
 
         return path;
     }
+
+    private static bool IsTextureResourcePath(string path) =>
+        path.StartsWith("Sprites/", StringComparison.Ordinal) && !Path.HasExtension(path) &&
+        path.IndexOfAny(new[] { '\\', ':', '*', '?', '"', '<', '>', '|' }) < 0 &&
+        !path.Any(char.IsControl) &&
+        !path.Split('/').Any(segment => segment.Length == 0 || segment is "." or ".." || segment != segment.Trim());
 
     private sealed record ConstructionMaterialRow(int BuildingId, int ItemId, int Quantity);
 

@@ -6,8 +6,7 @@ using Unity.Mathematics;
 
 internal sealed class SavedFluidWorld
 {
-    public bool HasWaterSources;
-    public List<int2> WaterSources = new();
+    public List<FluidSourceElement> FluidSources = new();
     public ulong ConnectionSequence;
     public List<SavedFluidBuilding> Buildings = new();
     public List<SavedFluidPipeSite> PipeSites = new();
@@ -65,13 +64,12 @@ internal static class GameFluidSave
     internal static SavedFluidWorld Capture(EntityManager manager, Dictionary<Entity, string> ids)
     {
         var saved = new SavedFluidWorld();
-        using var sources = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceElement>());
-        if (sources.TryGetSingletonBuffer<WaterSourceElement>(out var cells, true) && !cells.IsEmpty)
+        using var sources = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidSourceElement>());
+        if (sources.TryGetSingletonBuffer<FluidSourceElement>(out var cells, true) && !cells.IsEmpty)
         {
-            saved.HasWaterSources = true;
             foreach (var source in cells)
             {
-                saved.WaterSources.Add(source.Cell);
+                saved.FluidSources.Add(source);
             }
         }
         foreach (var entry in ids)
@@ -117,22 +115,24 @@ internal static class GameFluidSave
         {
             CaptureNetworks(saved, manager.GetComponentObject<FluidNetworkWorldState>(config.GetSingletonEntity()), ids);
         }
-        return saved.HasWaterSources || saved.Buildings.Count > 0 || saved.PipeSites.Count > 0 ? saved : null;
+        return saved.FluidSources.Count > 0 || saved.Buildings.Count > 0 || saved.PipeSites.Count > 0 ? saved : null;
     }
 
     internal static void Restore(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved,
         HashSet<int2> generatedChunks)
     {
-        if (saved?.HasWaterSources == true)
+        if (saved != null && saved.FluidSources.Count > 0)
         {
-            using var sources = manager.CreateEntityQuery(ComponentType.ReadWrite<WaterSourceElement>());
-            var cells = sources.GetSingletonBuffer<WaterSourceElement>();
-            foreach (int2 cell in saved.WaterSources)
+            using var sources = manager.CreateEntityQuery(ComponentType.ReadWrite<FluidSourceElement>());
+            var cells = sources.GetSingletonBuffer<FluidSourceElement>();
+            foreach (var source in saved.FluidSources)
             {
-                if (!generatedChunks.Contains(ChunkUtility.ToChunkPosition(cell)))
+                if (!generatedChunks.Contains(ChunkUtility.ToChunkPosition(source.Cell)))
                     throw new InvalidDataException("생성이 완료되지 않은 청크에 저장된 수원이 있습니다.");
 
-                cells.Add(new WaterSourceElement { Cell = cell });
+                if (!FluidConfigLoader.TryGetDefinition(manager, source.FluidId, out var definition) || definition.Phase != FluidPhase.Liquid)
+                    throw new InvalidDataException($"저장된 유체원 ID를 등록된 액체로 복원할 수 없습니다: {source.FluidId}.");
+                cells.Add(source);
             }
         }
         using var config = manager.CreateEntityQuery(typeof(FluidConfig));
@@ -326,11 +326,15 @@ internal static class GameFluidSave
 
     private static void Validate(SavedFluidWorld saved)
     {
-        if (!saved.HasWaterSources && saved.WaterSources.Count > 0 ||
-            new HashSet<int2>(saved.WaterSources).Count != saved.WaterSources.Count || saved.ConnectionSequence == ulong.MaxValue)
+        var sourceCells = new HashSet<int2>();
+        foreach (var source in saved.FluidSources)
         {
-            throw new InvalidDataException("저장한 수원 수 또는 유체 연결 순번이 잘못되었습니다.");
+            if (!ConfigIdUtility.IsInCategory(source.FluidId, ConfigIdUtility.FluidCategory) || !sourceCells.Add(source.Cell))
+                throw new InvalidDataException("저장한 유체원의 품목이나 좌표가 잘못되었습니다.");
         }
+        if (saved.ConnectionSequence == ulong.MaxValue)
+            throw new InvalidDataException("저장한 유체 연결 순번이 잘못되었습니다.");
+
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var building in saved.Buildings)
         {
@@ -400,8 +404,11 @@ internal static class GameFluidSave
 
     private static void TransferWorld(GameSnapshotArchive archive, ref SavedFluidWorld row)
     {
-        archive.Value(ref row.HasWaterSources);
-        archive.List(ref row.WaterSources, (GameSnapshotArchive fields, ref int2 cell) => fields.Value(ref cell));
+        archive.List(ref row.FluidSources, (GameSnapshotArchive fields, ref FluidSourceElement source) =>
+        {
+            fields.Value(ref source.Cell);
+            fields.Value(ref source.FluidId);
+        });
         archive.Value(ref row.ConnectionSequence);
         archive.List(ref row.Buildings, TransferBuilding);
         archive.List(ref row.PipeSites, TransferPipeSite);

@@ -1,43 +1,54 @@
 {
   "worldSeed": 1,
   "initialChunkSize": 3,
-  "waterSourceChancePerChunk": 0.4,
   "configs": [
     {
       "itemId": 12000001,
       "weight": 0.35,
-      "minPatchRadius": 1,
+      "minPatchRadius": 2,
       "maxPatchRadius": 2,
-      "cellFillChance": 0.1,
+      "cellFillChance": 1,
       "minAmount": 100,
-      "maxAmount": 300
+      "maxAmount": 300,
+      "atlasResourcePath": "Sprites/Resource/Atlases/Iron_Ore"
     },
     {
       "itemId": 12000002,
       "weight": 0.3,
-      "minPatchRadius": 1,
+      "minPatchRadius": 2,
       "maxPatchRadius": 2,
-      "cellFillChance": 0.1,
+      "cellFillChance": 1,
       "minAmount": 100,
-      "maxAmount": 300
+      "maxAmount": 300,
+      "atlasResourcePath": "Sprites/Resource/Atlases/Copper_Ore"
     },
     {
       "itemId": 12000003,
       "weight": 0.25,
-      "minPatchRadius": 1,
+      "minPatchRadius": 2,
       "maxPatchRadius": 2,
-      "cellFillChance": 0.1,
+      "cellFillChance": 1,
       "minAmount": 120,
-      "maxAmount": 350
+      "maxAmount": 350,
+      "atlasResourcePath": "Sprites/Resource/Atlases/Coal"
     },
     {
       "itemId": 12000004,
       "weight": 0.3,
-      "minPatchRadius": 1,
+      "minPatchRadius": 2,
       "maxPatchRadius": 2,
-      "cellFillChance": 0.1,
+      "cellFillChance": 1,
       "minAmount": 80,
-      "maxAmount": 250
+      "maxAmount": 250,
+      "atlasResourcePath": "Sprites/Resource/Atlases/Stone"
+    },
+    {
+      "fluidId": 16000001,
+      "weight": 0.4,
+      "minPatchRadius": 2,
+      "maxPatchRadius": 2,
+      "cellFillChance": 1,
+      "atlasResourcePath": "Sprites/Resource/Atlases/WaterSpring"
     }
   ],
   "floor": {

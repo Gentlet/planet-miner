@@ -6,6 +6,9 @@ using UnityEngine.Rendering;
 internal sealed class WorldOverlayMesh
 {
     private const float Depth = -0.16f;
+    private const int DiscSegments = 32;
+    private const float DiscInnerRadiusRatio = 0.965f;
+    private static readonly Vector2[] DiscDirections = CreateDiscDirections();
     private readonly List<Vector3> _vertices = new();
     private readonly List<Color32> _colors = new();
     private readonly List<Vector2> _textureCoordinates;
@@ -62,6 +65,32 @@ internal sealed class WorldOverlayMesh
         Quad(min, new Vector2(max.x, min.y), max, new Vector2(min.x, max.y), color);
     }
 
+    public void FillDisc(Vector2 center, float radius, Color32 color, Rect uv)
+    {
+        int centerIndex = _vertices.Count;
+        Color32 edge = color;
+        edge.a = 0;
+        AddVertex(center, color, uv.center);
+        for (int i = 0; i < DiscSegments; i++)
+        {
+            Vector2 direction = DiscDirections[i];
+            Vector2 offset = direction * radius;
+            Vector2 uvOffset = Vector2.Scale(direction, uv.size) * 0.5f;
+            AddVertex(center + offset * DiscInnerRadiusRatio, color, uv.center + uvOffset * DiscInnerRadiusRatio);
+            AddVertex(center + offset, edge, uv.center + uvOffset);
+        }
+
+        // 바깥쪽의 얇은 알파 보간 구간으로 수면과 바닥을 부드럽게 잇는다.
+        for (int i = 0; i < DiscSegments; i++)
+        {
+            int inner = centerIndex + 1 + i * 2;
+            int nextInner = centerIndex + 1 + ((i + 1) % DiscSegments) * 2;
+            AddTriangle(centerIndex, nextInner, inner);
+            AddTriangle(inner, nextInner + 1, inner + 1);
+            AddTriangle(inner, nextInner, nextInner + 1);
+        }
+    }
+
     public void Outline(Vector2 min, Vector2 max, Color color, bool dashed = false, float thickness = 0.06f)
     {
         var bottomRight = new Vector2(max.x, min.y);
@@ -93,27 +122,37 @@ internal sealed class WorldOverlayMesh
     private void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color)
     {
         int first = _vertices.Count;
-        _vertices.Add(new Vector3(a.x, a.y, Depth));
-        _vertices.Add(new Vector3(b.x, b.y, Depth));
-        _vertices.Add(new Vector3(c.x, c.y, Depth));
-        _vertices.Add(new Vector3(d.x, d.y, Depth));
-        for (int i = 0; i < 4; i++)
+        AddVertex(a, color, Vector2.zero);
+        AddVertex(b, color, Vector2.right);
+        AddVertex(c, color, Vector2.one);
+        AddVertex(d, color, Vector2.up);
+        AddTriangle(first, first + 2, first + 1);
+        AddTriangle(first, first + 3, first + 2);
+    }
+
+    private void AddVertex(Vector2 position, Color32 color, Vector2 uv)
+    {
+        _vertices.Add(new Vector3(position.x, position.y, Depth));
+        _colors.Add(color);
+        _textureCoordinates?.Add(uv);
+    }
+
+    private void AddTriangle(int a, int b, int c)
+    {
+        _indices.Add(a);
+        _indices.Add(b);
+        _indices.Add(c);
+    }
+
+    private static Vector2[] CreateDiscDirections()
+    {
+        var directions = new Vector2[DiscSegments];
+        for (int i = 0; i < directions.Length; i++)
         {
-            _colors.Add(color);
+            float angle = i * (2f * Mathf.PI / directions.Length);
+            directions[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
         }
-        if (_textureCoordinates != null)
-        {
-            _textureCoordinates.Add(Vector2.zero);
-            _textureCoordinates.Add(Vector2.right);
-            _textureCoordinates.Add(Vector2.one);
-            _textureCoordinates.Add(Vector2.up);
-        }
-        _indices.Add(first);
-        _indices.Add(first + 2);
-        _indices.Add(first + 1);
-        _indices.Add(first);
-        _indices.Add(first + 3);
-        _indices.Add(first + 2);
+        return directions;
     }
 
     public void Publish()

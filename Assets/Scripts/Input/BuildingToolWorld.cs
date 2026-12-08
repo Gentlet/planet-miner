@@ -350,12 +350,12 @@ public static class BuildingToolWorld
             // 첫 클릭은 지상 셀 자격만 표시한다. 쌍의 최종 승인에는 기존 묶음 검사를 사용한다.
             PlacementCandidate first = candidates[0];
             if (!BuildingConfigLookupUtility.TryGetConfig(definitions, first.BuildingId, out var config)) return false;
-            using var sources = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceElement>());
-            sources.TryGetSingletonBuffer<WaterSourceElement>(out var water, true);
+            using var sources = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidSourceElement>());
+            sources.TryGetSingletonBuffer<FluidSourceElement>(out var fluidSources, true);
             var cell = BuildingPlacementValidationUtility.ValidateSinglePlacement(manager, first,
                 buildings.GetSingleton<BuildingSpatialIndex>().Map.AsReadOnly(),
                 resources.GetSingleton<ResourceSpatialIndex>().Map.AsReadOnly(), items.GetSingleton<ItemSpatialIndex>().Map.AsReadOnly(),
-                config, default, default, water);
+                config, default, default, fluidSources);
             preview.Add(new BuildingToolPreviewItem(candidates[0], cell));
             return cell.IsValid;
         }

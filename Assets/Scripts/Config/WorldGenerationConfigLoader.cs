@@ -11,7 +11,6 @@ public struct WorldGenerationConfigData
 {
     public uint WorldSeed;
     public int InitialChunkSize;
-    public float WaterSourceChancePerChunk;
     public List<ResourceGenerationConfigElement> Resources;
     public WorldGenerationConfigLoader.FloorGenerationDefinition Floor;
 }
@@ -32,20 +31,20 @@ public static class WorldGenerationConfigLoader
     {
         public uint worldSeed;
         public int initialChunkSize;
-        public float waterSourceChancePerChunk;
         public List<ResourceGenerationConfigData> configs;
         public FloorGenerationConfigData floor;
     }
 
-    /// <summary>자원별 광맥 확률/반경/셀 채움/잔량 범위의 파싱 입력. 검증 후 ResourceGenerationConfigElement로 바꾼다.</summary>
     [Serializable]
     public class ResourceGenerationConfigData
     {
         public int itemId;
+        public int fluidId;
         public float weight;
         public int minPatchRadius;
         public int maxPatchRadius;
         public float cellFillChance;
+        public string atlasResourcePath;
         public int minAmount;
         public int maxAmount;
     }
@@ -171,6 +170,7 @@ public static class WorldGenerationConfigLoader
 
         var validatedList = new List<ResourceGenerationConfigElement>(configFile.configs.Count);
         var seenTypes = new HashSet<ItemTypeEnum>();
+        var seenFluids = new HashSet<int>();
 
         foreach (var entry in configFile.configs)
         {
@@ -180,31 +180,39 @@ public static class WorldGenerationConfigLoader
                 return false;
             }
 
-            ItemTypeEnum type;
-            try
+            ItemTypeEnum type = ItemTypeEnum.None;
+            if (entry.fluidId == 0)
             {
-                type = ItemConfigInitSystem.ResolveItemId(entry.itemId, itemIds);
+                try
+                {
+                    type = ItemConfigInitSystem.ResolveItemId(entry.itemId, itemIds);
+                }
+                catch (ArgumentException error)
+                {
+                    Debug.LogError($"[WorldGenerationConfigLoader] {error.Message}");
+                    return false;
+                }
             }
-            catch (ArgumentException error)
+
+            bool first = entry.fluidId == 0 ? seenTypes.Add(type) : seenFluids.Add(entry.fluidId);
+            if (!first)
             {
-                Debug.LogError($"[WorldGenerationConfigLoader] {error.Message}");
+                Debug.LogError($"[WorldGenerationConfigLoader] Duplicate resource entry: item {entry.itemId}, fluid {entry.fluidId}.");
                 return false;
             }
 
-            if (!seenTypes.Add(type))
+            string path = entry.atlasResourcePath;
+            if (path != null && Encoding.UTF8.GetByteCount(path) > FixedString128Bytes.UTF8MaxLengthInBytes)
             {
-                Debug.LogError($"[WorldGenerationConfigLoader] Duplicate config definition for resource type: '{type}'.");
+                Debug.LogError("[WorldGenerationConfigLoader] Resource atlasResourcePath is too long.");
                 return false;
             }
-
-            var element = new ResourceGenerationConfigElement(
-                type,
-                entry.weight,
-                entry.minPatchRadius,
-                entry.maxPatchRadius,
-                entry.cellFillChance,
-                entry.minAmount,
-                entry.maxAmount);
+            var element = new ResourceGenerationConfigElement(type, entry.weight, entry.minPatchRadius,
+                entry.maxPatchRadius, entry.cellFillChance, entry.minAmount, entry.maxAmount)
+            {
+                FluidId = entry.fluidId,
+                AtlasResourcePath = path == null ? default : new FixedString128Bytes(path)
+            };
             if (!TryValidateResourceParameters(element, out string resourceError))
             {
                 Debug.LogError($"[WorldGenerationConfigLoader] {resourceError}");
@@ -225,7 +233,6 @@ public static class WorldGenerationConfigLoader
                 ? configFile.initialChunkSize
                 : GameConstants.DefaultInitialChunkSize,
             Resources = validatedList,
-            WaterSourceChancePerChunk = configFile.waterSourceChancePerChunk,
             Floor = validatedFloor
         };
         return true;
@@ -405,24 +412,32 @@ public static class WorldGenerationConfigLoader
         if (!TryValidateIntegerToken(config["initialChunkSize"], "initialChunkSize", out error))
             return false;
 
-        if (config["waterSourceChancePerChunk"] is JToken chance)
-        {
-            if (chance.Type is not (JTokenType.Integer or JTokenType.Float))
-            {
-                error = "waterSourceChancePerChunk must be numeric.";
-                return false;
-            }
-            if (!TryValidateWaterSourceChance(chance.Value<float>(), out error))
-                return false;
-        }
-
         if (config["configs"] is JArray resources)
         {
             foreach (JToken token in resources)
             {
                 if (token is not JObject resource)
                     continue;
-                if (!TryValidateIntegerToken(resource["itemId"], "itemId", out error) ||
+                bool item = resource["itemId"] != null;
+                bool fluid = resource["fluidId"] != null;
+                if (item == fluid)
+                {
+                    error = "Resource requires exactly one of itemId and fluidId.";
+                    return false;
+                }
+                if (fluid && (resource["minAmount"] != null || resource["maxAmount"] != null))
+                {
+                    error = "Resource fluidId entries omit the finite amount range.";
+                    return false;
+                }
+                if (resource["weight"]?.Type is not (JTokenType.Integer or JTokenType.Float) ||
+                    resource["cellFillChance"]?.Type is not (JTokenType.Integer or JTokenType.Float))
+                {
+                    error = "Resource weight and cellFillChance must be numeric.";
+                    return false;
+                }
+                if (!TryValidateIntegerToken(resource["fluidId"], "fluidId", out error) ||
+                    !TryValidateIntegerToken(resource["itemId"], "itemId", out error) ||
                     !TryValidateIntegerToken(resource["minPatchRadius"], "minPatchRadius", out error) ||
                     !TryValidateIntegerToken(resource["maxPatchRadius"], "maxPatchRadius", out error) ||
                     !TryValidateIntegerToken(resource["minAmount"], "minAmount", out error) ||
@@ -490,24 +505,49 @@ public static class WorldGenerationConfigLoader
 
     private static bool TryValidateResourceParameters(in ResourceGenerationConfigElement config, out string error)
     {
-        if (!IsNonNegativeFinite(config.Weight) || config.Weight > 1f)
+        string owner = config.IsFluidSource ? $"fluidId {config.FluidId}" : config.ResourceType.ToString();
+        if ((config.FluidId != 0 && !ConfigIdUtility.IsInCategory(config.FluidId, ConfigIdUtility.FluidCategory)) ||
+            (config.ResourceType == ItemTypeEnum.None) != config.IsFluidSource)
         {
-            error = $"Invalid weight for type '{config.ResourceType}': {config.Weight}. Must be finite and between 0.0 and 1.0.";
+            error = $"Invalid resource identity for {owner}.";
             return false;
         }
-        if (!ResourceGenerationConfigLookupUtility.IsPatchRadiusSupported(config.MinPatchRadius, config.MaxPatchRadius))
+        if (!TryValidatePatch(config.Patch, owner, out error))
         {
-            error = $"Invalid patch radius for type '{config.ResourceType}': min={config.MinPatchRadius}, max={config.MaxPatchRadius}. Must satisfy 0 <= min <= max <= {GameConstants.MaxResourcePatchRadius}.";
             return false;
         }
-        if (!IsNonNegativeFinite(config.CellFillChance) || config.CellFillChance > 1f)
+        if (config.IsFluidSource)
         {
-            error = $"Invalid cellFillChance for type '{config.ResourceType}': {config.CellFillChance}. Must be finite and between 0.0 and 1.0.";
-            return false;
+            if (config.MinAmount != 0 || config.MaxAmount != 0)
+            {
+                error = $"A fluid source omits finite amounts: '{owner}'.";
+                return false;
+            }
+            return TryValidateResourceAtlas(config.AtlasResourcePath, owner, out error);
         }
         if (!ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount))
         {
             error = $"Invalid amount for type '{config.ResourceType}': min={config.MinAmount}, max={config.MaxAmount}. Must satisfy 1 <= min <= max < {int.MaxValue}.";
+            return false;
+        }
+        return true;
+    }
+
+    private static bool TryValidatePatch(in ResourcePatchSettings patch, string owner, out string error)
+    {
+        if (!IsNonNegativeFinite(patch.Weight) || patch.Weight > 1f)
+        {
+            error = $"Invalid weight for type '{owner}': {patch.Weight}. Must be finite and between 0.0 and 1.0.";
+            return false;
+        }
+        if (!ResourceGenerationConfigLookupUtility.IsPatchRadiusSupported(patch.MinRadius, patch.MaxRadius))
+        {
+            error = $"Invalid patch radius for type '{owner}': min={patch.MinRadius}, max={patch.MaxRadius}. Must satisfy 0 <= min <= max <= {GameConstants.MaxResourcePatchRadius}.";
+            return false;
+        }
+        if (!IsNonNegativeFinite(patch.CellFillChance) || patch.CellFillChance > 1f)
+        {
+            error = $"Invalid cellFillChance for type '{owner}': {patch.CellFillChance}. Must be finite and between 0.0 and 1.0.";
             return false;
         }
         error = null;
@@ -549,12 +589,10 @@ public static class WorldGenerationConfigLoader
         var settings = entityManager.GetComponentData<ResourceGenerationSettings>(entity);
         if (!TryValidateWorldSettings(settings.WorldSeed, settings.InitialChunkSize, out error))
             return false;
-        if (!TryValidateWaterSourceChance(settings.WaterSourceChancePerChunk, out error))
-            return false;
-
+        var identities = new HashSet<(ItemTypeEnum, int)>();
         for (int i = 0; i < resources.Length; i++)
         {
-            if (!TryValidateResourceParameters(resources[i], out error))
+            if (!TryValidatePublishedResource(entityManager, resources[i], identities, out error))
                 return false;
         }
         var floorSettings = entityManager.GetComponentData<FloorGenerationSettings>(entity);
@@ -628,15 +666,14 @@ public static class WorldGenerationConfigLoader
 
         if (!TryValidateWorldSettings(worldSeed, initialChunkSize, out string settingsError))
             throw new ArgumentException(settingsError);
-        if (!TryValidateWaterSourceChance(config.WaterSourceChancePerChunk, out string waterError))
-            throw new ArgumentException(waterError);
         if (elements == null)
             throw new ArgumentNullException(nameof(elements));
         if (elements.Count == 0)
             throw new ArgumentException("Resource configuration must not be empty.", nameof(elements));
+        var identities = new HashSet<(ItemTypeEnum, int)>();
         foreach (ResourceGenerationConfigElement element in elements)
         {
-            if (!TryValidateResourceParameters(element, out string resourceError))
+            if (!TryValidatePublishedResource(entityManager, element, identities, out string resourceError))
                 throw new ArgumentException(resourceError, nameof(elements));
         }
         if (floor != null)
@@ -651,7 +688,7 @@ public static class WorldGenerationConfigLoader
         Entity entity = entityManager.CreateEntity(typeof(ResourceGenerationSettings));
         try
         {
-            entityManager.SetComponentData(entity, new ResourceGenerationSettings(worldSeed, initialChunkSize, config.WaterSourceChancePerChunk));
+            entityManager.SetComponentData(entity, new ResourceGenerationSettings(worldSeed, initialChunkSize));
             DynamicBuffer<ResourceGenerationConfigElement> buffer = entityManager.AddBuffer<ResourceGenerationConfigElement>(entity);
             for (int i = 0; i < elements.Count; i++)
             {
@@ -677,11 +714,47 @@ public static class WorldGenerationConfigLoader
         }
     }
 
-    private static bool TryValidateWaterSourceChance(float chance, out string error)
+    private static bool TryValidatePublishedResource(EntityManager manager, in ResourceGenerationConfigElement entry,
+        HashSet<(ItemTypeEnum, int)> identities, out string error)
     {
-        if (!(chance >= 0f && chance <= 1f))
+        if (!TryValidateResourceParameters(entry, out error))
         {
-            error = "waterSourceChancePerChunk must be in 0..1.";
+            return false;
+        }
+        if (!identities.Add((entry.ResourceType, entry.FluidId)))
+        {
+            error = $"Duplicate resource entry: item {entry.ResourceType}, fluid {entry.FluidId}.";
+            return false;
+        }
+        if (!entry.IsFluidSource)
+        {
+            return true;
+        }
+        if (!FluidConfigLoader.TryGetDefinition(manager, entry.FluidId, out var definition) || definition.Phase != FluidPhase.Liquid)
+        {
+            error = $"Resource fluidId {entry.FluidId} must reference a registered liquid.";
+            return false;
+        }
+        return true;
+    }
+
+    private static bool TryValidateResourceAtlas(in FixedString128Bytes atlasPath, string owner, out string error)
+    {
+        string path = atlasPath.ToString();
+        if (!path.StartsWith("Sprites/Resource/Atlases/", StringComparison.Ordinal))
+        {
+            error = $"Resource '{owner}' atlasResourcePath must name an atlas under Sprites/Resource/Atlases.";
+            return false;
+        }
+        var atlas = Resources.Load<Texture2D>(path);
+        if (atlas == null)
+        {
+            error = $"Resource '{owner}' atlasResourcePath was not found: '{path}'.";
+            return false;
+        }
+        if (atlas.width != ResourceTileAtlasLayout.AtlasSize || atlas.height != ResourceTileAtlasLayout.AtlasSize)
+        {
+            error = $"Resource '{owner}' atlasResourcePath does not name a resource tile atlas: '{path}'.";
             return false;
         }
         error = null;

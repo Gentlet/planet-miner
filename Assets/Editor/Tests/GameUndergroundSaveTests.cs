@@ -58,11 +58,28 @@ public sealed partial class GameWorldSaveTests
         return GameWorldBinarySnapshot.Read(data, out _);
     }
 
+    // 고정 좌표를 사용하는 지하 벨트 시나리오가 수원 생성 위치에 의존하지 않게 한다.
+    private static void DisableFluidSourceGeneration(EntityManager manager)
+    {
+        using var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings), typeof(ResourceGenerationConfigElement));
+        var resources = generation.GetSingletonBuffer<ResourceGenerationConfigElement>();
+        for (int i = 0; i < resources.Length; i++)
+        {
+            var resource = resources[i];
+            if (resource.IsFluidSource)
+            {
+                resource.Weight = 0f;
+                resources[i] = resource;
+            }
+        }
+    }
+
     [UnityTest]
     public IEnumerator UndergroundConstructionPairsCrossAndCancelAtomically()
     {
         using var original = Prepare();
         yield return WaitUntilReady(original);
+        DisableFluidSourceGeneration(PreparedWorld(original).EntityManager);
         var world = BeginDroneScenario(original);
         var manager = world.EntityManager;
         int2 a = new(20,20), b = new(25,20), c = new(22,18), d = new(22,23);
@@ -696,6 +713,7 @@ public sealed partial class GameWorldSaveTests
         {
             using var original = Prepare();
             yield return WaitUntilReady(original);
+            DisableFluidSourceGeneration(PreparedWorld(original).EntityManager);
             var world = BeginDroneScenario(original);
             var em = world.EntityManager;
             int2 inletA = new(4,20), left = new(8,20), middle = new(9,20), right = new(10,20), inletB = new(15,20);

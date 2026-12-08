@@ -8,7 +8,7 @@ using Unity.Entities;
 internal static class GameWorldBinarySnapshot
 {
     private const uint Magic = 0x56534d50; // PMSV
-    internal const ushort CurrentSchemaVersion = 14;
+    internal const ushort CurrentSchemaVersion = 15;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte

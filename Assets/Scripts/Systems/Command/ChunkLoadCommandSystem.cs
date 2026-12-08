@@ -25,8 +25,8 @@ public partial struct ChunkLoadCommandSystem : ISystem
             });
             state.EntityManager.AddBuffer<GeneratedChunkReadyElement>(trackerEntity);
             state.EntityManager.AddBuffer<GeneratedChunkCompletedElement>(trackerEntity);
-            state.EntityManager.AddBuffer<WaterSourceElement>(trackerEntity);
-            state.EntityManager.AddBuffer<WaterSourcePendingElement>(trackerEntity);
+            state.EntityManager.AddBuffer<FluidSourceElement>(trackerEntity);
+            state.EntityManager.AddBuffer<FluidSourcePendingElement>(trackerEntity);
         }
     }
 

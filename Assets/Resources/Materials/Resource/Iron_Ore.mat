@@ -46,13 +46,13 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 1205755ce50404d4c9bfee7a220475a6, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+        m_Texture: {fileID: 2800000, guid: 2474c6a00612f2f44872f1f5cdc70a61, type: 3}
+        m_Scale: {x: 0.23809524, y: 0.23809524}
+        m_Offset: {x: 0.005952381, y: 0.75595236}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 1205755ce50404d4c9bfee7a220475a6, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+        m_Texture: {fileID: 2800000, guid: 2474c6a00612f2f44872f1f5cdc70a61, type: 3}
+        m_Scale: {x: 0.23809524, y: 0.23809524}
+        m_Offset: {x: 0.005952381, y: 0.75595236}
     - _MaskTex:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}

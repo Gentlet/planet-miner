@@ -10,6 +10,7 @@ using Unity.Entities;
 /// </summary>
 [UpdateInGroup(typeof(InitializationSystemGroup))]
 [UpdateAfter(typeof(ItemConfigInitSystem))]
+[UpdateAfter(typeof(FluidConfigInitializationSystem))]
 public partial struct WorldGenerationConfigLoadSystem : ISystem
 {
 

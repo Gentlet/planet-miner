@@ -1,32 +1,34 @@
 using Unity.Entities;
+using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>공개된 수원 위치와 유체 충돌 면을 읽는다. 배치나 배관 연결을 변경하지 않는다.</summary>
+/// <summary>공개된 유체원 위치와 충돌로 차단된 배관 면을 표시한다.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Camera))]
 public sealed class WorldFluidOverlayView : PeriodicWorldView
 {
-    private static readonly Color SpringFallback = new(0.12f, 0.53f, 0.83f, 0.85f);
+    private static readonly Color SourceFallback = new(0.12f, 0.53f, 0.83f, 0.85f);
+    private static readonly Rect SourceTileUv = ResourceTileAtlasLayout.GetTileUv(0, 0);
+    private const float SourceRadius = 0.44f;
     private static readonly Color BlockedFace = new(1f, 0.34f, 0.23f, 0.95f);
     private readonly Plane[] _viewFrustum = new Plane[6];
     private Camera _camera;
-    private WorldOverlayMesh _springMesh;
-    private Color _springTint;
+    private Shader _shader;
+    private readonly Dictionary<int, WorldOverlayMesh> _sourceMeshes = new();
+    private WorldOverlayMesh _fallbackSourceMesh;
+    private World _sourceWorld;
     private WorldOverlayMesh _mesh;
 
     private void OnEnable()
     {
-        var shader = Shader.Find("Sprites/Default");
-        if (shader == null)
+        _shader = Shader.Find("Sprites/Default");
+        if (_shader == null)
         {
             enabled = false;
             return;
         }
         _camera = GetComponent<Camera>();
-        var texture = Resources.Load<Texture2D>("Sprites/Resource/WaterSpring");
-        _springMesh = new WorldOverlayMesh(shader, "Water springs", -1000, texture);
-        _springTint = texture == null ? SpringFallback : Color.white;
-        _mesh = new WorldOverlayMesh(shader, "Fluid overlay", 1490);
+        _mesh = new WorldOverlayMesh(_shader, "Fluid overlay", 1490);
         Refresh();
     }
 
@@ -34,8 +36,7 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
     {
         _mesh?.Dispose();
         _mesh = null;
-        _springMesh?.Dispose();
-        _springMesh = null;
+        DisposeSourceMeshes();
     }
 
     public override void Refresh()
@@ -48,41 +49,110 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
         if (!BuildingToolWorld.IsAvailable(world))
         {
             _mesh.Hide();
-            _springMesh.Hide();
+            HideSourceMeshes();
             return;
         }
 
         var manager = world.EntityManager;
-        DrawSprings(manager);
+        PrepareSourceMeshes(world);
+        DrawFluidSources(manager);
         _mesh.Begin();
         DrawBlockedConnections(manager);
         _mesh.Publish();
     }
 
-    private void DrawSprings(EntityManager manager)
+    private void PrepareSourceMeshes(World world)
     {
-        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceElement>());
-        if (!query.TryGetSingletonBuffer<WaterSourceElement>(out var water, true))
+        if (ReferenceEquals(_sourceWorld, world))
         {
-            _springMesh.Hide();
             return;
         }
-        if (water.IsEmpty)
+        DisposeSourceMeshes();
+        var manager = world.EntityManager;
+        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ResourceGenerationConfigElement>());
+        if (query.TryGetSingletonBuffer<ResourceGenerationConfigElement>(out var resources, true))
         {
-            _springMesh.Hide();
+            foreach (var resource in resources)
+            {
+                if (!resource.IsFluidSource || _sourceMeshes.ContainsKey(resource.FluidId))
+                {
+                    continue;
+                }
+                var texture = Resources.Load<Texture2D>(resource.AtlasResourcePath.ToString());
+                if (texture != null)
+                {
+                    _sourceMeshes.Add(resource.FluidId, new WorldOverlayMesh(_shader, $"Fluid source {resource.FluidId}", -1000, texture));
+                }
+            }
+            _sourceWorld = world;
+        }
+        _fallbackSourceMesh = new WorldOverlayMesh(_shader, "Fluid source overlay", -1000);
+    }
+
+    private void DrawFluidSources(EntityManager manager)
+    {
+        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidSourceElement>());
+        if (!query.TryGetSingletonBuffer<FluidSourceElement>(out var sources, true))
+        {
+            HideSourceMeshes();
+            return;
+        }
+        if (sources.IsEmpty)
+        {
+            HideSourceMeshes();
             return;
         }
 
         GeometryUtility.CalculateFrustumPlanes(_camera, _viewFrustum);
-        _springMesh.Begin();
-        foreach (var source in water)
+        _fallbackSourceMesh.Begin();
+        foreach (var mesh in _sourceMeshes.Values)
+        {
+            mesh.Begin();
+        }
+        foreach (var source in sources)
         {
             var cell = source.Cell;
             WorldOverlayMesh.GetCellBounds(cell.x, cell.y, cell.x, cell.y, out var min, out var max);
-            if (WorldOverlayMesh.IsVisible(_viewFrustum, min, max))
-                _springMesh.Fill(min, max, _springTint);
+            if (!WorldOverlayMesh.IsVisible(_viewFrustum, min, max))
+            {
+                continue;
+            }
+            Vector2 center = (min + max) * 0.5f;
+            if (_sourceMeshes.TryGetValue(source.FluidId, out var mesh))
+            {
+                mesh.FillDisc(center, SourceRadius, Color.white, SourceTileUv);
+            }
+            else
+            {
+                _fallbackSourceMesh.FillDisc(center, SourceRadius, SourceFallback, SourceTileUv);
+            }
         }
-        _springMesh.Publish();
+        _fallbackSourceMesh.Publish();
+        foreach (var mesh in _sourceMeshes.Values)
+        {
+            mesh.Publish();
+        }
+    }
+
+    private void HideSourceMeshes()
+    {
+        _fallbackSourceMesh?.Hide();
+        foreach (var mesh in _sourceMeshes.Values)
+        {
+            mesh.Hide();
+        }
+    }
+
+    private void DisposeSourceMeshes()
+    {
+        _fallbackSourceMesh?.Dispose();
+        _fallbackSourceMesh = null;
+        foreach (var mesh in _sourceMeshes.Values)
+        {
+            mesh.Dispose();
+        }
+        _sourceMeshes.Clear();
+        _sourceWorld = null;
     }
 
     private void DrawBlockedConnections(EntityManager manager)

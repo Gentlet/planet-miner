@@ -249,6 +249,7 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
     private static Entity PublishDefault(EntityManager manager)
     {
         Assert.AreNotEqual(Entity.Null, ItemConfigInitSystem.InitializeItemRegistry(manager));
+        FluidConfigLoader.LoadAndPublish(manager);
         Assert.IsTrue(WorldGenerationConfigLoader.TryLoadConfigFromResources(
             WorldGenerationConfigLoader.DefaultResourcePath, out var config,
             ItemConfigInitSystem.ReadRegisteredItemIds(manager)));

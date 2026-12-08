@@ -114,12 +114,12 @@ public partial struct BuildingPlacementCommandSystem : ISystem
         // 묶음 내부의 임시 선점과 구분한다. 최종 승인 뒤에만 쓰므로 Strict 실패가 후속 요청을 막지 않는다.
         using var approvedCells = new NativeParallelHashSet<int2>(16, Allocator.Temp);
         using var approvedRedirects = new NativeParallelHashMap<int2, DirectionEnum>(16, Allocator.Temp);
-        SystemAPI.TryGetSingletonBuffer<WaterSourcePendingElement>(out var pendingWater, true);
-        using var pendingWaterCells = new NativeParallelHashSet<int2>(pendingWater.IsCreated ? pendingWater.Length : 0, Allocator.Temp);
-        if (pendingWater.IsCreated)
+        SystemAPI.TryGetSingletonBuffer<FluidSourcePendingElement>(out var pendingSources, true);
+        using var pendingSourceCells = new NativeParallelHashSet<int2>(pendingSources.IsCreated ? pendingSources.Length : 0, Allocator.Temp);
+        if (pendingSources.IsCreated)
         {
-            foreach (var source in pendingWater)
-                pendingWaterCells.Add(source.Cell);
+            foreach (var source in pendingSources)
+                pendingSourceCells.Add(source.Cell);
         }
         var approvedTunnels = new System.Collections.Generic.List<UndergroundSegment>();
         var settingsRead = new BuildingSettingsUtility.SettingsReadContext(state.EntityManager);
@@ -178,7 +178,7 @@ public partial struct BuildingPlacementCommandSystem : ISystem
                 results,
                 configs,
                 approvedCells: approvedCells, settingsRejections: settingsRejections, approvedRedirects: approvedRedirects,
-                approvedTunnels: approvedTunnels, pendingWaterSources: pendingWaterCells);
+                approvedTunnels: approvedTunnels, pendingFluidSources: pendingSourceCells);
 
             var tunnelSites = new NativeArray<Entity>(count, Allocator.Temp);
             // 후보의 명시 Tick을 우선하되 버퍼 순서를 유지한다. 이 Stamp가 이후 최초 공급 우선순위의 근거가 된다.

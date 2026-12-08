@@ -203,11 +203,27 @@ $cases = @(
     } },
     @{ Name = 'water source chance above one'; Table = 'WorldGenerationConfig'; Edit = {
         param($xml)
-        $xml.DocumentElement.SetAttribute('waterSourceChancePerChunk', '1.01')
+        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('weight', '1.01')
     } },
     @{ Name = 'nonfinite water source chance'; Table = 'WorldGenerationConfig'; Edit = {
         param($xml)
-        $xml.DocumentElement.SetAttribute('waterSourceChancePerChunk', 'NaN')
+        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('cellFillChance', 'NaN')
+    } },
+    @{ Name = 'water patch radius out of range'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('maxPatchRadius', '3')
+    } },
+    @{ Name = 'resource row with two identities'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('itemId', '12000003')
+    } },
+    @{ Name = 'gas as a fluid source'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('fluidId', '16000002')
+    } },
+    @{ Name = 'resource atlas path with extension'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Resource').SetAttribute('atlasResourcePath', 'Sprites/Resource/Atlases/Stone.png')
     } },
     @{ Name = 'reversed resource amounts'; Table = 'WorldGenerationConfig'; Edit = {
         param($xml)

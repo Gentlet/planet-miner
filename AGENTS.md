@@ -297,16 +297,16 @@ WorldInputController는 GetSettings/GetRebindableBindings/TryApplySettings로 �
 | `Assets/Resources/Config/CrafterRecipeConfig.json` | `RecipeInitSystem` / `RecipeConfigLoader`는 건물 설정 게시 뒤 레시피의 제작 건물과 품목/유체 참조를 검증해 `RecipeRegistry`와 레시피/재료/출력 버퍼를 게시한다. 생성 설정의 전체 초기화는 ID 13000001~13000005를 요구하며 파일 실패 뒤 기본 레시피로 대체하지 않는다. |
 | `Assets/Resources/Config/BuildingDefinitions.json` / `BuildingConstructionMaterials.json` | `BuildingConfigInitSystem` → `BuildingConfigLoader`(생성 JSON 해석 및 건물 ID 연결) → 전력 능력 Power를 포함한 `BuildingConfigElement`, `BuildingConstructionMaterialElement`. 역할별 값은 외부 TableBuilder가 검증하며 Unity에서 해석 또는 연결에 실패하면 게시하지 않는다. |
 | `Assets/Resources/Config/FluidConfig.json` | `FluidConfigInitializationSystem`이 유체 ID/종류와 배관 최대 범위를 검증해 `FluidConfig` 및 `FluidDefinitionElement`를 게시한다. 건물/레시피 초기화에서 이 정의를 참조한다. 선택적 `textureResourcePath`는 레시피 UI에서 사용한다. |
-| `Assets/Resources/Config/WorldGenerationConfig.json` | `WorldGenerationConfigLoadSystem` / `WorldGenerationConfigLoader` → 자원/청크별 수원 확률과 `FloorGenerationSettings`, `FloorBiomeElement`, `FloorVariantElement`를 같은 엔티티에 게시한다. 자원·바닥·Sprite 참조 검증 실패 시 부분 게시하지 않는다. |
+| `Assets/Resources/Config/WorldGenerationConfig.json` | `WorldGenerationConfigLoadSystem` / `WorldGenerationConfigLoader` → 공통 자원 패치 버퍼의 품목 또는 유체 ID와 아틀라스 경로, 바닥 설정을 같은 엔티티에 게시한다. 자원·바닥·표시 참조 검증 실패 시 부분 게시하지 않는다. |
 | `Assets/Resources/Config/DroneConfig.json` | `DroneConfigInitializationSystem` → 공통 `DroneCapacityState`와 읽기 전용 `DroneBatteryConfig`/`DroneMovementConfig`/`DroneChargingConfig`. 명시적 양수 적재량과 유한 양수 최대 배터리/속도/비상 속도/거리 소비를 원자적으로 검증/게시하고 유효한 기존 상태는 보존한다. 오류/중복은 공통 Fatal이며 충전 속도/드론당 전력도 명시적 유한 양수로 검증한다. |
 | `Assets/Resources/Config/StartingItemConfig.json` | `StartingItemConfigInitializationSystem` / `StartingItemConfigLoader` → `StartingItemConfig`와 품목/양수 개수 버퍼. 명시적 빈 배열을 허용하고 무효/중복/누락은 공통 Fatal이다. 정의만 게시하며 실제 지급은 후속 부트스트랩이 담당한다. [시작 아이템 계약](Docs/Specifications/GameBootstrap.md#시작-아이템-설정)을 따른다. |
 | `Assets/Resources/Config/ResearchConfig.json` | `ResearchConfigInitializationSystem` / `ResearchConfigLoader` → 건물/품목/레시피 뒤 검증한 읽기 전용 연구 정의/선행/재료/보상/초기 레시피 버퍼와 빈 전역 연구 상태를 한 번 게시한다. 건물 초기 해금/RequiredResearch는 기존 BuildingConfig를 재사용하며 중복 초기 목록은 거부한다. 사전 등록 원본은 보존하고 실패는 즉시 공통 Fatal이다. [연구 데이터 계약](Docs/CodeMemory/Components/Research.md)을 따른다. |
 
 위 설정 JSON 9개의 원본은 같은 저장소의 `Tools/TableBuilder/Tables/`에 있는 XML이다. [TableBuilder](Tools/TableBuilder/README.md)의 `--all` 실행은 각 XML 스키마와 값 범위, 중복, 설정 간 참조를 검증한 뒤 Unity 로더 형식으로 각각 생성한다. Unity 초기화에서는 바닥 Sprite 리소스와 ECS 레지스트리 참조도 확인한다.
 
-수원은 `ResourceGenerationCommandSystem`이 새 청크의 광맥을 계산한 뒤 같은 EndCommand에 `WaterSourceElement` 좌표로 게시한다. `WaterSourcePendingElement`는 같은 Command의 일반 건설과 중복을 피하는 데만 사용한다. 취수기와 표시가 읽는 원본은 청크 Tracker의 공개 수원 버퍼다. 저장은 기존 청크의 좌표를 보존한다. [취수 위치와 공급](Docs/Specifications/FluidLogistics.md#취수-위치와-공급)을 따른다.
+유체원은 `ResourceGenerationCommandSystem`이 같은 자원 패치에서 선택하고 광맥 및 건물 점유를 제외한 좌표와 유체 ID를 EndCommand에 `FluidSourceElement`로 게시한다. `FluidSourcePendingElement`는 같은 Command의 일반 건설과 겹치지 않게 한다. 취수기는 공개 좌표의 유체 ID를 자신의 생산 설정과 대조하고, 저장은 좌표와 유체 ID를 보존한다. [취수 위치와 공급](Docs/Specifications/FluidLogistics.md#취수-위치와-공급)을 따른다.
 
-건물/아이템 XML의 `textureResourcePath`는 [Sync-TableTextures.ps1](Tools/Sync-TableTextures.ps1)에서 TableBuilder 생성부터 Unity 임포트와 머티리얼 저장 확인까지 한 번에 실행한다. 생성 JSON의 텍스처를 머티리얼에 연결할 때는 Editor의 `Tools > Planet Miner > Apply Table Textures`를 사용한다. 건물 DB 베이커는 연결된 텍스처의 비율을 저장하고, 공통 표시 변환은 그 값으로 메시 크기와 하단 위치를 계산한다. Player 빌드는 생성 JSON과 저장된 텍스처 연결을 읽기 전용으로 검증한다. 경로 편집과 XML/JSON 일치 검사는 [TableBuilder](Tools/TableBuilder/README.md)를 따른다.
+건물/아이템 XML의 `textureResourcePath`와 월드 생성 XML의 `atlasResourcePath`는 [Sync-TableTextures.ps1](Tools/Sync-TableTextures.ps1)에서 TableBuilder 생성부터 Unity 임포트와 머티리얼 저장 확인까지 한 번에 실행한다. Editor의 `Tools > Planet Miner > Apply Table Textures`는 생성 JSON의 텍스처를 연결하고, 광물 머티리얼에 아틀라스 중앙 칸 UV를 적용한다. 건물 DB 베이커는 연결된 텍스처의 비율을 저장하고, 공통 표시 변환은 그 값으로 메시 크기와 하단 위치를 계산한다. Player 빌드는 생성 JSON과 저장된 텍스처 연결을 읽기 전용으로 검증한다. 경로 편집과 XML/JSON 일치 검사는 [TableBuilder](Tools/TableBuilder/README.md)를 따른다.
 
 건물 정의는 [BuildingDefinitions.xml](Tools/TableBuilder/Tables/BuildingDefinitions.xml), 건설 자재는 [BuildingConstructionMaterials.xml](Tools/TableBuilder/Tables/BuildingConstructionMaterials.xml)에서 편집한다. XML의 Features와 JSON의 features를 기능별 설정으로 게시한다. 프리팹과 자재는 BuildingId로 연결한다. 완공 건물의 BuildingIdentity에는 ID만 두고, 실행 자격은 실제 기능 컴포넌트와 버퍼가 결정한다. 공사 현장은 ConstructionSite에 목표 ID를 보관한다. 기본 속도와 용량은 각 기능이 소유한다. 일반 또는 작업 입력, 드론 전용, 연료 순서의 고정 슬롯 구간을 사용한다. 여러 연료는 낮은 슬롯 번호부터 이번 배정에 필요한 만큼 전환하고 EndPower에 수량과 잔여 에너지를 확정한다. Unity는 게시 전에 기능 의존성과 구간을 검사한다.
 
@@ -324,7 +324,7 @@ WorldInputController는 GetSettings/GetRebindableBindings/TryApplySettings로 �
 
 - 2026-10-11 F-017: 광맥 반경은 0≤min≤max≤2칸, 초기 청크 한 변은 1~3이며 기존 0→3 해석을 유지한다. 상한/기본값은 GameConstants 한 곳에서 관리하고 JSON·공개 게시·사전 등록 Init이 공통 수치 검사를 사용한다. 관련 JSON 정수 필드의 소수·문자열·int 범위 밖 값도 거절한다. 무효 사전 등록 원본은 보존하고 기존 로그·Fatal을 재사용하며 무효 초기 크기는 Bootstrap의 큐 생성 전에 차단한다. 바닥은 양수 int 영역과 0~영역의 전이 폭을 유지하고 float 곱셈·노이즈/영역의 int 좌표 변환 안전 조건을 적용한다. 이는 전체 지도 크기·표시 정밀도·성능 보장이 아니다. 광맥 중심/셀/거리 제곱은 long 중간 계산 후 대상 청크 내부에서만 int 셀로 변환하며 표현 불가능한 완전 청크는 ChunkUtility가 거절한다. 현재 JSON·시드·난수 순서·청크 공개/완료 수명은 유지했다. R-01/R-02·대규모 로드 분할·새 월드 기능은 포함하지 않는다.
 
-외부 TableBuilder는 구분 110(건물)/120(품목)/130(레시피)/140(연구)/150(바이옴)의 숫자 ID와 참조를 검사한다. 건물 전용 출력에서도 `requiredResearchId`와 연구의 건물 해금 보상이 일치해야 한다. Unity는 아이템 설정을 먼저 게시하고, 건물·시작 지급품·레시피·연구·월드 설정 로더는 같은 World의 `ItemRegistry`에서 품목 ID를 기존 인덱스로 해석한다. 생성 리소스와 직접 JSON 입력은 같은 World에 등록된 숫자 품목 ID를 사용한다. 연구와 바이옴 ID는 `int`로 게시한다. 건물의 `requiredResearchId` 0은 필요 연구 없음, 활성 연구 ID 0은 선택 없음을 뜻한다.
+외부 TableBuilder는 구분 110(건물)/120(품목)/130(레시피)/140(연구)/150(바이옴)/160(유체)의 숫자 ID와 참조를 검사한다. 건물 전용 출력에서도 `requiredResearchId`와 연구의 건물 해금 보상이 일치해야 한다. Unity는 아이템 설정을 먼저 게시하고, 건물·시작 지급품·레시피·연구·월드 설정 로더는 같은 World의 `ItemRegistry`에서 품목 ID를 기존 인덱스로 해석한다. 월드 자원은 같은 World에 등록된 품목 ID 또는 액체 유체 ID를 사용한다. 연구와 바이옴 ID는 `int`로 게시한다. 건물의 `requiredResearchId` 0은 필요 연구 없음, 활성 연구 ID 0은 선택 없음을 뜻한다.
 
 외부 TableBuilder는 건설 자재의 `(buildingId, itemId)` 조합당 한 행만 허용한다. Unity의 직접 ECS 게시와 사전 등록은 변환된 `(BuildingId, ItemType)` 중복을 거부한다. 서로 다른 건물 ID의 같은 품목과 빈 자재 목록은 허용하며, 무효 사전 등록 원본은 기존 Fatal 정책으로 보존한다.
 
@@ -339,7 +339,7 @@ WorldInputController는 GetSettings/GetRebindableBindings/TryApplySettings로 �
 
 1. `InitialChunkLoadBootstrapSystem`이 월드 설정의 `InitialChunkSize`로 원점 주변 N×N 청크를 `ChunkLoadRequestQueue`에 한 번 넣는다.
 2. `ChunkLoadCommandSystem`이 `GeneratedChunkTracker.Map`(완료)과 `Pending`(접수/반영 대기)으로 중복을 제거하고 `GeneratedChunkReadyElement`로 넘긴다. 이 Tracker는 생성 수명주기이며 공간 점유 인덱스가 아니다.
-3. `ResourceGenerationCommandSystem`은 활성 자원 설정의 프리팹 전체가 유효할 때 `ResourceGenerationUtility`로 자원을 생성한다. 월드 시드·후보 청크·품목을 사용하며, 이웃 청크에서 시작된 광맥 중 대상 청크의 셀만 생성한다.
+3. `ResourceGenerationCommandSystem`은 활성 품목 설정의 프리팹을 확인한 뒤 `ResourceGenerationUtility`로 광맥과 유체원 패치를 생성한다. 월드 시드·후보 청크·품목 또는 유체 ID로 표본을 뽑고 대상 청크에 속한 셀만 사용한다.
 4. 자원 스폰과 `GeneratedChunkCompletedElement`를 같은 EndCommand ECB에 순서대로 기록하고 Command 끝에 재생한다. 엔티티는 같은 프레임 Decision 전에 존재하지만 공간 인덱스 등록은 Synchronization에서 이루어진다. 다음 Command가 완료 알림을 받아야 Pending에서 Map으로 이동한다. 정상적인 빈 청크도 이 완료 절차를 거친다.
 5. `ResourceSpatialSyncSystem`이 생성된 자원을 등록한다. 다음 프레임의 채굴 판단이 이 인덱스를 읽는다.
 

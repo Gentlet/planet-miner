@@ -51,6 +51,11 @@ public class ResourcePrefabDatabaseAuthoring : MonoBehaviour
         Prefabs.AddRange(DiscoverResourcePrefabs());
     }
 
+    public IEnumerable<ResourcePrefabEntry> GetRegisteredPrefabs()
+    {
+        return LoadMode == ResourcePrefabLoadMode.ResourcesAutoLoad ? DiscoverResourcePrefabs() : Prefabs;
+    }
+
     private static IEnumerable<ResourcePrefabEntry> DiscoverResourcePrefabs()
     {
         var loadedPrefabs = Resources.LoadAll<GameObject>("Prefabs/Resource");
@@ -78,24 +83,12 @@ public class ResourcePrefabDatabaseAuthoring : MonoBehaviour
             AddComponent<ResourcePrefabDatabase>(entity);
             var buffer = AddBuffer<ResourcePrefabElement>(entity);
 
-            if (authoring.LoadMode == ResourcePrefabLoadMode.ResourcesAutoLoad)
+            foreach (var entry in authoring.GetRegisteredPrefabs())
             {
-                foreach (var entry in DiscoverResourcePrefabs())
+                if (entry.Prefab != null && entry.Type != ItemTypeEnum.None)
                 {
                     Entity prefabEntity = GetEntity(entry.Prefab, TransformUsageFlags.Renderable);
                     buffer.Add(new ResourcePrefabElement(entry.Type, prefabEntity));
-                }
-            }
-            else
-            {
-                for (int i = 0; i < authoring.Prefabs.Count; i++)
-                {
-                    var entry = authoring.Prefabs[i];
-                    if (entry.Prefab != null && entry.Type != ItemTypeEnum.None)
-                    {
-                        Entity prefabEntity = GetEntity(entry.Prefab, TransformUsageFlags.Renderable);
-                        buffer.Add(new ResourcePrefabElement(entry.Type, prefabEntity));
-                    }
                 }
             }
         }

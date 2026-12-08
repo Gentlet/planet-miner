@@ -30,10 +30,11 @@ public static class TableTextureSynchronizer
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         string buildingJson = ReadImportedConfig("BuildingDefinitions.json");
         string itemJson = ReadImportedConfig("ItemConfig.json");
+        string worldJson = ReadImportedConfig("WorldGenerationConfig.json");
         ValidateFluidTextures();
         // 임포트 이후 Play Mode 전환이 예약된 경우 머티리얼을 저장하지 않는다.
         RequireEditMode();
-        return SaveChanges(ReadAssignments(buildingJson, itemJson));
+        return SaveChanges(ReadAssignments(buildingJson, itemJson, worldJson));
     }
 
     /// <summary>빌드가 사용할 생성 JSON과 저장된 머티리얼 참조를 확인한다.</summary>
@@ -42,18 +43,19 @@ public static class TableTextureSynchronizer
         ValidateFluidTextures();
         var assignments = ReadAssignments(
             ReadImportedConfig("BuildingDefinitions.json"),
-            ReadImportedConfig("ItemConfig.json"));
+            ReadImportedConfig("ItemConfig.json"),
+            ReadImportedConfig("WorldGenerationConfig.json"));
         foreach (var assignment in assignments)
         {
             Material material = assignment.Key;
-            var (owner, texture) = assignment.Value;
+            var (owner, texture, uv) = assignment.Value;
             string materialPath = AssetDatabase.GetAssetPath(material);
             if (EditorUtility.IsDirty(material))
             {
                 throw new InvalidDataException($"{owner}: material '{materialPath}' has unsaved changes. Save or revert the edit before building.");
             }
 
-            if (material.GetTexture(BaseMap) == texture)
+            if (MatchesAssignment(material, texture, uv))
             {
                 continue;
             }
@@ -62,14 +64,15 @@ public static class TableTextureSynchronizer
             string expectedPath = texture == null ? "(none)" : AssetDatabase.GetAssetPath(texture);
             string actualPath = actual == null ? "(none)" : AssetDatabase.GetAssetPath(actual);
             throw new InvalidDataException(
-                $"{owner}: material '{materialPath}' {BaseMap} expects '{expectedPath}' but references '{actualPath}'. " +
+                $"{owner}: material '{materialPath}' must reference '{expectedPath}' with its table UVs. Current texture: '{actualPath}'. " +
                 "Run Tools > Planet Miner > Apply Table Textures before building.");
         }
     }
 
-    private static Dictionary<Material, (string Owner, Texture2D Texture)> ReadAssignments(string buildingJson, string itemJson)
+    internal static Dictionary<Material, (string Owner, Texture2D Texture, Rect? Uv)> ReadAssignments(
+        string buildingJson, string itemJson, string worldJson)
     {
-        var assignments = new Dictionary<Material, (string Owner, Texture2D Texture)>();
+        var assignments = new Dictionary<Material, (string Owner, Texture2D Texture, Rect? Uv)>();
         Scene scene = EditorSceneManager.OpenPreviewScene(SubScenePath);
         try
         {
@@ -78,7 +81,13 @@ public static class TableTextureSynchronizer
             ValidateSharedCornerAssets(buildings.Values);
             var items = FindAuthoring<ItemPrefabDatabaseAuthoring>(scene).GetRegisteredPrefabs()
                 .ToDictionary(entry => entry.Type, entry => entry.Prefab);
-            var protectedMaterials = FindOtherWorldMaterialPaths(scene);
+            var resources = FindAuthoring<ResourcePrefabDatabaseAuthoring>(scene).GetRegisteredPrefabs()
+                .Where(entry => entry.Prefab != null && entry.Type != ItemTypeEnum.None)
+                .ToDictionary(entry => entry.Type, entry => entry.Prefab);
+            var droneMaterials = FindPrefabDependencies(new[] { FindAuthoring<DronePrefabDatabaseAuthoring>(scene).Prefab });
+            var protectedMaterials = FindPrefabDependencies(resources.Values);
+            protectedMaterials.UnionWith(droneMaterials);
+            var itemTypes = new Dictionary<int, ItemTypeEnum>();
 
             foreach (JToken row in ReadRows(buildingJson, "buildingDefinitions"))
             {
@@ -106,8 +115,45 @@ public static class TableTextureSynchronizer
                     throw new InvalidDataException($"{owner}: missing prefab or duplicate ItemType '{name}'.");
                 }
 
+                itemTypes.Add(id, type);
                 AddBaseAssignment(assignments, protectedMaterials, prefab, "Item", owner,
                     row.Value<string>("TextureResourcePath"));
+            }
+
+            Rect center = ResourceTileAtlasLayout.GetTileUv(0, 0);
+            var seenResourceTypes = new HashSet<ItemTypeEnum>();
+            foreach (var row in ReadRows(worldJson, "configs"))
+            {
+                int fluidId = row.Value<int>("fluidId");
+                if (fluidId > 0)
+                {
+                    ReadAtlas($"WorldGenerationConfig fluidId {fluidId}", row.Value<string>("atlasResourcePath"));
+                    continue;
+                }
+                int id = row.Value<int>("itemId");
+                string owner = $"WorldGenerationConfig {id}";
+                if (!itemTypes.TryGetValue(id, out var type) || !seenResourceTypes.Add(type))
+                {
+                    throw new InvalidDataException($"{owner}: unknown or duplicate item ID.");
+                }
+
+                string atlasPath = row.Value<string>("atlasResourcePath");
+                if (!resources.TryGetValue(type, out var prefab))
+                {
+                    var patch = new ResourcePatchSettings
+                    {
+                        Weight = row.Value<float>("weight"),
+                        CellFillChance = row.Value<float>("cellFillChance")
+                    };
+                    if (patch.IsEnabled)
+                    {
+                        throw new InvalidDataException($"{owner}: missing registered resource prefab.");
+                    }
+                    ReadAtlas(owner, atlasPath);
+                    continue;
+                }
+
+                AddBaseAssignment(assignments, droneMaterials, prefab, "Resource", owner, atlasPath, center);
             }
 
             if (buildings.Count != 0 || items.Count != 0)
@@ -172,32 +218,27 @@ public static class TableTextureSynchronizer
         return scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<T>(true)).Single();
     }
 
-    private static HashSet<string> FindOtherWorldMaterialPaths(Scene scene)
+    private static HashSet<string> FindPrefabDependencies(IEnumerable<GameObject> prefabs)
     {
-        var drone = FindAuthoring<DronePrefabDatabaseAuthoring>(scene);
-        var resources = FindAuthoring<ResourcePrefabDatabaseAuthoring>(scene);
-        var prefabPaths = resources.LoadMode == ResourcePrefabLoadMode.ResourcesAutoLoad
-            ? AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Resources/Prefabs/Resource" })
-                .Select(AssetDatabase.GUIDToAssetPath)
-            : resources.Prefabs.Select(entry => AssetDatabase.GetAssetPath(entry.Prefab));
-        return AssetDatabase.GetDependencies(prefabPaths.Append(AssetDatabase.GetAssetPath(drone.Prefab))
-            .Where(path => !string.IsNullOrEmpty(path)).Distinct().ToArray()).ToHashSet();
+        var paths = prefabs.Select(prefab => AssetDatabase.GetAssetPath(prefab))
+            .Where(path => !string.IsNullOrEmpty(path)).Distinct().ToArray();
+        return AssetDatabase.GetDependencies(paths).ToHashSet();
     }
 
     private static Material AddBaseAssignment(
-        Dictionary<Material, (string Owner, Texture2D Texture)> assignments,
+        Dictionary<Material, (string Owner, Texture2D Texture, Rect? Uv)> assignments,
         HashSet<string> protectedMaterials,
         GameObject prefab,
         string domain,
         string owner,
-        string imagePath)
+        string imagePath, Rect? uv = null)
     {
         if (prefab == null)
         {
             throw new InvalidDataException($"{owner}: no prefab is registered for '{imagePath}'.");
         }
 
-        Texture2D texture = ReadTexture(owner, imagePath);
+        Texture2D texture = uv.HasValue ? ReadAtlas(owner, imagePath) : ReadTexture(owner, imagePath);
         var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
         if (renderers.Length != 1)
         {
@@ -211,12 +252,12 @@ public static class TableTextureSynchronizer
         }
 
         Material material = materials[0];
-        AddMaterialAssignment(assignments, protectedMaterials, material, domain, owner, texture);
+        AddMaterialAssignment(assignments, protectedMaterials, material, domain, owner, texture, uv);
         return material;
     }
 
     private static void AddCornerAssignment(
-        Dictionary<Material, (string Owner, Texture2D Texture)> assignments,
+        Dictionary<Material, (string Owner, Texture2D Texture, Rect? Uv)> assignments,
         HashSet<string> protectedMaterials,
         BuildingPrefabDatabaseAuthoring.BuildingPrefabEntry entry,
         Material baseMaterial,
@@ -292,6 +333,24 @@ public static class TableTextureSynchronizer
         }
     }
 
+    private static Texture2D ReadAtlas(string owner, string path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            throw new InvalidDataException($"{owner}: atlas path is missing.");
+        }
+        if (!path.StartsWith("Sprites/Resource/Atlases/", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"{owner}: atlas path must point into Sprites/Resource/Atlases.");
+        }
+        var texture = ReadTexture(owner, path);
+        if (texture.width != ResourceTileAtlasLayout.AtlasSize || texture.height != ResourceTileAtlasLayout.AtlasSize)
+        {
+            throw new InvalidDataException($"{owner}: '{path}' must be a resource tile atlas.");
+        }
+        return texture;
+    }
+
     private static Texture2D ReadTexture(string owner, string imagePath)
     {
         if (string.IsNullOrEmpty(imagePath) || !imagePath.StartsWith("Sprites/", StringComparison.Ordinal))
@@ -314,12 +373,13 @@ public static class TableTextureSynchronizer
     }
 
     private static void AddMaterialAssignment(
-        Dictionary<Material, (string Owner, Texture2D Texture)> assignments,
+        Dictionary<Material, (string Owner, Texture2D Texture, Rect? Uv)> assignments,
         HashSet<string> protectedMaterials,
         Material material,
         string domain,
         string owner,
-        Texture2D texture)
+        Texture2D texture,
+        Rect? uv = null)
     {
         if (material == null)
         {
@@ -333,27 +393,27 @@ public static class TableTextureSynchronizer
             throw new InvalidDataException($"{owner}: material '{materialPath}' is outside its texture ownership.");
         }
 
-        if (!material.HasProperty(BaseMap))
+        if (!material.HasProperty(BaseMap) || (uv.HasValue && !material.HasProperty("_MainTex")))
         {
             throw new InvalidDataException($"{owner}: material '{materialPath}' does not have a {BaseMap} texture slot.");
         }
 
-        if (assignments.TryGetValue(material, out var existing) && existing.Texture != texture)
+        if (assignments.TryGetValue(material, out var existing) && (existing.Texture != texture || existing.Uv != uv))
         {
             throw new InvalidDataException(
                 $"{owner} and {existing.Owner} request different textures for material '{materialPath}'.");
         }
 
-        assignments[material] = (owner, texture);
+        assignments[material] = (owner, texture, uv);
     }
 
-    private static int SaveChanges(Dictionary<Material, (string Owner, Texture2D Texture)> changes)
+    private static int SaveChanges(Dictionary<Material, (string Owner, Texture2D Texture, Rect? Uv)> changes)
     {
-        var updates = new List<(Material Material, string Owner, Texture2D Texture)>();
+        var updates = new List<(Material Material, string Owner, Texture2D Texture, Rect? Uv)>();
         foreach (var change in changes)
         {
             Material material = change.Key;
-            var (owner, texture) = change.Value;
+            var (owner, texture, uv) = change.Value;
             // Inspector에서 미저장 텍스처가 Table과 이미 일치할 수 있으므로 변경 대상을 거르기 전에 확인한다.
             if (EditorUtility.IsDirty(material))
             {
@@ -361,7 +421,7 @@ public static class TableTextureSynchronizer
                     $"{owner}: material '{AssetDatabase.GetAssetPath(material)}' has unsaved changes.");
             }
 
-            if (material.GetTexture(BaseMap) == texture)
+            if (MatchesAssignment(material, texture, uv))
             {
                 continue;
             }
@@ -373,15 +433,23 @@ public static class TableTextureSynchronizer
             }
 
             CheckMaterialWriteAccess(AssetDatabase.GetAssetPath(material), owner);
-            updates.Add((material, owner, texture));
+            updates.Add((material, owner, texture, uv));
         }
 
         int savedCount = 0;
-        foreach (var (material, owner, texture) in updates)
+        foreach (var (material, owner, texture, uv) in updates)
         {
             string materialPath = AssetDatabase.GetAssetPath(material);
             Undo.RecordObject(material, "Apply Table Texture");
             material.SetTexture(BaseMap, texture);
+            if (uv is Rect rect)
+            {
+                material.SetTextureScale(BaseMap, rect.size);
+                material.SetTextureOffset(BaseMap, rect.position);
+                material.SetTexture("_MainTex", texture);
+                material.SetTextureScale("_MainTex", rect.size);
+                material.SetTextureOffset("_MainTex", rect.position);
+            }
 
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssetIfDirty(material);
@@ -395,7 +463,7 @@ public static class TableTextureSynchronizer
                     $"{owner}: could not reload material '{materialPath}' after saving. Verified before failure: {savedCount}.");
             }
 
-            if (saved.GetTexture(BaseMap) != texture)
+            if (!MatchesAssignment(saved, texture, uv))
             {
                 throw new IOException(
                     $"{owner}: texture was not saved to '{materialPath}'. Verified before failure: {savedCount}.");
@@ -405,6 +473,17 @@ public static class TableTextureSynchronizer
         }
 
         return savedCount;
+    }
+
+    private static bool MatchesAssignment(Material material, Texture2D texture, Rect? uv)
+    {
+        if (material.GetTexture(BaseMap) != texture)
+        {
+            return false;
+        }
+        return uv is not Rect rect || (material.GetTextureScale(BaseMap) == rect.size &&
+            material.GetTextureOffset(BaseMap) == rect.position && material.GetTexture("_MainTex") == texture &&
+            material.GetTextureScale("_MainTex") == rect.size && material.GetTextureOffset("_MainTex") == rect.position);
     }
 
     private static void CheckMaterialWriteAccess(string materialPath, string owner)

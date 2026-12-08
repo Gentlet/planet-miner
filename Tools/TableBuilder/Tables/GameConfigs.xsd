@@ -211,13 +211,15 @@
             <xs:sequence>
               <xs:element name="Resource" maxOccurs="unbounded">
                 <xs:complexType>
-                  <xs:attribute name="itemId" type="PositiveInt" use="required" />
+                  <xs:attribute name="itemId" type="PositiveInt" />
+                  <xs:attribute name="fluidId" type="PositiveInt" />
                   <xs:attribute name="weight" type="xs:float" use="required" />
                   <xs:attribute name="minPatchRadius" type="NonnegativeInt" use="required" />
                   <xs:attribute name="maxPatchRadius" type="NonnegativeInt" use="required" />
                   <xs:attribute name="cellFillChance" type="xs:float" use="required" />
-                  <xs:attribute name="minAmount" type="PositiveInt" use="required" />
-                  <xs:attribute name="maxAmount" type="PositiveInt" use="required" />
+                  <xs:attribute name="minAmount" type="PositiveInt" />
+                  <xs:attribute name="maxAmount" type="PositiveInt" />
+                  <xs:attribute name="atlasResourcePath" type="xs:string" use="required" />
                 </xs:complexType>
               </xs:element>
             </xs:sequence>
@@ -267,7 +269,6 @@
       </xs:sequence>
       <xs:attribute name="worldSeed" type="xs:unsignedInt" use="required" />
       <xs:attribute name="initialChunkSize" type="NonnegativeInt" use="required" />
-      <xs:attribute name="waterSourceChancePerChunk" type="xs:float" />
     </xs:complexType>
   </xs:element>
 </xs:schema>

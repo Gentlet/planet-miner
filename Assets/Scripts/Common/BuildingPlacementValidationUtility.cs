@@ -21,8 +21,8 @@ public static class BuildingPlacementValidationUtility
         in BuildingConfigElement config,
         in NativeParallelHashMap<int2, DirectionEnum> batchRedirects,
         in NativeParallelHashMap<int2, DirectionEnum> approvedRedirects,
-        in DynamicBuffer<WaterSourceElement> waterSources,
-        in NativeParallelHashSet<int2> pendingWaterSources = default)
+        in DynamicBuffer<FluidSourceElement> fluidSources,
+        in NativeParallelHashSet<int2> pendingFluidSources = default)
     {
         if (config.Placement.BootstrapOnly)
         {
@@ -43,10 +43,11 @@ public static class BuildingPlacementValidationUtility
         {
             return new PlacementValidationResult(PlacementValidationCode.InvalidFootprint);
         }
-        bool isWaterIntake = config.Fluid.Role == FluidBuildingRole.WaterIntake;
-        if (isWaterIntake && !WaterSourceElement.Contains(waterSources, candidate.OriginPosition))
+        bool isIntake = config.Fluid.Role == FluidBuildingRole.WaterIntake;
+        if (isIntake && (!FluidSourceElement.TryGetFluidId(fluidSources, candidate.OriginPosition, out int sourceFluid) ||
+            sourceFluid != config.Fluid.ProducedFluidId))
         {
-            return new PlacementValidationResult(PlacementValidationCode.RequiresWaterSource);
+            return new PlacementValidationResult(PlacementValidationCode.RequiresFluidSource);
         }
 
         int2 effectiveSize = BuildingFootprintUtility.GetEffectiveSize(candidate.FootprintSize, candidate.Direction);
@@ -74,10 +75,10 @@ public static class BuildingPlacementValidationUtility
             for (int x = 0; x < effectiveSize.x; x++)
             {
                 int2 cell = candidate.OriginPosition + new int2(x, y);
-                if (!isWaterIntake && (WaterSourceElement.Contains(waterSources, cell) ||
-                    pendingWaterSources.IsCreated && pendingWaterSources.Contains(cell)))
+                if (!isIntake && (FluidSourceElement.TryGetFluidId(fluidSources, cell, out _) ||
+                    pendingFluidSources.IsCreated && pendingFluidSources.Contains(cell)))
                 {
-                    return new PlacementValidationResult(PlacementValidationCode.ReservedForWaterIntake);
+                    return new PlacementValidationResult(PlacementValidationCode.ReservedForFluidIntake);
                 }
 
                 // 1. 기존 건물 및 공사 현장 점유 검사
@@ -256,15 +257,15 @@ public static class BuildingPlacementValidationUtility
         NativeArray<PlacementValidationCode> settingsRejections = default,
         NativeParallelHashMap<int2, DirectionEnum> approvedRedirects = default,
         System.Collections.Generic.List<UndergroundSegment> approvedTunnels = null,
-        NativeParallelHashSet<int2> pendingWaterSources = default)
+        NativeParallelHashSet<int2> pendingFluidSources = default)
     {
         var claimedCells = new NativeParallelHashSet<int2>(math.max(16, candidates.Length * 4), allocator);
         // 같은 묶음에서 먼저 승인한 방향도 후속 후보의 인접 경계가 된다.
         using var batchRedirects = new NativeParallelHashMap<int2, DirectionEnum>(candidates.Length, allocator);
         System.Collections.Generic.List<UndergroundSegment> tunnels = null;
         bool anyFailed = false;
-        using var waterSourceQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<WaterSourceElement>());
-        waterSourceQuery.TryGetSingletonBuffer<WaterSourceElement>(out var waterSources, true);
+        using var fluidSourceQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidSourceElement>());
+        fluidSourceQuery.TryGetSingletonBuffer<FluidSourceElement>(out var fluidSources, true);
 
         for (int i = 0; i < candidates.Length; i++)
         {
@@ -319,8 +320,8 @@ public static class BuildingPlacementValidationUtility
                 config,
                 batchRedirects,
                 approvedRedirects,
-                waterSources,
-                pendingWaterSources);
+                fluidSources,
+                pendingFluidSources);
 
             if (!singleResult.IsValid)
             {

@@ -15,6 +15,7 @@ public class Phase4FloorBiomeGenerationTests : EcsWorldTestFixture
 {
     private Entity PublishDefault()
     {
+        PrepareProductFluidDefinitions();
         // Resources 검증과 ECS 게시를 준비한다. 셀 선택은 실제 바닥 표시 결과와 구분한다.
         Assert.IsTrue(WorldGenerationConfigLoader.TryLoadConfigFromResources(
             WorldGenerationConfigLoader.DefaultResourcePath, out var config, itemIds: RegisteredItemIds()));
@@ -26,6 +27,7 @@ public class Phase4FloorBiomeGenerationTests : EcsWorldTestFixture
     public void Initialization_PublishesResourceAndFloorSettingsTogetherOnce()
     {
         EnsureItemConfig();
+        PrepareProductFluidDefinitions();
         var initialization = _world.GetOrCreateSystem<WorldGenerationConfigLoadSystem>();
         Simulation.UpdateAndComplete(initialization);
         using var query = _entityManager.CreateEntityQuery(typeof(ResourceGenerationSettings));

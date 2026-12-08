@@ -212,12 +212,47 @@ public class PrefabDatabaseInitializationTests : EcsWorldTestFixture
         AssertFailed();
     }
 
-    [Test]
-    public void MissingRequiredResource_Stops()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void MissingRequiredResource_Stops(bool emptyDatabase)
     {
         CreateValidDatabases();
-        _entityManager.GetBuffer<ResourcePrefabElement>(_resources).RemoveAt(0);
+        var prefabs = _entityManager.GetBuffer<ResourcePrefabElement>(_resources);
+        if (emptyDatabase)
+        {
+            prefabs.Clear();
+        }
+        else
+        {
+            prefabs.RemoveAt(0);
+        }
         AssertFailed();
+    }
+
+    [Test]
+    public void FluidOnlyResources_WithEmptyResourceDatabase_PublishReady()
+    {
+        CreateValidDatabases();
+        _entityManager.GetBuffer<ResourcePrefabElement>(_resources).Clear();
+        using var config = _entityManager.CreateEntityQuery(typeof(ResourceGenerationConfigElement));
+        var requirements = config.GetSingletonBuffer<ResourceGenerationConfigElement>();
+        requirements.Clear();
+        requirements.Add(new ResourceGenerationConfigElement
+        {
+            FluidId = 16000001,
+            Weight = 1f,
+            MinPatchRadius = 1,
+            MaxPatchRadius = 2,
+            CellFillChance = 1f,
+            AtlasResourcePath = "Sprites/Resource/Atlases/WaterSpring"
+        });
+
+        _initialization.Update();
+        _simulation.Update();
+
+        using var ready = _entityManager.CreateEntityQuery(typeof(PrefabDatabaseReady));
+        Assert.AreEqual(1, ready.CalculateEntityCount());
+        Assert.AreEqual(1, _probe.UpdateCount);
     }
 
     [Test]

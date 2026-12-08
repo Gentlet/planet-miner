@@ -26,8 +26,8 @@ public partial struct ResourceGenerationCommandSystem : ISystem
     {
         Entity trackerEntity = SystemAPI.GetSingletonEntity<GeneratedChunkTracker>();
         var readyBuffer = state.EntityManager.GetBuffer<GeneratedChunkReadyElement>(trackerEntity);
-        var pendingWater = state.EntityManager.GetBuffer<WaterSourcePendingElement>(trackerEntity);
-        pendingWater.Clear();
+        var pendingSources = state.EntityManager.GetBuffer<FluidSourcePendingElement>(trackerEntity);
+        pendingSources.Clear();
 
         if (readyBuffer.IsEmpty)
         {
@@ -80,10 +80,18 @@ public partial struct ResourceGenerationCommandSystem : ISystem
         }
 
         ResourceGenerationSettings settings = SystemAPI.GetSingleton<ResourceGenerationSettings>();
-        bool generateWater = settings.WaterSourceChancePerChunk > 0f;
+        bool hasFluidSources = false;
+        foreach (var config in configs)
+        {
+            if (config.IsFluidSource && config.Patch.IsEnabled)
+            {
+                hasFluidSources = true;
+                break;
+            }
+        }
         NativeParallelHashMap<int2, BuildingInfo>.ReadOnly buildings = default;
         int2 mainFacilityFootprint = default;
-        if (generateWater)
+        if (hasFluidSources)
         {
             if (!SystemAPI.TryGetSingleton<BuildingSpatialIndex>(out var buildingIndex) ||
                 !SystemAPI.TryGetSingleton<BuildingSpatialIndexFence>(out var buildingFence) ||
@@ -99,23 +107,34 @@ public partial struct ResourceGenerationCommandSystem : ISystem
         }
 
         using var resourceCells = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
+        using var fluidCandidates = new NativeList<FluidSourceElement>(Allocator.Temp);
         var ecb = ecbSystem.CreateCommandBuffer();
         for (int i = 0; i < readyBuffer.Length; i++)
         {
             int2 chunkCoord = readyBuffer[i].ChunkCoord;
             resourceCells.Clear();
+            fluidCandidates.Clear();
             ResourceGenerationUtility.GenerateChunkResources(
                 ref ecb,
                 chunkCoord,
                 settings.WorldSeed,
                 configs,
                 resolvedPrefabs,
-                resourceCells);
-            if (generateWater && ResourceGenerationUtility.TrySelectWaterSourceCell(chunkCoord, settings,
-                    resourceCells, buildings, mainFacilityFootprint, out int2 waterCell))
+                resourceCells,
+                fluidCandidates);
+            foreach (var source in fluidCandidates)
             {
-                pendingWater.Add(new WaterSourcePendingElement { Cell = waterCell });
-                ecb.AppendToBuffer(trackerEntity, new WaterSourceElement { Cell = waterCell });
+                int2 cell = source.Cell;
+                // 초기 주 시설은 같은 틱 EndBuilding까지 공간 인덱스에 없다.
+                if ((math.all(cell >= 0) && math.all(cell < mainFacilityFootprint)) || buildings.ContainsKey(cell))
+                {
+                    continue;
+                }
+                if (resourceCells.Add(cell))
+                {
+                    pendingSources.Add(new FluidSourcePendingElement { Cell = cell });
+                    ecb.AppendToBuffer(trackerEntity, source);
+                }
             }
             ecb.AppendToBuffer(trackerEntity, new GeneratedChunkCompletedElement { ChunkCoord = chunkCoord });
         }

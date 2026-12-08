@@ -11,17 +11,17 @@
 - **목적·필드:** `WorldSeed`는 자원 배치와 바닥 선택의 공통 시드, `InitialChunkSize`는 최초 요청할 청크 사각형 한 변의 길이다. 지원 크기는 1~3이고 기존 0→3 입력 해석을 유지한다. 기본값/최댓값은 GameConstants를 사용한다. 생성자의 기존 0 이하→기본값 처리는 유지하지만 JSON/공개 게시의 원시 음수와 사전 등록된 음수·상한 초과 값은 공통 검사에서 거절한다.
 - **부착·생성:** `WorldGenerationConfigLoadSystem`이 Resources의 월드 JSON을 검증해 같은 엔티티에 자원과 바닥 설정·버퍼를 게시한다. 공개 게시도 엔티티 생성 전에 공통 수치 검사를 실행한다. 기존 설정은 자원/바닥 형태와 수치에 이어 전이/바이옴 변형 구간을 검사하며 실패하면 보충/중복 게시 없이 원본을 보존하고 Fatal로 거부한다. 자원 전용 등록은 제품의 전체 준비로 인정하지 않는다.
 - **Reader·처리:** `InitialChunkLoadBootstrapSystem`은 크기를 읽어 초기 요청을 넣는다. `ResourceGenerationCommandSystem`은 Command에서 시드와 같은 엔티티의 자원 설정을 읽는다. `PrefabDatabaseInitializationSystem`은 자원 설정 엔티티의 유일성과 필수 프리팹을 검증한다. `FloorChunkRenderController`와 `V2FloorBiomePreview`는 시드를 바닥 계산에 전달한다.
-- **수원 설정:** `WaterSourceChancePerChunk`는 새 청크에 샘 한 칸을 배치할 확률이다. `0`~`1`의 유한값을 허용한다. `WaterSourceElement`는 생성된 좌표를 보관하며, `WaterSourcePendingElement`는 같은 Command에서 일반 건설 충돌을 막는 임시 셀이다. [공개·저장 계약](../../Specifications/FluidLogistics.md#취수-위치와-공급)
+- **유체원 설정:** 자원 버퍼의 `fluidId` 행이 광맥과 같은 패치 계산을 사용한다. 광맥과 건물 점유를 제외하고 `FluidSourceElement`에 좌표와 유체 ID를 공개한다. `FluidSourcePendingElement`는 같은 Command에서 일반 건설 충돌을 막는 임시 셀이다. [공개·저장 계약](../../Specifications/FluidLogistics.md#취수-위치와-공급)
 - **생명주기:** 자동 로더는 성공·실패와 기존 Fatal 뒤 비활성화한다. 파일/파싱/검증 실패는 로그·해당 설정 미게시·즉시 SimulationFatalError이며 자동 재시도하지 않는다. 게시 실패는 이번 호출의 미완성 엔티티만 회수한다. 설정은 World 종료 때 정리한다.
 - **결합 계약:** 자동 로더는 자원과 바닥을 함께 검증하지만 공개 `PublishConfig(EntityManager, in WorldGenerationConfigData)`는 `config.Floor == null`인 자원 전용 게시도 허용한다. 파싱/Resources 조회는 WorldSeed/InitialChunkSize/Resources/Floor를 담은 결과 값을 반환하고 실패 시 전체 결과를 default로 둔다. 공개 함수 자체는 기존 싱글톤을 거부하지 않는다. 따라서 자동 초기화의 1회 게시와 공개 함수의 호출 가능 범위를 구분한다.
 - **소스:** [정의](../../../Assets/Scripts/Components/World/WorldGenerationConfigComponents.cs), [자동 로더](../../../Assets/Scripts/Systems/Initialization/WorldGenerationConfigLoadSystem.cs), [검증·게시](../../../Assets/Scripts/Config/WorldGenerationConfigLoader.cs), [초기 요청](../../../Assets/Scripts/Systems/Initialization/InitialChunkLoadBootstrapSystem.cs).
 
 ## ResourceGenerationConfigElement
 
-- **목적·필드:** 품목 `ResourceType`, 후보 광맥의 발생 확률 `Weight`, 반경 범위, 셀 채움 확률, 셀별 매장량 범위를 담는 `IBufferElementData`다. 자원 노드의 현재 매장량은 이 버퍼가 아니라 `ResourceNode.Amount`다.
-- **부착·생성:** `WorldGenerationConfigLoader.PublishConfig`가 `ResourceGenerationSettings` 엔티티에 버퍼를 추가하고 검증된 목록 순서로 채운다. 반경은 0≤min≤max≤GameConstants.MaxResourcePatchRadius(현재 2), 매장량은 1≤min≤max<int.MaxValue다. JSON·공개 게시·사전 등록이 같은 수치 검사를 사용한다. JSON의 반경/매장량 정수 토큰은 int 표현 범위도 검사하며 자동 경로의 종류/중복/바닥 검증은 유지한다.
-- **Reader·처리:** Initialization의 `PrefabDatabaseInitializationSystem`이 활성 항목에 필요한 자원 프리팹을 검사한다. Command의 `ResourceGenerationCommandSystem`은 `ResourceGenerationUtility.TryResolvePrefabs`로 활성 품목 프리팹을 먼저 전부 해결하고 `GenerateChunkResources`에 버퍼를 전달한다.
-- **생성 계산:** `IsValidConfig`를 통과한 활성 항목을 대상으로 시드·후보 청크·품목에서 난수를 만든다. 지원 반경/매장량을 벗어난 직접 생성 입력은 기록 전에 예외로 거절한다. 이웃 청크의 광맥도 같은 RNG 순서로 계산하며 중심·셀·거리 제곱은 long을 사용한다. 표현 가능한 목표 청크 내부인지 검사한 뒤에만 int 셀로 변환한다. 목표 청크별 임시 `occupied`는 중복 생성을 막고 먼저 등록한 항목이 셀을 차지한다. 이는 지도 표시 정밀도나 큰 맵 성능의 보장이 아니다.
+- **목적·필드:** 품목 `ResourceType` 또는 액체 `FluidId`, 패치 확률 `Weight`, 반경 범위, 셀 채움 확률과 아틀라스 경로를 담는다. 품목 행에는 셀별 매장량 범위가 있으며 현재 매장량은 `ResourceNode.Amount`가 소유한다.
+- **부착·생성:** `WorldGenerationConfigLoader.PublishConfig`가 `ResourceGenerationSettings` 엔티티에 버퍼를 추가하고 검증된 목록 순서로 채운다. 반경은 0≤min≤max≤GameConstants.MaxResourcePatchRadius(현재 2), 품목 행의 매장량은 1≤min≤max<int.MaxValue이고, 유체원은 매장량 없이 등록된 액체 ID를 사용한다. JSON·공개 게시·사전 등록이 같은 수치 검사를 사용한다. JSON의 반경/매장량 정수 토큰은 int 표현 범위도 검사하며 자동 경로의 종류/중복/바닥 검증은 유지한다.
+- **Reader·처리:** Initialization의 `PrefabDatabaseInitializationSystem`이 활성 품목 행에 필요한 자원 프리팹을 검사한다. 활성 품목 행이 없으면 등록된 자원 프리팹 DB의 빈 버퍼를 허용한다. Command의 `ResourceGenerationCommandSystem`은 `ResourceGenerationUtility.TryResolvePrefabs`로 활성 품목 프리팹을 먼저 전부 해결하고 `GenerateChunkResources`에 버퍼를 전달한다.
+- **생성 계산:** `IsValidConfig`를 통과한 활성 항목을 대상으로 시드·후보 청크·품목 또는 유체 ID에서 난수를 만든다. 지원 반경/매장량을 벗어난 직접 생성 입력은 기록 전에 예외로 거절한다. 이웃 청크의 광맥도 같은 RNG 순서로 계산하며 중심·셀·거리 제곱은 long을 사용한다. 표현 가능한 목표 청크 내부인지 검사한 뒤에만 int 셀로 변환한다. 품목 후보는 후보 청크와 행의 순회 순서로 `occupied`에 등록한다. 유체원은 전체 품목 후보를 처리한 뒤 후보 순회 순서로 빈 셀을 차지한다. 이는 지도 표시 정밀도나 큰 맵 성능의 보장이 아니다.
 - **생명주기·경계:** 설정 자체는 소비하거나 Clear하지 않는다. 생성기는 설정/프리팹이 준비되지 않으면 Ready를 유지한다. 자원 인스턴스의 생성은 EndCommand ECB로 확정한다. 설정 버퍼는 ECS가 소유하며 게시 후 변경·삭제하는 제품 코드 경로는 없다.
 - **소스:** [정의](../../../Assets/Scripts/Components/World/ResourceGenerationConfigComponents.cs), [설정 검증·게시](../../../Assets/Scripts/Config/WorldGenerationConfigLoader.cs), [Command 소비자](../../../Assets/Scripts/Systems/Command/ResourceGenerationCommandSystem.cs), [광맥 계산](../../../Assets/Scripts/Chunks/ResourceGenerationUtility.cs), [프리팹 검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs).
 
@@ -51,6 +51,23 @@
 - **현재 사용 범위:** `FloorBiomeTextures`는 제품 바닥의 바이옴별 Sprite로 공유 텍스처 배열을 만들고 누적 가중치를 셰이더에 전달한다. 미리보기는 셀 단위 선택 인덱스와 전이 여부로 진단 색상/밝기를 정한다.
 - **생명주기·결합:** 항목은 요청처럼 소비하지 않는다. 런타임 Writer·삭제 경로는 없고 ECS가 버퍼를 정리한다. `TransitionVariantCount`와 바이옴의 시작/개수는 이 버퍼의 배치를 함께 설명하는 필드다.
 - **소스:** [정의](../../../Assets/Scripts/Components/World/FloorGenerationConfigComponents.cs), [Sprite 확인·배열 구성](../../../Assets/Scripts/Config/WorldGenerationConfigLoader.cs), [선택·조회](../../../Assets/Scripts/Chunks/FloorBiomeSampler.cs), [미리보기 사용 범위](../../../Assets/Scripts/Debug/V2FloorBiomePreview.cs).
+
+## 자원 표시 아틀라스
+
+Unity Editor는 `Assets/Resources/Sprites/Resource/Tiles/`의 직속 하위 폴더를 발견하고 각 폴더의 원본 16장을 `Atlases/<폴더명>.png`에 기록한다. 스크립트 로드 뒤 전체 원본 폴더를 확인하며, 원본의 임포트·이동·삭제가 끝나면 영향을 받은 폴더에서 갱신한다. [아틀라스 생성 코드](../../../Assets/Editor/ResourceTileAtlasPostprocessor.cs) / [생성 위치](../../../Assets/Resources/Sprites/Resource/Atlases)
+
+| 행 (위에서부터) | 열 (왼쪽부터) |
+| --- | --- |
+| 중앙 | `center-1`, `center-2`, `center-3`, `center-4` |
+| 직선 경계 | `N`, `E`, `S`, `W` |
+| 안쪽 모서리 | `NE`, `SE`, `SW`, `NW` |
+| 바깥쪽 모서리 | `NE`, `SE`, `SW`, `NW` |
+
+`N`은 월드 `+Y`이며 방향명은 광맥에서 열린 면이나 모서리를 가리킨다. 각 칸은 160×160 RGBA 원본과 가장자리 픽셀을 늘린 사방 4px 여백으로 구성된다. 위에서부터 0 기반인 `(row, column)`에 대해 PNG에서 원본은 `(168 × column + 4, 168 × row + 4)`에서 시작한다. Unity 텍스처의 왼쪽 아래 기준으로는 `y = 168 × (3 - row) + 4`다. 아틀라스 한 장의 크기는 672×672다.
+
+생성기는 16장을 모두 읽은 후 결과를 교체한다. 파일이 누락되거나 타일 크기가 다르면 오류를 표시하고 마지막 정상 아틀라스를 보존한다. 원본 폴더를 제거하거나 이름을 바꿔도 참조 중일 수 있는 이전 아틀라스는 보존하며, 이름을 바꾼 폴더는 새 이름으로 생성한다. 생성한 PNG 바이트가 기존 파일과 같으면 교체를 생략한다. PNG를 교체해도 기존 `.meta`의 GUID를 유지한다.
+
+광물 프리팹의 머티리얼은 `Resource` 행에서 지정한 아틀라스의 `center-1` 구간을 샘플링한다. 에디터의 테이블 텍스처 적용이 연결과 UV를 저장한다. `WorldFluidOverlayView`는 자원 설정 버퍼의 유체 ID별 아틀라스로 유체원 셀을 그리며, 메시 외곽의 알파를 보간해 바닥으로 부드럽게 이어진다. 생성기와 표시는 `ResourceTileAtlasLayout`의 픽셀 배치를 공유한다. [배치 정의](../../../Assets/Scripts/Chunks/ResourceTileAtlasLayout.cs) / [수원 표시](../../../Assets/Scripts/Input/WorldFluidOverlayView.cs)
 
 ## 바닥 선택과 진단 표시 계약
 

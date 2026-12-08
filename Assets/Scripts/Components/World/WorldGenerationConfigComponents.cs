@@ -11,12 +11,9 @@ public struct ResourceGenerationSettings : IComponentData
 {
     public uint WorldSeed;
     public int InitialChunkSize;
-    public float WaterSourceChancePerChunk;
-
-    public ResourceGenerationSettings(uint worldSeed, int initialChunkSize = GameConstants.DefaultInitialChunkSize, float waterSourceChancePerChunk = 0f)
+    public ResourceGenerationSettings(uint worldSeed, int initialChunkSize = GameConstants.DefaultInitialChunkSize)
     {
         WorldSeed = worldSeed;
         InitialChunkSize = initialChunkSize > 0 ? initialChunkSize : GameConstants.DefaultInitialChunkSize;
-        WaterSourceChancePerChunk = waterSourceChancePerChunk;
     }
 }

@@ -48,7 +48,7 @@ TableBuilder의 XML을 원본으로 사용한다. 변경한 XML로 JSON을 생�
 | Table | 설정 | 초기값 |
 | --- | --- | --- |
 | `FluidConfig.xml` | 유체 ID, 액체/기체 구분, `MaxStack`, 망 최대 범위 | 물/증기 각 100단위, 가로/세로 각각 64칸 |
-| `WorldGenerationConfig.xml` | 새 청크의 수원 생성 확률 | `waterSourceChancePerChunk=0.4`, 청크당 최대 한 칸 |
+| `WorldGenerationConfig.xml` | `Resource`의 `fluidId` 행에서 유체원 출현 확률, 패치 반경, 칸 채움과 아틀라스 | `weight=0.4`, 반경 1~2칸, `cellFillChance=0.1` |
 | `BuildingDefinitions.xml` | 초기 유체 설비 해금 | 공용 파이프, 탱크, 펌프, 취수기 기본 해금 |
 | `BuildingDefinitions.xml` | 공용 파이프 및 탱크 | 파이프 2단위/칸, 외곽 8면을 연결하는 2×2 탱크 64단위 |
 | `BuildingDefinitions.xml` | `Crafting`의 `fluidInputPerSecond`와 `fluidOutputPerSecond` | 건물 한 대당 입력 합계 4단위/초, 출력 합계 4단위/초 |
@@ -203,8 +203,8 @@ Unity 6000.6.8f1에서 컴파일 상태와 어셈블리 최신성을 확인했�
 
 **육지에 생성되는 샘 위에 1×1 취수기를 건설**한다. 샘은 시드 기반 청크 생성으로 배치하는 별도 수원이다. [현재 월드 생성 Table](../../Tools/TableBuilder/Tables/WorldGenerationConfig.xml)
 
-- `ResourceGenerationCommandSystem`은 시작 청크와 탐험으로 요청한 청크에 같은 규칙을 적용한다. 시드와 청크 좌표로 선정하고 광맥/주 시설 자리/기존 건물 점유를 피한다. 빈 후보가 없으면 해당 청크의 생성을 수원 없이 완료한다. [수원 게시 시스템](../../Assets/Scripts/Systems/Command/ResourceGenerationCommandSystem.cs)
-- Command에서 확정한 셀은 같은 틱 일반 건설의 점유에서 제외한다. 수원 좌표는 광맥 및 청크 완료 알림과 함께 EndCommand에 공개한다. 취수기 배치 Command는 다음 틱부터 새 수원을 사용한다.
+- `ResourceGenerationCommandSystem`은 시작 청크와 탐험으로 요청한 청크에 같은 규칙을 적용한다. 광맥과 같은 패치 계산을 쓰고 인접 청크에서 넘어오는 셀도 평가한다. 광맥/주 시설 자리/기존 건물 점유를 피하며 빈 후보가 없으면 해당 청크를 수원 없이 완료한다. [수원 게시 시스템](../../Assets/Scripts/Systems/Command/ResourceGenerationCommandSystem.cs)
+- Command에서 확정한 셀은 같은 틱 일반 건설의 점유에서 제외한다. 유체원 좌표와 유체 ID는 광맥 및 청크 완료 알림과 함께 EndCommand에 공개한다. 취수기 배치와 생산은 공개된 유체원의 ID가 설비의 생산 유체와 같을 때 가능하다.
 - 초기 버전의 취수기는 기본 해금한다. 이후 버전의 연구 해금 정책은 후속 기획에서 정한다. 샘 한 칸에 취수기 한 대를 허용하고 수원 셀은 취수기 전용으로 둔다. 상하좌우 네 면의 파이프로 물을 보낼 수 있고, 건물 한 대의 출력 합계는 **초당 12단위**까지다.
 - 취수기는 물을 받을 수 있는 서로 다른 배관망에 균등하게 출력한다. 같은 망에 여러 면이 연결되면 배분 대상 한 곳으로 센다. 한 망이 덜 받을 수 있으면 남은 몫을 여유가 있는 다른 망에 다시 나눈다.
 - 완공한 취수기는 전력 소비와 수원 고갈 없이 **1초에 물 6단위**를 생산한다. 내부 출력 버퍼는 **12단위**이며, 다음 생산량 6단위가 모두 들어갈 공간을 확보할 때까지 생산을 대기한다.
@@ -214,6 +214,6 @@ Unity 6000.6.8f1에서 컴파일 상태와 어셈블리 최신성을 확인했�
 
 ### 수원 복원
 
-이미 생성한 청크는 저장된 샘 좌표를 그대로 복원한다. 이후 새 청크는 복원한 시드와 현재 수원 생성 확률을 사용한다.
+이미 생성한 청크는 저장된 샘 좌표를 그대로 복원한다. 이후 새 청크는 복원한 시드와 현재 수원 패치 설정을 사용한다.
 
 

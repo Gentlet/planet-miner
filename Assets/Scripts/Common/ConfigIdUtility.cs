@@ -6,9 +6,12 @@ public static class ConfigIdUtility
     public const int ResearchCategory = 140;
     public const int FloorBiomeCategory = 150;
     public const int FluidCategory = 160;
+    private const int CategoryStride = 100000;
 
     public static bool IsInCategory(int id, int category)
     {
-        return id / 100000 == category && id % 100000 != 0;
+        return id / CategoryStride == category && GetSequence(id) != 0;
     }
+
+    public static int GetSequence(int id) => id % CategoryStride;
 }

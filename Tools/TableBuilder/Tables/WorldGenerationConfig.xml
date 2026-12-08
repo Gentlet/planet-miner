@@ -1,10 +1,11 @@
 <?xml version='1.0' encoding='utf-8'?>
-<WorldGenerationConfig worldSeed="1" initialChunkSize="3" waterSourceChancePerChunk="0.4">
+<WorldGenerationConfig worldSeed="1" initialChunkSize="3">
   <Resources>
-    <Resource weight="0.35" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="100" maxAmount="300" itemId="12000001" />
-    <Resource weight="0.3" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="100" maxAmount="300" itemId="12000002" />
-    <Resource weight="0.25" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="120" maxAmount="350" itemId="12000003" />
-    <Resource weight="0.3" minPatchRadius="1" maxPatchRadius="2" cellFillChance="0.1" minAmount="80" maxAmount="250" itemId="12000004" />
+    <Resource weight="0.35" minPatchRadius="2" maxPatchRadius="2" cellFillChance="1.0" minAmount="100" maxAmount="300" itemId="12000001" atlasResourcePath="Sprites/Resource/Atlases/Iron_Ore" />
+    <Resource weight="0.3" minPatchRadius="2" maxPatchRadius="2" cellFillChance="1.0" minAmount="100" maxAmount="300" itemId="12000002" atlasResourcePath="Sprites/Resource/Atlases/Copper_Ore" />
+    <Resource weight="0.25" minPatchRadius="2" maxPatchRadius="2" cellFillChance="1.0" minAmount="120" maxAmount="350" itemId="12000003" atlasResourcePath="Sprites/Resource/Atlases/Coal" />
+    <Resource weight="0.3" minPatchRadius="2" maxPatchRadius="2" cellFillChance="1.0" minAmount="80" maxAmount="250" itemId="12000004" atlasResourcePath="Sprites/Resource/Atlases/Stone" />
+    <Resource weight="0.4" minPatchRadius="2" maxPatchRadius="2" cellFillChance="1.0" fluidId="16000001" atlasResourcePath="Sprites/Resource/Atlases/WaterSpring" />
   </Resources>
   <Floor biomeRegionSizeInChunks="3" transitionWidthInChunks="2" boundaryNoiseScaleInCells="24.0" boundaryNoiseAmplitudeInCells="6.0" nearBiomePreferenceExponent="0.5">
     <TransitionFloorVariants>

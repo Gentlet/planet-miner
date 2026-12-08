@@ -49,10 +49,10 @@ public static class ResourceGenerationUtility
     /// </summary>
     public static bool IsValidConfig(in ResourceGenerationConfigElement config)
     {
-        return config.ResourceType > ItemTypeEnum.None &&
-               config.Weight > 0f &&
+        return (config.IsFluidSource || config.ResourceType > ItemTypeEnum.None) &&
+               config.Patch.IsEnabled &&
                ResourceGenerationConfigLookupUtility.IsPatchRadiusSupported(config.MinPatchRadius, config.MaxPatchRadius) &&
-               ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount);
+               (config.IsFluidSource || ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount));
     }
 
     /// <summary>
@@ -86,7 +86,7 @@ public static class ResourceGenerationUtility
         for (int i = 0; i < configs.Length; i++)
         {
             resolvedPrefabs[i] = Entity.Null;
-            if (!IsValidConfig(configs[i]))
+            if (configs[i].IsFluidSource || !IsValidConfig(configs[i]))
             {
                 continue;
             }
@@ -116,7 +116,8 @@ public static class ResourceGenerationUtility
         uint worldSeed,
         in DynamicBuffer<ResourceGenerationConfigElement> configs,
         NativeArray<Entity> resolvedPrefabs,
-        NativeParallelHashSet<int2> occupied)
+        NativeParallelHashSet<int2> occupied,
+        NativeList<FluidSourceElement> fluidCandidates = default)
     {
         // 무효 입력을 정상적인 빈 생성으로 처리하지 않고 ECB 기록 전에 거절한다.
         ChunkUtility.GetChunkBounds(targetChunkCoord, out int2 minCell, out int2 maxCell);
@@ -124,115 +125,97 @@ public static class ResourceGenerationUtility
         {
             ResourceGenerationConfigElement config = configs[i];
             if (!ResourceGenerationConfigLookupUtility.IsPatchRadiusSupported(config.MinPatchRadius, config.MaxPatchRadius) ||
-                !ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount))
+                (!config.IsFluidSource && !ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount)))
             {
                 throw new ArgumentException("Resource generation parameters exceed the supported ranges.", nameof(configs));
             }
         }
 
-        int maxPatchRadius = GetMaxPatchRadius(configs);
-        int neighborRange = maxPatchRadius / ChunkUtility.ChunkSize + 1;
+        int neighborRange = GetMaxPatchRadius(configs) / ChunkUtility.ChunkSize + 1;
+        using var patchCells = new NativeList<PatchCell>(Allocator.Temp);
 
         for (int y = -neighborRange; y <= neighborRange; y++)
         {
             for (int x = -neighborRange; x <= neighborRange; x++)
             {
-                int2 candidateChunk = targetChunkCoord + new int2(x, y);
-
+                int2 candidate = targetChunkCoord + new int2(x, y);
                 for (int i = 0; i < configs.Length; i++)
                 {
-                    TryGeneratePatchFromCandidateChunk(
-                        ref ecb,
-                        minCell,
-                        maxCell,
-                        candidateChunk,
-                        worldSeed,
-                        configs[i],
-                        resolvedPrefabs[i],
-                        occupied);
+                    var config = configs[i];
+                    if (!IsValidConfig(config))
+                    {
+                        continue;
+                    }
+                    if (config.IsFluidSource && !fluidCandidates.IsCreated)
+                    {
+                        continue;
+                    }
+                    uint seed = config.IsFluidSource
+                        ? HashFluidSeed(worldSeed, candidate, config.FluidId)
+                        : HashSeed(worldSeed, candidate, config.ResourceType);
+                    SamplePatch(seed, candidate, minCell, maxCell, config.Patch,
+                        new int2(config.MinAmount, config.MaxAmount), patchCells);
+                    foreach (var cell in patchCells)
+                    {
+                        if (config.IsFluidSource)
+                        {
+                            fluidCandidates.Add(new FluidSourceElement { Cell = cell.Position, FluidId = config.FluidId });
+                        }
+                        else if (occupied.Add(cell.Position))
+                        {
+                            SpawnResourceNode(ref ecb, resolvedPrefabs[i], cell.Position, config.ResourceType, cell.Amount);
+                        }
+                    }
                 }
             }
         }
     }
 
-    internal static bool TrySelectWaterSourceCell(int2 chunk, in ResourceGenerationSettings settings,
-        in NativeParallelHashSet<int2> resourceCells, in NativeParallelHashMap<int2, BuildingInfo>.ReadOnly buildings,
-        int2 mainFacilityFootprint, out int2 cell)
+    private static uint HashFluidSeed(uint worldSeed, int2 chunk, int fluidId)
     {
-        cell = default;
-        uint seed = math.hash(new uint3((uint)chunk.x, (uint)chunk.y, settings.WorldSeed ^ 0x9E3779B9u));
-        var random = new Unity.Mathematics.Random(seed == 0 ? 1u : seed);
-        if (random.NextFloat() >= settings.WaterSourceChancePerChunk)
-            return false;
-
-        ChunkUtility.GetChunkBounds(chunk, out int2 minimum, out _);
-        int first = random.NextInt(ChunkUtility.CellCount);
-        for (int offset = 0; offset < ChunkUtility.CellCount; offset++)
-        {
-            int index = (first + offset) % ChunkUtility.CellCount;
-            int2 candidate = minimum + new int2(index % ChunkUtility.ChunkSize, index / ChunkUtility.ChunkSize);
-            // 초기 주 시설은 같은 틱 EndBuilding까지 공간 인덱스에 없다.
-            if ((math.all(candidate >= 0) && math.all(candidate < mainFacilityFootprint)) ||
-                resourceCells.Contains(candidate) || buildings.ContainsKey(candidate))
-                continue;
-
-            cell = candidate;
-            return true;
-        }
-        return false;
+        uint sequence = (uint)(ConfigIdUtility.GetSequence(fluidId) - 1);
+        return math.hash(new uint3((uint)chunk.x, (uint)chunk.y, worldSeed ^ 0x9E3779B9u ^ sequence));
     }
 
-    /// <summary>
-    /// 특정 후보 청크에서 발생한 광맥 패치를 계산하고, 타깃 청크 내부에 들어오는 셀만 추출하여 프리팹 엔티티를 인스턴스화합니다.
-    /// </summary>
-    private static void TryGeneratePatchFromCandidateChunk(
-        ref EntityCommandBuffer ecb,
-        int2 minCell,
-        int2 maxCell,
-        int2 candidateChunk,
-        uint worldSeed,
-        in ResourceGenerationConfigElement config,
-        Entity prefabEntity,
-        NativeParallelHashSet<int2> occupied)
+    private struct PatchCell
     {
-        if (!IsValidConfig(config))
+        public int2 Position;
+        public int Amount;
+    }
+
+    private static void SamplePatch(uint seed, int2 candidateChunk, int2 minCell, int2 maxCell,
+        in ResourcePatchSettings patch, int2 amountRange, NativeList<PatchCell> cells)
+    {
+        cells.Clear();
+        // 타깃 청크가 달라도 후보 광맥의 난수 흐름을 끝까지 재현한다.
+        var random = new Unity.Mathematics.Random(seed == 0 ? 1u : seed);
+        if (random.NextFloat() > math.saturate(patch.Weight))
+        {
             return;
+        }
 
-        // 같은 후보 광맥의 난수 흐름을 타깃 청크마다 재현한다. 어느 청크를 먼저 요청했는지 전역 RNG에 의존하지 않는다.
-        var random = new Unity.Mathematics.Random(HashSeed(worldSeed, candidateChunk, config.ResourceType));
-
-        if (random.NextFloat() > math.saturate(config.Weight))
-            return;
-
-        int radius = random.NextInt(config.MinPatchRadius, config.MaxPatchRadius + 1);
-        long patchCenterX = (long)candidateChunk.x * ChunkUtility.ChunkSize + random.NextInt(0, ChunkUtility.ChunkSize);
-        long patchCenterY = (long)candidateChunk.y * ChunkUtility.ChunkSize + random.NextInt(0, ChunkUtility.ChunkSize);
+        int radius = random.NextInt(patch.MinRadius, patch.MaxRadius + 1);
+        long centerX = (long)candidateChunk.x * ChunkUtility.ChunkSize + random.NextInt(0, ChunkUtility.ChunkSize);
+        long centerY = (long)candidateChunk.y * ChunkUtility.ChunkSize + random.NextInt(0, ChunkUtility.ChunkSize);
         long squaredRadius = (long)radius * radius;
-
         for (int y = -radius; y <= radius; y++)
         {
             for (int x = -radius; x <= radius; x++)
             {
                 long squaredDistance = (long)x * x + (long)y * y;
-                if (squaredDistance > squaredRadius)
+                if (squaredDistance > squaredRadius || random.NextFloat() > math.saturate(patch.CellFillChance))
+                {
                     continue;
-                if (random.NextFloat() > math.saturate(config.CellFillChance))
-                    continue;
+                }
 
-                int amount = random.NextInt(config.MinAmount, config.MaxAmount + 1);
-                long cellX = patchCenterX + x;
-                long cellY = patchCenterY + y;
-
-                // 광맥 전체를 동일하게 계산하되 이번 청크 부분만 실체화한다. 설정/광맥이 겹친 셀은 첫 품목 하나만 생성한다.
+                int amount = random.NextInt(amountRange.x, amountRange.y + 1);
+                long cellX = centerX + x;
+                long cellY = centerY + y;
                 if (cellX < minCell.x || cellX > maxCell.x || cellY < minCell.y || cellY > maxCell.y)
+                {
                     continue;
-
-                // 대상 청크 경계를 통과한 뒤에만 int 셀로 변환한다. 주변 후보는 경계 밖에 있을 수 있다.
-                int2 cell = new int2((int)cellX, (int)cellY);
-                if (!occupied.Add(cell))
-                    continue;
-
-                SpawnResourceNode(ref ecb, prefabEntity, cell, config.ResourceType, amount);
+                }
+                cells.Add(new PatchCell { Position = new int2((int)cellX, (int)cellY), Amount = amount });
             }
         }
     }
