@@ -119,3 +119,4 @@ FixTests/*
 /TestResults/
 Assets/Logs
 Assets/Logs.meta
+.claude
