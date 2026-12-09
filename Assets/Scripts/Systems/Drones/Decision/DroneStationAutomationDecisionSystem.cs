@@ -66,7 +66,7 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         using var flights = new NativeList<DroneFlightStation>(Allocator.TempJob);
         Entity registry = _registry.GetSingletonEntity();
         int maximumStack = ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(registry, true), ItemTypeEnum.Drone);
-        DroneStationAutomationUtility.BuildStations(manager, stations, flights, maximumStack);
+        bool hasFlightStations = false;
         using var plans = new NativeList<DroneStationActivationPlan>(Allocator.TempJob);
         Entity demolitionConfig = _demolitionConfig.IsEmptyIgnoreFilter ? Entity.Null : _demolitionConfig.GetSingletonEntity();
         using var intents = new NativeList<DroneStationAutomationIntent>(Allocator.Temp);
@@ -160,6 +160,12 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
 
                 if (docked)
                 {
+                    if (!hasFlightStations)
+                    {
+                        DroneStationAutomationUtility.BuildStations(manager, stations, flights, maximumStack);
+                        hasFlightStations = true;
+                    }
+
                     var origin = manager.GetComponentData<LocalTransform>(worker).Position.xy;
                     var depart = new DroneStationRequest { Drone = worker, Station = station, Operation = DroneStationOperation.Activate };
                     int target = DroneFlightPlanningUtility.PlanReturn(origin, flights, maximum, maximum,
@@ -205,6 +211,11 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         using var outcomes = new NativeArray<DroneFlightPlan>(plans.Length, Allocator.TempJob);
         if (plans.Length > 0)
         {
+            if (!hasFlightStations)
+            {
+                DroneStationAutomationUtility.BuildStations(manager, stations, flights, maximumStack);
+            }
+
             var constructionRoutes = DroneRouteKindEnum.None;
             foreach (var plan in plans)
             {
