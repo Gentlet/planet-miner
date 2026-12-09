@@ -128,11 +128,13 @@ public partial struct DroneTaskDecisionSystem : ISystem
             }
         }
 
+        bool hasRetargetingAssignments = false;
         using var invalidCrews = new NativeHashSet<Entity>(4, Allocator.Temp);
         using var demolitionCrewCounts = new NativeHashMap<Entity, (int Assigned, int Arrived)>(4, Allocator.Temp);
         for (int a = 0; a < assignments.Length; a++)
         {
             var assignment = manager.GetComponentData<DroneTaskAssignment>(assignments[a]);
+            hasRetargetingAssignments |= assignment.State == DroneTaskAssignmentStateEnum.Retargeting;
             bool terminal = DroneSchedulingUtility.IsTerminal(assignment.State);
             bool demolition = assignment.NextAction == DroneActionKindEnum.DemolishBuilding;
             // 취소·무효화 의도보다 먼저 공개된 배정을 세어 기존 진행 상태의 시점을 유지한다.
@@ -205,10 +207,13 @@ public partial struct DroneTaskDecisionSystem : ISystem
         var candidates = manager.GetBuffer<DroneTaskCandidateDecisionElement>(_candidates);
         var pendingPublications = manager.GetBuffer<DroneTaskPendingPublicationElement>(_candidates);
         var pendingTransport = manager.GetBuffer<DroneTransportPendingReservationElement>(_candidates, true);
-        // 재배정이 먼저 판단하며 망별 창고 목록은 같은 호출의 신규 후보와 공유한다.
-        BuildRetargetCandidates(manager, networks, assignments, tasks, taskReads, sites, storagesByNetwork,
-            networkBounds, registry, routesByKey, routeDecisions, usedRoutes, candidates, pendingPublications,
-            carryingCapacity, ref cancellations);
+        // Retargeting 상태 배정이 있으면 신규 후보보다 먼저 판단하고 같은 호출의 창고 목록을 공유한다.
+        if (hasRetargetingAssignments)
+        {
+            BuildRetargetCandidates(manager, networks, assignments, tasks, taskReads, sites, storagesByNetwork,
+                networkBounds, registry, routesByKey, routeDecisions, usedRoutes, candidates, pendingPublications,
+                carryingCapacity, ref cancellations);
+        }
         using var tasksByNetwork = new TaskCandidatesByNetwork(Allocator.Temp);
         using var candidateReads = new TaskCandidateReads(manager, registry);
         using var returningTransport = new NativeHashMap<Entity, long>(16, Allocator.Temp);
