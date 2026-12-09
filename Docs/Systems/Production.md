@@ -1,0 +1,20 @@
+# 채굴, 제작과 생산품 확정
+
+| 단계 | 채굴 / 제작 |
+| --- | --- |
+| Preparation | `MinerWorkPreparationSystem` / `CrafterWorkPreparationSystem`이 전력 외 자격을 쓴다. enable은 준비 완료이며 정상 작업 불가도 준비 완료다. |
+| Decision | `MinerDecisionSystem` / `CrafterDecisionSystem`이 확정 공급과 준비 자격을 읽고 각 출력 조건을 적용한다. 제작 실행 결정과 상태 결정은 별도다. |
+| Execution | `MinerExecutionSystem` / `CrafterExecutionSystem`이 진행을 갱신한다. 제작 재료는 전체 확인 뒤 원자적으로 선소비한다. |
+| StateApply | `CrafterStateApplySystem`이 상태를, `ProductResultApplyJob`이 실제 산출량을 반영한다. |
+| EndBuilding | 원본 출력이 드론에 공개된다. 다음 Building 틱이 새 입고와 생산품을 읽는다. |
+
+- 채굴은 footprint 아래 유효 광물과 생산품 1스택 여유를 확인한다. 진행도 1 이상이면 틱당 한 번만 산출하고 초과분을 보존한다. 유한 자원 고갈 삭제는 ECB에 기록한다. `ResourceConfig` 미지정 시 유한으로 처리한다. [광물/유체원](World.md)
+- 제작기의 신규 착수는 선택 레시피, 필요한 전체 재료와 전력을 요구한다. 입력 부족/무전력 신규 착수는 슬롯과 진행도를 보존한다. 진행은 공급률과 배정 에너지 한도를 지킨다. 완료한 묶음은 주생산품과 부산물을 함께 수용할 때까지 기다리고, 공간이 생기면 전력 부족/시간 간격 0에도 한 번만 확정한다.
+- `ProductResult.Count`는 StateApply에서 생산품 슬롯에 합산한다. 아이템 단독 합산 실패는 Fatal과 결과 소비, 아이템/유체 혼합 결과의 사전 용량 실패는 Fatal과 결과/수량 보존이다. [유체](Fluids.md)
+
+## 레시피 변경
+
+- `RecipeInitSystem`과 `RecipeConfigLoader`가 양수 고유 레시피 ID, Crafting 기능 건물 ID, 등록된 아이템/유체와 중복 없는 입력, 산출량과 MaxStack을 검증한다. 공개 설정은 `RecipeRegistry`와 정의/재료/출력 버퍼다. 주 아이템 산출은 슬롯 0이다. 행 배열 순서는 레시피 ID가 아니다.
+- `CrafterRecipeCommandSystem`은 건물 ID와 해금 및 슬롯 생성 가능 여부를 확인한다. 설정 미게시 선택은 대기, 철거 건물/무효 레시피는 기존 상태를 보존하고 소비한다. 유효한 해제는 0슬롯과 빈 Whitelist다.
+- 실제 변경은 진행을 초기화하고 요구량별 `ceil(요구량 / MaxStack)` 전용 슬롯을 구성한다. 남은 아이템 재료는 빈 후속 생산품 슬롯으로 옮기며 대기 중 새 제작과 벨트 입고를 막는다. 남은 유체는 폐기한다.
+- 새 입력 구조를 만든 틱에는 `CrafterRecipeInputHold`가 벨트/유체 입고 후보를 보류하고 드론 입력 수령 가능량을 0으로 제한한다. 예정 레시피가 붙은 완공 건물도 기존 Command 적용부터 시작한다.

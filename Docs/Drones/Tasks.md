@@ -1,0 +1,30 @@
+# 드론 작업 접수, 후보와 확보
+
+## 작업과 배정
+
+- `DroneTaskRequestUtility`는 World 접수 Sequence를 발급한다. CreationSequence는 실제 작업 생성 순번이다. 공급, 월드 실물 회수, 일반 반입/반출, 철거의 입력을 구분한다. 공급 키는 현장/품목, 회수는 Entity, 운반은 방향/대상/품목/영역/목적이다. 명시 접수는 시뮬레이션 전, 기존 Command 어댑터는 같은 API로 접수한다. 미지원 종류/연산은 Unsupported, 자격 불일치는 Rejected다.
+- 유효한 같은 키는 Existing을 반환하며 같은 배치의 최초 생성 기록을 공유한다. 외부 생성과 자동 생성도 중복을 중재한다. 취소 뒤 다른 접수에서 같은 키를 다시 생성할 수 있다. 먼저 반환된 Task 결과가 후속 요청 뒤 계속 생존한다는 보장은 없다.
+- WorldItemRecovery의 명시 Create/Existing은 `HasExplicitRecoveryIntent`를 보존한다. 새 root는 Execution, 기존 root에 병합하는 Writer는 Lifecycle이다. 최초 사유를 보존하고, 일반 회수 자격이 유효하면 자동 사유 종료 뒤에도 이어간다. `SubmitRecoveryRange`는 현재 실물만 한 번 골라 요청하며 벨트 위 일반 회수와 이후 유입품은 제외한다.
+- `DroneTaskDecisionSystem`은 작업 생성/무효화/경로 의도와 후보를 낸다. 출발/도착은 이번 틱 정거장 망과 실제 footprint 부분 겹침을 사용한다. 일반 운반은 한 번 요청한 양수 요구를 계획하며 중복 접수를 수량에 더하지 않는다. 실제 집어서 옮기는 양은 요구량/용량/재고/공간에 제한된다.
+- 건설 재료를 가져오거나 회수품/초과품을 맡기는 일반 보관처는 Storage/MainFacility/DroneStation이다. 적재 초과품은 필요량이 있는 다른 현장을 먼저 확인한다. 공급은 현장 필요량을 예약하고 출발지 재고를 선점하지 않는다. 실제 수집량으로 현장 예약을 줄이고 납품/대상 변경에 맞춰 정산한다.
+- `DroneTaskReservationSystem`은 수행자당 하나를 선택한다. 적재품 재배정은 최초 `OriginalTaskCreationSequence`가 앞선 것부터다. 새 공급 대표는 현장 Stamp → 생성 순번, 회수/일반 운반 대표는 생성 순번으로 고르고 두 대표는 생성 순번으로 비교한다. [철거](Demolition.md)의 전원 집결은 비공급 우선권과 실제 전량 확보를 따른다.
+
+## 예약의 수명
+
+| 자료 | Writer와 소비 |
+| --- | --- |
+| `DroneTaskCandidateDecisionElement` | Decision 전용 후보. 매 틱 Clear |
+| `DroneTaskPendingPublicationElement` | Reservation이 후보 스냅샷과 Quantity/CommittedQuantity를 소유. Publish는 PublicationQueued 기록 |
+| 현장 ReservedQuantity | 유효 개별 예약과 아직 공개되지 않은 CommittedQuantity의 합 |
+| 일반 운반 목표/진행 | Task Execution이 원본 목표와 Progress 생성. 실제 납품만 해당 root의 완료량에 반영 |
+| 일반 운반 확보 | 선택분만 승인. Reservation이 무효/고아/미인계분을 반환하며 아직 인계되지 않은 확보 근거를 보존 |
+
+- `DroneTaskAssignmentPublishSystem`이 최종 실물/경로/적합성으로 다시 확인한다. 최종 양수가 줄면 차이만 반환하고, 0 또는 거부면 전량 반환한다. 배정/유형별 확보/수행자 연결을 함께 EndSimulation에 기록한다. `PublicationQueued`는 기록의 완료이며 Playback이 따로 있다. 미공개 확보 기록은 후속 정산까지 보존한다.
+- 새 배정은 공개 뒤 사용한다. 공개 실패는 다음 Decision부터 재선택한다. 일반 운반의 양수 승인/기록 대기 동안 Station의 Dock/Store는 Busy다. 미선택 후보가 확보량을 가져가지 않는다. 경로 평가/충전 경유/공간 대기는 실제 무효화와 구분한다.
+
+## 취소와 종료
+
+- `DroneTaskRequestDecisionUtility`의 취소는 Open 또는 비종료 배정이 남은 Closed root를 받는다. 이미 취소 예정/Cancelled, 활성 배정 없는 Closed, 활성 배정 없이 목표를 달성한 일반 운반, 철거 하위 작업은 거부한다. 이미 취소한 root는 화물 복구 revision이 새로 생겨도 재취소하지 않는다. [철거의 추가 조건](Demolition.md)
+- 승인한 `CancelAssignment`는 해당 작업의 미수행 이동/픽업/납품/배정과 자동 출고보다 우선한다. 이미 접수한 외부 행동은 Lifecycle에서 Rejected로 게시한다. 미사용량만 반환하고 기존 목표/완료량, 현장과 실제 화물/배터리를 보존한다. 빈 배정은 닫고 적재품은 Retargeting으로 보낸다. 공급 root 취소와 현장 취소는 각각 접수한다.
+- Lifecycle은 Cancelled와 같은 키 자동 생성 차단, 요청 소비/결과를 EndSimulation에 공개한다. 실제 경로/대상 실패 정산에는 사용자 생성 차단을 만들지 않는다. 성공한 명시 생성 기록이 차단을 풀며 대상이 소멸하면 회수한다. 일반 완료는 Decision 의도를 Lifecycle이 최신 수량으로 확인해 Closed로 만들고, 배정/행동/미정산 참조가 끝난 뒤에만 삭제한다.
+- `DroneTaskExecutionSystem`은 전달된 생성/경로 의도에 대해 대상 생존/중복/스냅샷을 확인하고 기록한다. Lifecycle은 적용/성공량/참조 종료를 정산한다. 이전 화물 예약이 0으로 정산된 기록 제거와 새 복구 배정은 같은 EndSimulation을 사용한다. [실물 인계](FlightAndTransfer.md)

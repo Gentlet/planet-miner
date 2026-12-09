@@ -1,0 +1,18 @@
+# 청크, 광물/유체원과 바닥
+
+## 청크 수명
+
+1. `InitialChunkLoadBootstrapSystem`은 시작 대기 해제 뒤 원점 주변 설정 범위를 요청한다. `CameraChunkLoadController`는 입력과 카메라 반영 뒤 시야 및 주변 1청크의 미생성 좌표를 기본 한도 안에서 기존 큐에 추가한다.
+2. `ChunkLoadCommandSystem`은 `GeneratedChunkTracker.Map`(완료)과 `Pending`(접수, 완료 인계 대기)으로 중복을 거른다. `GeneratedChunkReadyElement`를 생성 소비자에게 전달한다.
+3. `ResourceGenerationCommandSystem` / `ResourceGenerationUtility`가 시드/후보 청크/품목 또는 유체 ID에서 결정론적으로 패치를 계산한다. 대상 청크 안의 셀만 사용한다. 좌표 변환은 `ChunkUtility`의 floor division을 따른다.
+4. EndCommand가 실제 자원과 `GeneratedChunkCompletedElement`를 함께 공개한다. 빈 청크도 완료한다. Synchronization이 자원 인덱스를 재구축하며 다음 Command가 완료 알림을 받아 Tracker에 기록한다.
+
+초기 청크의 한 변은 1~3청크다. 설정값 0은 기본값 3으로 해석하고 음수/상한 초과는 거부한다. `ChunkUtility`는 전체 셀 범위가 int로 표현되는 청크만 허용한다. 자원 패치 중심/좌표/거리 제곱은 long으로 계산한다.
+
+## 원본과 표시
+
+- 자원 행은 품목 ID 또는 액체 유체 ID를 사용한다. 참조와 반경 0~5칸은 테이블과 `WorldGenerationConfigLoader`가 검사한다. 가중치나 채움 확률 0은 신규 생성 필수 프리팹 요구에서 제외되지만, 저장에 남은 자원의 복원에는 프리팹 등록이 필요하다.
+- 광물과 유체원은 자원 프리팹과 `ResourceNode`로 생성한다. 재고 있는 광물만 채굴 자격에 기여한다. 유체원 위치/종류의 공개 계약은 `FluidSourceElement`, 같은 Command에서 일반 건설 충돌을 막는 입력은 `FluidSourcePendingElement`다. 취수기는 공개 유체 ID와 설정을 대조한다.
+- `ResourceTilePresentationSystem`은 `ResourceSpatialIndexFence`를 따라 같은 `TileId`의 이웃을 읽고 `ResourceTileSelector`로 아틀라스 칸을 고른다. 표시 변형은 저장에 넣지 않는다. [아틀라스 원본과 생성](../../Tools/TableBuilder/README.md#자원-아틀라스)
+- `FloorBiomeSampler`가 시드와 좌표로 바이옴을 정한다. `FloorChunkRenderController`는 완료 청크 중 시야+여유 범위에 메시를 만들고 범위 밖 표시 객체를 회수한다. 셀 네 꼭짓점의 영역을 섞는 셰이더를 사용한다. 표시 회수 뒤에도 시뮬레이션 청크와 완료 이력이 남는다.
+- 완료 알림이 Tracker에 아직 반영되지 않은 저장은 실제 완료 좌표를 합쳐 처리한다. [게임 저장](SaveLoad.md)

@@ -1,0 +1,26 @@
+# ECS 원본, 요청과 공유 인덱스
+
+## 원본과 요청
+
+- `GridPosition.Value`가 실제 격자 좌표다. 건물과 현장은 좌하단을 사용한다. `LocalTransform`은 표현용이다. `BuildingFootprint.Size`는 설정의 회전 전 크기이고 각 Reader가 `BuildingFootprintUtility.GetEffectiveSize`로 한 번 회전한다.
+- 상태는 원본, Decision은 현재 계획, Request는 처리 의도, Result는 소비자가 읽는 적용 결과다. 존재와 enable을 구분한다. `IgnoreComponentEnabledState`는 실제 조회 범위를 검토한다.
+- 일회성 요청은 성공/최종 거부/명시적 Pending 인계에 소비한다. 접수와 중복 단위는 Producer API를 따른다. 소비자가 결과 엔티티를 삭제하는 형태에서는 요청 컴포넌트 제거와 결과 기록을 함께 한다. Enableable 요청은 비활성화하며 임시 버퍼는 지정 소비자가 정리한다.
+- ECB 기록은 실제 Playback 뒤 보인다. Deferred Entity는 같은 ECB의 기록에서만 remap한다. 구조 변경 전후 `DynamicBuffer`를 보관하지 말고 필요한 값을 복사하거나 다시 가져온다. [공개 경계](Simulation.md)
+- `ISystem.OnUpdate`는 `SystemAPI.Get*Lookup` 캐시를 쓴다. 일반 유틸리티가 받는 Lookup은 호출 시스템이 생성/보관하고 사용 전 `Update(ref state)` 한다. RO/RW, JobHandle, Fence 등록은 별도다.
+
+## 인덱스와 Job
+
+`Assets/Scripts/Systems/Synchronization`의 `BeltSpatialSyncSystem`, `BuildingSpatialSyncSystem`, `ItemSpatialSyncSystem`, `ResourceSpatialSyncSystem`, `PowerGridConnectionSyncSystem`, `DroneStationSpatialSyncSystem`이 각 맵과 Fence의 수명 소유자다. 공개 ECS가 원본이며 현재 구조 변경은 마지막 Synchronization 전까지 인덱스에 즉시 반영되지 않는다.
+
+| 접근 | 의존성 |
+| --- | --- |
+| 생성/해제 | 소유자가 Persistent 맵과 Fence를 같은 singleton에 게시. 종료는 Fence 완료 뒤 생성된 맵 Dispose |
+| Reader Job | `state.Dependency`와 `GetReaderDependency()` 결합 → `AddReader(handle)`와 시스템 의존성에 등록 |
+| Writer Job | `GetWriterDependency()`의 이전 Writer/Reader와 시스템 의존성 결합 → `SetWriter(handle)`와 시스템 의존성에 등록 |
+| 메인 스레드 조회 | 마지막 Writer 완료 |
+| Clear/재할당/Dispose 등 직접 쓰기 | `State.Complete()`로 Writer와 모든 Reader 완료 후 추적 초기화 |
+| managed ECB를 쓰는 Job | ECB 소유자의 `AddJobHandleForProducer(handle)` 별도 등록 |
+
+- Synchronization의 Clear → Populate는 원본 0개에서도 Clear한다. `SetWriter`는 Reader 추적을 비우므로 선행 Reader를 먼저 의존성에 넣는다. `NativeContainerFence`는 값 타입이므로 `ref ...ValueRW.State`로 쓰거나 수정한 전체 컴포넌트를 다시 게시한다.
+- `GeneratedChunkTracker`는 `ChunkLoadCommandSystem` 소유의 메인 스레드 생성 수명 자료다. 별도 Fence 없이 청크 접수/완료를 추적한다. [청크](../Systems/World.md)
+- 불변식 검사는 `WorldInvariantValidationSystem`이 마지막에 수행한다. 개발 빌드의 진단이며 원본 수정/보상 수단이나 전체 도메인의 안전 보증이 아니다.
