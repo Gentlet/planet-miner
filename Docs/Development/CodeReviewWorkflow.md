@@ -7,25 +7,39 @@
 | 바뀐 계약 | 호출 역할 |
 | --- | --- |
 | 설정 검증/게시, Baker, 공통 생성, Ready | `initialization_review` |
-| 요청 접수/승인/취소/철거, EndCommand | `command_review` |
+| 요청 접수/승인/취소/철거, UI의 ECS 요청 작성, EndCommand | `command_review` |
 | Preparation 자격/수요/초기화, Decision 선택/입력 | `decision_review`. Preparation 단독 변경도 직접 소비자를 포함 |
-| 경합, 승인, 확보/반환, 슬롯 | `reservation_review` |
-| 진행, 선소비, 연료 소비, Apply 계획 | `execution_review` |
-| 원본 인계, 성공량, 공개/ECB | `apply_commit_review` |
-| 파생 인덱스, Fence, 수명, 최종 검사 | `synchronization_review` |
+| 경합 우선순위, 슬롯/수량의 확보/유지/반환 | `reservation_review` |
+| 진행, 재료 선소비, 연료 소비, 인계 계획 준비 | `execution_review` |
+| 실제 인계, 성공량/소유권 정산, ECB 기록과 Playback | `apply_commit_review` |
+| 틱 정산/World 복원 후 파생 인덱스, Fence, 수명, 최종 검사 | `synchronization_review` |
 | 필드/enable/쿼리/Writer/Reader/캐시의 의미 | `component_contract_review` |
 | guard, fallback, 대기, 재시도 | `guard_contract_review` |
+| 저장 슬롯/스키마, 완료 틱 캡처, 후보 World 복원/교체, 실패 시 보존 | `save_restore_review` |
+| 월드 입력 차단/제스처 취소, UI 등록/해제/표시 데이터 | 독립 검수자 1명(GPT-6 Luna / high). [월드 입력](../UI/WorldInput.md) 또는 [월드 UI](../UI/WorldPanels.md) 계약과 실제 호출 관계 전달 |
 | 새 흐름/분기/메서드/역할명, 소유권/단계/수명/실패 설명 | [가독성/주석](#가독성주석-검수의-운영) |
 | 문서 의미/검증 범위/코드 계약 갱신 | `documentation_contract_review` |
-| 그룹 순서/ECB/공개/소유권/예약/Fatal/공유 자료 변경 또는 중요한 이견 | `boundary_review` 필수 |
+| 그룹 순서/ECB 기록 및 재생 경계/도메인 간 공개/World 교체 경계/소유권/예약/Fatal/공유 자료 계약 변경 또는 중요한 이견 | `boundary_review` 필수 |
 
-- 역할 × 도메인이 검수 단위다. 실제 동작 변경은 관련 페이즈 검수 최소 하나를 배정하고 수정하지 않은 직접 소비자도 포함한다. 보통 3~4개, 작은 변경은 필요한 수만, 동시 상한은 메인 제외 6개다. 현재 실행 환경 상한이 더 낮으면 나누어 실행한다.
-- Codex 로컬 프로필의 문서 검수는 GPT-6.1 Terra / xhigh, 경계 통합은 GPT-6.2 Sol / xhigh, 기타 일반 역할은 GPT-6 Luna / xhigh다. 메인 모델은 유지한다. 로컬 프로필은 `.codex/agents`, Claude 프로필은 `.claude/agents`에 있으며 Git 추적/실행 로드는 별도로 확인한다.
-- 이름/모델/effort가 맞는 실제 프로필을 사용한다. 역할 로드가 안 되면 프로필 모델과 지침이 보존되는 독립 실행만 대체로 인정하고 사용 환경을 기록한다. 대체도 불가하면 불완료다.
+- 실제 동작 변경에는 바뀐 계약을 담당할 독립 검수자를 배정하고 수정하지 않은 직접 소비자도 같은 검수에 포함한다. 단일 계약은 담당 검수자 1명부터 시작한다. 여러 계약이 바뀌면 보통 3~4명을 배정한다. 동시 상한은 메인 제외 6명이며 실행 환경 상한이 더 낮으면 나누어 실행한다.
+- 드론 슬롯 예약과 공개 방식이 함께 바뀌면 변경된 페이즈의 계약 검수에 `boundary_review`를 붙인다. 복원된 원본에서 인덱스를 재구축하는 방식이 바뀌면 `save_restore_review`에 `synchronization_review`를 붙인다. 각 검수자에게 맡길 판단을 Packet에 적는다.
+
+## 프로필 로드와 교차 호출
+
+- 저장소의 `.codex/agents/*.toml`과 `.claude/agents/*.md`에서 역할 지침, 모델, effort를 확인한다. 현재 세션에서 보이는 역할 이름과 실제 모델/effort를 확인하고, 이전 정의가 보이면 현재 작업 폴더에서 새 세션으로 확인한다.
+- Codex가 메인이면 Codex 역할을 이름으로 호출하고, Claude 가독성 검수는 같은 작업 폴더의 별도 Claude Code 실행에 전달한다. Claude가 메인이거나 현재 세션에서 Codex 역할을 이름으로 호출할 수 없으면, 해당 TOML의 `developer_instructions`와 같은 Packet을 별도 Codex 실행에 전달한다. TOML의 `model`과 `model_reasoning_effort`를 실행 옵션에 지정한다.
+- 월드 입력/UI 독립 검수에는 검수자 공통 계약, 역할표의 UI 계약과 리뷰 질문을 Packet에 포함한다. 별도 Codex 실행이 필요하면 `gpt-6-luna`와 `high`를 지정한다. 결과에는 실제로 읽은 입력 생산자, 소비자 또는 등록 수명과 확인 범위를 적는다.
+- 별도 Codex 검수는 Packet의 저장소 루트에서 읽기 전용으로 실행한다. 예를 들어 PowerShell 7에서 `save_restore_review` 지침과 Packet을 담은 UTF-8 파일은 다음과 같이 전달한다.
+
+  ```powershell
+  Get-Content -Raw -Encoding UTF8 $reviewInput | codex --ask-for-approval never exec --sandbox read-only --model gpt-6.2-sol -c model_reasoning_effort=high -
+  ```
+
+- 실제 역할 또는 검수 범위, 모델/effort, 작업 폴더, 검수 버전과 결과를 회수한다. 지정된 지침 및 모델/effort로 실행할 수 없거나 결과를 확인할 수 없으면 그 검수를 불완료로 기록한다.
 
 ## 가독성/주석 검수의 운영
 
-로컬 Claude Code의 `planetminer-code-quality-review`를 사용할 수 있으면 같은 Packet으로 한 번 호출한다. 불가하면 GPT-6.1 Terra / xhigh의 독립 Codex 검수에 같은 범위를 전달한다. [코드 작성 스타일](../../AGENTS.md#코드-작성-스타일)과 실제 계약으로 이름, 구조, 흐름, 기존 설명의 오류와 설명 누락을 판정한다. 선호 제안과 필수 규칙 위반을 구분한다.
+로컬 Claude Code의 `planetminer-code-quality-review`(Claude Sonnet 5.5 / medium)를 같은 Packet으로 별도 세션에서 한 번 호출한다. 불가하면 GPT-6.1 Terra / high의 독립 Codex 실행에 Claude 역할 정의의 가독성 범위를 전달한다. [코드 작성 스타일](../../AGENTS.md#코드-작성-스타일)과 실제 계약으로 이름, 구조, 흐름, 기존 설명의 오류와 설명 누락을 판정한다. 선호 제안과 필수 규칙 위반을 구분한다.
 
 ## 문서 검수의 운영
 
@@ -37,12 +51,12 @@
 
 ## 검수 Packet
 
-기준 커밋, 브랜치/절대 경로, Review ID/iteration, 대상의 내용 식별값과 diff를 고정한다. 요구사항과 유지할 계약, 실제 승인 예외, 역할과 직접 Writer/Reader/단계/ECB/같은 틱/다음 틱, 검증 결과와 확인 대상, 읽기 전용 범위를 함께 전달한다. 문서 검수에는 실제 문서 절/소스/확정 계약과 검증 버전을 포함한다. 메인은 검수 도중 대상 스냅샷을 수정하지 않는다.
+기준 커밋, 브랜치/작업 폴더 절대 경로, Review ID/iteration, 대상 diff와 파일별 내용 식별값을 고정한다. 미커밋 변경/신규 파일과 직접 의존 파일도 실제 내용으로 식별한다. 작은 변경은 요구사항/바뀐 계약, 변경 파일, 직접 생산자와 소비자, 맡길 판단, 검증 결과와 읽기 전용 범위를 전달한다. 해당하는 경우 승인 예외, Writer/Reader/단계/ECB/같은 틱/다음 틱을 덧붙인다. 문서 검수에는 실제 문서 절/소스/확정 계약과 검증 버전을 포함한다. 메인은 검수 중 대상 파일을 고정한다. 검수자가 핵심 의존 파일을 추가로 읽으면 경로와 읽을 때의 내용 식별값을 기록한다.
 
 ## 검수자 공통 계약
 
 - 사용자 지시/현재 소스부터 확인한다. 코드/문서 차이는 주장과 실제 근거를 대조한다. 정렬 등록, 쿼리, enable, 변경 책임, 요청 소비, Job 의존성, ECB 기록과 Playback을 구분한다.
-- Claude Code 가독성은 해당 작업 폴더의 C# LSP를 우선 사용한다. 그 외 심볼/참조는 Serena가 가능하면 초기 지침 및 Packet 경로로 활성화한 뒤 조회한다. 필요한 도구를 사용할 수 없으면 구체적인 이유를 밝히고 좁힌 일반 검색으로 진행한다.
+- Claude Code 가독성은 해당 작업 폴더의 C# LSP를 우선 사용하고, 사용할 수 없으면 Read/Grep/Glob을 사용한다. 그 외 검수의 심볼/참조는 Serena가 가능하면 초기 지침을 읽고 Packet 경로로 활성화한 뒤 조회한다. 필요한 도구를 사용할 수 없으면 이유를 밝히고 좁힌 일반 검색으로 진행한다.
 - 배정된 diff와 직접 의존 구간을 읽고 구체적인 발생 조건과 최소 수정/확인 방향을 제안한다. 미확정 근거는 명시하고 필요한 다른 역할에 이관한다. 파일/환경/메모리/Git 상태 변경, Unity 실행, 추가 에이전트 호출 없이 읽기 전용으로 수행한다.
 
 ## 결과 형식
@@ -53,4 +67,4 @@ P0는 광범위 실행 중단/심각한 데이터 파괴, P1은 핵심 오류/�
 
 ## 완료 판정
 
-메인은 같은 버전의 독립 결과를 모아 수용/기각 근거를 기록한다. 수용 지적의 수정 뒤 영향받은 부분만 재검수한다. 두 차례 뒤 남은 중요 쟁점은 경계 판단 또는 사용자 결정으로 연결한다. 필수 위반/검수 누락/실패/미확인 증거를 통과로 합산하지 않는다. 실제 검증 범위는 [검증 방법](Verification.md)을 따른다.
+메인은 결과를 합치기 직전에 변경 파일과 검수에 쓰인 직접 의존 파일의 내용 식별값을 다시 비교한다. 달라졌으면 영향을 받은 판단만 재검수한다. 같은 버전 결과의 수용/기각 근거를 기록하고 두 차례 뒤 남은 중요 쟁점은 경계 판단 또는 사용자 결정으로 연결한다. 필수 위반/검수 누락/실패/미확인 증거를 통과로 합산하지 않는다. 실제 검증 범위는 [검증 방법](Verification.md)을 따른다.
