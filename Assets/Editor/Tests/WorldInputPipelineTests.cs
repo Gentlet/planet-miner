@@ -881,6 +881,32 @@ public class WorldInputPipelineTests
             ClickToolbarButton(button);
             Assert.AreEqual(displayName, tools.Status);
             Assert.AreEqual(BuildingToolModeEnum.Building, tools.Mode, "The fixture must actually invoke the live button callback.");
+
+            if (!tools.CanRotate)
+            {
+                tools.SelectBuilding(TestBuildingIds.Belt);
+            }
+            Assert.IsTrue(tools.CanRotate);
+            var root = ui.GetComponent<UIDocument>().rootVisualElement;
+            var status = root.Q<Label>();
+            const InputControlPath.HumanReadableStringOptions omitDevice = InputControlPath.HumanReadableStringOptions.OmitDevice;
+            StringAssert.Contains(InputControlPath.ToHumanReadableString("<Keyboard>/r", omitDevice) + " 회전", status.text);
+
+            var settings = _input.GetSettings();
+            settings.BindingOverrides = new[]
+            {
+                Override("Construction/Rotate", "<Keyboard>/r", "<Keyboard>/t"),
+                Override("Construction/SettingsModifier", "<Keyboard>/leftShift", "<Keyboard>/leftAlt"),
+                Override("Construction/SelectSlot1", "<Keyboard>/1", "<Keyboard>/f2")
+            };
+            Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+            Invoke(_input, "ProcessFrame", 0f);
+
+            StringAssert.Contains(InputControlPath.ToHumanReadableString("<Keyboard>/t", omitDevice) + " 회전", status.text);
+            StringAssert.Contains(InputControlPath.ToHumanReadableString("<Keyboard>/leftAlt", omitDevice) + "+우/좌클릭", status.text);
+            button = root.Q<Button>();
+            StringAssert.StartsWith(InputControlPath.ToHumanReadableString("<Keyboard>/f2", omitDevice) + "  ", button.text);
+
             tools.enabled = false;
             Invoke(tools, "OnDisable");
             ClickToolbarButton(button);

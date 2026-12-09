@@ -16,6 +16,8 @@ public sealed class BuildingToolbarView : MonoBehaviour
     private Label _status;
     private int _catalogVersion = -1;
     private uint _settingsRevision;
+    private string _rotateKey;
+    private string _settingsModifierKey;
 
     private void OnEnable()
     {
@@ -67,11 +69,11 @@ public sealed class BuildingToolbarView : MonoBehaviour
         _tools.Changed += Refresh;
         if (_powerOverlay != null)
         {
-            _powerOverlay.StatusChanged += RefreshStatus;
+            _powerOverlay.StatusChanged += Refresh;
         }
         if (_droneCoverage != null)
         {
-            _droneCoverage.StatusChanged += RefreshStatus;
+            _droneCoverage.StatusChanged += Refresh;
         }
         _catalogVersion = -1;
         Refresh();
@@ -87,17 +89,20 @@ public sealed class BuildingToolbarView : MonoBehaviour
         {
             _catalogVersion = _tools.CatalogVersion;
             _settingsRevision = _input.SettingsRevision;
+            var bindings = _input.GetRebindableBindings();
+            _rotateKey = Key(bindings, "Rotate");
+            _settingsModifierKey = Key(bindings, "SettingsModifier");
             _buttons.Clear();
             for (int i = 0; i < _tools.Catalog.Count; i++)
             {
                 var config = _tools.Catalog[i].Config;
                 int buildingId = config.BuildingId;
-                string key = i < 10 ? Key("SelectSlot" + (i + 1)) + "  " : string.Empty;
+                string key = i < 10 ? Key(bindings, "SelectSlot" + (i + 1)) + "  " : string.Empty;
                 AddButton(key + config.DisplayName, () => _tools.SelectBuilding(buildingId));
             }
-            AddButton(Key("Copy") + " 복사", _tools.BeginCopyRange);
-            AddButton(Key("RangeDemolish") + " 범위 작업", _tools.BeginDemolitionRange);
-            AddButton(Key("Cancel") + " 해제", _tools.CancelTool);
+            AddButton(Key(bindings, "Copy") + " 복사", _tools.BeginCopyRange);
+            AddButton(Key(bindings, "RangeDemolish") + " 범위 작업", _tools.BeginDemolitionRange);
+            AddButton(Key(bindings, "Cancel") + " 해제", _tools.CancelTool);
         }
         RefreshStatus();
     }
@@ -114,24 +119,25 @@ public sealed class BuildingToolbarView : MonoBehaviour
         {
             status += " / " + droneStatus;
         }
-        string rotateHint = _tools.CanRotate ? Key("Rotate") + " 회전 / " : string.Empty;
+        string rotateHint = _tools.CanRotate ? _rotateKey + " 회전 / " : string.Empty;
         if (!string.IsNullOrEmpty(_tools.PipeFluidSelection))
         {
             status += " / 첫 연결 " + _tools.PipeFluidSelection;
         }
         if (_tools.CanSelectPipeFluid)
         {
-            rotateHint = Key("Rotate") + " 유체 선택 / ";
+            rotateHint = _rotateKey + " 유체 선택 / ";
         }
-        _status.text = status + "    " + rotateHint + Key("SettingsModifier") + "+우/좌클릭 설정 복사/붙이기";
+        _status.text = status + "    " + rotateHint + _settingsModifierKey + "+우/좌클릭 설정 복사/붙이기";
     }
 
-    private string Key(string action)
+    private static string Key(WorldInputBindingDescriptor[] bindings, string action)
     {
+        string actionName = "Construction/" + action;
         string modifier = string.Empty;
-        foreach (var binding in _input.GetRebindableBindings())
+        foreach (var binding in bindings)
         {
-            if (binding.ActionName != "Construction/" + action)
+            if (binding.ActionName != actionName)
             {
                 continue;
             }
@@ -183,11 +189,11 @@ public sealed class BuildingToolbarView : MonoBehaviour
         }
         if (_powerOverlay != null)
         {
-            _powerOverlay.StatusChanged -= RefreshStatus;
+            _powerOverlay.StatusChanged -= Refresh;
         }
         if (_droneCoverage != null)
         {
-            _droneCoverage.StatusChanged -= RefreshStatus;
+            _droneCoverage.StatusChanged -= Refresh;
         }
         _buttons = null;
         _status = null;
