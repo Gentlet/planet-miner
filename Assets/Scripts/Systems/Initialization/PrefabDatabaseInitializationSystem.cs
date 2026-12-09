@@ -254,15 +254,19 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
             return false;
         }
         var entries = EntityManager.GetBuffer<ResourcePrefabElement>(database, true);
-        var types = new HashSet<ItemTypeEnum>();
+        var tileIds = new HashSet<int>();
         foreach (var entry in entries)
         {
-            if (entry.ResourceType == ItemTypeEnum.None || !Enum.IsDefined(typeof(ItemTypeEnum), entry.ResourceType) || !types.Add(entry.ResourceType))
+            bool valid = entry.FluidId == 0
+                ? entry.ResourceType != ItemTypeEnum.None && Enum.IsDefined(typeof(ItemTypeEnum), entry.ResourceType)
+                : entry.ResourceType == ItemTypeEnum.None &&
+                  ConfigIdUtility.IsInCategory(entry.FluidId, ConfigIdUtility.FluidCategory);
+            if (!valid || !tileIds.Add(entry.TileId))
             {
-                error = $"Invalid or duplicate resource prefab type: {entry.ResourceType}.";
+                error = $"Invalid or duplicate resource prefab ID: {entry.TileId}.";
                 return false;
             }
-            if (!ValidatePrefab(entry.Prefab, $"Resource {entry.ResourceType}", out error))
+            if (!ValidatePrefab(entry.Prefab, $"Resource {entry.TileId}", out error))
             {
                 return false;
             }
@@ -276,9 +280,9 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
         var requirements = EntityManager.GetBuffer<ResourceGenerationConfigElement>(configs.GetSingletonEntity(), true);
         foreach (var requirement in requirements)
         {
-            if (!requirement.IsFluidSource && ResourceGenerationUtility.IsValidConfig(requirement) && !types.Contains(requirement.ResourceType))
+            if (ResourceGenerationUtility.IsValidConfig(requirement) && !tileIds.Contains(requirement.TileId))
             {
-                error = $"Missing resource prefab: {requirement.ResourceType}.";
+                error = $"Missing resource prefab: {requirement.TileId}.";
                 return false;
             }
         }

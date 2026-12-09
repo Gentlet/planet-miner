@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Entities;
 using UnityEngine;
 
@@ -13,7 +14,7 @@ public enum ResourcePrefabLoadMode
 }
 
 /// <summary>
-/// 역할·목적: Inspector 목록 또는 Resources/Prefabs/Resource에서 자원 품목→노드 프리팹 DB를 베이킹한다.
+/// 역할·목적: 광물 품목과 유체 ID를 같은 자원 노드 프리팹 DB에 베이킹한다.
 /// 부착 대상: SubScene의 DB Authoring GameObject. Baker는 별도 DB 엔티티에 ResourcePrefabDatabase/ResourcePrefabElement를 게시한다.
 /// 이용: PrefabDatabaseInitializationSystem의 필수 원형 검사와 ResourceGenerationCommandSystem의 청크 자원 생성이 참조한다.
 /// 수명·경계: 원형 참조만 제공하며 노드 품목/잔량/위치는 ResourceGenerationUtility가 생성 시 초기화한다. DB는 World 동안 불변으로 사용하는 계약이다.
@@ -29,11 +30,15 @@ public class ResourcePrefabDatabaseAuthoring : MonoBehaviour
     public struct ResourcePrefabEntry
     {
         public ItemTypeEnum Type;
+        public int FluidId;
         public GameObject Prefab;
+
+        public int TileId => FluidId != 0 ? FluidId : (int)Type;
 
         public ResourcePrefabEntry(ItemTypeEnum type, GameObject prefab)
         {
             Type = type;
+            FluidId = 0;
             Prefab = prefab;
         }
     }
@@ -47,13 +52,15 @@ public class ResourcePrefabDatabaseAuthoring : MonoBehaviour
     [ContextMenu("Populate From Resources")]
     public void PopulateFromResources()
     {
-        Prefabs.Clear();
-        Prefabs.AddRange(DiscoverResourcePrefabs());
+        Prefabs.RemoveAll(entry => entry.FluidId == 0);
+        Prefabs.InsertRange(0, DiscoverResourcePrefabs());
     }
 
     public IEnumerable<ResourcePrefabEntry> GetRegisteredPrefabs()
     {
-        return LoadMode == ResourcePrefabLoadMode.ResourcesAutoLoad ? DiscoverResourcePrefabs() : Prefabs;
+        return LoadMode == ResourcePrefabLoadMode.ResourcesAutoLoad
+            ? DiscoverResourcePrefabs().Concat(Prefabs.Where(entry => entry.FluidId != 0))
+            : Prefabs;
     }
 
     private static IEnumerable<ResourcePrefabEntry> DiscoverResourcePrefabs()
@@ -85,10 +92,10 @@ public class ResourcePrefabDatabaseAuthoring : MonoBehaviour
 
             foreach (var entry in authoring.GetRegisteredPrefabs())
             {
-                if (entry.Prefab != null && entry.Type != ItemTypeEnum.None)
+                if (entry.Prefab != null && entry.TileId != 0)
                 {
                     Entity prefabEntity = GetEntity(entry.Prefab, TransformUsageFlags.Renderable);
-                    buffer.Add(new ResourcePrefabElement(entry.Type, prefabEntity));
+                    buffer.Add(new ResourcePrefabElement(entry.Type, prefabEntity, entry.FluidId));
                 }
             }
         }

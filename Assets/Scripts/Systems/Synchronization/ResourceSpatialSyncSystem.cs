@@ -8,7 +8,7 @@ using Unity.Mathematics;
 /// 역할·목적: Synchronization에서 살아 있는 자원 노드의 셀→엔티티 인덱스를 재구축한다.
 /// 입력·생성자: ResourceGenerationCommandSystem의 생성과 MinerExecutionSystem의 고갈 삭제가 반영된 ResourceNode·GridPosition.
 /// 출력·소유권: 시스템 소유 Persistent 맵을 Clear→병렬 등록하고 Fence에 최종 Writer를 게시한다. 매장량/위치 원본은 변경하지 않는다.
-/// 이용·가시화: 다음 채굴 Decision/배치 검증과 개발 검증이 최종 Writer에 의존해 읽는다. 생성/고갈 즉시 맵 갱신을 가정하지 않는다.
+/// 이용·가시화: 배치 검증, 채굴 준비, 타일 Presentation과 개발 검증이 최종 Writer에 의존해 읽는다.
 /// 정리: 자원이 없어도 Clear한다. 재할당/종료 전 Fence를 완료하고 종료 시 맵을 Dispose한다. ECB 기록은 없다.
 /// </summary>
 [UpdateInGroup(typeof(SynchronizationGroup))]

@@ -93,8 +93,9 @@ public static class BuildingPlacementValidationUtility
                     return new PlacementValidationResult(PlacementValidationCode.BlockedByBuilding);
                 }
 
-                // 2. 자원 노드 검사 (일반 건물은 자원 위에도 배치 가능)
-                if (resourceMap.ContainsKey(cell))
+                // 채굴기 자격에는 공통 인덱스의 수원을 포함하지 않는다.
+                if (config.Mining.IsPresent && !hasResource && resourceMap.TryGetValue(cell, out Entity resource) &&
+                    !manager.GetComponentData<ResourceNode>(resource).IsFluidSource)
                 {
                     hasResource = true;
                 }

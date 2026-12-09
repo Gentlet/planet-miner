@@ -44,7 +44,8 @@ public sealed class GameWorldEntityBrowserTests
                 Assert.Greater(resources.Length, 0);
                 resource = resources[resources.Length - 1];
                 resourceCell = manager.GetComponentData<GridPosition>(resource).Value;
-                resourceName = $"Resource / {manager.GetComponentData<ResourceNode>(resource).ResourceType}";
+                var node = manager.GetComponentData<ResourceNode>(resource);
+                resourceName = node.IsFluidSource ? $"Resource / {node.FluidId}" : $"Resource / {node.ResourceType}";
             }
 
             window.position = new Rect(60f, 60f, 480f, 620f);

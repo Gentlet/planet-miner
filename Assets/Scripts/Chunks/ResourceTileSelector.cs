@@ -22,6 +22,8 @@ internal interface IResourceTileCells
 
 internal static class ResourceTileSelector
 {
+    public const int ConnectedTileCount = 47;
+
     public static ResourceTileNeighbors ReadNeighbors<T>(int2 cell, int resourceId, in T cells)
         where T : struct, IResourceTileCells
     {
@@ -68,6 +70,49 @@ internal static class ResourceTileSelector
             (w | n) or (s | w | n) => outer + 3,
             _ => (int)(math.hash(new uint3((uint)cell.x, (uint)cell.y, worldSeed)) % ResourceTileAtlasLayout.TilesPerSide)
         };
+    }
+
+    public static int SelectConnected(ResourceTileNeighbors neighbors)
+    {
+        int sides = (int)(neighbors & ResourceTileNeighbors.Sides);
+        int supportedCorners = sides & ((sides >> 1) | (sides << 3));
+        int corners = (int)neighbors >> 4;
+        // 상하좌우 마스크별 시작 칸. 연결된 두 변 사이에서만 대각선 유무로 칸을 나눈다.
+        int tile = sides switch
+        {
+            0 => 0,
+            1 => 1,
+            2 => 2,
+            3 => 3,
+            4 => 5,
+            5 => 6,
+            6 => 7,
+            7 => 9,
+            8 => 13,
+            9 => 14,
+            10 => 16,
+            11 => 17,
+            12 => 21,
+            13 => 23,
+            14 => 27,
+            _ => 31
+        };
+        int cornerWeight = 1;
+        for (int bit = 1; bit <= 8; bit <<= 1)
+        {
+            if ((supportedCorners & bit) == 0)
+            {
+                continue;
+            }
+            if ((corners & bit) != 0)
+            {
+                tile += cornerWeight;
+            }
+            cornerWeight <<= 1;
+        }
+
+        // 완전히 둘러싸인 표면을 기본 머티리얼의 첫 칸에 둔다.
+        return (tile + 1) % ConnectedTileCount;
     }
 
     private static ResourceTileNeighbors Neighbor<T>(int2 cell, int offsetX, int offsetY,

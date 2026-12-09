@@ -6,7 +6,7 @@ using Unity.Transforms;
 
 /// <summary>
 /// 역할·목적: 시드와 후보 청크/자원 종류로 광맥을 계산하고 대상 청크 안에 생성 기록한다. 수원 후보는 광맥과 건물 점유를 피한다.
-/// 입력·출력: 자원 설정과 등록 프리팹/해결된 참조 배열을 읽어 위치·품목·잔량·Transform을 호출자의 ECB에 기록한다.
+/// 입력·출력: 광물 노드는 호출자의 ECB에 기록한다. 수원 후보는 광물과 건물 점유를 제외할 수 있도록 Command에 넘긴다.
 /// 이용: ResourceGenerationCommandSystem이 청크 생성 요청에서 호출한다. 필요한 프리팹 조회 실패는 생성 기록 전에 false로 반환한다.
 /// 수명·경계: 후보별 RNG는 시드 해시로 재생성하고 주변 후보 청크를 평가하므로 로드 순서가 광맥 경계를 바꾸지 않는다.
 /// 임시 참조 배열은 호출 범위에서 Dispose하며 청크 생성 자원은 EndCommand에 공개한다.
@@ -56,11 +56,9 @@ public static class ResourceGenerationUtility
     }
 
     /// <summary>
-    /// 지정된 타깃 청크에 대해 시드 기반 광맥을 계산하고,
-    /// 프리팹 데이터베이스를 참조하여 타깃 청크 내부에 포함되는 자원 셀에 대해 프리팹을 인스턴스화합니다.
-    /// 필요한 프리팹이 하나라도 없으면 아무 스폰 명령도 기록하지 않습니다.
+    /// 건물 점유를 받지 않는 호출에서 광물만 생성한다. 필요한 광물 원형이 없으면 스폰을 기록하지 않는다.
     /// </summary>
-    public static bool GenerateChunkResources(
+    public static bool GenerateChunkMinerals(
         ref EntityCommandBuffer ecb,
         int2 targetChunkCoord,
         uint worldSeed,
@@ -68,12 +66,13 @@ public static class ResourceGenerationUtility
         in DynamicBuffer<ResourcePrefabElement> prefabs)
     {
         using var resolvedPrefabs = new NativeArray<Entity>(configs.Length, Allocator.Temp);
-        if (!TryResolvePrefabs(configs, prefabs, resolvedPrefabs))
+        if (!TryResolvePrefabs(configs, prefabs, resolvedPrefabs, includeFluidSources: false))
         {
             return false;
         }
 
-        GenerateChunkResources(ref ecb, targetChunkCoord, worldSeed, configs, resolvedPrefabs);
+        using var occupied = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
+        GenerateChunkResources(ref ecb, targetChunkCoord, worldSeed, configs, resolvedPrefabs, occupied, default);
         return true;
     }
 
@@ -81,33 +80,24 @@ public static class ResourceGenerationUtility
     public static bool TryResolvePrefabs(
         in DynamicBuffer<ResourceGenerationConfigElement> configs,
         in DynamicBuffer<ResourcePrefabElement> prefabs,
-        NativeArray<Entity> resolvedPrefabs)
+        NativeArray<Entity> resolvedPrefabs,
+        bool includeFluidSources = true)
     {
         for (int i = 0; i < configs.Length; i++)
         {
             resolvedPrefabs[i] = Entity.Null;
-            if (configs[i].IsFluidSource || !IsValidConfig(configs[i]))
+            var config = configs[i];
+            if (!IsValidConfig(config) || (config.IsFluidSource && !includeFluidSources))
             {
                 continue;
             }
-            if (!PrefabLookupUtility.TryGetResourcePrefab(prefabs, configs[i].ResourceType, out var prefab))
+            if (!PrefabLookupUtility.TryGetResourcePrefab(prefabs, config.TileId, out var prefab))
             {
                 return false;
             }
             resolvedPrefabs[i] = prefab;
         }
         return true;
-    }
-
-    public static void GenerateChunkResources(
-        ref EntityCommandBuffer ecb,
-        int2 targetChunkCoord,
-        uint worldSeed,
-        in DynamicBuffer<ResourceGenerationConfigElement> configs,
-        NativeArray<Entity> resolvedPrefabs)
-    {
-        using var occupied = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
-        GenerateChunkResources(ref ecb, targetChunkCoord, worldSeed, configs, resolvedPrefabs, occupied);
     }
 
     internal static void GenerateChunkResources(
@@ -117,7 +107,7 @@ public static class ResourceGenerationUtility
         in DynamicBuffer<ResourceGenerationConfigElement> configs,
         NativeArray<Entity> resolvedPrefabs,
         NativeParallelHashSet<int2> occupied,
-        NativeList<FluidSourceElement> fluidCandidates = default)
+        NativeList<FluidSourceCandidate> fluidCandidates)
     {
         // 무효 입력을 정상적인 빈 생성으로 처리하지 않고 ECB 기록 전에 거절한다.
         ChunkUtility.GetChunkBounds(targetChunkCoord, out int2 minCell, out int2 maxCell);
@@ -159,16 +149,22 @@ public static class ResourceGenerationUtility
                     {
                         if (config.IsFluidSource)
                         {
-                            fluidCandidates.Add(new FluidSourceElement { Cell = cell.Position, FluidId = config.FluidId });
+                            fluidCandidates.Add(new FluidSourceCandidate { Cell = cell.Position, ConfigIndex = i });
                         }
                         else if (occupied.Add(cell.Position))
                         {
-                            SpawnResourceNode(ref ecb, resolvedPrefabs[i], cell.Position, config.ResourceType, cell.Amount);
+                            SpawnResourceNode(ref ecb, resolvedPrefabs[i], cell.Position, new ResourceNode(config.ResourceType, cell.Amount));
                         }
                     }
                 }
             }
         }
+    }
+
+    internal struct FluidSourceCandidate
+    {
+        public int2 Cell;
+        public int ConfigIndex;
     }
 
     private static uint HashFluidSeed(uint worldSeed, int2 chunk, int fluidId)
@@ -220,12 +216,12 @@ public static class ResourceGenerationUtility
         }
     }
 
-    internal static void SpawnResourceNode(ref EntityCommandBuffer ecb, Entity prefab, int2 cell, ItemTypeEnum type, int amount)
+    internal static void SpawnResourceNode(ref EntityCommandBuffer ecb, Entity prefab, int2 cell, in ResourceNode node)
     {
         Entity entity = RuntimePrefabLifecycleUtility.Instantiate(ref ecb, prefab);
-        RuntimeEntityDebugNames.SetResource(ecb, entity, type);
+        RuntimeEntityDebugNames.SetResource(ecb, entity, node);
         ecb.SetComponent(entity, LocalTransform.FromPosition(new float3(cell.x, cell.y, 0f)));
         ecb.AddComponent(entity, new GridPosition(cell));
-        ecb.AddComponent(entity, new ResourceNode(type, amount));
+        ecb.AddComponent(entity, node);
     }
 }

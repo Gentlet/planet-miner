@@ -359,6 +359,9 @@ MonoBehaviour:
     Prefab: {fileID: 6271092043605550572, guid: f57cc0478febb4a499640e1133791ce9, type: 3}
   - Type: 4
     Prefab: {fileID: 274361705678503838, guid: 4f5bb322b6714ca49be10c86fa4a5bb5, type: 3}
+  - Type: 0
+    FluidId: 16000001
+    Prefab: {fileID: 5054182328937985696, guid: 8ab4b43d0da7465fbce351775c978d60, type: 3}
 --- !u!4 &544924988
 Transform:
   m_ObjectHideFlags: 0

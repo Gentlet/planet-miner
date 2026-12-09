@@ -18,7 +18,7 @@ public sealed class ResourceDebugNameTests
         {
             for (int index = 0; index < resourceCount; index++)
             {
-                ResourceGenerationUtility.SpawnResourceNode(ref ecb, prefab, new int2(index, 200), ItemTypeEnum.Coal, 10);
+                ResourceGenerationUtility.SpawnResourceNode(ref ecb, prefab, new int2(index, 200), new ResourceNode(ItemTypeEnum.Coal, 10));
             }
             ecb.Playback(manager);
         }

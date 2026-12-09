@@ -11,7 +11,7 @@
 - **목적·필드:** `WorldSeed`는 자원 배치와 바닥 선택의 공통 시드, `InitialChunkSize`는 최초 요청할 청크 사각형 한 변의 길이다. 지원 크기는 1~3이고 기존 0→3 입력 해석을 유지한다. 기본값/최댓값은 GameConstants를 사용한다. 생성자의 기존 0 이하→기본값 처리는 유지하지만 JSON/공개 게시의 원시 음수와 사전 등록된 음수·상한 초과 값은 공통 검사에서 거절한다.
 - **부착·생성:** `WorldGenerationConfigLoadSystem`이 Resources의 월드 JSON을 검증해 같은 엔티티에 자원과 바닥 설정·버퍼를 게시한다. 공개 게시도 엔티티 생성 전에 공통 수치 검사를 실행한다. 기존 설정은 자원/바닥 형태와 수치에 이어 전이/바이옴 변형 구간을 검사하며 실패하면 보충/중복 게시 없이 원본을 보존하고 Fatal로 거부한다. 자원 전용 등록은 제품의 전체 준비로 인정하지 않는다.
 - **Reader·처리:** `InitialChunkLoadBootstrapSystem`은 크기를 읽어 초기 요청을 넣는다. `ResourceGenerationCommandSystem`은 Command에서 시드와 같은 엔티티의 자원 설정을 읽는다. `PrefabDatabaseInitializationSystem`은 자원 설정 엔티티의 유일성과 필수 프리팹을 검증한다. `FloorChunkRenderController`와 `V2FloorBiomePreview`는 시드를 바닥 계산에 전달한다.
-- **유체원 설정:** 자원 버퍼의 `fluidId` 행이 광맥과 같은 패치 계산을 사용한다. 광맥과 건물 점유를 제외하고 `FluidSourceElement`에 좌표와 유체 ID를 공개한다. `FluidSourcePendingElement`는 같은 Command에서 일반 건설 충돌을 막는 임시 셀이다. [공개·저장 계약](../../Specifications/FluidLogistics.md#취수-위치와-공급)
+- **유체원 설정:** 자원 버퍼의 `fluidId` 행도 광맥과 같은 패치 계산과 프리팹 생성을 사용한다. 광맥과 건물 점유를 제외한 뒤 자원 노드와 취수용 `FluidSourceElement`를 EndCommand에 함께 공개한다. `FluidSourcePendingElement`는 같은 Command에서 일반 건설 충돌을 막는 임시 셀이다. [공개·저장 계약](../../Specifications/FluidLogistics.md#취수-위치와-공급)
 - **생명주기:** 자동 로더는 성공·실패와 기존 Fatal 뒤 비활성화한다. 파일/파싱/검증 실패는 로그·해당 설정 미게시·즉시 SimulationFatalError이며 자동 재시도하지 않는다. 게시 실패는 이번 호출의 미완성 엔티티만 회수한다. 설정은 World 종료 때 정리한다.
 - **결합 계약:** 자동 로더는 자원과 바닥을 함께 검증하지만 공개 `PublishConfig(EntityManager, in WorldGenerationConfigData)`는 `config.Floor == null`인 자원 전용 게시도 허용한다. 파싱/Resources 조회는 WorldSeed/InitialChunkSize/Resources/Floor를 담은 결과 값을 반환하고 실패 시 전체 결과를 default로 둔다. 공개 함수 자체는 기존 싱글톤을 거부하지 않는다. 따라서 자동 초기화의 1회 게시와 공개 함수의 호출 가능 범위를 구분한다.
 - **소스:** [정의](../../../Assets/Scripts/Components/World/WorldGenerationConfigComponents.cs), [자동 로더](../../../Assets/Scripts/Systems/Initialization/WorldGenerationConfigLoadSystem.cs), [검증·게시](../../../Assets/Scripts/Config/WorldGenerationConfigLoader.cs), [초기 요청](../../../Assets/Scripts/Systems/Initialization/InitialChunkLoadBootstrapSystem.cs).
@@ -20,7 +20,7 @@
 
 - **목적·필드:** 품목 `ResourceType` 또는 액체 `FluidId`, 패치 확률 `Weight`, 반경 범위, 셀 채움 확률과 아틀라스 경로를 담는다. 품목 행에는 셀별 매장량 범위가 있으며 현재 매장량은 `ResourceNode.Amount`가 소유한다.
 - **부착·생성:** `WorldGenerationConfigLoader.PublishConfig`가 `ResourceGenerationSettings` 엔티티에 버퍼를 추가하고 검증된 목록 순서로 채운다. 반경은 0≤min≤max≤GameConstants.MaxResourcePatchRadius(현재 5), 품목 행의 매장량은 1≤min≤max<int.MaxValue이고, 유체원은 매장량 없이 등록된 액체 ID를 사용한다. TableBuilder와 Unity의 JSON·공개 게시·사전 등록은 같은 반경 상한을 적용한다. JSON의 반경/매장량 정수 토큰은 int 표현 범위도 검사하며 자동 경로의 종류/중복/바닥 검증은 유지한다.
-- **Reader·처리:** Initialization의 `PrefabDatabaseInitializationSystem`이 활성 품목 행에 필요한 자원 프리팹을 검사한다. 활성 품목 행이 없으면 등록된 자원 프리팹 DB의 빈 버퍼를 허용한다. Command의 `ResourceGenerationCommandSystem`은 `ResourceGenerationUtility.TryResolvePrefabs`로 활성 품목 프리팹을 먼저 전부 해결하고 `GenerateChunkResources`에 버퍼를 전달한다.
+- **Reader·처리:** Initialization의 `PrefabDatabaseInitializationSystem`이 활성 광물과 유체원 행에 필요한 자원 프리팹을 검사한다. 활성 자원이 없으면 등록된 자원 프리팹 DB의 빈 버퍼를 허용한다. Command의 `ResourceGenerationCommandSystem`은 `ResourceGenerationUtility.TryResolvePrefabs`로 활성 자원 프리팹을 먼저 전부 해결하고 `GenerateChunkResources`에 버퍼를 전달한다.
 - **생성 계산:** `IsValidConfig`를 통과한 활성 항목을 대상으로 시드·후보 청크·품목 또는 유체 ID에서 난수를 만든다. 지원 반경/매장량을 벗어난 직접 생성 입력은 기록 전에 예외로 거절한다. 이웃 청크의 광맥도 같은 RNG 순서로 계산하며 중심·셀·거리 제곱은 long을 사용한다. 표현 가능한 목표 청크 내부인지 검사한 뒤에만 int 셀로 변환한다. 품목 후보는 후보 청크와 행의 순회 순서로 `occupied`에 등록한다. 유체원은 전체 품목 후보를 처리한 뒤 후보 순회 순서로 빈 셀을 차지한다. 이는 지도 표시 정밀도나 큰 맵 성능의 보장이 아니다.
 - **생명주기·경계:** 설정 자체는 소비하거나 Clear하지 않는다. 생성기는 설정/프리팹이 준비되지 않으면 Ready를 유지한다. 자원 인스턴스의 생성은 EndCommand ECB로 확정한다. 설정 버퍼는 ECS가 소유하며 게시 후 변경·삭제하는 제품 코드 경로는 없다.
 - **소스:** [정의](../../../Assets/Scripts/Components/World/ResourceGenerationConfigComponents.cs), [설정 검증·게시](../../../Assets/Scripts/Config/WorldGenerationConfigLoader.cs), [Command 소비자](../../../Assets/Scripts/Systems/Command/ResourceGenerationCommandSystem.cs), [광맥 계산](../../../Assets/Scripts/Chunks/ResourceGenerationUtility.cs), [프리팹 검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs).
@@ -54,7 +54,7 @@
 
 ## 자원 표시 아틀라스
 
-Unity Editor는 `Assets/Resources/Sprites/Resource/Tiles/`의 직속 하위 폴더를 발견하고 각 폴더의 원본 16장을 `Atlases/<폴더명>.png`에 기록한다. 스크립트 로드 뒤 전체 원본 폴더를 확인하며, 원본의 임포트·이동·삭제가 끝나면 영향을 받은 폴더에서 갱신한다. [아틀라스 생성 코드](../../../Assets/Editor/ResourceTileAtlasPostprocessor.cs) / [생성 위치](../../../Assets/Resources/Sprites/Resource/Atlases)
+Unity Editor는 `Assets/Resources/Sprites/Resource/Tiles/`의 직속 하위 폴더에서 자원별 원본을 읽고 `Atlases/<폴더명>.png`에 기록한다. 스크립트 로드 뒤 전체 원본 폴더를 확인하며, 원본의 임포트/이동/삭제 뒤 영향을 받은 폴더를 갱신한다. [아틀라스 생성 코드](../../../Assets/Editor/ResourceTileAtlasPostprocessor.cs) / [생성 위치](../../../Assets/Resources/Sprites/Resource/Atlases)
 
 | 행 (위에서부터) | 열 (왼쪽부터) |
 | --- | --- |
@@ -65,13 +65,13 @@ Unity Editor는 `Assets/Resources/Sprites/Resource/Tiles/`의 직속 하위 폴�
 
 `N`은 월드 `+Y`이며 방향명은 광맥에서 열린 면이나 모서리를 가리킨다. 각 칸은 160×160 RGBA 원본과 가장자리 픽셀을 늘린 사방 4px 여백으로 구성된다. 위에서부터 0 기반인 `(row, column)`에 대해 PNG에서 원본은 `(168 × column + 4, 168 × row + 4)`에서 시작한다. Unity 텍스처의 왼쪽 아래 기준으로는 `y = 168 × (3 - row) + 4`다. 아틀라스 한 장의 크기는 672×672다.
 
-생성기는 16장을 모두 읽은 후 결과를 교체한다. 파일이 누락되거나 타일 크기가 다르면 오류를 표시하고 마지막 정상 아틀라스를 보존한다. 원본 폴더를 제거하거나 이름을 바꿔도 참조 중일 수 있는 이전 아틀라스는 보존하며, 이름을 바꾼 폴더는 새 이름으로 생성한다. 생성한 PNG 바이트가 기존 파일과 같으면 교체를 생략한다. PNG를 교체해도 기존 `.meta`의 GUID를 유지한다.
+자원 폴더에 160×160 `Surface.png`이 있으면 연속 표면 형식을 사용한다. 이때 기존 Center/Edge/Corner 원본의 변경은 아틀라스에 반영되지 않는다. 생성기는 `Surface.png`의 양 끝 색을 이어 붙이고 변과 대각선의 연결에 맞춰 알파를 새로 계산한다. 47개 연결 형태는 120×120 타일과 사방 4px 여백으로 1024×1024 아틀라스에 저장하며, 사방과 대각선이 모두 연결된 칸을 첫 슬롯에 둔다. 수원은 이 형식으로 만든다. [수원 표면 원본](../../../Assets/Resources/Sprites/Resource/Tiles/WaterSpring/Surface.png)
 
-에디터의 테이블 텍스처 적용은 `Resource` 행의 아틀라스와 `center-1` UV를 광물 프리팹의 기본 머티리얼에 저장한다. `ResourceTilePresentationSystem`은 현재 World의 표시 변형만 등록하고, Synchronization이 게시한 `ResourceSpatialIndex`와 `ResourceNode`를 읽어 같은 품목의 이웃을 고른다. Job은 인덱스 Fence에 Reader로 등록하고 인스턴스 렌더러의 머티리얼 선택을 갱신한다. World 종료 시 등록한 변형을 해제한다. [광물 표시](../../../Assets/Scripts/Systems/Presentation/ResourceTilePresentationSystem.cs)
+생성기는 필요한 원본을 모두 읽은 후 결과를 교체한다. 파일이 누락되거나 타일 크기가 다르면 오류를 표시하고 마지막 정상 아틀라스를 보존한다. 원본 폴더를 제거하거나 이름을 바꿔도 참조 중일 수 있는 이전 아틀라스는 보존하며, 이름을 바꾼 폴더는 새 이름으로 생성한다. 생성한 PNG 바이트가 기존 파일과 같으면 교체를 생략한다. PNG를 교체해도 기존 `.meta`의 GUID를 유지한다.
 
-광물과 유체원은 같은 방향 규칙으로 각각 품목과 유체 ID가 같은 이웃을 찾는다. 광물의 중앙 변형은 시드와 위치로 고정된다. 광물에서 맞은편이 열린 칸은 변 하나, 세 면이 열린 칸은 바깥 모서리 하나, 여러 안쪽 모서리가 열린 칸은 아틀라스 순서의 첫 모서리를 사용한다. 청크 추가나 광물 고갈 뒤 공개 데이터에서 다시 계산하며 외형 선택은 저장하지 않는다. [이웃과 광물 타일 규칙](../../../Assets/Scripts/Chunks/ResourceTileSelector.cs)
+에디터의 테이블 텍스처 적용은 광물과 유체원 프리팹에 아틀라스와 첫 슬롯 UV를 저장한다. `ResourceTilePresentationSystem`은 Synchronization이 게시한 `ResourceSpatialIndex`와 `ResourceNode`에서 같은 `TileId`의 이웃을 찾는다. 같은 Job이 아틀라스 크기에 맞춰 슬롯을 고르고 자원 엔티티의 머티리얼을 변경한다. Job은 인덱스 Fence에 Reader로 등록한다. 화면 밖 메시 컬링은 Unity 렌더러가 처리하며, World 종료 시 등록한 머티리얼 변형을 해제한다. [자원 표시](../../../Assets/Scripts/Systems/Presentation/ResourceTilePresentationSystem.cs)
 
-`WorldFluidOverlayView`는 공개 수원 전체에서 이웃을 찾고 시야 안의 셀을 그린다. 연결된 수면은 맞닿은 변을 유지하면서 열린 모서리를 둥글리고 바깥쪽 알파를 보간한다. 연결된 칸은 같은 아틀라스 중앙 칸을 샘플링하며 좌표의 홀짝에 따라 UV를 반전해 공유 변의 무늬를 맞춘다. 고립된 수원과 아틀라스가 없는 유체원은 원형으로 표시한다. [수원 표시](../../../Assets/Scripts/Input/WorldFluidOverlayView.cs) / [수면 메시](../../../Assets/Scripts/Input/WorldOverlayMesh.WaterSurface.cs)
+16칸 아틀라스에서 중앙 변형은 시드와 위치로 고정된다. 맞은편이 열린 칸은 변 하나, 세 면이 열린 칸은 바깥 모서리 하나, 여러 안쪽 모서리가 열린 칸은 아틀라스 순서의 첫 모서리를 사용한다. 연속 표면은 연결된 변을 모두 반영하고, 양쪽 변이 연결된 모서리에서 대각선의 연결을 확인한다. 청크 추가나 광물 고갈 뒤 공개 데이터에서 다시 계산하며 외형 선택은 저장하지 않는다. [자원 타일 선택](../../../Assets/Scripts/Chunks/ResourceTileSelector.cs)
 
 ## 바닥 선택과 진단 표시 계약
 
@@ -112,7 +112,7 @@ Unity Editor는 `Assets/Resources/Sprites/Resource/Tiles/`의 직속 하위 폴�
 
 - **목적·필드:** `ChunkCoord`를 가진 `IBufferElementData`로, 접수됐지만 자원 생성 명령을 아직 기록하지 않은 청크를 전달한다. Tracker와 같은 엔티티에 부착된다.
 - **생성·Writer:** 버퍼는 `ChunkLoadCommandSystem.OnCreate`가 만들고, Command의 신규 요청 접수 시 `Pending.Add`에 성공한 좌표만 추가한다.
-- **Reader·처리:** `UpdateAfter(ChunkLoadCommandSystem)`인 `ResourceGenerationCommandSystem`이 같은 Command에서 읽는다. 자원 DB/매핑 버퍼, 설정 버퍼, EndCommand ECB, 활성 품목 프리팹과 Transform이 모두 준비되어야 생성 기록을 시작한다.
+- **Reader·처리:** `UpdateAfter(ChunkLoadCommandSystem)`인 `ResourceGenerationCommandSystem`이 같은 Command에서 읽는다. 자원 DB/매핑 버퍼, 설정 버퍼, EndCommand ECB, 활성 자원 프리팹과 Transform이 모두 준비되어야 생성 기록을 시작한다.
 - **대기·소비:** 준비 조건이 충족되지 않으면 버퍼를 유지한다. 처리할 모든 청크의 스폰 및 Completed 기록을 마친 뒤 Ready를 즉시 `Clear`한다. 재시도용으로 남은 Ready와 이미 기록한 Pending을 구분한다.
 - **반영·수명:** Clear는 메인 스레드의 직접 버퍼 변경이며 자원·Completed 실체화는 EndCommand다. 생성 성공 후 Ready 항목은 사라져도 버퍼와 Tracker 엔티티는 유지된다. ECS 버퍼 자체의 별도 Dispose는 없다.
 - **소스:** [정의](../../../Assets/Scripts/Components/World/ChunkLifecycleComponents.cs), [생성·접수](../../../Assets/Scripts/Systems/Command/ChunkLoadCommandSystem.cs), [대기 조건·소비](../../../Assets/Scripts/Systems/Command/ResourceGenerationCommandSystem.cs).
@@ -128,8 +128,8 @@ Unity Editor는 `Assets/Resources/Sprites/Resource/Tiles/`의 직속 하위 폴�
 
 ## ResourceNode
 
-- **목적과 필드:** 매장 자원의 품목 `ResourceType`과 잔량 `Amount`를 갖는 `IComponentData`다. 바닥 자원 엔티티에 `GridPosition`, `LocalTransform`과 함께 부착된다. 물류 아이템은 별도의 `ItemIdentity`를 사용한다.
-- **생성·초기화:** `ResourceGenerationCommandSystem`이 호출한 `ResourceGenerationUtility`가 등록된 자원 프리팹을 Instantiate하고 셀 좌표·Transform·품목/매장량을 EndCommand ECB에 기록한다. 현재 제품 소스에서 ResourceNode 전용 Baker는 없고 런타임 생성 유틸리티가 값을 주입한다.
+- **목적과 필드:** 바닥 자원 엔티티에 `GridPosition`, `LocalTransform`과 함께 부착된다. 광물은 품목 `ResourceType`과 잔량 `Amount`를 갖고 유체원은 `FluidId`와 잔량 0을 갖는다. `TileId`는 프리팹 조회와 타일 선택에 쓰는 공통 키다.
+- **생성·초기화:** `ResourceGenerationUtility`가 광물/유체원 프리팹을 공통 방식으로 Instantiate하고 셀 좌표, Transform, 노드 값을 EndCommand ECB에 기록한다. 저장 복원도 같은 노드 생성 코드를 사용한다. 취수기 배치와 생산은 함께 공개한 `FluidSourceElement`를 읽는다.
 - **Reader/단계:** Synchronization의 `ResourceSpatialSyncSystem`이 `ResourceNode + GridPosition`을 인덱스에 등록한다. 다음 Preparation의 `MinerWorkPreparationSystem`이 회전된 채굴기 영역을 순회해 `Amount > 0`인 첫 자원을 대상으로 고른다. BuildingDecision의 `MinerDecisionSystem`은 이 준비 결과와 전력 공급을 읽어 실행을 판단하며 자원 탐색을 반복하지 않는다. 개발용 `WorldInvariantValidationSystem`은 Synchronization 마지막에 자원과 공간 인덱스의 대응을 검증한다.
 - **Writer 및 처리:** Execution의 `MinerExecutionSystem`은 단일 워커 Job에서 대상 존재, 양수 잔량과 생산 대기 상태를 재검사한다. 채굴 완료 시 슬롯 0의 수량 1을 `ProductResult`에 기록하고 유한 모드이면 `Amount`를 1 감소시킨다. StateApply의 `ProductResultApplyJob`이 생산품 슬롯에 수량을 합산하고 EndBuilding 뒤 드론이 이를 읽을 수 있다. 월드 실물은 별도 생성/출고 경계에서 만든다.
 - **종료·ECB:** 유한 모드에서 0 이하가 되면 같은 Job이 EndBuilding ECB에 `DestroyEntity`를 기록한다. 잔량 변경은 BuildingExecution에 먼저 반영되고 엔티티 삭제는 건물 그룹 종료의 EndBuilding, 인덱스 제거는 최종 EndSimulation 뒤 Synchronization이다. 무한 모드도 최초 대상의 `Amount > 0` 조건을 우회하지 않는다.

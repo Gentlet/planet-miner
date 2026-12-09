@@ -248,7 +248,7 @@ DroneTaskCandidateDecisionElement는 Decision이 매 틱 Clear하고 다시 만�
 
 - Baker는 프리팹 참조와 정적 식별 데이터를 제공하고, 생성 시스템이 위치·소유권·진행도·요청의 런타임 상태를 초기화한다. `ItemAuthoring`은 `ItemIdentity`를 베이킹한다. 건물·아이템·자원 DB는 각각 별도 엔티티와 버퍼를 사용한다. 드론 DB는 같은 엔티티에 태그와 단일 참조를 둔다.
 - 프리팹 DB 부재 fallback은 건물·아이템 생성에서 제거했다. 테스트도 명시적인 ECS 프리팹 DB를 구성한다. 설정값 기본값 fallback과는 별개다.
-- `PrefabDatabaseInitializationSystem`은 Initialization 마지막에 요청된 SubScene 로딩을 기다린 뒤 건물·아이템·자원 DB의 유일성, 등록 타입·중복·필수 항목, 엔티티 생존·Prefab·LocalTransform, 아이템 ItemIdentity 일치를 검증한다. 건물은 Config에 게시된 각 BuildingId의 프리팹을 한 번씩 요구하고 설정 없는 등록도 거절한다. 아이템은 None을 제외한 종류, 자원은 활성 생성 설정의 품목이 필수다. 실패하면 오류를 기록하고 시작을 차단하며 자동 재시도하지 않는다.
+- `PrefabDatabaseInitializationSystem`은 Initialization 마지막에 요청된 SubScene 로딩을 기다린 뒤 건물·아이템·자원 DB의 유일성, 등록 타입·중복·필수 항목, 엔티티 생존·Prefab·LocalTransform, 아이템 ItemIdentity 일치를 검증한다. 건물은 Config에 게시된 각 BuildingId의 프리팹을 한 번씩 요구하고 설정 없는 등록도 거절한다. 아이템은 None을 제외한 종류, 자원은 활성 생성 설정의 광물 및 유체원 원형이 필수다. 실패하면 오류를 기록하고 시작을 차단하며 자동 재시도하지 않는다.
 - `GameSimulationGroup`은 프리팹 DB와 필수 설정의 게시 데이터가 준비되고 `SimulationFatalError`가 없을 때만 실행한다. `PrefabDatabaseReady` 자체는 설정 준비를 뜻하지 않는다. DB는 검증 후 월드 수명 동안 불변이다. Spawn 중 DB/항목 누락은 ECB로 중단 오류를 게시하여 다음 틱을 차단한다. 현재 틱 전체 rollback은 보장하지 않는다. 공사 완료는 공통 Spawn의 non-Null 결과 이후에만 자재·현장 삭제를 기록한다. Null이면 현장과 보관 자재를 보존한다. 직접 생성 요청 소비·생산 결과 Clear·환급 실패 정책의 별도 보상은 이번 변경 범위가 아니다.
 
 드론 DB는 V2 SubScene에 단일 Dynamic 원형을 게시한다. 공통 준비 검증은 건물·아이템·자원·드론 DB 4종을 요구한다. 원형 검증과 수행자 초기 상태, EndSimulation에 공개하는 정거장 출고, 별도 후보 World의 저장 복원은 [드론 생성과 역할 전환](Docs/CodeMemory/Components/Prefabs.md#드론-생성과-역할-전환)을 따른다.
@@ -306,9 +306,9 @@ WorldInputController는 GetSettings/GetRebindableBindings/TryApplySettings로 �
 
 유체원은 `ResourceGenerationCommandSystem`이 같은 자원 패치에서 선택하고 광맥 및 건물 점유를 제외한 좌표와 유체 ID를 EndCommand에 `FluidSourceElement`로 게시한다. `FluidSourcePendingElement`는 같은 Command의 일반 건설과 겹치지 않게 한다. 취수기는 공개 좌표의 유체 ID를 자신의 생산 설정과 대조하고, 저장은 좌표와 유체 ID를 보존한다. [취수 위치와 공급](Docs/Specifications/FluidLogistics.md#취수-위치와-공급)을 따른다.
 
-광물과 유체원의 타일 외형은 [자원 표시 아틀라스](Docs/CodeMemory/Components/WorldAndResources.md#자원-표시-아틀라스)의 공통 이웃 판정에 따라 공개 상태에서 계산한다. 광물 Presentation의 인덱스 Reader가 `ResourceSpatialIndexFence`를 따르며 외형은 저장에 포함하지 않는다.
+광물과 유체원은 자원 프리팹을 공통으로 생성한다. [자원 표시 아틀라스](Docs/CodeMemory/Components/WorldAndResources.md#자원-표시-아틀라스)의 공통 Presentation이 `ResourceSpatialIndexFence`를 따라 공개 상태의 이웃을 읽는다. 외형은 저장에 포함하지 않는다.
 
-건물/아이템 XML의 `textureResourcePath`와 월드 생성 XML의 `atlasResourcePath`는 [Sync-TableTextures.ps1](Tools/Sync-TableTextures.ps1)에서 TableBuilder 생성부터 Unity 임포트와 머티리얼 저장 확인까지 한 번에 실행한다. Editor의 `Tools > Planet Miner > Apply Table Textures`는 생성 JSON의 텍스처를 연결하고, 광물 머티리얼에 아틀라스 중앙 칸 UV를 적용한다. 건물 DB 베이커는 연결된 텍스처의 비율을 저장하고, 공통 표시 변환은 그 값으로 메시 크기와 하단 위치를 계산한다. Player 빌드는 생성 JSON과 저장된 텍스처 연결을 읽기 전용으로 검증한다. 경로 편집과 XML/JSON 일치 검사는 [TableBuilder](Tools/TableBuilder/README.md)를 따른다.
+건물/아이템 XML의 `textureResourcePath`와 월드 생성 XML의 `atlasResourcePath`는 [Sync-TableTextures.ps1](Tools/Sync-TableTextures.ps1)에서 TableBuilder 생성부터 Unity 임포트와 머티리얼 저장 확인까지 한 번에 실행한다. Editor의 `Tools > Planet Miner > Apply Table Textures`는 생성 JSON의 텍스처를 연결하고, 광물 및 유체원 머티리얼에 아틀라스 중앙 칸 UV를 적용한다. 건물 DB 베이커는 연결된 텍스처의 비율을 저장하고, 공통 표시 변환은 그 값으로 메시 크기와 하단 위치를 계산한다. Player 빌드는 생성 JSON과 저장된 텍스처 연결을 읽기 전용으로 검증한다. 경로 편집과 XML/JSON 일치 검사는 [TableBuilder](Tools/TableBuilder/README.md)를 따른다.
 
 건물 정의는 [BuildingDefinitions.xml](Tools/TableBuilder/Tables/BuildingDefinitions.xml), 건설 자재는 [BuildingConstructionMaterials.xml](Tools/TableBuilder/Tables/BuildingConstructionMaterials.xml)에서 편집한다. XML의 Features와 JSON의 features를 기능별 설정으로 게시한다. 프리팹과 자재는 BuildingId로 연결한다. 완공 건물의 BuildingIdentity에는 ID만 두고, 실행 자격은 실제 기능 컴포넌트와 버퍼가 결정한다. 공사 현장은 ConstructionSite에 목표 ID를 보관한다. 기본 속도와 용량은 각 기능이 소유한다. 일반 또는 작업 입력, 드론 전용, 연료 순서의 고정 슬롯 구간을 사용한다. 여러 연료는 낮은 슬롯 번호부터 이번 배정에 필요한 만큼 전환하고 EndPower에 수량과 잔여 에너지를 확정한다. Unity는 게시 전에 기능 의존성과 구간을 검사한다.
 
@@ -342,7 +342,7 @@ WorldInputController는 GetSettings/GetRebindableBindings/TryApplySettings로 �
 
 1. `InitialChunkLoadBootstrapSystem`이 월드 설정의 `InitialChunkSize`로 원점 주변 N×N 청크를 `ChunkLoadRequestQueue`에 한 번 넣는다.
 2. `ChunkLoadCommandSystem`이 `GeneratedChunkTracker.Map`(완료)과 `Pending`(접수/반영 대기)으로 중복을 제거하고 `GeneratedChunkReadyElement`로 넘긴다. 이 Tracker는 생성 수명주기이며 공간 점유 인덱스가 아니다.
-3. `ResourceGenerationCommandSystem`은 활성 품목 설정의 프리팹을 확인한 뒤 `ResourceGenerationUtility`로 광맥과 유체원 패치를 생성한다. 월드 시드·후보 청크·품목 또는 유체 ID로 표본을 뽑고 대상 청크에 속한 셀만 사용한다.
+3. `ResourceGenerationCommandSystem`은 활성 자원 설정의 프리팹을 확인한 뒤 `ResourceGenerationUtility`로 광맥과 유체원 패치를 생성한다. 월드 시드·후보 청크·품목 또는 유체 ID로 표본을 뽑고 대상 청크에 속한 셀만 사용한다.
 4. 자원 스폰과 `GeneratedChunkCompletedElement`를 같은 EndCommand ECB에 순서대로 기록하고 Command 끝에 재생한다. 엔티티는 같은 프레임 Decision 전에 존재하지만 공간 인덱스 등록은 Synchronization에서 이루어진다. 다음 Command가 완료 알림을 받아야 Pending에서 Map으로 이동한다. 정상적인 빈 청크도 이 완료 절차를 거친다.
 5. `ResourceSpatialSyncSystem`이 생성된 자원을 등록한다. 다음 프레임의 채굴 판단이 이 인덱스를 읽는다.
 

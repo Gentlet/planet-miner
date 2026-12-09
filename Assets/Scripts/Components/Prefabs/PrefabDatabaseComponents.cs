@@ -69,7 +69,7 @@ public struct ItemPrefabElement : IBufferElementData
 }
 
 /// <summary>
-/// 역할·목적: 자원 품목별 노드 프리팹 매핑의 단일 DB 소유자를 식별한다.
+/// 역할·목적: 광물 품목과 유체 ID를 자원 프리팹으로 연결하는 단일 DB를 식별한다.
 /// 부착 엔티티: ResourcePrefabElement 버퍼가 함께 있는 별도 베이킹 DB 엔티티다.
 /// 생성: ResourcePrefabDatabaseAuthoring.Baker가 등록된 Authoring 항목을 베이킹한다.
 /// 이용: PrefabDatabaseInitializationSystem(Initialization)이 DB 유일성·필수 항목·프리팹 생존/태그를 검증하고 ResourceGenerationCommandSystem(Command)의 자원 생성이 읽는다.
@@ -80,21 +80,25 @@ public struct ResourcePrefabDatabase : IComponentData
 }
 
 /// <summary>
-/// 역할·목적: 자원 품목별 노드 프리팹 매핑을 제공한다. Prefab은 실제 런타임 인스턴스와 구분한다.
+/// 역할·목적: 광물 품목 또는 유체 ID에 해당하는 자원 노드 프리팹을 제공한다.
 /// 부착 엔티티: ResourcePrefabDatabase 태그가 있는 DB 엔티티의 버퍼다.
 /// 생성: ResourcePrefabDatabaseAuthoring.Baker가 각 항목의 Prefab 참조를 등록한다.
-/// 이용: PrefabDatabaseInitializationSystem(Initialization)이 항목 중복/타입/Prefab/LocalTransform 등을 검증하고 ResourceGenerationCommandSystem(Command)의 자원 생성이 자원 품목(ResourceType)으로 조회하여 인스턴스화한다.
+/// 이용: PrefabDatabaseInitializationSystem이 매핑과 원형을 검증하고 청크 생성 및 저장 복원이 TileId로 조회한다.
 /// 제거: 인스턴스 생성/삭제 때 매핑을 소비하지 않는다. 검증 후 변경하지 않으며 DB 엔티티/World 수명을 따른다.
 /// </summary>
 [InternalBufferCapacity(8)]
 public struct ResourcePrefabElement : IBufferElementData
 {
     public ItemTypeEnum ResourceType;
+    public int FluidId;
     public Entity Prefab;
 
-    public ResourcePrefabElement(ItemTypeEnum resourceType, Entity prefab)
+    public readonly int TileId => FluidId != 0 ? FluidId : (int)ResourceType;
+
+    public ResourcePrefabElement(ItemTypeEnum resourceType, Entity prefab, int fluidId = 0)
     {
         ResourceType = resourceType;
+        FluidId = fluidId;
         Prefab = prefab;
     }
 }

@@ -144,11 +144,16 @@ internal static class GameWorldCapture
         using var resourceEntities = resources.ToEntityArray(Allocator.Temp);
         foreach (Entity entity in resourceEntities)
         {
+            var resource = manager.GetComponentData<ResourceNode>(entity);
+            if (resource.IsFluidSource)
+            {
+                // 유체원은 기존 Fluids 섹션의 수원 좌표와 유체 ID로 저장한다.
+                continue;
+            }
             if (manager.HasComponent<Disabled>(entity))
             {
                 throw new InvalidOperationException("비활성 자원 노드가 있어 저장할 수 없습니다.");
             }
-            var resource = manager.GetComponentData<ResourceNode>(entity);
             world.ResourceNodes.Add(new SavedResourceNode
             {
                 Cell = GameWorldSnapshot.WriteCell(manager.GetComponentData<GridPosition>(entity).Value),

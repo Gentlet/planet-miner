@@ -45,7 +45,7 @@
 ## ResourcePrefabDatabase
 
 - **목적·종류:** 월드 자원 노드 프리팹 DB를 식별하는 필드 없는 `IComponentData` 태그다. 자원 인스턴스의 잔량을 가진 `ResourceNode`와 별도 엔티티에 부착된다.
-- **생성·초기화:** `ResourcePrefabDatabaseAuthoring.ResourcePrefabDatabaseBaker`가 Authoring 엔티티에 태그와 `ResourcePrefabElement` 버퍼를 추가한다. Inspector 목록 또는 `Resources/Prefabs/Resource` 자동 탐색이 입력이다. 목록 채우기와 자동 베이킹은 같은 자원 이름 해석 함수를 사용한다.
+- **생성·초기화:** `ResourcePrefabDatabaseAuthoring.ResourcePrefabDatabaseBaker`가 Authoring 엔티티에 태그와 `ResourcePrefabElement` 버퍼를 추가한다. 광물은 Inspector 목록 또는 `Resources/Prefabs/Resource` 자동 탐색에서 가져온다. 유체원은 Inspector 목록에 `FluidId`로 등록하며 두 모드가 이 등록을 공유한다.
 - **Reader·단계:** Initialization의 DB 검증이 유일성·버퍼 부착을 확인한다. Command의 `ResourceGenerationCommandSystem`은 이 태그를 업데이트 필수 조건으로 요구하고 싱글톤 엔티티에서 매핑 버퍼를 가져온다.
 - **처리·대기:** DB가 준비되어야 Ready 청크의 자원 생성 기록이 가능하다. 초기 검증에 실패하면 GameSimulationGroup 전체가 시작되지 않는다. 생성 시스템 자체도 DB 버퍼가 없거나 필수 프리팹을 해결하지 못하면 Ready를 유지하고 반환한다.
 - **생명주기:** 청크가 생성되거나 자원이 고갈되어도 DB 태그·엔티티는 유지한다. 제품 코드에 런타임 DB 변경·제거 경로는 없고 검증 이후 World 수명 동안 유지하는 계약이다.
@@ -53,9 +53,9 @@
 
 ## ResourcePrefabElement
 
-- **목적·필드:** `ResourceType → Prefab` 매핑을 가진 `IBufferElementData`다. Resource DB 엔티티의 버퍼이며 내부 용량 힌트는 8이다.
-- **생성·초기화:** Resource DB Baker가 품목과 Renderable 프리팹 엔티티를 등록한다. 매장량과 셀 좌표는 여기서 보관하지 않고 자원 인스턴스를 만드는 시점에 주입한다.
-- **Reader·검증:** 초기 검증은 빈 DB, None·미정의 enum·중복, 사라진/null 프리팹, `Prefab`·`LocalTransform` 누락을 거부한다. 모든 아이템 종류가 아니라 활성 `ResourceGenerationConfigElement`에 필요한 품목을 요구한다. `ResourceNode`의 베이킹 여부는 필수 검사 항목이 아니다.
+- **목적·필드:** 광물의 `ResourceType` 또는 유체원의 `FluidId`에서 프리팹을 찾는 `IBufferElementData`다. Resource DB 엔티티의 버퍼이며 내부 용량 힌트는 8이다.
+- **생성·초기화:** Resource DB Baker가 품목 또는 유체 ID와 Renderable 프리팹 엔티티를 등록한다. 생성과 표시는 같은 `TileId`로 프리팹을 조회하고 자원 인스턴스를 만들 때 매장량과 셀 좌표를 설정한다.
+- **Reader·검증:** 초기 검증은 유효한 광물 품목 또는 유체 ID의 고유 등록과 프리팹의 생존, `Prefab`·`LocalTransform`을 확인한다. 활성 `ResourceGenerationConfigElement`의 광물과 유체원 프리팹을 요구하며 활성 자원이 없으면 빈 버퍼를 허용한다.
 - **처리·ECB:** Command에서 `ResourceGenerationUtility.TryResolvePrefabs`가 활성 설정 전체의 프리팹을 임시 배열에 한 번 해결한다. 필요한 하나라도 없으면 생성 기록 없이 반환한다. 이후 셀별 Instantiate·`GridPosition`·`ResourceNode`·Transform 기록이 EndCommand에 재생된다.
 - **생명주기·결합:** 매핑은 읽기만 하고 Clear하지 않는다. 임시 resolved 배열은 호출자/유틸리티가 Dispose하고 ECS 버퍼는 계속 유지한다. 현재 생성 시스템의 추가 사전 검사는 엔티티 생존과 Transform이며, 전체 DB 계약은 Initialization 검증 및 이후 불변 조건에 의존한다.
 - **소스:** [정의](../../../Assets/Scripts/Components/Prefabs/PrefabDatabaseComponents.cs), [Baker](../../../Assets/Scripts/Authoring/ResourcePrefabDatabaseAuthoring.cs), [검증](../../../Assets/Scripts/Systems/Initialization/PrefabDatabaseInitializationSystem.cs), [프리팹 해결·생성](../../../Assets/Scripts/Chunks/ResourceGenerationUtility.cs), [Command 경계](../../../Assets/Scripts/Systems/Command/ResourceGenerationCommandSystem.cs).

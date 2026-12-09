@@ -45,11 +45,11 @@ dotnet run --project ./TableBuilder.csproj -- ./Tables/BuildingDefinitions.xml '
 
 유체 종류와 `maxStack`, 망 최대 범위는 `FluidConfig.xml`에서 편집한다. 건물의 `FluidStorage`, `FluidPump`, `WaterIntake`는 설비의 역할과 한도를 정한다. 제작기의 방향별 합계 이송률은 `Crafting`의 `fluidInputPerSecond`와 `fluidOutputPerSecond`에 둔다. 두 속성의 기본값은 각각 4단위/초다. 제작의 `FluidIngredients`와 `FluidOutputs`는 `fluidId`를 참조한다. 제작기 한 주기의 유체 생산량은 생산품별 한 스택에 들어가야 한다.
 
-`WorldGenerationConfig.xml`의 `Resource` 행에 `atlasResourcePath`를 지정한다. 예를 들어 석탄은 `Sprites/Resource/Atlases/Coal`을 사용한다. 에디터의 테이블 텍스처 적용은 광물 프리팹의 머티리얼에 아틀라스와 중앙 칸 UV를 저장한다. 유체원 표시는 같은 자원 버퍼의 `fluidId`별 아틀라스를 읽는다.
+`WorldGenerationConfig.xml`의 `Resource` 행에 `atlasResourcePath`를 지정한다. 예를 들어 석탄은 `Sprites/Resource/Atlases/Coal`을 사용한다. 에디터의 테이블 텍스처 적용은 광물과 유체원 프리팹의 머티리얼에 아틀라스와 중앙 칸 UV를 저장한다.
 
 `Resource`는 `itemId` 또는 등록된 액체 `fluidId` 중 하나를 참조한다. 두 종류 모두 `weight`, `minPatchRadius`, `maxPatchRadius`, `cellFillChance`로 청크별 패치를 생성한다. 유한 매장량 범위는 `itemId` 행에 둔다. `weight` 또는 `cellFillChance`가 `0`인 자원은 새로 생성되지 않는다. 유체원은 저장에서 좌표와 유체 ID를 복원한다.
 
-광물 행의 생성 확률 또는 칸 채움 확률이 0이고 자원 프리팹이 등록되지 않았다면 테이블 적용과 빌드 검사는 아틀라스만 확인한다. 프리팹을 등록한 광물은 비활성이어도 머티리얼 연결을 적용한다.
+자원 행의 생성 확률 또는 칸 채움 확률이 0이고 자원 프리팹이 등록되지 않았다면 테이블 적용과 빌드 검사는 아틀라스만 확인한다. 프리팹을 등록한 자원은 비활성이어도 머티리얼 연결을 적용한다. 저장에 남아 있는 자원을 복원할 때는 해당 프리팹 등록이 필요하다.
 
 검증 실패 시 기존 JSON을 보존한다. 출력 교체에 실패하면 해당 실행에서 먼저 교체한 파일의 복구를 시도한다. 복구에도 실패하면 기존 파일의 백업 경로를 오류로 안내한다. 검증 또는 파일 처리 실패는 종료 코드 1, 명령 인자 사용법 오류는 종료 코드 2를 반환한다.
 
@@ -71,7 +71,7 @@ Unity 프로젝트는 초기화 시 `Assets/Resources/Config/`의 생성 JSON을
 
 이 명령은 `--all`로 설정 JSON을 생성하고 Unity의 동기 임포트 및 머티리얼 저장 확인이 끝난 뒤 저장 건수를 출력한다. 기본 생성기는 프로젝트의 `Tools/TableBuilder/`에 있다. 다른 위치의 생성기를 사용할 때는 `-TableBuilderRoot`로 지정한다. Unity CLI 경로가 기본값과 다르면 `-UnityCliPath`로 지정한다. JSON을 먼저 생성한 작업은 Unity의 `Tools > Planet Miner > Apply Table Textures`에서 직접 적용할 수 있다.
 
-Editor 도구는 저장된 V2 SubScene의 프리팹 등록을 건물·아이템·월드 생성 JSON과 대조하고, 광물 아틀라스와 중앙 칸 UV를 포함한 머티리얼 연결을 검증한 뒤 변경분을 저장한다. 유체와 수원 아틀라스 경로도 검사한다. 프리팹의 메시와 셰이더는 기존 연결을 사용한다.
+Editor 도구는 저장된 V2 SubScene의 프리팹 등록을 건물·아이템·월드 생성 JSON과 대조하고, 광물 및 유체원 아틀라스와 중앙 칸 UV를 포함한 머티리얼 연결을 검증한 뒤 변경분을 저장한다. 유체 대표 이미지 경로도 검사한다. 프리팹의 메시와 셰이더는 기존 연결을 사용한다.
 
 코너 외형이 준비된 건물은 `BuildingDefinitions.xml`에 `cornerTextureResourcePath`를 추가할 수 있다. 예를 들어 벨트는 `Sprites/Building/belt_corner`를 사용한다. V2 SubScene의 `BuildingPrefabDatabaseAuthoring`에서 해당 건물 항목에 기본 렌더러와 별개의 코너 머티리얼 및 시계 방향 코너 메시를 지정한다. 텍스처 적용은 Table 경로를 코너 머티리얼에 저장한다. 경로를 비우거나 없애면 해당 머티리얼의 텍스처 참조를 비우고 프리팹 베이킹에서 코너 등록을 해제한다.
 

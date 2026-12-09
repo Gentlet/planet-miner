@@ -40,6 +40,7 @@ public struct ResourceGenerationConfigElement : IBufferElementData
     public FixedString128Bytes AtlasResourcePath;
 
     public bool IsFluidSource => FluidId > 0;
+    public int TileId => IsFluidSource ? FluidId : (int)ResourceType;
 
     public ResourcePatchSettings Patch => new(Weight, MinPatchRadius, MaxPatchRadius, CellFillChance);
 

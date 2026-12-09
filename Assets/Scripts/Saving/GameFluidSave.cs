@@ -118,23 +118,8 @@ internal static class GameFluidSave
         return saved.FluidSources.Count > 0 || saved.Buildings.Count > 0 || saved.PipeSites.Count > 0 ? saved : null;
     }
 
-    internal static void Restore(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved,
-        HashSet<int2> generatedChunks)
+    internal static void Restore(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved)
     {
-        if (saved != null && saved.FluidSources.Count > 0)
-        {
-            using var sources = manager.CreateEntityQuery(ComponentType.ReadWrite<FluidSourceElement>());
-            var cells = sources.GetSingletonBuffer<FluidSourceElement>();
-            foreach (var source in saved.FluidSources)
-            {
-                if (!generatedChunks.Contains(ChunkUtility.ToChunkPosition(source.Cell)))
-                    throw new InvalidDataException("생성이 완료되지 않은 청크에 저장된 수원이 있습니다.");
-
-                if (!FluidConfigLoader.TryGetDefinition(manager, source.FluidId, out var definition) || definition.Phase != FluidPhase.Liquid)
-                    throw new InvalidDataException($"저장된 유체원 ID를 등록된 액체로 복원할 수 없습니다: {source.FluidId}.");
-                cells.Add(source);
-            }
-        }
         using var config = manager.CreateEntityQuery(typeof(FluidConfig));
         if (saved != null)
         {

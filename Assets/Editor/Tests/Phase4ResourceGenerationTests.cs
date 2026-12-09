@@ -81,7 +81,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         var configs1 = _entityManager.GetBuffer<ResourceGenerationConfigElement>(configEntity1);
         var prefabs1 = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity1);
         var ecb1 = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb1, targetChunk, seed, configs1, prefabs1);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb1, targetChunk, seed, configs1, prefabs1);
         ecb1.Playback(_entityManager);
         ecb1.Dispose();
 
@@ -105,7 +105,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         configs1 = _entityManager.GetBuffer<ResourceGenerationConfigElement>(configEntity1);
         prefabs1 = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity1);
         var ecb2 = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb2, targetChunk, seed, configs1, prefabs1);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb2, targetChunk, seed, configs1, prefabs1);
         ecb2.Playback(_entityManager);
         ecb2.Dispose();
 
@@ -136,7 +136,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         var configs = _entityManager.GetBuffer<ResourceGenerationConfigElement>(configEntity);
         var prefabs = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity);
         var ecbA = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecbA, targetChunk, seedA, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecbA, targetChunk, seedA, configs, prefabs);
         ecbA.Playback(_entityManager);
         ecbA.Dispose();
 
@@ -155,7 +155,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         configs = _entityManager.GetBuffer<ResourceGenerationConfigElement>(configEntity);
         prefabs = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity);
         var ecbB = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecbB, targetChunk, seedB, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecbB, targetChunk, seedB, configs, prefabs);
         ecbB.Playback(_entityManager);
         ecbB.Dispose();
 
@@ -186,8 +186,8 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
 
         // 시나리오 1: chunkA 먼저 생성 후 chunkB 생성
         var ecb1 = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb1, chunkA, seed, configs, prefabs);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb1, chunkB, seed, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb1, chunkA, seed, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb1, chunkB, seed, configs, prefabs);
         ecb1.Playback(_entityManager);
         ecb1.Dispose();
 
@@ -208,8 +208,8 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         configs = _entityManager.GetBuffer<ResourceGenerationConfigElement>(configEntity);
         prefabs = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity);
         var ecb2 = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb2, chunkB, seed, configs, prefabs);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb2, chunkA, seed, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb2, chunkB, seed, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb2, chunkA, seed, configs, prefabs);
         ecb2.Playback(_entityManager);
         ecb2.Dispose();
 
@@ -239,7 +239,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         var prefabs = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity);
 
         var ecb = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb, targetChunk, seed, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb, targetChunk, seed, configs, prefabs);
         ecb.Playback(_entityManager);
         ecb.Dispose();
 
@@ -284,7 +284,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         var ecb = new EntityCommandBuffer(Allocator.Temp);
         Assert.DoesNotThrow(() =>
         {
-            ResourceGenerationUtility.GenerateChunkResources(ref ecb, new int2(0, 0), 12345u, buffer, prefabBuffer);
+            ResourceGenerationUtility.GenerateChunkMinerals(ref ecb, new int2(0, 0), 12345u, buffer, prefabBuffer);
         }, "maxAmount가 int.MaxValue - 1이어도 오버플로 없이 정상 실행되어야 함");
 
         ecb.Playback(_entityManager);
@@ -312,7 +312,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
 
         // 청크 (0, 0)과 청크 (1, 0)을 각각 독립적으로 생성
         var ecb0 = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb0, new int2(0, 0), seed, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb0, new int2(0, 0), seed, configs, prefabs);
         ecb0.Playback(_entityManager);
         ecb0.Dispose();
 
@@ -325,7 +325,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         prefabs = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity);
 
         var ecb1 = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb1, new int2(1, 0), seed, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb1, new int2(1, 0), seed, configs, prefabs);
         ecb1.Playback(_entityManager);
         ecb1.Dispose();
 

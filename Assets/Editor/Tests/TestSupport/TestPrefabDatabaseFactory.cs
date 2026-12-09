@@ -60,6 +60,10 @@ namespace PlanetMiner.Tests
                 Entity prefab = manager.CreateEntity(typeof(Prefab), typeof(LocalTransform));
                 manager.GetBuffer<ResourcePrefabElement>(database).Add(new ResourcePrefabElement(type, prefab));
             }
+            Entity waterPrefab = manager.CreateEntity(typeof(Prefab), typeof(LocalTransform));
+            manager.SetComponentData(waterPrefab, LocalTransform.Identity);
+            manager.GetBuffer<ResourcePrefabElement>(database).Add(
+                new ResourcePrefabElement(ItemTypeEnum.None, waterPrefab, 16000001));
             return database;
         }
 

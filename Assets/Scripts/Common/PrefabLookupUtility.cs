@@ -70,12 +70,12 @@ public static class PrefabLookupUtility
 
     public static bool TryGetResourcePrefab(
         in DynamicBuffer<ResourcePrefabElement> buffer,
-        ItemTypeEnum resourceType,
+        int tileId,
         out Entity prefab)
     {
         for (int i = 0; i < buffer.Length; i++)
         {
-            if (buffer[i].ResourceType == resourceType)
+            if (buffer[i].TileId == tileId)
             {
                 prefab = buffer[i].Prefab;
                 return prefab != Entity.Null;

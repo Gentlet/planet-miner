@@ -113,7 +113,8 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
             new[] { (ItemTypeEnum.Iron, 3) }));
 
         // 채굴기 배치에 필요한 자원 공간 인덱스 입력을 직접 준비한다.
-        _resourceMap.Add(new int2(0, 0), new Entity { Index = 99 });
+        Entity ore = Entities.CreateResourceNode(int2.zero, ItemTypeEnum.Iron_Ore, 1);
+        _resourceMap.Add(int2.zero, ore);
 
         var req = CreatePlacementRequest(
             PlacementFlags.StrictAllOrNothing,

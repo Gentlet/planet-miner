@@ -80,7 +80,7 @@ public class Phase4ResourceAuthoringAndSpawnTests : EcsWorldTestFixture
 
         int2 targetChunk = new int2(0, 0);
         var ecb = new EntityCommandBuffer(Allocator.Temp);
-        ResourceGenerationUtility.GenerateChunkResources(ref ecb, targetChunk, 55555u, configs, prefabs);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb, targetChunk, 55555u, configs, prefabs);
         ecb.Playback(_entityManager);
         ecb.Dispose();
 
@@ -118,7 +118,7 @@ public class Phase4ResourceAuthoringAndSpawnTests : EcsWorldTestFixture
 
         int2 targetChunk = new int2(0, 0);
         var ecb = new EntityCommandBuffer(Allocator.Temp);
-        Assert.IsFalse(ResourceGenerationUtility.GenerateChunkResources(ref ecb, targetChunk, 77777u, configs, prefabs));
+        Assert.IsFalse(ResourceGenerationUtility.GenerateChunkMinerals(ref ecb, targetChunk, 77777u, configs, prefabs));
         ecb.Playback(_entityManager);
         ecb.Dispose();
 

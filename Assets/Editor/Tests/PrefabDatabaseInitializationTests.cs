@@ -229,11 +229,19 @@ public class PrefabDatabaseInitializationTests : EcsWorldTestFixture
         AssertFailed();
     }
 
-    [Test]
-    public void FluidOnlyResources_WithEmptyResourceDatabase_PublishReady()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void FluidOnlyResources_RequireRegisteredPrefab(bool hasPrefab)
     {
         CreateValidDatabases();
-        _entityManager.GetBuffer<ResourcePrefabElement>(_resources).Clear();
+        var prefabs = _entityManager.GetBuffer<ResourcePrefabElement>(_resources);
+        for (int i = prefabs.Length - 1; i >= 0; i--)
+        {
+            if (!hasPrefab || prefabs[i].FluidId == 0)
+            {
+                prefabs.RemoveAt(i);
+            }
+        }
         using var config = _entityManager.CreateEntityQuery(typeof(ResourceGenerationConfigElement));
         var requirements = config.GetSingletonBuffer<ResourceGenerationConfigElement>();
         requirements.Clear();
@@ -246,6 +254,12 @@ public class PrefabDatabaseInitializationTests : EcsWorldTestFixture
             CellFillChance = 1f,
             AtlasResourcePath = "Sprites/Resource/Atlases/WaterSpring"
         });
+
+        if (!hasPrefab)
+        {
+            AssertFailed();
+            return;
+        }
 
         _initialization.Update();
         _simulation.Update();

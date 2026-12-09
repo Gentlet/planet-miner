@@ -51,7 +51,7 @@ internal static class GameWorldRestore
         {
             savedBuildings = RecordBuildings(ref ecb, manager, snapshot, occupied, taskTargets);
             GameConstructionSave.Record(ref ecb, manager, snapshot.ConstructionSites, occupied, itemTypes, taskTargets);
-            RecordResources(ref ecb, manager, savedWorld.ResourceNodes, generatedChunks, itemTypes);
+            RecordResources(ref ecb, manager, savedWorld.ResourceNodes, snapshot.Fluids?.FluidSources, generatedChunks, itemTypes);
             RecordWorldItems(ref ecb, manager, snapshot, itemTypes, taskTargets);
             ecb.Playback(manager);
         }
@@ -78,7 +78,7 @@ internal static class GameWorldRestore
         manager.SetComponentData(generation.GetSingletonEntity(), generationSettings);
         RestoreChunkProgress(manager, generatedChunks, pendingChunks);
         RestoreSequences(manager, savedWorld);
-        GameFluidSave.Restore(manager, restoredTargets, snapshot.Fluids, generatedChunks);
+        GameFluidSave.Restore(manager, restoredTargets, snapshot.Fluids);
         GameDroneSaveValidation.Validate(manager);
         world.GetExistingSystemManaged<SynchronizationGroup>().Update();
         manager.CompleteAllTrackedJobs();
@@ -231,7 +231,8 @@ internal static class GameWorldRestore
     }
 
     private static void RecordResources(ref EntityCommandBuffer ecb, EntityManager manager,
-        List<SavedResourceNode> resources, HashSet<int2> generatedChunks, IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
+        List<SavedResourceNode> resources, List<FluidSourceElement> fluidSources, HashSet<int2> generatedChunks,
+        IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
     {
         using var prefabQuery = manager.CreateEntityQuery(typeof(ResourcePrefabDatabase), typeof(ResourcePrefabElement));
         var prefabs = manager.GetBuffer<ResourcePrefabElement>(prefabQuery.GetSingletonEntity(), true);
@@ -245,11 +246,33 @@ internal static class GameWorldRestore
             int2 cell = GameWorldSnapshot.ReadCell(resource.Cell);
             ItemTypeEnum type = ResolveItem(resource.ItemId, itemTypes);
             if (!generatedChunks.Contains(ChunkUtility.ToChunkPosition(cell)) || !occupied.Add(cell) ||
-                resource.RemainingAmount <= 0 || !PrefabLookupUtility.TryGetResourcePrefab(prefabs, type, out Entity prefab))
+                resource.RemainingAmount <= 0 || !PrefabLookupUtility.TryGetResourcePrefab(prefabs, (int)type, out Entity prefab))
             {
                 throw new InvalidDataException("자원 노드의 청크, 매장량 또는 원형이 유효하지 않습니다.");
             }
-            ResourceGenerationUtility.SpawnResourceNode(ref ecb, prefab, cell, type, resource.RemainingAmount);
+            ResourceGenerationUtility.SpawnResourceNode(ref ecb, prefab, cell, new ResourceNode(type, resource.RemainingAmount));
+        }
+
+        if (fluidSources == null)
+        {
+            return;
+        }
+        if (fluidSources.Count == 0)
+        {
+            return;
+        }
+        using var sourceQuery = manager.CreateEntityQuery(typeof(FluidSourceElement));
+        Entity sourceTracker = sourceQuery.GetSingletonEntity();
+        foreach (var source in fluidSources)
+        {
+            if (!generatedChunks.Contains(ChunkUtility.ToChunkPosition(source.Cell)) || !occupied.Add(source.Cell) ||
+                !FluidConfigLoader.TryGetDefinition(manager, source.FluidId, out var definition) || definition.Phase != FluidPhase.Liquid ||
+                !PrefabLookupUtility.TryGetResourcePrefab(prefabs, source.FluidId, out Entity prefab))
+            {
+                throw new InvalidDataException($"저장된 수원의 좌표 또는 유체 원형이 유효하지 않습니다: {source.Cell}, {source.FluidId}.");
+            }
+            ResourceGenerationUtility.SpawnResourceNode(ref ecb, prefab, source.Cell, new ResourceNode(source.FluidId));
+            ecb.AppendToBuffer(sourceTracker, source);
         }
     }
 

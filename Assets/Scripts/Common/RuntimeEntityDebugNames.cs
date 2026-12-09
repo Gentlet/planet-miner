@@ -42,10 +42,17 @@ internal static class RuntimeEntityDebugNames
     }
 
     [Conditional("UNITY_EDITOR")]
-    internal static void SetResource(EntityCommandBuffer ecb, Entity entity, ItemTypeEnum type)
+    internal static void SetResource(EntityCommandBuffer ecb, Entity entity, in ResourceNode node)
     {
         var name = (FixedString64Bytes)"Resource / ";
-        name.Append(type.ToFixedString());
+        if (node.IsFluidSource)
+        {
+            name.Append(node.FluidId);
+        }
+        else
+        {
+            name.Append(node.ResourceType.ToFixedString());
+        }
         ecb.SetName(entity, name);
     }
 

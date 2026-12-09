@@ -388,15 +388,26 @@ public sealed class FluidLogisticsTests
         requests.Add(new ChunkLoadRequestElement(distantChunks[0]));
         Tick(world, 0.2f);
 
-        var published = sources.GetSingletonBuffer<FluidSourceElement>(true);
         var sourcesPerChunk = new Dictionary<int2, int>();
         foreach (int2 chunk in distantChunks)
         {
             sourcesPerChunk.Add(chunk, 0);
         }
         var visitedCells = new HashSet<int2>();
-        using var ore = manager.CreateEntityQuery(typeof(ResourceSpatialIndex));
-        var oreMap = ore.GetSingleton<ResourceSpatialIndex>().Map;
+        using var index = manager.CreateEntityQuery(typeof(ResourceSpatialIndex));
+        var graphics = world.GetExistingSystemManaged<EntitiesGraphicsSystem>();
+        bool canResolveMaterials = graphics != null && EntitiesGraphicsSystem.EntitiesGraphicsEnabled;
+        if (canResolveMaterials)
+        {
+            world.GetExistingSystemManaged<ResourceTilePresentationSystem>().Update();
+            manager.CompleteAllTrackedJobs();
+        }
+        var waterAtlas = UnityEngine.Resources.Load<UnityEngine.Texture2D>("Sprites/Resource/Atlases/WaterSpring");
+        Assert.IsNotNull(waterAtlas);
+        Assert.AreEqual(ResourceTileAtlasLayout.ConnectedAtlasSize, waterAtlas.width);
+        var waterTileScale = ResourceTileAtlasLayout.GetTileUv(0, usesConnectedAtlas: true).size;
+        var published = sources.GetSingletonBuffer<FluidSourceElement>(true);
+        var resourceMap = index.GetSingleton<ResourceSpatialIndex>().Map;
         for (int i = 2; i < published.Length; i++)
         {
             Assert.AreEqual(TestWaterId, published[i].FluidId);
@@ -405,7 +416,16 @@ public sealed class FluidLogisticsTests
             int2 chunk = ChunkUtility.ToChunkPosition(cell);
             Assert.IsTrue(sourcesPerChunk.ContainsKey(chunk));
             sourcesPerChunk[chunk]++;
-            Assert.IsFalse(oreMap.ContainsKey(cell));
+            Assert.IsTrue(resourceMap.TryGetValue(cell, out Entity entity));
+            Assert.AreEqual(TestWaterId, manager.GetComponentData<ResourceNode>(entity).FluidId);
+            Assert.IsTrue(manager.HasComponent<MaterialMeshInfo>(entity));
+            var selection = manager.GetComponentData<MaterialMeshInfo>(entity);
+            var material = canResolveMaterials && selection.Material >= 0
+                ? graphics.GetMaterial(selection.MaterialID)
+                : manager.GetSharedComponent<RenderMeshArray>(entity).GetMaterial(selection);
+            Assert.IsNotNull(material, $"Water has no material at {cell}.");
+            Assert.AreSame(waterAtlas, material.GetTexture("_BaseMap"), $"Wrong water atlas at {cell}.");
+            Assert.AreEqual(waterTileScale, material.GetTextureScale("_BaseMap"), $"Wrong water tile size at {cell}.");
         }
         foreach (int count in sourcesPerChunk.Values)
         {

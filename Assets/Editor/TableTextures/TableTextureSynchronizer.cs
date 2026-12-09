@@ -82,8 +82,8 @@ public static class TableTextureSynchronizer
             var items = FindAuthoring<ItemPrefabDatabaseAuthoring>(scene).GetRegisteredPrefabs()
                 .ToDictionary(entry => entry.Type, entry => entry.Prefab);
             var resources = FindAuthoring<ResourcePrefabDatabaseAuthoring>(scene).GetRegisteredPrefabs()
-                .Where(entry => entry.Prefab != null && entry.Type != ItemTypeEnum.None)
-                .ToDictionary(entry => entry.Type, entry => entry.Prefab);
+                .Where(entry => entry.Prefab != null && entry.TileId != 0)
+                .ToDictionary(entry => entry.TileId, entry => entry.Prefab);
             var droneMaterials = FindPrefabDependencies(new[] { FindAuthoring<DronePrefabDatabaseAuthoring>(scene).Prefab });
             var protectedMaterials = FindPrefabDependencies(resources.Values);
             protectedMaterials.UnionWith(droneMaterials);
@@ -120,25 +120,28 @@ public static class TableTextureSynchronizer
                     row.Value<string>("TextureResourcePath"));
             }
 
-            Rect center = ResourceTileAtlasLayout.GetTileUv(0, 0);
-            var seenResourceTypes = new HashSet<ItemTypeEnum>();
+            var seenResourceTypes = new HashSet<int>();
             foreach (var row in ReadRows(worldJson, "configs"))
             {
                 int fluidId = row.Value<int>("fluidId");
-                if (fluidId > 0)
-                {
-                    ReadAtlas($"WorldGenerationConfig fluidId {fluidId}", row.Value<string>("atlasResourcePath"));
-                    continue;
-                }
                 int id = row.Value<int>("itemId");
-                string owner = $"WorldGenerationConfig {id}";
-                if (!itemTypes.TryGetValue(id, out var type) || !seenResourceTypes.Add(type))
+                string owner = $"WorldGenerationConfig {(fluidId > 0 ? fluidId : id)}";
+                int tileId = fluidId;
+                if (fluidId == 0)
                 {
-                    throw new InvalidDataException($"{owner}: unknown or duplicate item ID.");
+                    if (!itemTypes.TryGetValue(id, out var type))
+                    {
+                        throw new InvalidDataException($"{owner}: unknown item ID.");
+                    }
+                    tileId = (int)type;
+                }
+                if (!seenResourceTypes.Add(tileId))
+                {
+                    throw new InvalidDataException($"{owner}: duplicate resource ID.");
                 }
 
                 string atlasPath = row.Value<string>("atlasResourcePath");
-                if (!resources.TryGetValue(type, out var prefab))
+                if (!resources.TryGetValue(tileId, out var prefab))
                 {
                     var patch = new ResourcePatchSettings
                     {
@@ -153,7 +156,7 @@ public static class TableTextureSynchronizer
                     continue;
                 }
 
-                AddBaseAssignment(assignments, droneMaterials, prefab, "Resource", owner, atlasPath, center);
+                AddBaseAssignment(assignments, droneMaterials, prefab, "Resource", owner, atlasPath, isAtlas: true);
             }
 
             if (buildings.Count != 0 || items.Count != 0)
@@ -231,14 +234,17 @@ public static class TableTextureSynchronizer
         GameObject prefab,
         string domain,
         string owner,
-        string imagePath, Rect? uv = null)
+        string imagePath, bool isAtlas = false)
     {
         if (prefab == null)
         {
             throw new InvalidDataException($"{owner}: no prefab is registered for '{imagePath}'.");
         }
 
-        Texture2D texture = uv.HasValue ? ReadAtlas(owner, imagePath) : ReadTexture(owner, imagePath);
+        Texture2D texture = isAtlas ? ReadAtlas(owner, imagePath) : ReadTexture(owner, imagePath);
+        Rect? uv = isAtlas
+            ? ResourceTileAtlasLayout.GetTileUv(0, texture.width == ResourceTileAtlasLayout.ConnectedAtlasSize)
+            : null;
         var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
         if (renderers.Length != 1)
         {
@@ -344,7 +350,7 @@ public static class TableTextureSynchronizer
             throw new InvalidDataException($"{owner}: atlas path must point into Sprites/Resource/Atlases.");
         }
         var texture = ReadTexture(owner, path);
-        if (texture.width != ResourceTileAtlasLayout.AtlasSize || texture.height != ResourceTileAtlasLayout.AtlasSize)
+        if (!ResourceTileAtlasLayout.IsSupportedAtlas(texture.width, texture.height))
         {
             throw new InvalidDataException($"{owner}: '{path}' must be a resource tile atlas.");
         }

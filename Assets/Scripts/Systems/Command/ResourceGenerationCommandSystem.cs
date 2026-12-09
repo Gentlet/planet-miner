@@ -107,7 +107,7 @@ public partial struct ResourceGenerationCommandSystem : ISystem
         }
 
         using var resourceCells = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
-        using var fluidCandidates = new NativeList<FluidSourceElement>(Allocator.Temp);
+        using var fluidCandidates = new NativeList<ResourceGenerationUtility.FluidSourceCandidate>(Allocator.Temp);
         var ecb = ecbSystem.CreateCommandBuffer();
         for (int i = 0; i < readyBuffer.Length; i++)
         {
@@ -132,8 +132,11 @@ public partial struct ResourceGenerationCommandSystem : ISystem
                 }
                 if (resourceCells.Add(cell))
                 {
+                    int fluidId = configs[source.ConfigIndex].FluidId;
                     pendingSources.Add(new FluidSourcePendingElement { Cell = cell });
-                    ecb.AppendToBuffer(trackerEntity, source);
+                    ResourceGenerationUtility.SpawnResourceNode(ref ecb, resolvedPrefabs[source.ConfigIndex], cell,
+                        new ResourceNode(fluidId));
+                    ecb.AppendToBuffer(trackerEntity, new FluidSourceElement { Cell = cell, FluidId = fluidId });
                 }
             }
             ecb.AppendToBuffer(trackerEntity, new GeneratedChunkCompletedElement { ChunkCoord = chunkCoord });

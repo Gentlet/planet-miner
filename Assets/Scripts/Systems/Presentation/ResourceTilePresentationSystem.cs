@@ -16,7 +16,8 @@ internal partial class ResourceTilePresentationSystem : SystemBase
 {
     private readonly List<(Material Material, BatchMaterialID Id)> _ownedMaterials = new();
     private EntitiesGraphicsSystem _graphics;
-    private NativeParallelHashMap<int, FixedList128Bytes<int>> _tileMaterials;
+    private NativeParallelHashMap<int, ResourceTileMaterialRange> _tileMaterials;
+    private NativeList<int> _materialSelections;
 
     protected override void OnCreate()
     {
@@ -55,6 +56,7 @@ internal partial class ResourceTilePresentationSystem : SystemBase
             LinkedEntities = SystemAPI.GetBufferLookup<LinkedEntityGroup>(true),
             Visuals = SystemAPI.GetComponentLookup<MaterialMeshInfo>(),
             TileMaterials = _tileMaterials.AsReadOnly(),
+            MaterialSelections = _materialSelections.AsReadOnly(),
             WorldSeed = SystemAPI.GetSingleton<ResourceGenerationSettings>().WorldSeed
         };
         var readers = JobHandle.CombineDependencies(Dependency, fence.State.GetReaderDependency());
@@ -65,16 +67,17 @@ internal partial class ResourceTilePresentationSystem : SystemBase
     private void PrepareMaterials(DynamicBuffer<ResourcePrefabElement> prefabs,
         DynamicBuffer<ResourceGenerationConfigElement> configs)
     {
-        _tileMaterials = new NativeParallelHashMap<int, FixedList128Bytes<int>>(prefabs.Length, Allocator.Persistent);
+        _tileMaterials = new NativeParallelHashMap<int, ResourceTileMaterialRange>(prefabs.Length, Allocator.Persistent);
+        _materialSelections = new NativeList<int>(Allocator.Persistent);
         foreach (var config in configs)
         {
-            if (config.IsFluidSource || config.AtlasResourcePath.IsEmpty)
+            if (config.AtlasResourcePath.IsEmpty)
             {
                 continue;
             }
             foreach (var entry in prefabs)
             {
-                if (entry.ResourceType == config.ResourceType)
+                if (entry.TileId == config.TileId)
                 {
                     AddTileMaterials(entry);
                     break;
@@ -102,23 +105,26 @@ internal partial class ResourceTilePresentationSystem : SystemBase
             return;
         }
 
-        // 테이블이 저장한 중앙 칸 머티리얼을 원본으로 두고 World 안에서만 다른 UV를 등록한다.
-        var variants = new FixedList128Bytes<int>();
-        variants.Add(selection.Material);
-        int tileCount = ResourceTileAtlasLayout.TilesPerSide * ResourceTileAtlasLayout.TilesPerSide;
+        var texture = original.GetTexture("_BaseMap");
+        bool usesConnectedAtlas = texture != null && texture.width == ResourceTileAtlasLayout.ConnectedAtlasSize &&
+            texture.height == ResourceTileAtlasLayout.ConnectedAtlasSize;
+        _tileMaterials.Add(entry.TileId, new ResourceTileMaterialRange(_materialSelections.Length, usesConnectedAtlas));
+        // 테이블이 저장한 첫 슬롯 머티리얼을 원본으로 두고 World 안에서만 다른 UV를 등록한다.
+        _materialSelections.Add(selection.Material);
+        int tileCount = usesConnectedAtlas ? ResourceTileSelector.ConnectedTileCount :
+            ResourceTileAtlasLayout.TilesPerSide * ResourceTileAtlasLayout.TilesPerSide;
         for (int tile = 1; tile < tileCount; tile++)
         {
             var material = new Material(original) { hideFlags = HideFlags.HideAndDontSave };
-            Rect uv = ResourceTileAtlasLayout.GetTileUv(tile);
+            Rect uv = ResourceTileAtlasLayout.GetTileUv(tile, usesConnectedAtlas);
             material.SetTextureScale("_BaseMap", uv.size);
             material.SetTextureOffset("_BaseMap", uv.position);
             material.SetTextureScale("_MainTex", uv.size);
             material.SetTextureOffset("_MainTex", uv.position);
             var id = _graphics.RegisterMaterial(material);
             _ownedMaterials.Add((material, id));
-            variants.Add((int)id.value);
+            _materialSelections.Add((int)id.value);
         }
-        _tileMaterials.Add((int)entry.ResourceType, variants);
     }
 
     protected override void OnDestroy()
@@ -128,11 +134,27 @@ internal partial class ResourceTilePresentationSystem : SystemBase
         {
             _tileMaterials.Dispose();
         }
+        if (_materialSelections.IsCreated)
+        {
+            _materialSelections.Dispose();
+        }
         foreach (var (material, id) in _ownedMaterials)
         {
             _graphics.UnregisterMaterial(id);
             UnityObjectLifecycleUtility.DestroyOwned(material);
         }
+    }
+}
+
+internal readonly struct ResourceTileMaterialRange
+{
+    public readonly int Start;
+    public readonly bool UsesConnectedAtlas;
+
+    public ResourceTileMaterialRange(int start, bool usesConnectedAtlas)
+    {
+        Start = start;
+        UsesConnectedAtlas = usesConnectedAtlas;
     }
 }
 
@@ -144,12 +166,13 @@ internal partial struct SelectResourceTileJob : IJobEntity
     [ReadOnly] public BufferLookup<LinkedEntityGroup> LinkedEntities;
     // 원형마다 단일 렌더러가 있고 인스턴스마다 자신의 루트 또는 복제된 하위 렌더러만 쓴다.
     [NativeDisableParallelForRestriction] public ComponentLookup<MaterialMeshInfo> Visuals;
-    public NativeParallelHashMap<int, FixedList128Bytes<int>>.ReadOnly TileMaterials;
+    public NativeParallelHashMap<int, ResourceTileMaterialRange>.ReadOnly TileMaterials;
+    public NativeArray<int>.ReadOnly MaterialSelections;
     public uint WorldSeed;
 
     public void Execute(Entity entity, in ResourceNode node, in GridPosition position)
     {
-        if (!TileMaterials.TryGetValue((int)node.ResourceType, out var variants))
+        if (!TileMaterials.TryGetValue(node.TileId, out var range))
         {
             return;
         }
@@ -158,9 +181,11 @@ internal partial struct SelectResourceTileJob : IJobEntity
         {
             return;
         }
-        var neighbors = ResourceTileSelector.ReadNeighbors(position.Value, (int)node.ResourceType,
-            new MineralTileCells { Cells = Cells, Nodes = Nodes });
-        int selected = variants[ResourceTileSelector.Select(neighbors, WorldSeed, position.Value)];
+        var neighbors = ResourceTileSelector.ReadNeighbors(position.Value, node.TileId,
+            new ResourceTileCells { Cells = Cells, Nodes = Nodes });
+        int tile = range.UsesConnectedAtlas ? ResourceTileSelector.SelectConnected(neighbors) :
+            ResourceTileSelector.Select(neighbors, WorldSeed, position.Value);
+        int selected = MaterialSelections[range.Start + tile];
         var visual = Visuals[renderer];
         if (visual.Material != selected)
         {
@@ -189,12 +214,12 @@ internal partial struct SelectResourceTileJob : IJobEntity
         return Entity.Null;
     }
 
-    private struct MineralTileCells : IResourceTileCells
+    private struct ResourceTileCells : IResourceTileCells
     {
         public NativeParallelHashMap<int2, Entity>.ReadOnly Cells;
         public ComponentLookup<ResourceNode> Nodes;
 
         public bool Contains(int2 cell, int resourceId) => Cells.TryGetValue(cell, out Entity entity) &&
-            Nodes.TryGetComponent(entity, out var node) && (int)node.ResourceType == resourceId;
+            Nodes.TryGetComponent(entity, out var node) && node.TileId == resourceId;
     }
 }

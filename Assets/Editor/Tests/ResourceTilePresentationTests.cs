@@ -4,6 +4,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
+using UnityEngine;
 
 public class ResourceTilePresentationTests : EcsWorldTestFixture
 {
@@ -40,35 +41,40 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
         Assert.AreEqual(tile, ResourceTileSelector.Select(filled, 14, cell));
     }
 
-    [Test]
-    public void MineralChildRendererUpdatesWhenNeighborAppearsOrDepletesAcrossChunkEdge()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ResourceChildRendererUpdatesWhenNeighborChangesAcrossChunkEdge(bool fluidSource)
     {
         var center = new int2(ChunkUtility.ChunkSize - 1, 5);
-        var ore = AddNode(center, ItemTypeEnum.Iron_Ore);
+        var resource = fluidSource ? new ResourceNode(16000001) : new ResourceNode(ItemTypeEnum.Iron_Ore, 1);
+        var other = fluidSource ? new ResourceNode(16000003) : new ResourceNode(ItemTypeEnum.Copper_Ore, 1);
+        var root = AddNode(center, resource);
         Entity renderer = _entityManager.CreateEntity(typeof(MaterialMeshInfo));
-        var links = _entityManager.AddBuffer<LinkedEntityGroup>(ore);
-        links.Add(new LinkedEntityGroup { Value = ore });
+        var links = _entityManager.AddBuffer<LinkedEntityGroup>(root);
+        links.Add(new LinkedEntityGroup { Value = root });
         links.Add(new LinkedEntityGroup { Value = renderer });
-        AddNode(center + new int2(-1, 0), ItemTypeEnum.Iron_Ore);
-        AddNode(center + new int2(0, -1), ItemTypeEnum.Iron_Ore);
-        AddNode(center + new int2(0, 1), ItemTypeEnum.Iron_Ore);
+        AddNode(center + new int2(-1, 0), resource);
+        AddNode(center + new int2(0, -1), resource);
+        AddNode(center + new int2(0, 1), resource);
 
-        var variants = new FixedList128Bytes<int>();
-        for (int tile = 0; tile < 16; tile++)
+        int tileCount = fluidSource ? ResourceTileSelector.ConnectedTileCount : 16;
+        var selections = new int[tileCount];
+        for (int tile = 0; tile < tileCount; tile++)
         {
-            variants.Add(100 + tile);
+            selections[tile] = 100 + tile;
         }
-        using var materials = new NativeParallelHashMap<int, FixedList128Bytes<int>>(1, Allocator.TempJob);
-        materials.Add((int)ItemTypeEnum.Iron_Ore, variants);
+        using var materialSelections = new NativeArray<int>(selections, Allocator.TempJob);
+        using var materials = new NativeParallelHashMap<int, ResourceTileMaterialRange>(1, Allocator.TempJob);
+        materials.Add(resource.TileId, new ResourceTileMaterialRange(0, fluidSource));
         var sync = _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
 
-        Assert.AreEqual(105, UpdateTile());
-        var east = AddNode(center + new int2(1, 0), ItemTypeEnum.Iron_Ore);
-        AddNode(center + new int2(1, 1), ItemTypeEnum.Copper_Ore);
-        Assert.AreEqual(108, UpdateTile());
+        Assert.AreEqual(fluidSource ? 124 : 105, UpdateTile());
+        var east = AddNode(center + new int2(1, 0), resource);
+        AddNode(center + new int2(1, 1), other);
+        Assert.AreEqual(fluidSource ? 132 : 108, UpdateTile());
 
         _entityManager.DestroyEntity(east);
-        Assert.AreEqual(105, UpdateTile());
+        Assert.AreEqual(fluidSource ? 124 : 105, UpdateTile());
 
         int UpdateTile()
         {
@@ -83,17 +89,59 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
                 LinkedEntities = state.GetBufferLookup<LinkedEntityGroup>(true),
                 Visuals = state.GetComponentLookup<MaterialMeshInfo>(),
                 TileMaterials = materials.AsReadOnly(),
+                MaterialSelections = materialSelections.AsReadOnly(),
                 WorldSeed = 1
             };
-            job.Execute(ore, _entityManager.GetComponentData<ResourceNode>(ore), new GridPosition(center));
+            job.Execute(root, resource, new GridPosition(center));
             return _entityManager.GetComponentData<MaterialMeshInfo>(renderer).Material;
         }
     }
 
-    private Entity AddNode(int2 cell, ItemTypeEnum resourceType)
+    [Test]
+    public void ConnectedAtlasClosesTheOpenEndAndMatchesTheJoinedEdge()
+    {
+        var source = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+        try
+        {
+            var colors = new Color32[16];
+            for (int i = 0; i < colors.Length; i++)
+            {
+                colors[i] = new Color32((byte)(i * 16), (byte)(i * 8), 200, byte.MaxValue);
+            }
+            source.SetPixels32(colors);
+            source.Apply();
+            var atlas = ResourceTileAtlasPostprocessor.BuildConnectedAtlas(source);
+            int end = ResourceTileSelector.SelectConnected(ResourceTileNeighbors.East | ResourceTileNeighbors.NorthEast);
+            int bend = ResourceTileSelector.SelectConnected(ResourceTileNeighbors.West | ResourceTileNeighbors.North);
+            int lastPixel = ResourceTileAtlasLayout.ConnectedTileSize - 1;
+            int middle = lastPixel / 2;
+
+            Assert.AreEqual(0, ReadPixel(end, 0, middle).a);
+            Assert.AreEqual(byte.MaxValue, ReadPixel(end, lastPixel, middle).a);
+            for (int y = 0; y <= lastPixel; y++)
+            {
+                Assert.AreEqual(ReadPixel(end, lastPixel, y), ReadPixel(bend, 0, y), $"Shared edge at pixel {y}");
+            }
+
+            Color32 ReadPixel(int tileIndex, int x, int y)
+            {
+                Rect uv = ResourceTileAtlasLayout.GetTileUv(tileIndex, usesConnectedAtlas: true);
+                int size = ResourceTileAtlasLayout.ConnectedAtlasSize;
+                int left = Mathf.RoundToInt(uv.xMin * size);
+                int bottom = Mathf.RoundToInt(uv.yMin * size);
+                return atlas[(bottom + y) * size + left + x];
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(source);
+        }
+    }
+
+    private Entity AddNode(int2 cell, in ResourceNode resource)
     {
         Entity node = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
-        _entityManager.SetComponentData(node, new ResourceNode(resourceType, 1));
+        _entityManager.SetComponentData(node, resource);
         _entityManager.SetComponentData(node, new GridPosition(cell));
         return node;
     }

@@ -752,7 +752,7 @@ public static class WorldGenerationConfigLoader
             error = $"Resource '{owner}' atlasResourcePath was not found: '{path}'.";
             return false;
         }
-        if (atlas.width != ResourceTileAtlasLayout.AtlasSize || atlas.height != ResourceTileAtlasLayout.AtlasSize)
+        if (!ResourceTileAtlasLayout.IsSupportedAtlas(atlas.width, atlas.height))
         {
             error = $"Resource '{owner}' atlasResourcePath does not name a resource tile atlas: '{path}'.";
             return false;
