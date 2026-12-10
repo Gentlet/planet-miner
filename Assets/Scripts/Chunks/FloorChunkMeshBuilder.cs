@@ -80,6 +80,9 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
     private void SampleCornerBiomes(int2 minimumCell, uint seed, in FloorGenerationSettings settings,
         in DynamicBuffer<FloorBiomeElement> biomes)
     {
+        int2 previousRegion = default;
+        int previousBiome = default;
+        bool hasPreviousRegion = false;
         for (int y = 0; y < CornersPerSide; y++)
         {
             for (int x = 0; x < CornersPerSide; x++)
@@ -87,7 +90,15 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
                 // 셀 중심은 정수 좌표다. 인접 청크가 같은 꼭짓점을 읽도록 오프셋을 더한 뒤 float로 좁힌다.
                 var corner = new float2((float)((double)minimumCell.x + x - 0.5d),
                     (float)((double)minimumCell.y + y - 0.5d));
-                _cornerBiomes[y * CornersPerSide + x] = FloorBiomeSampler.SampleRegionBiome(seed, settings, biomes, corner);
+                int2 region = FloorBiomeSampler.SampleRegionCoordinate(seed, settings, corner);
+                // 같은 청크 빌드에서 시드와 설정이 고정되므로 연속한 같은 영역의 선택을 재사용한다.
+                if (!hasPreviousRegion || !region.Equals(previousRegion))
+                {
+                    previousRegion = region;
+                    previousBiome = FloorBiomeSampler.SelectBiomeIndex(seed, biomes, region);
+                    hasPreviousRegion = true;
+                }
+                _cornerBiomes[y * CornersPerSide + x] = previousBiome;
             }
         }
     }

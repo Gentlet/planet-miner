@@ -95,9 +95,12 @@ public static class FloorBiomeSampler
         in DynamicBuffer<FloorBiomeElement> biomes,
         float2 worldPosition)
     {
-        float2 regionCoordinate = GetRegionCoordinate(worldSeed, settings, worldPosition);
-        return SelectBiomeIndex(worldSeed, biomes, (int2)math.floor(regionCoordinate));
+        int2 region = SampleRegionCoordinate(worldSeed, settings, worldPosition);
+        return SelectBiomeIndex(worldSeed, biomes, region);
     }
+
+    internal static int2 SampleRegionCoordinate(uint worldSeed, in FloorGenerationSettings settings, float2 worldPosition) =>
+        (int2)math.floor(GetRegionCoordinate(worldSeed, settings, worldPosition));
 
     public static FloorVariantElement SelectBiomeVariant(
         uint worldSeed,
@@ -151,7 +154,7 @@ public static class FloorBiomeSampler
         return selection <= currentBiomeProbability ? currentBiomeIndex : neighboringBiomeIndex;
     }
 
-    private static int SelectBiomeIndex(uint worldSeed, in DynamicBuffer<FloorBiomeElement> biomes, int2 region)
+    internal static int SelectBiomeIndex(uint worldSeed, in DynamicBuffer<FloorBiomeElement> biomes, int2 region)
     {
         float totalWeight = 0f;
         for (int i = 0; i < biomes.Length; i++) totalWeight += biomes[i].SelectionWeight;
