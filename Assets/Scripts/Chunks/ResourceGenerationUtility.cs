@@ -1,4 +1,5 @@
 using System;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -12,6 +13,7 @@ using Unity.Transforms;
 /// 임시 참조 배열은 호출 범위에서 Dispose하며 청크 생성 자원은 EndCommand에 공개한다.
 /// 저장 복원은 자원 생성 원형 초기화를 공유하고 실물 공개는 별도 World의 전환 경계를 따른다.
 /// </summary>
+[BurstCompile]
 public static class ResourceGenerationUtility
 {
     /// <summary>
@@ -182,6 +184,14 @@ public static class ResourceGenerationUtility
     private static void SamplePatch(uint seed, int2 candidateChunk, int2 minCell, int2 maxCell,
         in ResourcePatchSettings patch, int2 amountRange, NativeList<PatchCell> cells)
     {
+        // 동기 계산 동안 호출자가 보유한 패치 셀 리스트만 채운다.
+        SamplePatchBurst(seed, candidateChunk, minCell, maxCell, patch, amountRange, ref cells);
+    }
+
+    [BurstCompile]
+    private static void SamplePatchBurst(uint seed, in int2 candidateChunk, in int2 minCell, in int2 maxCell,
+        in ResourcePatchSettings patch, in int2 amountRange, ref NativeList<PatchCell> cells)
+    {
         cells.Clear();
         // 겹치는 타깃 청크마다 후보 광맥의 난수 흐름을 끝까지 재현한다.
         var random = new Unity.Mathematics.Random(seed == 0 ? 1u : seed);
@@ -203,10 +213,11 @@ public static class ResourceGenerationUtility
         long squaredRadius = (long)radius * radius;
         for (int y = -radius; y <= radius; y++)
         {
-            for (int x = -radius; x <= radius; x++)
+            // 원 안의 x 범위만 같은 순서로 순회한다. 지원 반경에서 제곱근을 내린 값은 정수 셀 경계와 일치한다.
+            int rowHalfWidth = (int)Math.Sqrt(squaredRadius - (long)y * y);
+            for (int x = -rowHalfWidth; x <= rowHalfWidth; x++)
             {
-                long squaredDistance = (long)x * x + (long)y * y;
-                if (squaredDistance > squaredRadius || random.NextFloat() > math.saturate(patch.CellFillChance))
+                if (random.NextFloat() > math.saturate(patch.CellFillChance))
                 {
                     continue;
                 }
