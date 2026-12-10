@@ -153,6 +153,37 @@ public class CameraChunkLoadingTests : EcsWorldTestFixture
         Assert.AreEqual(0, Request());
     }
 
+    [Test]
+    public void NearlyCompleteView_StillRequestsMissingCoordinateWithoutDuplicatingPendingOrQueued()
+    {
+        CreateQueueAndTracker();
+        var tracker = Tracker;
+        var pending = new int2(0, 0);
+        var queued = new int2(-1, 0);
+        var missing = new int2(1, 0);
+        for (int y = -1; y <= 1; y++)
+        {
+            for (int x = -1; x <= 1; x++)
+            {
+                var coordinate = new int2(x, y);
+                if (!coordinate.Equals(pending) && !coordinate.Equals(queued) && !coordinate.Equals(missing))
+                {
+                    tracker.Map.Add(coordinate);
+                }
+            }
+            tracker.Map.Add(new int2(8, y));
+        }
+        tracker.Pending.Add(pending);
+        Requests.Add(new ChunkLoadRequestElement(queued));
+
+        Assert.AreEqual(9, tracker.Map.Count());
+        Assert.AreEqual(1, Request());
+        Assert.AreEqual(2, Requests.Length);
+        Assert.AreEqual(queued, Requests[0].ChunkCoord);
+        Assert.AreEqual(missing, Requests[1].ChunkCoord);
+        Assert.AreEqual(0, Request());
+    }
+
     [TestCase(15.5f, 7.5f, 1, 0)]
     [TestCase(7.5f, 15.5f, 0, 1)]
     [TestCase(15.5f, 15.5f, 1, 0)]

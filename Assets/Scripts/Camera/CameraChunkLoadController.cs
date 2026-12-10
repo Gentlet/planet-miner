@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
@@ -14,6 +15,8 @@ using UnityEngine;
 [DefaultExecutionOrder(100)]
 public sealed class CameraChunkLoadController : MonoBehaviour
 {
+    private const int MaxCompletionScanArea = 64;
+
     [SerializeField, Min(0)] private int _prefetchMarginInChunks = 1;
     private Camera _camera;
     private readonly SortedSet<CameraChunkLoadUtility.ChunkCandidate> _frontier = new();
@@ -61,8 +64,37 @@ public sealed class CameraChunkLoadController : MonoBehaviour
             return 0;
         }
         var tracker = manager.GetComponentData<GeneratedChunkTracker>(trackers.GetSingletonEntity());
+        if (IsRangeAlreadyGenerated(tracker.Map.AsReadOnly(), minimum, maximum))
+        {
+            return 0;
+        }
+
         var requests = manager.GetBuffer<ChunkLoadRequestElement>(queues.GetSingletonEntity());
         return AppendNearestRequests(requests, tracker, minimum, maximum, center);
+    }
+
+    private static bool IsRangeAlreadyGenerated(NativeParallelHashSet<int2>.ReadOnly completed,
+        int2 minimum, int2 maximum)
+    {
+        // 작은 시야만 직접 확인해 큰 시야의 거리순 후보 확장 비용을 늘리지 않는다.
+        long width = (long)maximum.x - minimum.x + 1;
+        long height = (long)maximum.y - minimum.y + 1;
+        if (width * height > MaxCompletionScanArea)
+        {
+            return false;
+        }
+
+        for (int y = minimum.y; y <= maximum.y; y++)
+        {
+            for (int x = minimum.x; x <= maximum.x; x++)
+            {
+                if (!completed.Contains(new int2(x, y)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private int AppendNearestRequests(DynamicBuffer<ChunkLoadRequestElement> requests, GeneratedChunkTracker tracker,
