@@ -138,6 +138,79 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
         }
     }
 
+    [Test]
+    public void StableTileInputs_KeepPublishedMaterialUntilInputsChange()
+    {
+        const int firstMaterial = 100;
+        const uint seed = 1;
+        Entity config = _entityManager.CreateEntity(typeof(PrefabDatabaseReady), typeof(ResourcePrefabDatabase),
+            typeof(ResourceGenerationSettings));
+        _entityManager.SetComponentData(config, new ResourceGenerationSettings(seed));
+        var sync = _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
+        var presenter = _world.GetOrCreateSystemManaged<ResourceTilePresentationSystem>();
+        var iron = new ResourceNode(ItemTypeEnum.Iron_Ore, 1);
+        Entity root = AddNode(int2.zero, iron);
+        Entity renderer = _entityManager.CreateEntity(typeof(MaterialMeshInfo));
+        Entity replacement = _entityManager.CreateEntity(typeof(MaterialMeshInfo));
+        var links = _entityManager.AddBuffer<LinkedEntityGroup>(root);
+        links.Add(new LinkedEntityGroup { Value = root });
+        links.Add(new LinkedEntityGroup { Value = renderer });
+
+        var ranges = new NativeParallelHashMap<int, ResourceTileMaterialRange>(1, Allocator.Persistent);
+        var materials = new NativeList<int>(16, Allocator.Persistent);
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic;
+        typeof(ResourceTilePresentationSystem).GetField("_tileMaterials", fields).SetValue(presenter, ranges);
+        typeof(ResourceTilePresentationSystem).GetField("_materialSelections", fields).SetValue(presenter, materials);
+        ranges.Add(iron.TileId, new ResourceTileMaterialRange(0, false));
+        for (int index = 0; index < 16; index++)
+        {
+            materials.Add(firstMaterial + index);
+        }
+
+        void UpdateTiles()
+        {
+            Simulation.UpdateAndComplete(sync);
+            presenter.Update();
+            _entityManager.CompleteAllTrackedJobs();
+        }
+
+        int SelectedMaterial(Entity entity) => _entityManager.GetComponentData<MaterialMeshInfo>(entity).Material;
+
+        int isolated = firstMaterial + ResourceTileSelector.Select(0, seed, int2.zero);
+        UpdateTiles();
+        Assert.AreEqual(isolated, SelectedMaterial(renderer));
+
+        using var fence = _entityManager.CreateEntityQuery(typeof(ResourceSpatialIndexFence));
+        fence.GetSingletonRW<ResourceSpatialIndexFence>().ValueRW.State.Complete();
+        UpdateTiles();
+        Assert.AreEqual(default(Unity.Jobs.JobHandle), fence.GetSingleton<ResourceSpatialIndexFence>().State.GetWriterDependency());
+
+        Entity east = AddNode(new int2(1, 0), iron);
+        UpdateTiles();
+        Assert.AreEqual(firstMaterial + ResourceTileSelector.Select(ResourceTileNeighbors.East, seed, int2.zero),
+            SelectedMaterial(renderer));
+
+        _entityManager.SetComponentData(east, new ResourceNode(ItemTypeEnum.Copper_Ore, 1));
+        UpdateTiles();
+        Assert.AreEqual(isolated, SelectedMaterial(renderer));
+
+        var updatedLinks = _entityManager.GetBuffer<LinkedEntityGroup>(root);
+        updatedLinks[1] = new LinkedEntityGroup { Value = replacement };
+        UpdateTiles();
+        Assert.AreEqual(isolated, SelectedMaterial(replacement));
+
+        presenter.Enabled = false;
+        _entityManager.SetComponentData(east, iron);
+        UpdateTiles();
+        Assert.AreEqual(isolated, SelectedMaterial(replacement));
+
+        presenter.Enabled = true;
+        UpdateTiles();
+        Assert.AreEqual(firstMaterial + ResourceTileSelector.Select(ResourceTileNeighbors.East, seed, int2.zero),
+            SelectedMaterial(replacement));
+    }
+
     private Entity AddNode(int2 cell, in ResourceNode resource)
     {
         Entity node = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));

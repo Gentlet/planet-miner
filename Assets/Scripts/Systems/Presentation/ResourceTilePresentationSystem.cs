@@ -18,10 +18,19 @@ internal partial class ResourceTilePresentationSystem : SystemBase
     private EntitiesGraphicsSystem _graphics;
     private NativeParallelHashMap<int, ResourceTileMaterialRange> _tileMaterials;
     private NativeList<int> _materialSelections;
+    private EntityQuery _resources;
+    private EntityQuery _changedResourceLinks;
+    private bool _hasSelectedTiles;
+    private int _selectedResourceOrder;
+    private int _selectedRendererOrder;
+    private uint _selectedSeed;
 
     protected override void OnCreate()
     {
-        RequireForUpdate(SystemAPI.QueryBuilder().WithAll<ResourceNode, GridPosition>().Build());
+        _resources = SystemAPI.QueryBuilder().WithAll<ResourceNode, GridPosition>().Build();
+        _changedResourceLinks = SystemAPI.QueryBuilder().WithAll<ResourceNode, LinkedEntityGroup>().Build();
+        _changedResourceLinks.SetChangedVersionFilter(ComponentType.ReadOnly<LinkedEntityGroup>());
+        RequireForUpdate(_resources);
         RequireForUpdate<PrefabDatabaseReady>();
         RequireForUpdate<ResourcePrefabDatabase>();
         RequireForUpdate<ResourceGenerationSettings>();
@@ -48,6 +57,15 @@ internal partial class ResourceTilePresentationSystem : SystemBase
             return;
         }
 
+        int resourceOrder = EntityManager.GetComponentOrderVersion<ResourceNode>();
+        int rendererOrder = EntityManager.GetComponentOrderVersion<MaterialMeshInfo>();
+        uint seed = SystemAPI.GetSingleton<ResourceGenerationSettings>().WorldSeed;
+        if (_hasSelectedTiles && _selectedResourceOrder == resourceOrder && _selectedRendererOrder == rendererOrder &&
+            _selectedSeed == seed && InputsUnchanged())
+        {
+            return;
+        }
+
         ref var fence = ref SystemAPI.GetSingletonRW<ResourceSpatialIndexFence>().ValueRW;
         var job = new SelectResourceTileJob
         {
@@ -57,11 +75,41 @@ internal partial class ResourceTilePresentationSystem : SystemBase
             Visuals = SystemAPI.GetComponentLookup<MaterialMeshInfo>(),
             TileMaterials = _tileMaterials.AsReadOnly(),
             MaterialSelections = _materialSelections.AsReadOnly(),
-            WorldSeed = SystemAPI.GetSingleton<ResourceGenerationSettings>().WorldSeed
+            WorldSeed = seed
         };
         var readers = JobHandle.CombineDependencies(Dependency, fence.State.GetReaderDependency());
-        Dependency = job.ScheduleParallel(readers);
+        Dependency = job.ScheduleParallel(_resources, readers);
         fence.State.AddReader(Dependency);
+        _selectedResourceOrder = resourceOrder;
+        _selectedRendererOrder = rendererOrder;
+        _selectedSeed = seed;
+        _hasSelectedTiles = true;
+    }
+
+    private bool InputsUnchanged()
+    {
+        // 입력 Writer가 아직 처리 중이면 동기 완료를 기다리지 않고 기존 의존성으로 선택을 예약한다.
+        if (!_resources.GetDependency().IsCompleted || !_changedResourceLinks.GetDependency().IsCompleted)
+        {
+            return false;
+        }
+
+        _resources.SetChangedVersionFilter(ComponentType.ReadOnly<ResourceNode>());
+        try
+        {
+            _resources.AddChangedVersionFilter(ComponentType.ReadOnly<GridPosition>());
+            return _resources.IsEmpty && _changedResourceLinks.IsEmpty;
+        }
+        finally
+        {
+            _resources.ResetFilter();
+        }
+    }
+
+    protected override void OnStopRunning()
+    {
+        // 다시 실행할 때는 멈추기 전에 게시했던 선택으로 입력 변경 여부를 판단하지 않는다.
+        _hasSelectedTiles = false;
     }
 
     private void PrepareMaterials(DynamicBuffer<ResourcePrefabElement> prefabs,
