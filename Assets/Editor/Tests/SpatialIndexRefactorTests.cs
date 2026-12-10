@@ -87,6 +87,57 @@ public class SpatialIndexRefactorTests : EcsWorldTestFixture
         Assert.AreEqual(0, powers.GetSingleton<PowerGridConnectionIndex>().Map.Count());
         Assert.AreEqual(0, stations.GetSingleton<DroneStationSpatialIndex>().Map.Count());
     }
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void ResourceInvariantValidation_DiagnosesBadIndexEntries(int fault)
+    {
+        _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
+        var validator = _world.GetOrCreateSystemManaged<WorldInvariantValidationSystem>();
+        string reports = System.IO.Path.Combine("Logs", "ResourceValidationTests", System.Guid.NewGuid().ToString("N"));
+        validator.SetLogDirectory(reports);
+        using var resources = _entityManager.CreateEntityQuery(typeof(ResourceSpatialIndex));
+        var map = resources.GetSingleton<ResourceSpatialIndex>().Map;
+        var resource = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
+        _entityManager.SetComponentData(resource, new ResourceNode(ItemTypeEnum.Iron, 1));
+        _entityManager.SetComponentData(resource, new GridPosition(int2.zero));
+        map.Add(int2.zero, resource);
+
+        var otherCell = new int2(1, 0);
+        if (fault == 1)
+        {
+            var destroyed = _entityManager.CreateEntity();
+            _entityManager.DestroyEntity(destroyed);
+            map.Add(otherCell, destroyed);
+        }
+        else if (fault == 2)
+        {
+            var nonResource = _entityManager.CreateEntity(typeof(GridPosition));
+            _entityManager.SetComponentData(nonResource, new GridPosition(otherCell));
+            map.Add(otherCell, nonResource);
+        }
+        else if (fault == 3)
+        {
+            map.Add(otherCell, resource);
+        }
+
+        validator.Update();
+
+        Assert.AreEqual(fault == 0 ? 0 : 1, validator.TotalViolationCount);
+        if (fault == 0) return;
+
+        var reportFiles = System.IO.Directory.GetFiles(reports);
+        Assert.AreEqual(1, reportFiles.Length);
+        string expected = fault switch
+        {
+            1 => "contains non-existent or destroyed Entity",
+            2 => "lacks ResourceNode or GridPosition component",
+            _ => "Position mismatch: ResourceNode"
+        };
+        StringAssert.Contains(expected, System.IO.File.ReadAllText(reportFiles[0]));
+    }
+
     private struct SlowMapWriter : IJob
     {
         public NativeParallelHashMap<Entity, PowerGridConnection> Map;

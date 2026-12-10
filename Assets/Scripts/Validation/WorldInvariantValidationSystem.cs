@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -773,6 +775,20 @@ public partial class WorldInvariantValidationSystem : SystemBase
         }
 
         // 2. [역방향 검증] ResourceSpatialIndex -> 실존 엔티티
+        using var hasMismatch = new NativeReference<bool>(Allocator.TempJob);
+        new CheckResourceIndexEntriesJob
+        {
+            Cells = resourceIndex.Map.AsReadOnly(),
+            Nodes = GetComponentLookup<ResourceNode>(true),
+            Positions = GetComponentLookup<GridPosition>(true),
+            HasMismatch = hasMismatch
+        }.Run();
+        if (!hasMismatch.Value)
+        {
+            return;
+        }
+
+        // 불일치가 있는 경우 기존 검사에서 전체 위반과 메시지를 같은 순서로 기록한다.
         var kvpArray = resourceIndex.Map.GetKeyValueArrays(Allocator.Temp);
         try
         {
@@ -816,6 +832,29 @@ public partial class WorldInvariantValidationSystem : SystemBase
         finally
         {
             kvpArray.Dispose();
+        }
+    }
+
+    [BurstCompile]
+    private struct CheckResourceIndexEntriesJob : IJob
+    {
+        [ReadOnly] public NativeParallelHashMap<int2, Entity>.ReadOnly Cells;
+        [ReadOnly] public ComponentLookup<ResourceNode> Nodes;
+        [ReadOnly] public ComponentLookup<GridPosition> Positions;
+        public NativeReference<bool> HasMismatch;
+
+        public void Execute()
+        {
+            foreach (var cell in Cells)
+            {
+                if (!Nodes.HasComponent(cell.Value) ||
+                    !Positions.TryGetComponent(cell.Value, out var position) ||
+                    !position.Value.Equals(cell.Key))
+                {
+                    HasMismatch.Value = true;
+                    return;
+                }
+            }
         }
     }
 
