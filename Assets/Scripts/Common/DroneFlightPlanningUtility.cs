@@ -216,6 +216,8 @@ internal static partial class DroneFlightPlanningUtility
         if (bounds.Routes.IsCreated && best.Status == DroneRouteEvaluationStatusEnum.Reachable &&
             best.Distance <= bounds.UpperDistance && bounds.BestBeforePickup > bounds.UpperDistance) return best;
 
+        bool canPruneUnfundedPrefix = returnCharge == 0f && stations.Length <= MaxBoundedPrefixStations &&
+            math.all(math.abs(origin) <= MaxBoundedPrefixMagnitude);
         NativeArray<float> prefixDistances = default;
         NativeArray<int> prefixPrevious = default;
         try
@@ -233,6 +235,9 @@ internal static partial class DroneFlightPlanningUtility
                 {
                     if (!prefixDistances.IsCreated)
                     {
+                        if (canPruneUnfundedPrefix && CannotBeatPrefixLimit(origin, station.Position, limit))
+                            continue;
+
                         int count = stations.Length + 2;
                         prefixDistances = new NativeArray<float>(count, Allocator.Temp);
                         prefixPrevious = new NativeArray<int>(count, Allocator.Temp);
@@ -274,6 +279,23 @@ internal static partial class DroneFlightPlanningUtility
             if (prefixPrevious.IsCreated) prefixPrevious.Dispose();
         }
         return best;
+    }
+
+    private const int MaxBoundedPrefixStations = 1024;
+    private const float MaxBoundedPrefixMagnitude = 1 << 20;
+
+    private static bool CannotBeatPrefixLimit(float2 origin, float2 station, float limit)
+    {
+        if (!(limit >= 1f && limit <= MaxBoundedPrefixMagnitude) ||
+            !math.all(math.abs(station) <= MaxBoundedPrefixMagnitude))
+        {
+            return false;
+        }
+
+        // 최대 1024구간에서 1/1024 미만인 축 이동의 합은 1 미만이다.
+        // 나머지 축 이동은 float 거리의 반올림과 누적 오차를 포함해도 prefix 거리의 두 배 이하다.
+        double axisDistance = math.max(math.abs((double)station.x - origin.x), math.abs((double)station.y - origin.y));
+        return axisDistance > 2d * limit + 1d;
     }
 
     public static int FindReturnStation(float2 origin, NativeList<DroneFlightStation> stations,
