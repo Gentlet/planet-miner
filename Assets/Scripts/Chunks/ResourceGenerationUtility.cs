@@ -183,7 +183,7 @@ public static class ResourceGenerationUtility
         in ResourcePatchSettings patch, int2 amountRange, NativeList<PatchCell> cells)
     {
         cells.Clear();
-        // 타깃 청크가 달라도 후보 광맥의 난수 흐름을 끝까지 재현한다.
+        // 겹치는 타깃 청크마다 후보 광맥의 난수 흐름을 끝까지 재현한다.
         var random = new Unity.Mathematics.Random(seed == 0 ? 1u : seed);
         if (random.NextFloat() > math.saturate(patch.Weight))
         {
@@ -193,6 +193,13 @@ public static class ResourceGenerationUtility
         int radius = random.NextInt(patch.MinRadius, patch.MaxRadius + 1);
         long centerX = (long)candidateChunk.x * ChunkUtility.ChunkSize + random.NextInt(0, ChunkUtility.ChunkSize);
         long centerY = (long)candidateChunk.y * ChunkUtility.ChunkSize + random.NextInt(0, ChunkUtility.ChunkSize);
+        // 원을 감싸는 범위가 대상 청크와 떨어져 있으면 추가할 셀이 없다. 난수는 이 호출 안에서만 쓰므로 남은 흐름을 생략해도 결과가 같다.
+        if (centerX + radius < minCell.x || centerX - radius > maxCell.x ||
+            centerY + radius < minCell.y || centerY - radius > maxCell.y)
+        {
+            return;
+        }
+
         long squaredRadius = (long)radius * radius;
         for (int y = -radius; y <= radius; y++)
         {
