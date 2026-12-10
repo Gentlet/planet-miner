@@ -138,6 +138,30 @@ public class SpatialIndexRefactorTests : EcsWorldTestFixture
         StringAssert.Contains(expected, System.IO.File.ReadAllText(reportFiles[0]));
     }
 
+    [Test]
+    public void ResourceInvariantValidation_ReportsWrongPositionAtMatchingCount()
+    {
+        _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
+        var validator = _world.GetOrCreateSystemManaged<WorldInvariantValidationSystem>();
+        string reports = System.IO.Path.Combine("Logs", "ResourceValidationTests", System.Guid.NewGuid().ToString("N"));
+        validator.SetLogDirectory(reports);
+        using var resources = _entityManager.CreateEntityQuery(typeof(ResourceSpatialIndex));
+        var map = resources.GetSingleton<ResourceSpatialIndex>().Map;
+        var resource = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
+        _entityManager.SetComponentData(resource, new ResourceNode(ItemTypeEnum.Iron, 1));
+        _entityManager.SetComponentData(resource, new GridPosition(int2.zero));
+        map.Add(new int2(1, 0), resource);
+
+        validator.Update();
+
+        Assert.AreEqual(2, validator.TotalViolationCount);
+        var reportFiles = System.IO.Directory.GetFiles(reports);
+        Assert.AreEqual(2, reportFiles.Length);
+        System.Array.Sort(reportFiles);
+        StringAssert.Contains("is NOT registered in ResourceSpatialIndex", System.IO.File.ReadAllText(reportFiles[0]));
+        StringAssert.Contains("Position mismatch: ResourceNode", System.IO.File.ReadAllText(reportFiles[1]));
+    }
+
     private struct SlowMapWriter : IJob
     {
         public NativeParallelHashMap<Entity, PowerGridConnection> Map;

@@ -24,6 +24,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
     /// </summary>
     public int CheckIntervalFrames = 1;
     private int _frameCounter;
+    private EntityQuery _resourceSpatialNodes;
 
     private string _logDirectory;
     private string _reportSessionId;
@@ -64,6 +65,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
     protected override void OnCreate()
     {
         base.OnCreate();
+        _resourceSpatialNodes = GetEntityQuery(ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<ResourceNode>());
         // 관리 코드 variant와 무관하게 기존 Editor/Development Player의 진단 범위를 유지한다.
         Enabled = Debug.isDebugBuild;
         if (!Enabled)
@@ -750,31 +752,24 @@ public partial class WorldInvariantValidationSystem : SystemBase
             return;
         }
 
-        // 1. [정방향 검증] ResourceNode -> ResourceSpatialIndex
-        foreach (var (pos, resource, entity) in
-                 SystemAPI.Query<RefRO<GridPosition>, RefRO<ResourceNode>>()
-                          .WithEntityAccess())
+        _resourceSpatialNodes.CompleteDependency();
+        using var hasMissingNode = new NativeReference<bool>(Allocator.TempJob);
+        new CheckResourceNodesRegisteredJob
         {
-            int2 gridPos = pos.ValueRO.Value;
-            if (!resourceIndex.TryGetResource(gridPos, out Entity indexedEntity))
-            {
-                ReportViolation(
-                    "ResourceSpatial",
-                    $"ResourceNode ({entity.Index}:{entity.Version}) at ({gridPos.x}, {gridPos.y}) is NOT registered in ResourceSpatialIndex.",
-                    entity
-                );
-            }
-            else if (indexedEntity != entity)
-            {
-                ReportViolation(
-                    "ResourceSpatial",
-                    $"ResourceSpatialIndex mismatch at ({gridPos.x}, {gridPos.y}): expected ({entity.Index}:{entity.Version}), but found ({indexedEntity.Index}:{indexedEntity.Version}).",
-                    entity
-                );
-            }
+            Cells = resourceIndex.Map.AsReadOnly(),
+            HasMissingNode = hasMissingNode
+        }.Run(_resourceSpatialNodes);
+        if (hasMissingNode.Value)
+        {
+            ReportResourceNodesMismatchedInIndex(resourceIndex);
+        }
+        else if (_resourceSpatialNodes.CalculateEntityCount() == resourceIndex.Map.Count())
+        {
+            // 각 노드가 자기 셀에 등록됐고 개수도 같으면 역방향에서만 확인할 행이 없다.
+            return;
         }
 
-        // 2. [역방향 검증] ResourceSpatialIndex -> 실존 엔티티
+        // [역방향 검증] ResourceSpatialIndex -> 실존 엔티티
         using var hasMismatch = new NativeReference<bool>(Allocator.TempJob);
         new CheckResourceIndexEntriesJob
         {
@@ -832,6 +827,47 @@ public partial class WorldInvariantValidationSystem : SystemBase
         finally
         {
             kvpArray.Dispose();
+        }
+    }
+
+    private void ReportResourceNodesMismatchedInIndex(in ResourceSpatialIndex resourceIndex)
+    {
+        foreach (var (pos, resource, entity) in
+                 SystemAPI.Query<RefRO<GridPosition>, RefRO<ResourceNode>>()
+                          .WithEntityAccess())
+        {
+            int2 gridPos = pos.ValueRO.Value;
+            if (!resourceIndex.TryGetResource(gridPos, out Entity indexedEntity))
+            {
+                ReportViolation(
+                    "ResourceSpatial",
+                    $"ResourceNode ({entity.Index}:{entity.Version}) at ({gridPos.x}, {gridPos.y}) is NOT registered in ResourceSpatialIndex.",
+                    entity
+                );
+            }
+            else if (indexedEntity != entity)
+            {
+                ReportViolation(
+                    "ResourceSpatial",
+                    $"ResourceSpatialIndex mismatch at ({gridPos.x}, {gridPos.y}): expected ({entity.Index}:{entity.Version}), but found ({indexedEntity.Index}:{indexedEntity.Version}).",
+                    entity
+                );
+            }
+        }
+    }
+
+    [BurstCompile]
+    private partial struct CheckResourceNodesRegisteredJob : IJobEntity
+    {
+        [ReadOnly] public NativeParallelHashMap<int2, Entity>.ReadOnly Cells;
+        public NativeReference<bool> HasMissingNode;
+
+        private void Execute(Entity entity, in GridPosition position, in ResourceNode node)
+        {
+            if (!Cells.TryGetValue(position.Value, out var indexed) || indexed != entity)
+            {
+                HasMissingNode.Value = true;
+            }
         }
     }
 
