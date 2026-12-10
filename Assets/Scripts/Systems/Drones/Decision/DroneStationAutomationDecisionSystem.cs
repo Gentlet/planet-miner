@@ -50,13 +50,14 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
             foreach (Entity result in results) DroneStationRequestUtility.TryConsumeResult(manager, result, out _);
         using var stations = _stations.ToEntityArray(Allocator.Temp);
         using var networks = _stations.ToComponentDataArray<DroneStationNetworkDecision>(Allocator.Temp);
-        using var workers = _workers.ToEntityArray(Allocator.Temp);
+        // 작업자 쿼리에는 enableable 필터가 없어 같은 청크/행 순서로 순회할 수 있다.
+        using var workerChunks = _workers.ToArchetypeChunkArray(Allocator.Temp);
         using var tasks = _tasks.ToEntityArray(Allocator.Temp);
         using var sites = _sites.ToEntityArray(Allocator.Temp);
         using var storages = _storages.ToEntityArray(Allocator.Temp);
         using var assignments = _assignments.ToEntityArray(Allocator.Temp);
         using var requests = _requests.ToComponentDataArray<DroneStationRequest>(Allocator.Temp);
-        using var excludedWorkers = new NativeHashSet<Entity>(math.max(1, workers.Length), Allocator.Temp);
+        using var excludedWorkers = new NativeHashSet<Entity>(math.max(1, _workers.CalculateEntityCount()), Allocator.Temp);
         foreach (var request in requests) excludedWorkers.Add(request.Drone);
         using var dockedRetargets = new NativeHashMap<Entity, DroneTaskCandidateDecisionElement>(16, Allocator.Temp);
         using var evaluatingTargets = new NativeHashSet<Entity>(16, Allocator.Temp);
@@ -76,12 +77,6 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         var config = SystemAPI.GetSingleton<DroneMovementConfig>();
         _eligibility.Update(ref state);
         var eligibility = _eligibility;
-        using var dockFootprints = new NativeList<DroneStationDockFootprint>(stations.Length, Allocator.Temp);
-        // 겹치는 footprint에서도 현재 정거장 쿼리 순서대로 첫 유효한 후보를 선택한다.
-        foreach (Entity station in stations)
-        {
-            if (eligibility.TryReadDockFootprint(station, out var footprint)) dockFootprints.Add(footprint);
-        }
         var dedicated = SystemAPI.GetComponentLookup<DroneStationStorage>(true);
         var storageLookup = SystemAPI.GetBufferLookup<StorageSlotElement>(true);
         using var slotRanges = new NativeParallelHashMap<Entity, DroneStationSlotRange>(1, Allocator.Temp);
@@ -92,98 +87,144 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         using var storagesByNetwork = new StorageCandidatesByNetwork(manager, storages, requireStorageRole: true);
         using var endpointReads = new DroneStationAutomationUtility.DemandEndpointReads(manager, registry);
 
-        foreach (Entity worker in workers)
+        var workerTypes = SystemAPI.GetEntityTypeHandle();
+        var movementType = SystemAPI.GetComponentTypeHandle<DroneMovementState>(true);
+        var activityType = SystemAPI.GetComponentTypeHandle<DroneActivityState>(true);
+        var dockedType = SystemAPI.GetComponentTypeHandle<DroneDocked>(true);
+        var relocationType = SystemAPI.GetComponentTypeHandle<DroneStationRelocation>(true);
+        NativeList<DroneStationDockFootprint> dockFootprints = default;
+        try
         {
-            if (manager.HasComponent<DroneStationRelocation>(worker)) continue;
-            if (excludedWorkers.Contains(worker)) continue;
-            Entity station = DroneStationAutomationUtility.FindCurrentStation(manager, worker, dockFootprints, eligibility);
-            if (station == Entity.Null) continue;
-            bool docked = manager.HasComponent<DroneDocked>(worker);
-            if (!docked && manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge == maximum &&
-                manager.HasComponent<DroneMovementDecision>(worker))
+            foreach (var chunk in workerChunks)
             {
-                // 만석에서 정박 해제한 기체의 출발을 원점의 새 Dock 요청으로 다시 막지 않는다.
-                var departure = manager.GetComponentData<DroneMovementDecision>(worker);
-                if (departure.Ready && departure.Purpose == DroneFlightPurposeEnum.NormalReturn &&
-                    departure.Station != station)
+                if (chunk.Has(ref relocationType)) continue;
+                var workers = chunk.GetNativeArray(workerTypes);
+                bool docked = chunk.Has(ref dockedType);
+                var dockedStates = docked ? chunk.GetNativeArray(ref dockedType) : default;
+                var movements = docked ? default : chunk.GetNativeArray(ref movementType);
+                var activities = docked ? default : chunk.GetNativeArray(ref activityType);
+                for (int i = 0; i < workers.Length; i++)
                 {
-                    continue;
-                }
-            }
-            Entity assignment = manager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
-            bool linked = assignment != Entity.Null && manager.Exists(assignment);
-            bool invalidated = false;
-            bool cancellationPlanned = false;
-            if (!hasReadInvalidations)
-            {
-                invalidations = manager.GetBuffer<DroneTaskInvalidationDecisionElement>(_candidates, true);
-                hasReadInvalidations = true;
-            }
-            foreach (var invalidation in invalidations)
-            {
-                invalidated |= invalidation.Kind == DroneTaskInvalidationDecisionKindEnum.InvalidateAssignment && invalidation.Target == assignment;
-                cancellationPlanned |= invalidation.Kind == DroneTaskInvalidationDecisionKindEnum.CancelAssignment && invalidation.Target == assignment;
-            }
-            if (cancellationPlanned) continue;
-            if (invalidated)
-            {
-                if (!linked) continue;
-                // 화물이 보존된 Retargeting의 반복 정리는 공개된 충전 도착과 이후 재배정을 막지 않는다.
-                if (manager.GetComponentData<DroneTaskAssignment>(assignment).State != DroneTaskAssignmentStateEnum.Retargeting)
-                {
-                    continue;
-                }
-                if (!docked && manager.GetComponentData<DroneMovementState>(worker).ChargingStation != station) continue;
-            }
-            if (docked && linked && manager.GetComponentData<DroneBatteryState>(worker).AvailableFlightCharge > 0d)
-            {
-                DroneStationAutomationUtility.PrepareResume(manager, worker, station, assignment, dockedRetargets, plans);
-                continue;
-            }
-            if (docked && !linked && manager.GetComponentData<DroneCargoState>(worker).Quantity == 0)
-            {
-                DroneStationAutomationUtility.PrepareDemand(manager, worker, station, demandTasks, storagesByNetwork,
-                    endpointReads, targetsUnderEvaluation, networks, registry, capacity, maximum, plans, demolitionConfig: demolitionConfig);
-            }
-            var request = new DroneStationRequest { Drone = worker, Station = station, Operation = DroneStationOperation.Store };
-            bool canStore = eligibility.Validate(request, maximum, true) == DroneStationRequestStatus.Applied;
-            if (canStore)
-            {
-                slotRanges.Clear();
-                slotPreview.Clear();
-                if (DroneStationLifecycleUtility.ReserveSlot(request, -1, maximumStack,
-                    eligibility.Storages, dedicated, eligibility.FuelSlots, storageLookup, slotRanges, slotPreview, eligibility.Reserved) >= 0)
-                {
-                    intents.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = request.Operation });
-                    continue;
-                }
-
-                if (docked)
-                {
-                    if (!hasFlightStations)
+                    Entity worker = workers[i];
+                    if (excludedWorkers.Contains(worker)) continue;
+                    Entity arrived = docked ? Entity.Null : movements[i].ChargingStation;
+                    Entity station;
+                    if (docked)
                     {
-                        DroneStationAutomationUtility.BuildStations(manager, stations, flights, maximumStack);
-                        hasFlightStations = true;
+                        station = dockedStates[i].Station;
+                    }
+                    else if (arrived != Entity.Null && manager.Exists(arrived) && eligibility.StationMask.MatchesIgnoreFilter(arrived))
+                    {
+                        station = arrived;
+                    }
+                    else
+                    {
+                        if (activities[i].Activity != DroneActivityKind.Idle || !eligibility.TryReadWorkerCell(worker, out var cell))
+                            continue;
+
+                        if (!dockFootprints.IsCreated)
+                        {
+                            dockFootprints = new NativeList<DroneStationDockFootprint>(stations.Length, Allocator.Temp);
+                            // 겹치는 footprint에서도 정거장 쿼리 순서대로 첫 유효한 후보를 선택한다.
+                            foreach (Entity candidate in stations)
+                            {
+                                if (eligibility.TryReadDockFootprint(candidate, out var footprint)) dockFootprints.Add(footprint);
+                            }
+                        }
+                        station = DroneStationAutomationUtility.FindDockableStationAtCell(worker, cell, dockFootprints, eligibility);
+                    }
+                    if (station == Entity.Null) continue;
+                    if (!docked && manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge == maximum &&
+                        manager.HasComponent<DroneMovementDecision>(worker))
+                    {
+                        // 만석에서 정박 해제한 기체의 출발을 원점의 새 Dock 요청으로 다시 막지 않는다.
+                        var departure = manager.GetComponentData<DroneMovementDecision>(worker);
+                        if (departure.Ready && departure.Purpose == DroneFlightPurposeEnum.NormalReturn &&
+                            departure.Station != station)
+                        {
+                            continue;
+                        }
+                    }
+                    Entity assignment = manager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
+                    bool linked = assignment != Entity.Null && manager.Exists(assignment);
+                    bool invalidated = false;
+                    bool cancellationPlanned = false;
+                    if (!hasReadInvalidations)
+                    {
+                        invalidations = manager.GetBuffer<DroneTaskInvalidationDecisionElement>(_candidates, true);
+                        hasReadInvalidations = true;
+                    }
+                    foreach (var invalidation in invalidations)
+                    {
+                        invalidated |= invalidation.Kind == DroneTaskInvalidationDecisionKindEnum.InvalidateAssignment && invalidation.Target == assignment;
+                        cancellationPlanned |= invalidation.Kind == DroneTaskInvalidationDecisionKindEnum.CancelAssignment && invalidation.Target == assignment;
+                    }
+                    if (cancellationPlanned) continue;
+                    if (invalidated)
+                    {
+                        if (!linked) continue;
+                        // 화물이 보존된 Retargeting의 반복 정리는 공개된 충전 도착과 이후 재배정을 막지 않는다.
+                        if (manager.GetComponentData<DroneTaskAssignment>(assignment).State != DroneTaskAssignmentStateEnum.Retargeting)
+                        {
+                            continue;
+                        }
+                        if (!docked && arrived != station) continue;
+                    }
+                    if (docked && linked && manager.GetComponentData<DroneBatteryState>(worker).AvailableFlightCharge > 0d)
+                    {
+                        DroneStationAutomationUtility.PrepareResume(manager, worker, station, assignment, dockedRetargets, plans);
+                        continue;
+                    }
+                    if (docked && !linked && manager.GetComponentData<DroneCargoState>(worker).Quantity == 0)
+                    {
+                        DroneStationAutomationUtility.PrepareDemand(manager, worker, station, demandTasks, storagesByNetwork,
+                            endpointReads, targetsUnderEvaluation, networks, registry, capacity, maximum, plans, demolitionConfig: demolitionConfig);
+                    }
+                    var request = new DroneStationRequest { Drone = worker, Station = station, Operation = DroneStationOperation.Store };
+                    bool canStore = eligibility.Validate(request, maximum, true) == DroneStationRequestStatus.Applied;
+                    if (canStore)
+                    {
+                        slotRanges.Clear();
+                        slotPreview.Clear();
+                        if (DroneStationLifecycleUtility.ReserveSlot(request, -1, maximumStack,
+                            eligibility.Storages, dedicated, eligibility.FuelSlots, storageLookup, slotRanges, slotPreview, eligibility.Reserved) >= 0)
+                        {
+                            intents.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = request.Operation });
+                            continue;
+                        }
+
+                        if (docked)
+                        {
+                            if (!hasFlightStations)
+                            {
+                                DroneStationAutomationUtility.BuildStations(manager, stations, flights, maximumStack);
+                                hasFlightStations = true;
+                            }
+
+                            var origin = manager.GetComponentData<LocalTransform>(worker).Position.xy;
+                            var depart = new DroneStationRequest { Drone = worker, Station = station, Operation = DroneStationOperation.Activate };
+                            int target = DroneFlightPlanningUtility.PlanReturn(origin, flights, maximum, maximum,
+                                config.EnergyPerDistance, out _, allowChargingOnlyFallback: false, excludedDestination: station);
+                            if (target >= 0 && flights[target].Entity != station &&
+                                eligibility.Validate(depart, maximum, true) == DroneStationRequestStatus.Applied)
+                            {
+                                storageDiversions.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = DroneStationOperation.Activate });
+                            }
+                        }
                     }
 
-                    var origin = manager.GetComponentData<LocalTransform>(worker).Position.xy;
-                    var depart = new DroneStationRequest { Drone = worker, Station = station, Operation = DroneStationOperation.Activate };
-                    int target = DroneFlightPlanningUtility.PlanReturn(origin, flights, maximum, maximum,
-                        config.EnergyPerDistance, out _, allowChargingOnlyFallback: false, excludedDestination: station);
-                    if (target >= 0 && flights[target].Entity != station &&
-                        eligibility.Validate(depart, maximum, true) == DroneStationRequestStatus.Applied)
+                    if (docked) continue;
+                    request.Operation = DroneStationOperation.Dock;
+                    if (eligibility.Validate(request, maximum, true) == DroneStationRequestStatus.Applied)
                     {
-                        storageDiversions.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = DroneStationOperation.Activate });
+                        intents.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = request.Operation });
                     }
                 }
             }
-
-            if (docked) continue;
-            request.Operation = DroneStationOperation.Dock;
-            if (eligibility.Validate(request, maximum, true) == DroneStationRequestStatus.Applied)
-            {
-                intents.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = request.Operation });
-            }
+        }
+        finally
+        {
+            if (dockFootprints.IsCreated) dockFootprints.Dispose();
         }
         if (tasks.Length > 0)
         {

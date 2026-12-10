@@ -291,14 +291,9 @@ internal static class DroneStationAutomationUtility
         }
     }
 
-    public static Entity FindCurrentStation(EntityManager manager, Entity worker,
+    public static Entity FindDockableStationAtCell(Entity worker, int2 cell,
         NativeList<DroneStationDockFootprint> dockFootprints, DroneStationEligibility eligibility)
     {
-        if (manager.HasComponent<DroneDocked>(worker)) return manager.GetComponentData<DroneDocked>(worker).Station;
-        Entity arrived = manager.GetComponentData<DroneMovementState>(worker).ChargingStation;
-        if (arrived != Entity.Null && manager.Exists(arrived) && eligibility.StationMask.MatchesIgnoreFilter(arrived)) return arrived;
-        if (manager.GetComponentData<DroneActivityState>(worker).Activity != DroneActivityKind.Idle) return Entity.Null;
-        if (!eligibility.TryReadWorkerCell(worker, out var cell)) return Entity.Null;
         foreach (var footprint in dockFootprints)
         {
             if (!footprint.Contains(cell)) continue;
