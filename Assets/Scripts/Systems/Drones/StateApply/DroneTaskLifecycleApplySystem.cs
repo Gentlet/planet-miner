@@ -474,6 +474,10 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
         using var sites = _sites.ToEntityArray(Allocator.Temp);
         // 준비와 같은 비교자를 사용하되 실제 반영 시점의 요청을 다시 캡처한다.
         using var ordered = DroneActionRequestUtility.ReadInReceiptOrder(manager, _actionRequests, Allocator.Temp);
+        // 인계 중에는 슬롯 수량을 바꾼다. 영역 구성 검사는 현재 적용 순회 안에서만 공유한다.
+        using var areaChecks = new NativeHashMap<int3, bool>(ordered.Length, Allocator.Temp);
+        var withdrawals = manager.GetBuffer<DroneInventoryWithdrawalElement>(_candidates);
+        using var withdrawalRows = DroneItemTransferUtility.IndexWithdrawals(withdrawals);
         var slotDeposits = new Dictionary<(Entity Storage, int Slot, Entity ReservationOwner), int>();
         var inputBudgets = new Dictionary<(Entity, ItemTypeEnum), int>();
         // 모든 행동 전의 입력 한도를 고정한다. 같은 드론 단계의 픽업으로 생긴 여유는 다시 배분하지 않는다.
@@ -518,7 +522,8 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             ecb.RemoveComponent<DroneItemTransferSlotDecisionElement>(pending.Entity);
             // 미소비 결과가 있는 엔티티를 요청으로 재사용해 이전 결과를 덮어쓰지 않는다.
             if (manager.HasComponent<DroneItemTransferResult>(pending.Entity)) continue;
-            var result = ApplyRequest(manager, _candidates, pending.Entity, pending.Request, registry, ecb, sites, slotDeposits, inputBudgets, droppedBlocks);
+            var result = ApplyRequest(manager, _candidates, pending.Entity, pending.Request, registry, ecb, sites,
+                slotDeposits, inputBudgets, droppedBlocks, areaChecks, withdrawals, withdrawalRows);
             ecb.AddComponent(pending.Entity, result);
         }
     }
@@ -538,7 +543,9 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
     private static DroneItemTransferResult ApplyRequest(EntityManager manager, Entity candidates, Entity requestEntity,
         in DroneActionReadyRequest request, Entity registry, EntityCommandBuffer ecb, NativeArray<Entity> sites,
         Dictionary<(Entity Storage, int Slot, Entity ReservationOwner), int> slotDeposits,
-        Dictionary<(Entity, ItemTypeEnum), int> inputBudgets, NativeList<DroneTaskGenerationBlockElement> droppedBlocks)
+        Dictionary<(Entity, ItemTypeEnum), int> inputBudgets, NativeList<DroneTaskGenerationBlockElement> droppedBlocks,
+        NativeHashMap<int3, bool> areaChecks, DynamicBuffer<DroneInventoryWithdrawalElement> withdrawals,
+        NativeHashMap<DroneInventoryWithdrawalKey, int> withdrawalRows)
     {
         var result = new DroneItemTransferResult { Action = request.Action, Status = DroneItemTransferStatusEnum.Rejected };
         foreach (var invalidation in manager.GetBuffer<DroneTaskInvalidationDecisionElement>(candidates, true))
@@ -560,7 +567,7 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             MarkAssignmentForRetargetingIfDropBlocked(manager, request);
         }
         // 건물 종료 계획은 허용 실물/수량의 상한이다. 최신 배정·관측 revision을 대조하되 드론 단계 새 실물을 추가하지 않는다.
-        if (!DroneItemTransferValidationUtility.TryValidate(manager, request, out var assignment)) return result;
+        if (!DroneItemTransferValidationUtility.TryValidate(manager, request, areaChecks, out var assignment)) return result;
         var eligible = manager.GetBuffer<DroneItemTransferItemDecisionElement>(requestEntity, true);
         int moved = 0;
         int wanted = plan.WantedQuantity;
@@ -570,7 +577,7 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
         {
             case DroneActionKindEnum.CollectFromStorage:
                 moved = CollectStorage(manager, request.Action.Assignment, assignment, eligible, plan.MaximumQuantity,
-                    manager.GetBuffer<DroneInventoryWithdrawalElement>(candidates));
+                    withdrawals, withdrawalRows, areaChecks);
                 break;
             case DroneActionKindEnum.RecoverWorldItem:
                 moved = plan.MaximumQuantity > 0 && eligible.Length == 1 && eligible[0].ItemEntity == assignment.Source
@@ -588,7 +595,8 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
                 break;
             }
             case DroneActionKindEnum.StoreCargo:
-                moved = StoreCargo(manager, requestEntity, request.Action.Assignment, assignment, registry, plan, slotDeposits, inputBudgets);
+                moved = StoreCargo(manager, requestEntity, request.Action.Assignment, assignment, registry, plan, slotDeposits,
+                    inputBudgets, areaChecks);
                 break;
             case DroneActionKindEnum.DropCargo:
                 moved = DropCargo(manager, assignment, request.WorldPosition, plan.MaximumQuantity, ecb, droppedBlocks);
@@ -637,9 +645,10 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
 
     private static int CollectStorage(EntityManager manager, Entity entity, in DroneTaskAssignment assignment,
         DynamicBuffer<DroneItemTransferItemDecisionElement> eligible, int maximum,
-        DynamicBuffer<DroneInventoryWithdrawalElement> withdrawals)
+        DynamicBuffer<DroneInventoryWithdrawalElement> withdrawals,
+        NativeHashMap<DroneInventoryWithdrawalKey, int> withdrawalRows, NativeHashMap<int3, bool> areaChecks)
     {
-        int limit = math.min(maximum, DroneItemTransferUtility.CollectionLimit(manager, entity, assignment));
+        int limit = math.min(maximum, DroneItemTransferUtility.CollectionLimit(manager, entity, assignment, areaChecks));
         if (limit <= 0) return 0;
         Entity source = assignment.Source;
         if (assignment.ItemType == ItemTypeEnum.Drone && manager.HasComponent<PreparingStationDemolition>(source)) return 0;
@@ -657,7 +666,7 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             if (moved >= limit) break;
             int slot = candidate.SlotIndex;
             var type = assignment.ItemType;
-            int budgetIndex = DroneItemTransferUtility.FindWithdrawal(withdrawals, source, product, slot, type);
+            int budgetIndex = DroneItemTransferUtility.FindWithdrawal(withdrawalRows, source, product, slot, type);
             if (budgetIndex < 0) continue;
             var budget = withdrawals[budgetIndex];
             int quantity = math.min(limit - moved, math.min(candidate.Quantity, budget.Remaining));
@@ -696,14 +705,14 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
     private static int StoreCargo(EntityManager manager, Entity requestEntity, Entity assignmentEntity,
         in DroneTaskAssignment assignment, Entity registry, in DroneItemTransferDecision plan,
         Dictionary<(Entity Storage, int Slot, Entity ReservationOwner), int> slotDeposits,
-        Dictionary<(Entity, ItemTypeEnum), int> inputBudgets)
+        Dictionary<(Entity, ItemTypeEnum), int> inputBudgets, NativeHashMap<int3, bool> areaChecks)
     {
         int maximum = plan.MaximumQuantity;
         bool hasTransportReservation = manager.HasComponent<DroneTransportReservation>(assignmentEntity);
         if (hasTransportReservation)
             maximum = math.min(maximum, manager.GetComponentData<DroneTransportReservation>(assignmentEntity).RemainingQuantity);
         maximum = math.min(maximum, manager.GetComponentData<DroneCargoState>(assignment.Worker).Quantity);
-        if (maximum <= 0 || !DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea)) return 0;
+        if (maximum <= 0 || !DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea, areaChecks)) return 0;
         if (assignment.ItemType == ItemTypeEnum.Drone && manager.HasComponent<PreparingStationDemolition>(assignment.Destination) &&
             !DroneStationRelocationUtility.CanReceiveCommittedDroneCargo(manager, assignment.Destination, assignmentEntity, assignment.Worker)) return 0;
 

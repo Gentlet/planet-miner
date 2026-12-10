@@ -10,7 +10,7 @@
 
 ## 실물과 성공량
 
-1. `DroneActionRequestDecisionSystem`은 공개 도착에서 자동 요청을 발급하고 자기 결과만 읽는다. 행동은 `DroneActionRequestUtility.Submit`의 World 접수 순서다.
+1. `DroneActionRequestDecisionSystem`은 공개 도착에서 자동 요청을 발급하고 자기 결과만 읽는다. 자동 요청은 기존 행동 우선순위로 정렬해 같은 Decision에서 일괄 생성한다. 행동은 `DroneActionRequestUtility`의 World 접수 순서다.
 2. `DroneItemTransferDecisionSystem`은 행동 자격을 기록한다. `DroneItemTransferExecutionSystem`은 DroneExecution 처음에 EndBuilding 재고, 화물, 목적지 공간으로 계획을 만든다. 출발 예산은 정거장 재고 출고와 공유하며 도착 예산은 별도다.
 3. `DroneTaskLifecycleApplySystem`은 대상/Entity Version/Destroy/슬롯 품목과 수량을 재검사하고 **성공량만** 화물/도착량/예약/진행/행동 번호에 반영한다. 월드 회수 실물 삭제와 행동 결과는 EndSimulation에 게시한다.
 

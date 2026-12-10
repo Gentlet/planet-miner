@@ -1,24 +1,30 @@
+using System;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
 /// <summary>
 /// 역할/목적: 드론 수집 상한과 현장 도착/개별 예약 수량 정산을 공유한다.
-/// 이용: DroneTaskLifecycleApplySystem이 저장 슬롯과 화물 수량을 반영하고 월드 회수품 삭제를 기록한다. 성공량에 따라 이 유틸리티로 현장 도착량과 예약량을 정산한다.
-/// 수명·경계: 새 요청·캐시·엔티티를 만들지 않는다. 현장 합계와 배정의 개별 기록은 같이 줄이고 예약량만으로 도착한 것으로 기록하지 않는다.
+/// 이용: DroneExecution은 출고 예산을 캡처한다. 화물 인계와 정거장 출고는 StateApply에서 같은 예산을 실제 성공량만큼 줄인다.
+/// 수명·경계: 출고 수량은 예산 버퍼에만 기록하며 임시 행 인덱스는 각 순회에서 해제한다. 현장 도착량에는 예약량이 아닌 실제 성공량을 반영한다.
 /// </summary>
 public static class DroneItemTransferUtility
 {
-    public static int CollectionLimit(EntityManager manager, Entity entity, in DroneTaskAssignment assignment)
+    public static int CollectionLimit(EntityManager manager, Entity entity, in DroneTaskAssignment assignment) =>
+        CollectionLimit(manager, entity, assignment, default);
+
+    internal static int CollectionLimit(EntityManager manager, Entity entity, in DroneTaskAssignment assignment,
+        NativeHashMap<int3, bool> areaChecks)
     {
         if (!manager.HasComponent<DroneLogisticsTask>(assignment.Task)) return 0;
         var sourceTask = manager.GetComponentData<DroneLogisticsTask>(assignment.Task);
-        if (!DroneTransportEndpointUtility.CanCollectFrom(manager, sourceTask, assignment.Source, assignment.SourceArea))
+        if (!DroneTransportEndpointUtility.CanCollectFrom(manager, sourceTask, assignment.Source, assignment.SourceArea, areaChecks))
         {
             return 0;
         }
         if (manager.HasComponent<DroneTransportReservation>(entity))
         {
-            if (!DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea))
+            if (!DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea, areaChecks))
             {
                 return 0;
             }
@@ -61,21 +67,31 @@ public static class DroneItemTransferUtility
         }
     }
 
-    internal static int FindWithdrawal(in DynamicBuffer<DroneInventoryWithdrawalElement> budget, Entity owner,
-        bool product, int slot, ItemTypeEnum type)
+    // StateApply는 행 순서를 유지하면서 Remaining만 변경한다. 호출자가 순회가 끝나면 인덱스를 해제한다.
+    internal static NativeHashMap<DroneInventoryWithdrawalKey, int> IndexWithdrawals(
+        in DynamicBuffer<DroneInventoryWithdrawalElement> budget)
     {
+        if (budget.Length == 0) return default;
+
+        var rows = new NativeHashMap<DroneInventoryWithdrawalKey, int>(budget.Length, Allocator.Temp);
         for (int index = 0; index < budget.Length; index++)
         {
             var row = budget[index];
-            if (row.Owner == owner && row.Product == product && row.SlotIndex == slot && row.ItemType == type) return index;
+            rows.TryAdd(new DroneInventoryWithdrawalKey(row.Owner, row.Product, row.SlotIndex, row.ItemType), index);
         }
-        return -1;
+        return rows;
     }
 
-    internal static void CaptureWithdrawal(DynamicBuffer<DroneInventoryWithdrawalElement> budget, Entity owner,
-        bool product, int slot, ItemTypeEnum type, int quantity)
+    internal static int FindWithdrawal(NativeHashMap<DroneInventoryWithdrawalKey, int> rows, Entity owner,
+        bool product, int slot, ItemTypeEnum type) =>
+        rows.IsCreated && rows.TryGetValue(new DroneInventoryWithdrawalKey(owner, product, slot, type), out int index)
+            ? index : -1;
+
+    internal static void CaptureWithdrawal(DynamicBuffer<DroneInventoryWithdrawalElement> budget,
+        NativeHashMap<DroneInventoryWithdrawalKey, int> rows, Entity owner, bool product, int slot,
+        ItemTypeEnum type, int quantity)
     {
-        if (quantity <= 0 || FindWithdrawal(budget, owner, product, slot, type) >= 0) return;
+        if (quantity <= 0 || !rows.TryAdd(new DroneInventoryWithdrawalKey(owner, product, slot, type), budget.Length)) return;
         budget.Add(new DroneInventoryWithdrawalElement
         {
             Owner = owner,
@@ -85,4 +101,27 @@ public static class DroneItemTransferUtility
             Remaining = quantity
         });
     }
+}
+
+// Input과 Storage의 공용 물리 슬롯은 같은 예산을 쓰고, 별도 Product 버퍼만 구분한다.
+internal readonly struct DroneInventoryWithdrawalKey : IEquatable<DroneInventoryWithdrawalKey>
+{
+    private readonly Entity _owner;
+    private readonly bool _product;
+    private readonly int _slot;
+    private readonly ItemTypeEnum _itemType;
+
+    public DroneInventoryWithdrawalKey(Entity owner, bool product, int slot, ItemTypeEnum itemType)
+    {
+        _owner = owner;
+        _product = product;
+        _slot = slot;
+        _itemType = itemType;
+    }
+
+    public bool Equals(DroneInventoryWithdrawalKey other) =>
+        _owner == other._owner && _product == other._product && _slot == other._slot && _itemType == other._itemType;
+
+    public override int GetHashCode() =>
+        unchecked((int)(math.hash(new int4(_owner.Index, _owner.Version, _slot, (int)_itemType)) + (_product ? 1u : 0u)));
 }

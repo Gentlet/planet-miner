@@ -228,6 +228,59 @@ public class DroneItemTransferTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void AutomaticActionBatch_PreservesReceiptOrderAlongsideExternalRequests()
+    {
+        var archetype = DroneActionRequestUtility.CreateAutomaticRequestArchetype(_entityManager);
+        var externalBefore = DroneActionRequestUtility.Submit(_entityManager, default);
+        using var requests = new NativeArray<DroneActionReadyRequest>(new[]
+        {
+            new DroneActionReadyRequest { Action = new DroneActionIdentity { Sequence = 10 } },
+            new DroneActionReadyRequest { Action = new DroneActionIdentity { Sequence = 5 } }
+        }, Allocator.Temp);
+
+        DroneActionRequestUtility.SubmitAutomaticBatch(_entityManager, archetype, requests);
+        var externalAfter = DroneActionRequestUtility.Submit(_entityManager, default);
+
+        using var query = _entityManager.CreateEntityQuery(typeof(DroneActionReadyRequest));
+        using var ordered = DroneActionRequestUtility.ReadInReceiptOrder(_entityManager, query, Allocator.Temp);
+        Assert.AreEqual(4, ordered.Length);
+        Assert.AreEqual(externalBefore, ordered[0].Entity);
+        Assert.AreEqual(externalAfter, ordered[3].Entity);
+        Assert.AreEqual(2ul, ordered[1].Request.ReceiptSequence);
+        Assert.AreEqual(3ul, ordered[2].Request.ReceiptSequence);
+        Assert.AreEqual(4ul, ordered[3].Request.ReceiptSequence);
+        Assert.AreEqual(10ul, ordered[1].Request.Action.Sequence);
+        Assert.AreEqual(5ul, ordered[2].Request.Action.Sequence);
+        Assert.IsTrue(_entityManager.HasComponent<DroneAutomaticActionRequest>(ordered[1].Entity));
+        Assert.IsTrue(_entityManager.HasBuffer<DroneItemTransferItemDecisionElement>(ordered[1].Entity));
+        Assert.IsTrue(_entityManager.HasBuffer<DroneItemTransferSlotDecisionElement>(ordered[1].Entity));
+        Assert.IsFalse(_entityManager.HasComponent<DroneAutomaticActionRequest>(externalBefore));
+    }
+
+    [Test]
+    public void AutomaticActionBatch_SequenceExhaustionKeepsOnlyPreviouslyAcceptedRequests()
+    {
+        var archetype = DroneActionRequestUtility.CreateAutomaticRequestArchetype(_entityManager);
+        var lastSequence = new DroneActionReceiptSequence { NextValue = ulong.MaxValue - 1 };
+        var sequenceEntity = WorldSequenceUtility.GetOrCreate(_entityManager, lastSequence);
+        _entityManager.SetComponentData(sequenceEntity, lastSequence);
+        using var requests = new NativeArray<DroneActionReadyRequest>(new[]
+        {
+            new DroneActionReadyRequest { Action = new DroneActionIdentity { Sequence = 1 } },
+            new DroneActionReadyRequest { Action = new DroneActionIdentity { Sequence = 2 } }
+        }, Allocator.Temp);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            DroneActionRequestUtility.SubmitAutomaticBatch(_entityManager, archetype, requests));
+
+        using var query = _entityManager.CreateEntityQuery(typeof(DroneActionReadyRequest), typeof(DroneAutomaticActionRequest));
+        var accepted = query.GetSingleton<DroneActionReadyRequest>();
+        Assert.AreEqual(1ul, accepted.Action.Sequence);
+        Assert.AreEqual(ulong.MaxValue - 1, accepted.ReceiptSequence);
+        Assert.AreEqual(ulong.MaxValue, _entityManager.GetComponentData<DroneActionReceiptSequence>(sequenceEntity).NextValue);
+    }
+
+    [Test]
     public void CompetingCollections_FirstSubmittedRequestGetsTheOnlyItem()
     {
         Entity source = CreateStorage(1);
@@ -250,6 +303,61 @@ public class DroneItemTransferTests : EcsWorldTestFixture
         Assert.AreEqual(0, Requirement(firstSite).ReservedQuantity);
         Assert.AreEqual(1, Requirement(secondSite).ReservedQuantity);
     }
+
+    [TestCase(1, false, DroneStationRequestStatus.NoSpace)]
+    [TestCase(1, true, DroneStationRequestStatus.NoSpace)]
+    [TestCase(2, false, DroneStationRequestStatus.Applied)]
+    public void PickupAndStoredActivation_ShareWithdrawalBudget(int stock, bool addAfterPlanning,
+        DroneStationRequestStatus activationStatus)
+    {
+        TestPrefabDatabaseFactory.CreateDrones(_entityManager);
+        Assert.IsTrue(DroneConfigInitializationSystem.Initialize(_entityManager));
+        Entity source = CreateStorage(0, slots: 2);
+        TestEntityFactory.SetBuildingIdentity(_entityManager, source, TestBuildingIds.DroneStation);
+        _entityManager.AddComponentData(source, new DroneStationStorage { DedicatedSlotCount = 1 });
+        _entityManager.AddBuffer<DockedDroneElement>(source);
+        for (int i = 0; i < stock; i++)
+        {
+            InventoryTestUtility.Add(_entityManager, source, ItemTypeEnum.Drone, 1);
+        }
+
+        _apply.AddSystemToUpdateList(_world.GetOrCreateSystem<DroneStationLifecycleApplySystem>());
+        _apply.SortSystems();
+        Entity site = CreateSite(1);
+        var requirements = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
+        requirements[0] = new ConstructionMaterialRequirementElement(ItemTypeEnum.Drone, 1);
+        Entity worker = CreateWorker();
+        Entity assignment = CreateAssignment(worker, source, site, 1, DroneActionKindEnum.CollectFromStorage, ItemTypeEnum.Drone);
+        Entity pickup = Submit(assignment);
+        Entity activation = DroneStationRequestUtility.Submit(_entityManager, Entity.Null, source,
+            DroneStationOperation.ActivateStored, sourceSlotIndex: 1);
+
+        _decision.Update();
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationLifecycleDecisionSystem>());
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationLifecycleReservationSystem>());
+        _execution.Update();
+
+        Entity candidates = DroneSchedulingUtility.GetOrCreateCandidates(_entityManager);
+        var beforeApply = _entityManager.GetBuffer<DroneInventoryWithdrawalElement>(candidates, true);
+        Assert.AreEqual(1, beforeApply.Length);
+        Assert.AreEqual(stock, beforeApply[0].Remaining);
+        Assert.AreEqual(stock, InventoryTestUtility.Count(_entityManager, source, ItemTypeEnum.Drone));
+        if (addAfterPlanning)
+        {
+            // 계획 뒤 보충된 실물은 이번 드론 단계의 출고 예산에 포함되지 않는다.
+            InventoryTestUtility.Add(_entityManager, source, ItemTypeEnum.Drone, 1);
+        }
+
+        ApplyDroneAndCommit();
+
+        AssertResult(pickup, DroneItemTransferStatusEnum.Completed, 1);
+        Assert.IsTrue(DroneStationRequestUtility.TryConsumeResult(_entityManager, activation, out var result));
+        Assert.AreEqual(activationStatus, result.Status);
+        Assert.AreEqual(addAfterPlanning ? 1 : 0, InventoryTestUtility.Count(_entityManager, source, ItemTypeEnum.Drone));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, worker, ItemTypeEnum.Drone));
+        Assert.AreEqual(0, _entityManager.GetBuffer<DroneInventoryWithdrawalElement>(candidates, true)[0].Remaining);
+    }
+
 
     [Test]
     public void SupplyAcceptsOnlyRemainingNeed_AndRetargetsCargoWithoutKeepingTheOldReservation()
@@ -605,6 +713,40 @@ public class DroneItemTransferTests : EcsWorldTestFixture
         AssertStored(source, new[] { ItemTypeEnum.Iron });
         Assert.AreEqual(0, Stored(worker).Length);
         Assert.AreEqual(0, Requirement(site).ReservedQuantity);
+    }
+
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    public void PickupRechecksAreaAfterThePreviousStage(bool disableSource, bool disableAfterExecution)
+    {
+        Entity source = CreateStorage(1);
+        Entity target = CreateStorage(0);
+        Entity worker = CreateWorker();
+        Entity assignment = CreateTransportAssignment(worker, source, target, 1, DroneActionKindEnum.CollectFromStorage,
+            DroneTransportAreaEnum.GeneralStorage, DroneTransportAreaEnum.GeneralStorage);
+        Entity request = Submit(assignment);
+
+        _decision.Update();
+        Assert.IsTrue(_entityManager.GetComponentData<DroneItemTransferDecision>(request).CanExecute);
+        if (disableAfterExecution)
+        {
+            _execution.Update();
+            Assert.AreEqual(1, _entityManager.GetComponentData<DroneItemTransferDecision>(request).MaximumQuantity);
+        }
+
+        _entityManager.AddComponent<Disabled>(disableSource ? source : target);
+        if (!disableAfterExecution)
+        {
+            _execution.Update();
+            Assert.IsFalse(_entityManager.GetComponentData<DroneItemTransferDecision>(request).CanExecute);
+        }
+        ApplyDroneAndCommit();
+
+        AssertResult(request, DroneItemTransferStatusEnum.Rejected, 0);
+        AssertStored(source, new[] { ItemTypeEnum.Iron });
+        Assert.AreEqual(0, Stored(worker).Length);
     }
 
     [Test]

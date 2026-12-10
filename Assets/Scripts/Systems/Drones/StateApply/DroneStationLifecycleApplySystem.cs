@@ -150,6 +150,7 @@ internal struct DroneStationLifecycleApplyJob : IJob
         using var changes = new NativeList<DroneStationAppliedChange>(Allocator.Temp);
         using var stations = new NativeHashSet<Entity>(16, Allocator.Temp);
         using var removedDocks = new NativeHashSet<Entity>(16, Allocator.Temp);
+        NativeHashMap<DroneInventoryWithdrawalKey, int> withdrawalRows = default;
         foreach (var record in records)
         {
             var request = record.Request;
@@ -180,7 +181,11 @@ internal struct DroneStationLifecycleApplyJob : IJob
                 }
                 if (status == DroneStationRequestStatus.Applied)
                 {
-                    if (RecordTransition(request, out drone))
+                    if (request.Operation == DroneStationOperation.ActivateStored && !withdrawalRows.IsCreated)
+                    {
+                        withdrawalRows = DroneItemTransferUtility.IndexWithdrawals(Withdrawals);
+                    }
+                    if (RecordTransition(request, withdrawalRows, out drone))
                     {
                         changes.Add(new DroneStationAppliedChange { Request = request, SlotIndex = decision.SlotIndex });
                         stations.Add(request.Station);
@@ -204,10 +209,12 @@ internal struct DroneStationLifecycleApplyJob : IJob
                 Operation = request.Operation, Status = status
             });
         }
+        if (withdrawalRows.IsCreated) withdrawalRows.Dispose();
         RecordInventories(stations, changes, removedDocks);
     }
 
-    private bool RecordTransition(in DroneStationRequest request, out Entity drone)
+    private bool RecordTransition(in DroneStationRequest request,
+        NativeHashMap<DroneInventoryWithdrawalKey, int> withdrawalRows, out Entity drone)
     {
         drone = request.Drone;
         switch (request.Operation)
@@ -224,17 +231,18 @@ internal struct DroneStationLifecycleApplyJob : IJob
                 ECB.DestroyEntity(drone);
                 return true;
             case DroneStationOperation.ActivateStored:
-                return TryActivateStored(request, out drone);
+                return TryActivateStored(request, withdrawalRows, out drone);
             default:
                 return false;
         }
     }
 
-    private bool TryActivateStored(in DroneStationRequest request, out Entity drone)
+    private bool TryActivateStored(in DroneStationRequest request,
+        NativeHashMap<DroneInventoryWithdrawalKey, int> withdrawalRows, out Entity drone)
     {
         drone = Entity.Null;
         int slot = request.SourceSlotIndex;
-        int budgetIndex = DroneItemTransferUtility.FindWithdrawal(Withdrawals, request.Station, false, slot, ItemTypeEnum.Drone);
+        int budgetIndex = DroneItemTransferUtility.FindWithdrawal(withdrawalRows, request.Station, false, slot, ItemTypeEnum.Drone);
         if (budgetIndex < 0 || !Eligibility.Transforms.TryGetComponent(DronePrefab, out var transform)) return false;
         var budget = Withdrawals[budgetIndex];
         if (budget.Remaining <= 0) return false;

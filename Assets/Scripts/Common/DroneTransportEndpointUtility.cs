@@ -1,3 +1,4 @@
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -40,13 +41,36 @@ public static class DroneTransportEndpointUtility
         return (manager.HasBuffer<BuildingInputSlotElement>(owner) || manager.HasComponent<FuelStorageSlots>(owner)) && manager.HasComponent<Storage>(owner) && manager.HasBuffer<StorageSlotElement>(owner);
     }
 
-    public static bool IsTarget(EntityManager manager, in DroneLogisticsTask task)
+    // 이 순회 동안 생존/활성/철거 상태와 영역 구성이 유지되는 엔드포인트 판정만 공유한다.
+    // 재고, 공간과 작업의 자격은 사용 시점에 읽는다.
+    internal static bool IsArea(EntityManager manager, Entity owner, DroneTransportAreaEnum area,
+        NativeHashMap<int3, bool> areaChecks)
+    {
+        if (!areaChecks.IsCreated)
+        {
+            return IsArea(manager, owner, area);
+        }
+
+        var key = new int3(owner.Index, owner.Version, (int)area);
+        if (!areaChecks.TryGetValue(key, out bool valid))
+        {
+            valid = IsArea(manager, owner, area);
+            areaChecks.Add(key, valid);
+        }
+        return valid;
+    }
+
+    public static bool IsTarget(EntityManager manager, in DroneLogisticsTask task) =>
+        IsTarget(manager, task, default);
+
+    internal static bool IsTarget(EntityManager manager, in DroneLogisticsTask task,
+        NativeHashMap<int3, bool> areaChecks)
     {
         if (task.Purpose == DroneTransportPurposeEnum.DemolitionRecovery)
             return task.Kind == DroneLogisticsTaskKindEnum.StorageExport &&
                 DroneDemolitionUtility.IsInventorySource(manager, task.DemolitionRoot, task.Target, task.Area);
 
-        if (!IsArea(manager, task.Target, task.Area) ||
+        if (!IsArea(manager, task.Target, task.Area, areaChecks) ||
             (task.Kind == DroneLogisticsTaskKindEnum.StorageExport &&
              manager.HasComponent<PreparingStationDemolition>(task.Target)))
         {
@@ -68,11 +92,11 @@ public static class DroneTransportEndpointUtility
     }
 
     internal static bool CanCollectFrom(EntityManager manager, in DroneLogisticsTask task, Entity source,
-        DroneTransportAreaEnum area) =>
+        DroneTransportAreaEnum area, NativeHashMap<int3, bool> areaChecks = default) =>
         task.Purpose == DroneTransportPurposeEnum.DemolitionRecovery
             ? task.Target == source && task.Area == area &&
               DroneDemolitionUtility.IsInventorySource(manager, task.DemolitionRoot, source, area)
-            : IsArea(manager, source, area) && !manager.HasComponent<PreparingStationDemolition>(source);
+            : IsArea(manager, source, area, areaChecks) && !manager.HasComponent<PreparingStationDemolition>(source);
 
     private static int CountInventory(EntityManager manager, Entity owner, ItemTypeEnum type,
         DroneTransportAreaEnum area, DroneTransportPurposeEnum purpose)

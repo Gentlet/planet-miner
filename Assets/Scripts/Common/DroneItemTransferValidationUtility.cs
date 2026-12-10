@@ -1,3 +1,4 @@
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -11,7 +12,11 @@ using Unity.Transforms;
 public static class DroneItemTransferValidationUtility
 {
     public static bool TryValidate(EntityManager manager, in DroneActionReadyRequest request,
-        out DroneTaskAssignment assignment)
+        out DroneTaskAssignment assignment) =>
+        TryValidate(manager, request, default, out assignment);
+
+    internal static bool TryValidate(EntityManager manager, in DroneActionReadyRequest request,
+        NativeHashMap<int3, bool> areaChecks, out DroneTaskAssignment assignment)
     {
         assignment = default;
         var action = request.Action;
@@ -63,12 +68,12 @@ public static class DroneItemTransferValidationUtility
                 }
                 else
                 {
-                    if (!TryReadTransportReservation(manager, action.Assignment, assignment, out _))
+                    if (!TryReadTransportReservation(manager, action.Assignment, assignment, areaChecks, out _))
                     {
                         return false;
                     }
-                    if (!DroneTransportEndpointUtility.CanCollectFrom(manager, task, assignment.Source, assignment.SourceArea) ||
-                        !DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea))
+                    if (!DroneTransportEndpointUtility.CanCollectFrom(manager, task, assignment.Source, assignment.SourceArea, areaChecks) ||
+                        !DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea, areaChecks))
                     {
                         return false;
                     }
@@ -95,7 +100,7 @@ public static class DroneItemTransferValidationUtility
             if (manager.HasComponent<DroneTransportReservation>(action.Assignment))
             {
                 if (action.Kind != DroneActionKindEnum.StoreCargo ||
-                    !TryReadTransportReservation(manager, action.Assignment, assignment, out var reservation) ||
+                    !TryReadTransportReservation(manager, action.Assignment, assignment, areaChecks, out var reservation) ||
                     reservation.RemainingQuantity <= 0)
                 {
                     return false;
@@ -160,7 +165,7 @@ public static class DroneItemTransferValidationUtility
     }
 
     private static bool TryReadTransportReservation(EntityManager manager, Entity entity,
-        in DroneTaskAssignment assignment, out DroneTransportReservation reservation)
+        in DroneTaskAssignment assignment, NativeHashMap<int3, bool> areaChecks, out DroneTransportReservation reservation)
     {
         reservation = default;
         if (!manager.HasComponent<DroneTransportReservation>(entity))
@@ -190,7 +195,7 @@ public static class DroneItemTransferValidationUtility
         var sourceArea = task.Kind == DroneLogisticsTaskKindEnum.StorageExport ? task.Area : DroneTransportAreaEnum.GeneralStorage;
         return task.Target == target && assignment.SourceArea == sourceArea &&
             assignment.DestinationArea == DroneTransportEndpointUtility.DestinationArea(task) &&
-            (deliveringDemolition || DroneTransportEndpointUtility.IsTarget(manager, task));
+            (deliveringDemolition || DroneTransportEndpointUtility.IsTarget(manager, task, areaChecks));
     }
 
     private static bool ReservationMatches(EntityManager manager, Entity entity, in DroneTaskAssignment assignment)

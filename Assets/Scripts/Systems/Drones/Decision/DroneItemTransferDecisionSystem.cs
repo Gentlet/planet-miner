@@ -1,5 +1,6 @@
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 
 /// <summary>
 /// 역할·목적: Decision에서 접수된 행동 신호가 현재 배정에 유효한지 판단한다.
@@ -25,13 +26,15 @@ public partial struct DroneItemTransferDecisionSystem : ISystem
         state.CompleteDependency();
         var manager = state.EntityManager;
         using var requests = _requests.ToEntityArray(Allocator.Temp);
+        if (requests.Length == 0) return;
+        using var areaChecks = new NativeHashMap<int3, bool>(requests.Length, Allocator.Temp);
         // 식별/배정 검증은 행동 신호의 자격 검사다. 공급원 재고를 확보하거나 실제 도착·인계를 확정하지 않는다.
         // 이미 결과가 있는 요청은 다시 실행하지 않고 외부 소비를 기다린다.
         for (int i = 0; i < requests.Length; i++)
         {
             var request = manager.GetComponentData<DroneActionReadyRequest>(requests[i]);
             bool canExecute = !manager.HasComponent<DroneItemTransferResult>(requests[i]) &&
-                DroneItemTransferValidationUtility.TryValidate(manager, request, out _);
+                DroneItemTransferValidationUtility.TryValidate(manager, request, areaChecks, out _);
             manager.SetComponentData(requests[i], new DroneItemTransferDecision { CanExecute = canExecute });
         }
     }

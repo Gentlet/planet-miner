@@ -17,6 +17,7 @@ public partial struct DroneActionRequestDecisionSystem : ISystem
 {
     private EntityQuery _ownedRequests;
     private EntityQuery _pendingRequests;
+    private EntityArchetype _automaticRequestArchetype;
     private Entity _candidates;
 
     public void OnCreate(ref SystemState state)
@@ -30,6 +31,7 @@ public partial struct DroneActionRequestDecisionSystem : ISystem
             }
         });
         _pendingRequests = state.GetEntityQuery(ComponentType.ReadOnly<DroneActionReadyRequest>());
+        _automaticRequestArchetype = DroneActionRequestUtility.CreateAutomaticRequestArchetype(state.EntityManager);
         _candidates = DroneSchedulingUtility.GetOrCreateCandidates(state.EntityManager);
     }
 
@@ -59,7 +61,13 @@ public partial struct DroneActionRequestDecisionSystem : ISystem
         {
             ordered.Add(decision);
         }
+        if (ordered.Length == 0)
+        {
+            return;
+        }
+
         ordered.AsArray().Sort(new ActionOrder());
+        using var accepted = new NativeList<DroneActionReadyRequest>(ordered.Length, Allocator.Temp);
         using var pending = _pendingRequests.ToComponentDataArray<DroneActionReadyRequest>(Allocator.Temp);
         for (int i = 0; i < ordered.Length; i++)
         {
@@ -82,9 +90,9 @@ public partial struct DroneActionRequestDecisionSystem : ISystem
             {
                 continue;
             }
-            Entity request = DroneActionRequestUtility.Submit(manager, intent.Request);
-            manager.AddComponent<DroneAutomaticActionRequest>(request);
+            accepted.Add(intent.Request);
         }
+        DroneActionRequestUtility.SubmitAutomaticBatch(manager, _automaticRequestArchetype, accepted.AsArray());
     }
 
     private static bool HasPending(NativeArray<DroneActionReadyRequest> pending, in DroneActionIdentity action)

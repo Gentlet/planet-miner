@@ -56,7 +56,7 @@ public struct DroneActionIdentity
 /// <summary>
 /// 역할/목적: 도착/행동 준비 후 외부 또는 자동 픽업/납품 Producer가 실물 인계를 시도하는 입력이다. 성공 수량은 입력하지 않는다.
 /// 부착 엔티티: 배정·수행자와 별도인 행동 요청 엔티티이며 인계 판단·실물 후보·슬롯 계획과 함께 존재한다.
-/// 생성: DroneActionRequestUtility.Submit이 World 접수 번호를 발급해 게시한다. 외부 입력은 시뮬레이션 전, 자동 픽업/납품은 같은 틱 인계 Decision 전에 생성한다.
+/// 생성: DroneActionRequestUtility가 Submit과 SubmitAutomaticBatch에서 World 접수 번호를 발급해 게시한다. 외부 입력은 시뮬레이션 전, 자동 픽업/납품은 같은 틱 인계 Decision 전에 생성한다.
 /// 이용: Decision의 DroneItemTransferDecisionSystem이 자격을 판단하고 Execution의 DroneItemTransferExecutionSystem이 계획을 준비한다.
 /// StateApply의 DroneTaskLifecycleApplySystem이 접수 순서대로 현재 실물·배정·대상을 재검사하여 인계와 결과 정산을 수행한다.
 /// 제거: Lifecycle이 요청·계획 제거와 같은 엔티티의 결과 추가를 EndSimulation에 기록한다. 결과 Entity는 요청 소유자의 소비까지 남는다.

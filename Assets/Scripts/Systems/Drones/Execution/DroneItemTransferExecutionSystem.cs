@@ -38,6 +38,12 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         var withdrawals = manager.GetBuffer<DroneInventoryWithdrawalElement>(_candidates);
         withdrawals.Clear();
         using var stationRequests = _stationRequests.ToEntityArray(Allocator.Temp);
+        // 실제 행동은 작업 생성 우선순위와 별개인 World 접수 순서를 따른다.
+        using var ordered = DroneActionRequestUtility.ReadInReceiptOrder(manager, _requests, Allocator.Temp);
+        if (stationRequests.Length == 0 && ordered.Length == 0) return;
+
+        using var withdrawalRows = new NativeHashMap<DroneInventoryWithdrawalKey, int>(
+            math.max(16, ordered.Length + stationRequests.Length), Allocator.Temp);
         foreach (var requestEntity in stationRequests)
         {
             var request = manager.GetComponentData<DroneStationRequest>(requestEntity);
@@ -48,21 +54,24 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
             if ((uint)request.SourceSlotIndex >= (uint)slots.Length) continue;
             var slot = slots[request.SourceSlotIndex];
             if (slot.ItemType == ItemTypeEnum.Drone)
-                DroneItemTransferUtility.CaptureWithdrawal(withdrawals, request.Station, false,
+                DroneItemTransferUtility.CaptureWithdrawal(withdrawals, withdrawalRows, request.Station, false,
                     request.SourceSlotIndex, slot.ItemType, slot.Quantity);
         }
+        if (ordered.Length == 0) return;
+
         using var sites = _sites.ToEntityArray(Allocator.Temp);
         Entity registry = _registry.IsEmptyIgnoreFilter ? Entity.Null : _registry.GetSingletonEntity();
-        // 실제 행동은 작업 생성 우선순위와 별개인 World 접수 순서를 따른다.
-        using var ordered = DroneActionRequestUtility.ReadInReceiptOrder(manager, _requests, Allocator.Temp);
+        using var areaChecks = new NativeHashMap<int3, bool>(ordered.Length, Allocator.Temp);
         for (int i = 0; i < ordered.Length; i++)
         {
-            PrepareRequest(manager, ordered[i].Entity, ordered[i].Request, registry, sites, withdrawals);
+            PrepareRequest(manager, ordered[i].Entity, ordered[i].Request, registry, sites, withdrawals,
+                withdrawalRows, areaChecks);
         }
     }
 
     private static void PrepareRequest(EntityManager manager, Entity entity, in DroneActionReadyRequest request,
-        Entity registry, NativeArray<Entity> sites, DynamicBuffer<DroneInventoryWithdrawalElement> withdrawals)
+        Entity registry, NativeArray<Entity> sites, DynamicBuffer<DroneInventoryWithdrawalElement> withdrawals,
+        NativeHashMap<DroneInventoryWithdrawalKey, int> withdrawalRows, NativeHashMap<int3, bool> areaChecks)
     {
         var decision = manager.GetComponentData<DroneItemTransferDecision>(entity);
         // 같은 실행 단계 재진입으로 이번 틱에 새로 생긴 재고·공간을 계획에 추가하지 않는다.
@@ -76,7 +85,7 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         decision.MaximumQuantity = 0;
         decision.InputQuantityLimit = int.MaxValue;
         if (!decision.CanExecute || manager.HasComponent<DroneItemTransferResult>(entity) ||
-            !DroneItemTransferValidationUtility.TryValidate(manager, request, out var assignment))
+            !DroneItemTransferValidationUtility.TryValidate(manager, request, areaChecks, out var assignment))
         {
             decision.CanExecute = false;
             manager.SetComponentData(entity, decision);
@@ -89,7 +98,8 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         {
             case DroneActionKindEnum.CollectFromStorage:
                 decision.WantedQuantity = assignment.AssignedQuantity;
-                decision.MaximumQuantity = PrepareCollection(manager, request.Action.Assignment, assignment, items, withdrawals);
+                decision.MaximumQuantity = PrepareCollection(manager, request.Action.Assignment, assignment, items,
+                    withdrawals, withdrawalRows, areaChecks);
                 break;
             case DroneActionKindEnum.RecoverWorldItem:
                 decision.WantedQuantity = 1;
@@ -149,9 +159,10 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
     }
 
     private static int PrepareCollection(EntityManager manager, Entity entity, in DroneTaskAssignment assignment,
-        DynamicBuffer<DroneItemTransferItemDecisionElement> candidates, DynamicBuffer<DroneInventoryWithdrawalElement> withdrawals)
+        DynamicBuffer<DroneItemTransferItemDecisionElement> candidates, DynamicBuffer<DroneInventoryWithdrawalElement> withdrawals,
+        NativeHashMap<DroneInventoryWithdrawalKey, int> withdrawalRows, NativeHashMap<int3, bool> areaChecks)
     {
-        int limit = DroneItemTransferUtility.CollectionLimit(manager, entity, assignment);
+        int limit = DroneItemTransferUtility.CollectionLimit(manager, entity, assignment, areaChecks);
         if (limit <= 0) return 0;
         var task = manager.GetComponentData<DroneLogisticsTask>(assignment.Task);
         Entity source = assignment.Source;
@@ -165,7 +176,7 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
             {
                 if (slot.ItemType != type) continue;
                 candidates.Add(new DroneItemTransferItemDecisionElement { SlotIndex = slot.SlotIndex, Quantity = slot.Quantity });
-                DroneItemTransferUtility.CaptureWithdrawal(withdrawals, source, true, slot.SlotIndex, type, slot.Quantity);
+                DroneItemTransferUtility.CaptureWithdrawal(withdrawals, withdrawalRows, source, true, slot.SlotIndex, type, slot.Quantity);
                 planned += math.min(limit - planned, slot.Quantity);
             }
             return planned;
@@ -187,7 +198,7 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
                 : slot.Quantity;
             if (eligible <= 0) continue;
             candidates.Add(new DroneItemTransferItemDecisionElement { SlotIndex = index, Quantity = eligible });
-            DroneItemTransferUtility.CaptureWithdrawal(withdrawals, source, false, index, type, slot.Quantity);
+            DroneItemTransferUtility.CaptureWithdrawal(withdrawals, withdrawalRows, source, false, index, type, slot.Quantity);
             planned += math.min(limit - planned, eligible);
         }
         return planned;
