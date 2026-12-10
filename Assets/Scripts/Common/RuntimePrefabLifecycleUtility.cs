@@ -22,6 +22,28 @@ public static class RuntimePrefabLifecycleUtility
         return instance;
     }
 
+    internal static Entity InstantiateWithComponents<TFirst, TSecond>(ref EntityCommandBuffer ecb, Entity prefab,
+        in TFirst first, in TSecond second)
+        where TFirst : unmanaged, IComponentData
+        where TSecond : unmanaged, IComponentData
+    {
+        Entity instance = ecb.Instantiate(prefab);
+        ecb.AddComponent(instance, InstanceComponentTypes<TFirst, TSecond>.Value);
+        ecb.SetComponent(instance, first);
+        ecb.SetComponent(instance, second);
+        return instance;
+    }
+
+    private static class InstanceComponentTypes<TFirst, TSecond>
+        where TFirst : unmanaged, IComponentData
+        where TSecond : unmanaged, IComponentData
+    {
+        internal static readonly ComponentTypeSet Value = new(
+            ComponentType.ReadWrite<PendingPrefabSceneDetach>(),
+            ComponentType.ReadWrite<TFirst>(),
+            ComponentType.ReadWrite<TSecond>());
+    }
+
     public static void DetachSceneOwnership(EntityManager manager, EntityQuery pendingInstances)
     {
         if (pendingInstances.IsEmptyIgnoreFilter)

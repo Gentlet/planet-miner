@@ -163,6 +163,49 @@ public class RuntimePrefabLifetimeTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.HasComponent<SceneTag>(prefabChild));
     }
 
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void Command_InitializesResourceRootAndDetachesLinkedMembers(bool hasResourceComponents, bool fluidSource)
+    {
+        Entity prefab = CreateScenePrefab(_entityManager.CreateEntity(), out Entity prefabChild);
+        if (hasResourceComponents)
+        {
+            _entityManager.AddComponentData(prefab, new GridPosition(new int2(1, 2)));
+            _entityManager.AddComponentData(prefab, new ResourceNode(ItemTypeEnum.Copper_Ore, 9));
+        }
+
+        var boundary = CreateBoundary(CommitBoundary.Command);
+        var ecb = boundary.CreateCommandBuffer();
+        var cell = new int2(-7, 18);
+        ResourceNode expected = fluidSource ? new ResourceNode(16000001) : new ResourceNode(ItemTypeEnum.Iron_Ore, 41);
+        ResourceGenerationUtility.SpawnResourceNode(ref ecb, prefab, cell, expected);
+        boundary.Update();
+
+        using var resources = _entityManager.CreateEntityQuery(typeof(GridPosition), typeof(ResourceNode));
+        Entity resource = resources.GetSingletonEntity();
+        var node = _entityManager.GetComponentData<ResourceNode>(resource);
+        Assert.AreEqual(expected.ResourceType, node.ResourceType);
+        Assert.AreEqual(expected.Amount, node.Amount);
+        Assert.AreEqual(expected.FluidId, node.FluidId);
+        Assert.AreEqual(cell, _entityManager.GetComponentData<GridPosition>(resource).Value);
+        Assert.AreEqual(new float3(cell.x, cell.y, 0f), _entityManager.GetComponentData<LocalTransform>(resource).Position);
+
+        var members = _entityManager.GetBuffer<LinkedEntityGroup>(resource);
+        Assert.AreEqual(2, members.Length);
+        Assert.AreNotEqual(prefabChild, members[1].Value);
+        Assert.IsFalse(_entityManager.HasComponent<ResourceNode>(members[1].Value));
+        foreach (var member in members)
+        {
+            Assert.IsFalse(_entityManager.HasComponent<SceneTag>(member.Value));
+            Assert.IsFalse(_entityManager.HasComponent<SceneSection>(member.Value));
+            Assert.IsFalse(_entityManager.HasComponent<PendingPrefabSceneDetach>(member.Value));
+        }
+        Assert.IsTrue(_entityManager.HasComponent<SceneTag>(prefab));
+        Assert.IsTrue(_entityManager.HasComponent<SceneTag>(prefabChild));
+    }
+
     private Entity CreateScenePrefab(Entity section, out Entity child)
     {
         Entity root = _entityManager.CreateEntity(typeof(Prefab), typeof(LocalTransform));

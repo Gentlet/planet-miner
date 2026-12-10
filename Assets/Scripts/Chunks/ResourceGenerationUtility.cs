@@ -218,10 +218,8 @@ public static class ResourceGenerationUtility
 
     internal static void SpawnResourceNode(ref EntityCommandBuffer ecb, Entity prefab, int2 cell, in ResourceNode node)
     {
-        Entity entity = RuntimePrefabLifecycleUtility.Instantiate(ref ecb, prefab);
+        Entity entity = RuntimePrefabLifecycleUtility.InstantiateWithComponents(ref ecb, prefab, new GridPosition(cell), node);
         RuntimeEntityDebugNames.SetResource(ecb, entity, node);
         ecb.SetComponent(entity, LocalTransform.FromPosition(new float3(cell.x, cell.y, 0f)));
-        ecb.AddComponent(entity, new GridPosition(cell));
-        ecb.AddComponent(entity, node);
     }
 }
