@@ -855,6 +855,66 @@ public class WorldInputPipelineTests
             "Releasing Keyboard must not revive the still-blocked Mouse modifier.");
     }
 
+    [Test]
+    public void BuildingCatalog_PreservesSnapshotUntilVisibleBuildingsOrTheirSettingsChange()
+    {
+        var tools = CreateBuildingTools();
+        var published = tools.Catalog;
+        int publishedCount = published.Count;
+        int revision = tools.CatalogVersion;
+        Assert.Greater(publishedCount, 0);
+
+        Invoke(tools, "RefreshWorld");
+        Assert.AreSame(published, tools.Catalog);
+        Assert.AreEqual(revision, tools.CatalogVersion);
+
+        using var query = _world.EntityManager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        var definitions = query.GetSingletonBuffer<BuildingConfigElement>();
+        int unlockedId = 0;
+        for (int i = 0; i < definitions.Length; i++)
+        {
+            var definition = definitions[i];
+            if (definition.BuildingId <= 0 || definition.IsUnlocked || definition.Placement.BootstrapOnly)
+            {
+                continue;
+            }
+            definition.IsUnlocked = true;
+            definitions[i] = definition;
+            unlockedId = definition.BuildingId;
+            break;
+        }
+        Assert.Greater(unlockedId, 0);
+
+        Invoke(tools, "RefreshWorld");
+        var updated = tools.Catalog;
+        Assert.AreNotSame(published, updated);
+        Assert.AreEqual(publishedCount, published.Count);
+        Assert.AreEqual(publishedCount + 1, updated.Count);
+        Assert.AreEqual(revision + 1, tools.CatalogVersion);
+
+        Invoke(tools, "RefreshWorld");
+        Assert.AreSame(updated, tools.Catalog);
+        Assert.AreEqual(publishedCount, published.Count);
+        Assert.AreEqual(revision + 1, tools.CatalogVersion);
+
+        int publishedId = updated[0].Config.BuildingId;
+        for (int i = 0; i < definitions.Length; i++)
+        {
+            var definition = definitions[i];
+            if (definition.BuildingId == publishedId)
+            {
+                definition.Underground.MaximumGap++;
+                definitions[i] = definition;
+                break;
+            }
+        }
+
+        Invoke(tools, "RefreshWorld");
+        Assert.AreNotSame(updated, tools.Catalog);
+        Assert.AreEqual(updated[0].Config.Underground.MaximumGap + 1, tools.Catalog[0].Config.Underground.MaximumGap);
+        Assert.AreEqual(revision + 2, tools.CatalogVersion);
+    }
+
     [UnityTest]
     public IEnumerator DisabledConstructionController_RejectsLiveToolbarCallbacksAndDoesNotRestoreSelection()
     {

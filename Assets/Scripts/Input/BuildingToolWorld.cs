@@ -77,21 +77,77 @@ public static class BuildingToolWorld
 
     public static List<BuildingToolCatalogEntry> ReadCatalog(EntityManager manager)
     {
+        TryReadDefinitions(manager, out var definitions);
+        return BuildCatalog(definitions);
+    }
+
+    public static bool TryReadChangedCatalog(EntityManager manager, IReadOnlyList<BuildingToolCatalogEntry> current,
+        out List<BuildingToolCatalogEntry> updated)
+    {
+        TryReadDefinitions(manager, out var definitions);
+        if (CatalogMatches(definitions, current))
+        {
+            updated = null;
+            return false;
+        }
+
+        updated = BuildCatalog(definitions);
+        return true;
+    }
+
+    private static bool CatalogMatches(in DynamicBuffer<BuildingConfigElement> definitions,
+        IReadOnlyList<BuildingToolCatalogEntry> current)
+    {
+        if (!definitions.IsCreated)
+        {
+            return current.Count == 0;
+        }
+
+        int index = 0;
+        foreach (var config in definitions)
+        {
+            if (!IsVisibleCatalogEntry(config))
+            {
+                continue;
+            }
+            if (index >= current.Count || !MatchesPublishedEntry(config, current[index].Config))
+            {
+                return false;
+            }
+            index++;
+        }
+        return index == current.Count;
+    }
+
+    // 카탈로그 소비자가 사용하는 필드가 바뀌면 목록을 다시 게시한다.
+    private static bool MatchesPublishedEntry(in BuildingConfigElement config, in BuildingConfigElement published)
+    {
+        return config.BuildingId == published.BuildingId && config.DisplayName == published.DisplayName &&
+            config.Footprint.Equals(published.Footprint) && config.UsesDirection == published.UsesDirection &&
+            config.Fluid.Role == published.Fluid.Role && config.Underground.Kind == published.Underground.Kind &&
+            config.Underground.MaximumGap == published.Underground.MaximumGap;
+    }
+
+    private static List<BuildingToolCatalogEntry> BuildCatalog(in DynamicBuffer<BuildingConfigElement> definitions)
+    {
         var result = new List<BuildingToolCatalogEntry>();
-        using var query = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
-        if (query.CalculateEntityCount() != 1)
+        if (!definitions.IsCreated)
         {
             return result;
         }
-        foreach (var config in manager.GetBuffer<BuildingConfigElement>(query.GetSingletonEntity(), true))
+
+        foreach (var config in definitions)
         {
-            if (config.BuildingId > 0 && config.IsUnlocked && !config.Placement.BootstrapOnly)
+            if (IsVisibleCatalogEntry(config))
             {
                 result.Add(new BuildingToolCatalogEntry(config));
             }
         }
         return result;
     }
+
+    private static bool IsVisibleCatalogEntry(in BuildingConfigElement config) =>
+        config.BuildingId > 0 && config.IsUnlocked && !config.Placement.BootstrapOnly;
 
     public static bool TryCapture(EntityManager manager, Entity entity, out PlacementRequestCandidateElement candidate)
     {

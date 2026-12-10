@@ -90,18 +90,7 @@ public sealed class WorldConstructionController : MonoBehaviour
             _catalog.Clear();
             return false;
         }
-        var next = BuildingToolWorld.ReadCatalog(_world.EntityManager);
-        bool same = next.Count == _catalog.Count;
-        for (int i = 0; same && i < next.Count; i++)
-        {
-            var a = next[i].Config;
-            var b = _catalog[i].Config;
-            same = a.BuildingId == b.BuildingId && a.DisplayName == b.DisplayName &&
-                a.Footprint.Equals(b.Footprint) &&
-                a.UsesDirection == b.UsesDirection && a.Fluid.Role == b.Fluid.Role &&
-                a.Underground.Kind == b.Underground.Kind && a.Underground.MaximumGap == b.Underground.MaximumGap;
-        }
-        if (!same)
+        if (BuildingToolWorld.TryReadChangedCatalog(_world.EntityManager, _catalog, out var next))
         {
             _catalog = next;
             CatalogVersion++;
