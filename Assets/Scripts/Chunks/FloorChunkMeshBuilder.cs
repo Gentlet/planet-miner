@@ -5,13 +5,16 @@ using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
-/// 생성 완료 청크를 월드 꼭짓점 기반의 바닥 메시로 변환한다.
+/// 생성 완료 청크의 월드 꼭짓점 바이옴을 로컬 격자 메시에 담는다.
 /// 컨트롤러가 청크 메시를 먼저 해제한 뒤, 빌더가 공유 머티리얼과 텍스처 배열을 정리한다.
 /// </summary>
 internal sealed class FloorChunkMeshBuilder : IDisposable
 {
     private const int CornersPerSide = ChunkUtility.ChunkSize + 1;
     private const int VerticesPerChunk = ChunkUtility.ChunkSize * ChunkUtility.ChunkSize * 4;
+    private const float LocalCenter = (ChunkUtility.ChunkSize - 1) * 0.5f;
+    private static readonly Bounds LocalMeshBounds = new Bounds(new Vector3(LocalCenter, LocalCenter, 0f),
+        new Vector3(ChunkUtility.ChunkSize, ChunkUtility.ChunkSize, 0f));
 
     private readonly List<Vector3> _vertices = new(VerticesPerChunk);
     private readonly List<Vector2> _cellUvs = new(VerticesPerChunk);
@@ -20,6 +23,18 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
     private readonly List<int> _triangles = new(VerticesPerChunk / 4 * 6);
     private readonly int[] _cornerBiomes = new int[CornersPerSide * CornersPerSide];
     private readonly FloorBiomeTextures _textures = new();
+
+    public FloorChunkMeshBuilder()
+    {
+        // 청크별 위치는 표시 객체의 Transform이 맡으므로 로컬 격자와 셀 UV는 빌더에서 한 번 만든다.
+        for (int y = 0; y < ChunkUtility.ChunkSize; y++)
+        {
+            for (int x = 0; x < ChunkUtility.ChunkSize; x++)
+            {
+                AppendCellGeometry(x, y);
+            }
+        }
+    }
 
     public Material Material => _textures.Material;
 
@@ -30,18 +45,17 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
     public Mesh Build(int2 minimumCell, uint seed, in FloorGenerationSettings settings,
         in DynamicBuffer<FloorBiomeElement> biomes)
     {
-        _vertices.Clear();
-        _cellUvs.Clear();
         _firstLayers.Clear();
         _layerCounts.Clear();
-        _triangles.Clear();
         SampleCornerBiomes(minimumCell, seed, settings, biomes);
+
+        // 레이어 채널은 고정 정점과 같은 셀 순서로 채운다.
 
         for (int y = 0; y < ChunkUtility.ChunkSize; y++)
         {
             for (int x = 0; x < ChunkUtility.ChunkSize; x++)
             {
-                AppendCell(x, y);
+                AppendCellLayers(x, y);
             }
         }
 
@@ -52,7 +66,8 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
             mesh.SetUVs(0, _cellUvs);
             mesh.SetUVs(1, _firstLayers);
             mesh.SetUVs(2, _layerCounts);
-            mesh.SetTriangles(_triangles, 0);
+            mesh.SetTriangles(_triangles, 0, calculateBounds: false);
+            mesh.bounds = LocalMeshBounds;
             return mesh;
         }
         catch
@@ -77,7 +92,26 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
         }
     }
 
-    private void AppendCell(int x, int y)
+    private void AppendCellGeometry(int x, int y)
+    {
+        int firstVertex = _vertices.Count;
+        _vertices.Add(new Vector3(x - 0.5f, y - 0.5f, 0f));
+        _vertices.Add(new Vector3(x + 0.5f, y - 0.5f, 0f));
+        _vertices.Add(new Vector3(x + 0.5f, y + 0.5f, 0f));
+        _vertices.Add(new Vector3(x - 0.5f, y + 0.5f, 0f));
+        _cellUvs.Add(Vector2.zero);
+        _cellUvs.Add(Vector2.right);
+        _cellUvs.Add(Vector2.one);
+        _cellUvs.Add(Vector2.up);
+        _triangles.Add(firstVertex);
+        _triangles.Add(firstVertex + 2);
+        _triangles.Add(firstVertex + 1);
+        _triangles.Add(firstVertex);
+        _triangles.Add(firstVertex + 3);
+        _triangles.Add(firstVertex + 2);
+    }
+
+    private void AppendCellLayers(int x, int y)
     {
         int bottomLeft = y * CornersPerSide + x;
         int topLeft = bottomLeft + CornersPerSide;
@@ -90,27 +124,12 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
         var layerCounts = new Vector4(lowerLeft.LayerCount, lowerRight.LayerCount, upperRight.LayerCount,
             upperLeft.LayerCount);
 
-        int firstVertex = _vertices.Count;
-        _vertices.Add(new Vector3(x - 0.5f, y - 0.5f, 0f));
-        _vertices.Add(new Vector3(x + 0.5f, y - 0.5f, 0f));
-        _vertices.Add(new Vector3(x + 0.5f, y + 0.5f, 0f));
-        _vertices.Add(new Vector3(x - 0.5f, y + 0.5f, 0f));
-        _cellUvs.Add(Vector2.zero);
-        _cellUvs.Add(Vector2.right);
-        _cellUvs.Add(Vector2.one);
-        _cellUvs.Add(Vector2.up);
         // 두 삼각형 모두 같은 네 꼭짓점 정보를 읽고, 셀 UV로 양선형 마스크를 계산한다.
         for (int vertex = 0; vertex < 4; vertex++)
         {
             _firstLayers.Add(firstLayers);
             _layerCounts.Add(layerCounts);
         }
-        _triangles.Add(firstVertex);
-        _triangles.Add(firstVertex + 2);
-        _triangles.Add(firstVertex + 1);
-        _triangles.Add(firstVertex);
-        _triangles.Add(firstVertex + 3);
-        _triangles.Add(firstVertex + 2);
     }
 
     public void Dispose() => _textures.Dispose();
