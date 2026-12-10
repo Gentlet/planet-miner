@@ -162,6 +162,78 @@ public class SpatialIndexRefactorTests : EcsWorldTestFixture
         StringAssert.Contains("Position mismatch: ResourceNode", System.IO.File.ReadAllText(reportFiles[1]));
     }
 
+    [Test]
+    public void ResourceIndex_ReusesWriterUntilMembershipOrPositionChanges()
+    {
+        var sync = _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
+        using var indexes = _entityManager.CreateEntityQuery(typeof(ResourceSpatialIndex), typeof(ResourceSpatialIndexFence));
+        Entity resource = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
+        int2 original = new int2(3, 7);
+        int2 moved = new int2(4, 7);
+        _entityManager.SetComponentData(resource, new GridPosition(original));
+        Simulation.UpdateAndComplete(sync);
+
+        var map = indexes.GetSingleton<ResourceSpatialIndex>().Map;
+        Assert.IsTrue(map.TryGetValue(original, out var found));
+        Assert.AreEqual(resource, found);
+        var indexWriter = indexes.GetSingleton<ResourceSpatialIndexFence>().State.GetReaderDependency();
+
+        _entityManager.SetComponentData(resource, new ResourceNode(ItemTypeEnum.Stone, 3));
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(indexWriter, indexes.GetSingleton<ResourceSpatialIndexFence>().State.GetReaderDependency());
+
+        _entityManager.SetComponentData(resource, new GridPosition(moved));
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsFalse(map.ContainsKey(original));
+        Assert.IsTrue(map.TryGetValue(moved, out found));
+        Assert.AreEqual(resource, found);
+
+        _entityManager.SetEnabled(resource, false);
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(0, map.Count());
+        _entityManager.SetEnabled(resource, true);
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsTrue(map.TryGetValue(moved, out found));
+        Assert.AreEqual(resource, found);
+
+        _entityManager.DestroyEntity(resource);
+        Entity replacement = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
+        _entityManager.SetComponentData(replacement, new GridPosition(moved));
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsTrue(map.TryGetValue(moved, out found));
+        Assert.AreEqual(replacement, found);
+
+        _entityManager.DestroyEntity(replacement);
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(0, map.Count());
+    }
+
+    [Test]
+    public void ResourceIndex_RefreshesPositionAfterFenceIsRestored()
+    {
+        var sync = _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
+        using var indexes = _entityManager.CreateEntityQuery(typeof(ResourceSpatialIndex), typeof(ResourceSpatialIndexFence));
+        var origin = new int2(3, 7);
+        var moved = new int2(9, 7);
+        Entity resource = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
+        _entityManager.SetComponentData(resource, new GridPosition(origin));
+        Simulation.UpdateAndComplete(sync);
+
+        Entity indexOwner = indexes.GetSingletonEntity();
+        var map = indexes.GetSingleton<ResourceSpatialIndex>().Map;
+        Assert.AreEqual(resource, map[origin]);
+
+        _entityManager.RemoveComponent<ResourceSpatialIndexFence>(indexOwner);
+        _entityManager.SetComponentData(resource, new GridPosition(moved));
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(resource, map[origin]);
+
+        _entityManager.AddComponent<ResourceSpatialIndexFence>(indexOwner);
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsFalse(map.ContainsKey(origin));
+        Assert.AreEqual(resource, map[moved]);
+    }
+
     private struct SlowMapWriter : IJob
     {
         public NativeParallelHashMap<Entity, PowerGridConnection> Map;

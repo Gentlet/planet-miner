@@ -5,7 +5,7 @@
 1. `InitialChunkLoadBootstrapSystem`은 시작 대기 해제 뒤 원점 주변 설정 범위를 요청한다. `CameraChunkLoadController`는 입력과 카메라 반영 뒤 시야 및 주변 1청크의 미생성 좌표를 기본 한도 안에서 기존 큐에 추가한다.
 2. `ChunkLoadCommandSystem`은 `GeneratedChunkTracker.Map`(완료)과 `Pending`(접수, 완료 인계 대기)으로 중복을 거른다. `GeneratedChunkReadyElement`를 생성 소비자에게 전달한다.
 3. `ResourceGenerationCommandSystem` / `ResourceGenerationUtility`가 시드/후보 청크/품목 또는 유체 ID에서 결정론적으로 패치를 계산한다. 대상 청크 안의 셀만 사용한다. 좌표 변환은 `ChunkUtility`의 floor division을 따른다.
-4. EndCommand가 실제 자원과 `GeneratedChunkCompletedElement`를 함께 공개한다. 빈 청크도 완료한다. Synchronization이 자원 인덱스를 재구축하며 다음 Command가 완료 알림을 받아 Tracker에 기록한다.
+4. EndCommand가 실제 자원과 `GeneratedChunkCompletedElement`를 함께 공개한다. 빈 청크도 완료한다. Synchronization은 자원 구성이나 위치가 바뀌면 인덱스를 재구축한다. 다음 Command가 완료 알림을 받아 Tracker에 기록한다.
 
 초기 청크의 한 변은 1~3청크다. 설정값 0은 기본값 3으로 해석하고 음수/상한 초과는 거부한다. `ChunkUtility`는 전체 셀 범위가 int로 표현되는 청크만 허용한다. 자원 패치 중심/좌표/거리 제곱은 long으로 계산한다.
 
