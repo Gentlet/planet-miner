@@ -98,6 +98,8 @@ public partial struct DroneTaskDecisionSystem : ISystem
         using var claimedRecoveryItems = new NativeHashSet<Entity>(16, Allocator.Temp);
         using var usedRoutes = new NativeHashSet<Entity>(16, Allocator.Temp);
 
+        using var transportChecks = new NativeHashMap<Entity, DroneSchedulingUtility.TransportTaskCheck>(
+            math.max(1, tasks.Length), Allocator.Temp);
         // 무효 작업/배정을 신규 수집 후보에서 제외하되 여기서 원본을 닫거나 연결을 끊지 않는다.
         // 예약 해제는 Reservation, 종료 상태와 삭제 보류는 Lifecycle Apply가 각 소유 경계에서 처리한다.
         for (int t = 0; t < tasks.Length; t++)
@@ -108,7 +110,19 @@ public partial struct DroneTaskDecisionSystem : ISystem
                 manager.HasComponent<BuildingDemolitionResult>(tasks[t]) &&
                 !DroneDemolitionUtility.IsCommittedPickup(manager, tasks[t], task))
                 continue;
-            if (task.State == DroneLogisticsTaskStateEnum.Open && !DroneSchedulingUtility.IsTaskValid(manager, task, sites))
+            if (task.State != DroneLogisticsTaskStateEnum.Open)
+            {
+                continue;
+            }
+
+            bool isTransport = DroneSchedulingUtility.IsTransportKind(task.Kind);
+            bool isValid = DroneSchedulingUtility.IsTaskValid(manager, task, sites);
+            // 같은 Decision 호출의 일반 운반 작업 판정만 배정 정리에 전달한다.
+            if (isTransport && task.Purpose == DroneTransportPurposeEnum.Explicit && task.DemolitionRoot == Entity.Null)
+            {
+                transportChecks.Add(tasks[t], new DroneSchedulingUtility.TransportTaskCheck(task, isValid));
+            }
+            if (!isValid)
             {
                 invalidationDecisions.Add(new DroneTaskInvalidationDecisionElement
                 {
@@ -116,7 +130,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
                     Target = tasks[t]
                 });
             }
-            else if (task.State == DroneLogisticsTaskStateEnum.Open && DroneSchedulingUtility.IsTransportKind(task.Kind) &&
+            else if (isTransport &&
                 DroneTransportReservationUtility.IsCompleted(manager.GetComponentData<DroneTransportRequirement>(tasks[t]),
                     manager.GetComponentData<DroneTransportProgress>(tasks[t])))
             {
@@ -128,6 +142,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
             }
         }
 
+        var transportChecksRead = transportChecks.AsReadOnly();
         bool hasRetargetingAssignments = false;
         using var invalidCrews = new NativeHashSet<Entity>(4, Allocator.Temp);
         using var demolitionCrewCounts = new NativeHashMap<Entity, (int Assigned, int Arrived)>(4, Allocator.Temp);
@@ -153,7 +168,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
                 });
                 continue;
             }
-            if (DroneSchedulingUtility.AssignmentNeedsCleanup(manager, assignments[a], assignment, sites, registry))
+            if (DroneSchedulingUtility.AssignmentNeedsCleanup(manager, assignments[a], assignment, sites, registry, transportChecksRead))
             {
                 if (demolition && !terminal) invalidCrews.Add(assignment.Task);
                 invalidationDecisions.Add(new DroneTaskInvalidationDecisionElement

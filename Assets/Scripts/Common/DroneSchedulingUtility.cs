@@ -419,7 +419,23 @@ public static class DroneSchedulingUtility
 
     /// <summary>판단만 수행한다. 예약·작업·수행자 연결의 변경은 각 반영 단계가 소유한다.</summary>
     public static bool AssignmentNeedsCleanup(EntityManager manager, Entity assignmentEntity, in DroneTaskAssignment assignment,
-        NativeArray<Entity> sites, Entity registry = default)
+        NativeArray<Entity> sites, Entity registry = default) =>
+        AssignmentNeedsCleanup(manager, assignmentEntity, assignment, sites, registry, default);
+
+    internal readonly struct TransportTaskCheck
+    {
+        public readonly DroneLogisticsTask Task;
+        public readonly bool IsValid;
+
+        public TransportTaskCheck(in DroneLogisticsTask task, bool isValid)
+        {
+            Task = task;
+            IsValid = isValid;
+        }
+    }
+
+    internal static bool AssignmentNeedsCleanup(EntityManager manager, Entity assignmentEntity, in DroneTaskAssignment assignment,
+        NativeArray<Entity> sites, Entity registry, NativeHashMap<Entity, TransportTaskCheck>.ReadOnly transportChecks)
     {
         if (assignment.NextAction == DroneActionKindEnum.CollectFromStorage || assignment.NextAction == DroneActionKindEnum.RecoverWorldItem)
         {
@@ -450,14 +466,7 @@ public static class DroneSchedulingUtility
             }
             else
             {
-                if (!manager.HasComponent<DroneLogisticsTask>(reservation.Task))
-                {
-                    return true;
-                }
-                task = manager.GetComponentData<DroneLogisticsTask>(reservation.Task);
-                bool loadedDemolition = task.DemolitionRoot != Entity.Null &&
-                    assignment.NextAction == DroneActionKindEnum.StoreCargo && ReadAssignmentCargoQuantity(manager, assignment) > 0;
-                if (!loadedDemolition && !IsTaskValid(manager, task, sites))
+                if (!TryReadTaskForCleanup(manager, assignment, sites, transportChecks, allowLoadedDemolition: true, out task))
                 {
                     return true;
                 }
@@ -487,21 +496,10 @@ public static class DroneSchedulingUtility
             return ReadAssignmentCargoQuantity(manager, assignment) <= 0 ||
                 !DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea) ||
                 DroneStationRelocationUtility.BlocksCargoDelivery(manager, assignment);
-        if (!taskValidated)
+        if (!taskValidated &&
+            !TryReadTaskForCleanup(manager, assignment, sites, transportChecks, allowLoadedDemolition: false, out task))
         {
-            if (assignment.Task == Entity.Null)
-            {
-                return true;
-            }
-            if (!manager.HasComponent<DroneLogisticsTask>(assignment.Task))
-            {
-                return true;
-            }
-            task = manager.GetComponentData<DroneLogisticsTask>(assignment.Task);
-            if (!IsTaskValid(manager, task, sites))
-            {
-                return true;
-            }
+            return true;
         }
         if (assignment.NextAction == DroneActionKindEnum.SupplyConstructionSite)
             return task.Kind != DroneLogisticsTaskKindEnum.ConstructionSupply ||
@@ -513,6 +511,27 @@ public static class DroneSchedulingUtility
         if (assignment.NextAction == DroneActionKindEnum.RecoverWorldItem)
             return !IsWorldItem(manager, assignment.Source, assignment.ItemType) || !IsStorage(manager, assignment.Destination);
         return false;
+    }
+
+    private static bool TryReadTaskForCleanup(EntityManager manager, in DroneTaskAssignment assignment,
+        NativeArray<Entity> sites, NativeHashMap<Entity, TransportTaskCheck>.ReadOnly transportChecks,
+        bool allowLoadedDemolition, out DroneLogisticsTask task)
+    {
+        if (transportChecks.IsCreated && transportChecks.TryGetValue(assignment.Task, out var check))
+        {
+            task = check.Task;
+            return check.IsValid;
+        }
+        if (assignment.Task == Entity.Null || !manager.HasComponent<DroneLogisticsTask>(assignment.Task))
+        {
+            task = default;
+            return false;
+        }
+
+        task = manager.GetComponentData<DroneLogisticsTask>(assignment.Task);
+        bool loadedDemolition = allowLoadedDemolition && task.DemolitionRoot != Entity.Null &&
+            assignment.NextAction == DroneActionKindEnum.StoreCargo && ReadAssignmentCargoQuantity(manager, assignment) > 0;
+        return loadedDemolition || IsTaskValid(manager, task, sites);
     }
 
     /// <summary>includeDocked는 정박 해제의 경로·재개 후보 평가에 사용한다. 일반 작업 Reservation과 배정 공개는 정박 해제 후의 기본 자격을 요구한다.</summary>
