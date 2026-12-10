@@ -341,4 +341,29 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         }
         positions.Dispose();
     }
+
+    [Test]
+    public void Test11_ResourceGeneration_ReusesDebugNameOnlyWithinResourceType()
+    {
+        uint seed = 98765u;
+        var (configEntity, prefabDbEntity) = SetupDefaultConfig(seed);
+        var configs = _entityManager.GetBuffer<ResourceGenerationConfigElement>(configEntity);
+        var prefabs = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity);
+
+        var ecb = new EntityCommandBuffer(Allocator.Temp);
+        ResourceGenerationUtility.GenerateChunkMinerals(ref ecb, new int2(0, 0), seed, configs, prefabs);
+        ecb.Playback(_entityManager);
+        ecb.Dispose();
+
+        using var query = _entityManager.CreateEntityQuery(typeof(GridPosition), typeof(ResourceNode));
+        using var entities = query.ToEntityArray(Allocator.Temp);
+        var types = new HashSet<ItemTypeEnum>();
+        foreach (Entity entity in entities)
+        {
+            ItemTypeEnum type = _entityManager.GetComponentData<ResourceNode>(entity).ResourceType;
+            types.Add(type);
+            Assert.AreEqual($"Resource / {type.ToFixedString()}", _entityManager.GetName(entity));
+        }
+        Assert.Greater(types.Count, 1, "여러 광석 설정의 이름이 서로 섞이지 않는지 확인하려면 두 종류 이상이 생성되어야 합니다.");
+    }
 }
