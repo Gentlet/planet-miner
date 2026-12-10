@@ -30,7 +30,7 @@ public partial struct StorageItemOutputDecisionSystem : ISystem
 
         _buildingQuery = SystemAPI.QueryBuilder()
             .WithAllRW<BuildingItemOutputDecision>()
-            .WithAll<StorageSlotElement, BuildingFootprint, GridPosition, Direction>()
+            .WithAll<StorageSlotElement, BuildingFootprint, GridPosition>()
             .WithNone<ProductSlotElement, ResearchCycleState>()
             .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState)
             .Build();
@@ -114,8 +114,7 @@ public partial struct StorageItemOutputDecisionJob : IJobEntity
         EnabledRefRW<BuildingItemOutputDecision> outputDecisionEnabled,
         in DynamicBuffer<StorageSlotElement> storedItems,
         in BuildingFootprint footprint,
-        in GridPosition gridPos,
-        in Direction dir)
+        in GridPosition gridPos)
     {
         outputDecision = default;
         outputDecisionEnabled.ValueRW = false;
@@ -131,7 +130,8 @@ public partial struct StorageItemOutputDecisionJob : IJobEntity
             return;
         }
 
-        if (BeltEntryUtility.TryFindBuildingOutputBelt(gridPos.Value, footprint.GetEffectiveSize(dir.dir),
+        var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, building);
+        if (BeltEntryUtility.TryFindBuildingOutputBelt(gridPos.Value, footprint.GetEffectiveSize(direction),
                 BeltMap, ItemMap, Directions, PendingDemolitionLookup, DestroyItemRequestLookup, BeltMovementStateLookup,
                 out int2 foundBeltPos))
         {

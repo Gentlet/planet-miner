@@ -232,15 +232,14 @@ public class DroneChargingTests : EcsWorldTestFixture
         Entity worker = Park(station, 5f);
         int2 anchor = _entityManager.GetComponentData<GridPosition>(station).Value;
         var size = _entityManager.GetComponentData<BuildingFootprint>(station);
-        var direction = _entityManager.GetComponentData<Direction>(station);
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(station));
         Entity source = Storage(anchor + new int2(pickupX, pickupY), 1);
         _entityManager.SetComponentData(source, size);
-        _entityManager.SetComponentData(source, direction);
-        Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(GridPosition), typeof(BuildingFootprint), typeof(Direction));
+        _entityManager.RemoveComponent<Direction>(source);
+        Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(GridPosition), typeof(BuildingFootprint));
         _entityManager.SetComponentData(site, new ConstructionSite(targetBuildingId: TestBuildingIds.Storage));
         _entityManager.SetComponentData(site, new GridPosition(anchor + new int2(siteX, siteY)));
         _entityManager.SetComponentData(site, size);
-        _entityManager.SetComponentData(site, direction);
         _entityManager.AddComponentData(site, new PlacementStamp(2, 0));
         _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site).Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 1));
         float2 pickup = new float2(pickupX, pickupY);

@@ -91,7 +91,8 @@ public partial struct BuildingLifecycleApplySystem : ISystem
                 foreach (var material in costs) refund.Add(material);
                 ecb.AddComponent(root, manager.GetComponentData<GridPosition>(target));
                 ecb.AddComponent(root, manager.GetComponentData<BuildingFootprint>(target));
-                ecb.AddComponent(root, manager.GetComponentData<Direction>(target));
+                if (manager.HasComponent<Direction>(target))
+                    ecb.AddComponent(root, manager.GetComponentData<Direction>(target));
                 if (manager.HasComponent<UndergroundEndpoint>(target))
                     ecb.DestroyEntity(manager.GetComponentData<UndergroundEndpoint>(target).Partner);
                 ecb.DestroyEntity(target);

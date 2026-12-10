@@ -22,8 +22,9 @@ public readonly struct WorldTaskVisualRecord
     public readonly int2 Footprint;
     public readonly DirectionEnum Direction;
     public readonly int BuildingId;
+    public readonly bool RotateVisualHalfTurn;
     public WorldTaskVisualRecord(Entity target, WorldTaskVisualKindEnum kind, int2 position, int2 footprint,
-        DirectionEnum direction, int buildingId = 0)
+        DirectionEnum direction, int buildingId = 0, bool rotateVisualHalfTurn = false)
     {
         Target = target;
         Kind = kind;
@@ -31,6 +32,7 @@ public readonly struct WorldTaskVisualRecord
         Footprint = footprint;
         Direction = direction;
         BuildingId = buildingId;
+        RotateVisualHalfTurn = rotateVisualHalfTurn;
     }
 }
 
@@ -45,6 +47,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         public readonly List<Mesh> Meshes = new List<Mesh>();
         public readonly List<Matrix4x4> Transforms = new List<Matrix4x4>();
         public bool HasAuthoredPostTransform;
+        public float4x4 AuthoredPostTransform;
         public float TextureHeightToWidth;
         public float OverlapPerSide;
     }
@@ -88,7 +91,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
     public static void ReadRecords(EntityManager manager, List<WorldTaskVisualRecord> records)
     {
         records.Clear();
-        using (var query = manager.CreateEntityQuery(typeof(ConstructionSite), typeof(GridPosition), typeof(BuildingFootprint), typeof(Direction)))
+        using (var query = manager.CreateEntityQuery(typeof(ConstructionSite), typeof(GridPosition), typeof(BuildingFootprint)))
         using (var sites = query.ToEntityArray(Allocator.Temp))
         {
             foreach (Entity entity in sites)
@@ -98,9 +101,21 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
                 {
                     continue;
                 }
-                records.Add(new WorldTaskVisualRecord(entity, WorldTaskVisualKindEnum.Construction,
-                    manager.GetComponentData<GridPosition>(entity).Value, manager.GetComponentData<BuildingFootprint>(entity).Size,
-                    manager.GetComponentData<Direction>(entity).dir, site.TargetBuildingId));
+                int2 origin = manager.GetComponentData<GridPosition>(entity).Value;
+                var direction = BuildingFootprintUtility.GetFootprintDirection(manager, entity);
+                bool rotateVisualHalfTurn = false;
+                if (manager.HasComponent<UndergroundEndpoint>(entity))
+                {
+                    var endpoint = manager.GetComponentData<UndergroundEndpoint>(entity);
+                    if (endpoint.Transport.Kind == UndergroundTransportKind.Pipe &&
+                        UndergroundBuildingUtility.TryGetSegment(manager, endpoint, origin, out var segment))
+                    {
+                        direction = segment.Direction;
+                        rotateVisualHalfTurn = !endpoint.IsEntrance;
+                    }
+                }
+                records.Add(new WorldTaskVisualRecord(entity, WorldTaskVisualKindEnum.Construction, origin,
+                    manager.GetComponentData<BuildingFootprint>(entity).Size, direction, site.TargetBuildingId, rotateVisualHalfTurn));
             }
         }
         var marked = new HashSet<(Entity, WorldTaskVisualKindEnum)>();
@@ -138,12 +153,11 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
 
         void MarkDemolition(Entity target)
         {
-            if (!manager.HasComponent<GridPosition>(target) || !manager.HasComponent<BuildingFootprint>(target) ||
-                !manager.HasComponent<Direction>(target)) return;
+            if (!manager.HasComponent<GridPosition>(target) || !manager.HasComponent<BuildingFootprint>(target)) return;
             if (!marked.Add((target, WorldTaskVisualKindEnum.Demolition))) return;
             records.Add(new WorldTaskVisualRecord(target, WorldTaskVisualKindEnum.Demolition,
                 manager.GetComponentData<GridPosition>(target).Value, manager.GetComponentData<BuildingFootprint>(target).Size,
-                manager.GetComponentData<Direction>(target).dir));
+                BuildingFootprintUtility.GetFootprintDirection(manager, target)));
         }
     }
 
@@ -274,11 +288,13 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         }
         Matrix4x4 root = Matrix4x4.TRS(new Vector3(record.Position.x, record.Position.y, -0.3f),
             record.Direction.ToWorldRotation(), Vector3.one);
-        if (!template.HasAuthoredPostTransform)
+        float4x4 postTransform = template.HasAuthoredPostTransform ? template.AuthoredPostTransform :
+            BuildingFootprintUtility.GetVisualPostTransform(record.Footprint, record.Direction, template.TextureHeightToWidth, template.OverlapPerSide);
+        if (record.RotateVisualHalfTurn)
         {
-            root *= (Matrix4x4)BuildingFootprintUtility.GetVisualPostTransform(
-                record.Footprint, record.Direction, template.TextureHeightToWidth, template.OverlapPerSide);
+            postTransform = BuildingFootprintUtility.RotateVisualHalfTurn(postTransform);
         }
+        root *= (Matrix4x4)postTransform;
         for (int i = 0; i < visual.Parts.Count; i++)
         {
             Matrix4x4 matrix = root * template.Transforms[i];
@@ -323,6 +339,10 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
             TextureHeightToWidth = textureHeightToWidth,
             OverlapPerSide = BuildingFootprintUtility.GetVisualOverlapPerSide(config)
         };
+        if (template.HasAuthoredPostTransform)
+        {
+            template.AuthoredPostTransform = manager.GetComponentData<PostTransformMatrix>(prefab).Value;
+        }
         var entities = new List<Entity> { prefab };
         if (manager.HasBuffer<LinkedEntityGroup>(prefab))
         {
@@ -369,10 +389,6 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
                 }
                 relative = matrix * relative;
                 current = manager.GetComponentData<Parent>(current).Value;
-            }
-            if (template.HasAuthoredPostTransform)
-            {
-                relative = (Matrix4x4)manager.GetComponentData<PostTransformMatrix>(prefab).Value * relative;
             }
             template.Meshes.Add(mesh);
             template.Transforms.Add(relative);

@@ -506,19 +506,18 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
     [TestCase(TestBuildingIds.CoalGenerator, 3, 3, DirectionEnum.Up)]
     [TestCase(TestBuildingIds.ResearchBuilding, 2, 3, DirectionEnum.Right)]
     [TestCase(TestBuildingIds.DroneStation, 3, 2, DirectionEnum.Left)]
-    public void ParticipantSpawnAndCompletion_SelectEntireRotatedFootprintAtBoundary_NextTick(
+    public void ParticipantSpawnAndCompletion_SelectEntireFixedFootprintAtBoundary_NextTick(
         int type, int width, int height, DirectionEnum direction)
     {
         int2 size = new int2(width, height);
         SetFootprint(type, size);
-        int2 effectiveSize = BuildingFootprintUtility.GetEffectiveSize(size, direction);
-        int2 position = new int2(-5 - effectiveSize.x + 1, -3);
+        int2 position = new int2(-5 - width + 1, -3);
         int2 completedPosition = new int2(position.x, 3);
         int2 outsidePosition = new int2(position.x - 1, 0);
         SubmitPole(int2.zero, 1);
         SubmitParticipant(type, position, direction);
         SubmitParticipant(type, outsidePosition, direction);
-        Entity site = CreateCompletionSite(type, completedPosition, size, direction);
+        Entity site = CreateCompletionSite(type, completedPosition, size);
 
         _simulation.Update();
         Entity pole = PoleAt(int2.zero);
@@ -526,6 +525,8 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Entity completed = ParticipantAt(completedPosition);
         Entity outside = ParticipantAt(outsidePosition);
         Assert.IsFalse(_entityManager.Exists(site));
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(participant));
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(completed));
         AssertDisconnected(participant);
         AssertDisconnected(completed);
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerGridConnectionDecision>(participant));
@@ -538,7 +539,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.AreEqual(Connection(pole).Grid, PublishedIndex().Map[participant].Grid);
         AssertDisconnected(outside);
         Assert.IsFalse(PublishedIndex().Map.ContainsKey(outside));
-        if (effectiveSize.x > 1)
+        if (width > 1)
         {
             Assert.IsFalse(PowerRangeUtility.Contains(int2.zero, 5, position),
                 "기준 좌표가 범위 밖이어도 마지막 점유 셀이 경계에 닿으면 연결되어야 한다.");
@@ -1707,15 +1708,14 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
             new SpawnBuildingRequest(type, position, direction));
     }
 
-    private Entity CreateCompletionSite(int type, int2 position, int2 size, DirectionEnum direction)
+    private Entity CreateCompletionSite(int type, int2 position, int2 size)
     {
         Entity site = _entityManager.CreateEntity(typeof(ConstructionSite),
-            typeof(GridPosition), typeof(Direction), typeof(BuildingFootprint), typeof(PlacementStamp),
+            typeof(GridPosition), typeof(BuildingFootprint), typeof(PlacementStamp),
             typeof(ConstructionMaterialRequirementElement), typeof(StorageSlotElement));
         _entityManager.SetComponentData(site, new ConstructionSite(targetBuildingId: type));
 
         _entityManager.SetComponentData(site, new GridPosition(position));
-        _entityManager.SetComponentData(site, new Direction(direction));
         _entityManager.SetComponentData(site, new BuildingFootprint(size));
         _entityManager.SetComponentData(site, new PlacementStamp(11, 0));
         return site;

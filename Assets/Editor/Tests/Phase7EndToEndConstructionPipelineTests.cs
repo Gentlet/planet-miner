@@ -546,6 +546,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         RunSimulationTicks(1);
         Entity site = sites.GetSingletonEntity();
         Assert.AreEqual(alternateStorageId, _entityManager.GetComponentData<ConstructionSite>(site).TargetBuildingId);
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(site));
         PlacementStamp stamp = _entityManager.GetComponentData<PlacementStamp>(site);
         var requirements = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
         Assert.AreEqual(1, requirements.Length);
@@ -566,7 +567,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
             "선택한 창고 프리팹의 고유 표시 변환을 보존한다.");
         Assert.AreEqual(new int2(2, 3), _entityManager.GetComponentData<BuildingFootprint>(building).Size);
         Assert.AreEqual(stamp, _entityManager.GetComponentData<PlacementStamp>(building));
-        Assert.AreEqual(DirectionEnum.Up, _entityManager.GetComponentData<Direction>(building).dir);
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(building));
         for (int y = 0; y < 3; y++)
             for (int x = 0; x < 2; x++)
                 Assert.AreEqual(alternateStorageId, map[position + new int2(x, y)].BuildingId);
@@ -578,6 +579,10 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         Entity direct = map[directPosition].Entity;
         Assert.AreEqual(alternateStorageId, _entityManager.GetComponentData<BuildingIdentity>(direct).BuildingId);
         Assert.AreEqual(new int2(2, 3), _entityManager.GetComponentData<BuildingFootprint>(direct).Size);
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(direct));
+        Assert.AreEqual(quaternion.identity, _entityManager.GetComponentData<LocalTransform>(direct).Rotation);
+        Assert.AreEqual(direct, map[directPosition + new int2(1, 2)].Entity);
+        Assert.IsFalse(map.ContainsKey(directPosition + new int2(2, 0)));
         Assert.AreEqual(7, _entityManager.GetComponentData<Storage>(direct).SlotCount);
         Assert.AreEqual(float4x4.Scale(1.25f), _entityManager.GetComponentData<PostTransformMatrix>(direct).Value);
         _world.GetExistingSystemManaged<ConfirmedBuildingDemolitionTestSystem>().PrepareRefundCrew = true;

@@ -379,8 +379,8 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         }
         int2 origin = manager.GetComponentData<GridPosition>(selected).Value;
         var footprint = manager.GetComponentData<BuildingFootprint>(selected);
-        var direction = manager.GetComponentData<Direction>(selected);
-        GetFootprintBounds(origin, footprint.GetEffectiveSize(direction.dir), out var min, out var max);
+        var direction = BuildingFootprintUtility.GetFootprintDirection(manager, selected);
+        GetFootprintBounds(origin, footprint.GetEffectiveSize(direction), out var min, out var max);
         _mesh.Line((min + max) * 0.5f, Cell(pole.Position), Connected);
         SetStatus("전력망 연결");
     }
@@ -431,7 +431,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         using var generators = manager.CreateEntityQuery(new EntityQueryDesc
         {
             All = new[] { ComponentType.ReadOnly<PowerGenerator>(), ComponentType.ReadOnly<PowerGridConnection>(),
-                ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>(), ComponentType.ReadOnly<Direction>() },
+                ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>() },
             None = new[] { ComponentType.ReadOnly<PowerPole>(), ComponentType.ReadOnly<PendingBuildingDemolition>() },
             Options = EntityQueryOptions.IgnoreComponentEnabledState
         });
@@ -446,8 +446,8 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
 
             var origin = manager.GetComponentData<GridPosition>(generator).Value;
             var footprint = manager.GetComponentData<BuildingFootprint>(generator);
-            var direction = manager.GetComponentData<Direction>(generator);
-            GetFootprintBounds(origin, footprint.GetEffectiveSize(direction.dir), out var min, out var max);
+            var direction = BuildingFootprintUtility.GetFootprintDirection(manager, generator);
+            GetFootprintBounds(origin, footprint.GetEffectiveSize(direction), out var min, out var max);
             _mesh.Line((min + max) * 0.5f, Cell(selected.Position), GenerationLink, thickness: 0.085f);
         }
     }

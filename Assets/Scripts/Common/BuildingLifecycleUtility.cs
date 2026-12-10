@@ -12,14 +12,17 @@ using Unity.Transforms;
 /// </summary>
 public static class BuildingLifecycleUtility
 {
-    internal static Entity CreateConstructionSite(ref EntityCommandBuffer ecb, int2 origin, int2 baseSize,
-        DirectionEnum direction, in ConstructionSite state, in PlacementStamp stamp, in PlannedBuildingSettings settings, in FixedString128Bytes displayName)
+    internal static Entity CreateConstructionSite(ref EntityCommandBuffer ecb, int2 origin, in BuildingConfigElement config,
+        DirectionEnum direction, in ConstructionSite state, in PlacementStamp stamp, in PlannedBuildingSettings settings)
     {
         Entity site = ecb.CreateEntity();
-        RuntimeEntityDebugNames.SetConstructionSite(ecb, site, displayName);
-        ecb.AddComponent(site, new BuildingFootprint(baseSize));
+        RuntimeEntityDebugNames.SetConstructionSite(ecb, site, config.DisplayName);
+        ecb.AddComponent(site, new BuildingFootprint(config.Footprint));
         ecb.AddComponent(site, new GridPosition(origin));
-        ecb.AddComponent(site, new Direction(direction));
+        if (config.UsesDirection)
+        {
+            ecb.AddComponent(site, new Direction(direction));
+        }
         ecb.AddComponent(site, state);
         ecb.AddComponent(site, stamp);
         ecb.AddComponent(site, LocalTransform.FromPosition(origin.x, origin.y, 0f));
@@ -115,6 +118,11 @@ public static class BuildingLifecycleUtility
             UnityEngine.Debug.LogError("[BuildingLifecycleUtility] Requested footprint differs from BuildingConfig. Spawn rejected.");
             return Entity.Null;
         }
+        if (config.UsesDirection && (uint)direction >= (uint)DirectionEnum.Count)
+        {
+            UnityEngine.Debug.LogError("[BuildingLifecycleUtility] Directional building has no valid direction. Spawn rejected.");
+            return Entity.Null;
+        }
 
         if (prefabDbEntity == Entity.Null)
         {
@@ -158,24 +166,31 @@ public static class BuildingLifecycleUtility
         ecb.AddComponent(newBuilding, new BuildingIdentity(config.BuildingId));
         ecb.AddComponent(newBuilding, new BuildingFootprint(config.Footprint));
         ecb.AddComponent(newBuilding, new GridPosition(position));
-        ecb.AddComponent(newBuilding, new Direction(direction));
+        DirectionEnum simulationDirection = config.UsesDirection ? direction : DirectionEnum.Up;
+        if (config.UsesDirection)
+        {
+            ecb.AddComponent(newBuilding, new Direction(simulationDirection));
+        }
         ecb.AddComponent(newBuilding, stamp);
+
+        // 지하파이프의 시뮬레이션 방향은 끝점 쌍이 결정한다. 생성 인자는 메시를 배치할 때 사용한다.
+        DirectionEnum visualDirection = config.Underground.Kind == UndergroundTransportKind.Pipe ? direction : simulationDirection;
         RecordVisualTransform(ref ecb, newBuilding, LocalTransform.FromPosition(spawnPosition), config.Footprint,
-            direction, textureHeightToWidth, fitFootprint: !hasAuthoredPostTransform,
+            visualDirection, textureHeightToWidth, fitFootprint: !hasAuthoredPostTransform,
             overlapPerSide: BuildingFootprintUtility.GetVisualOverlapPerSide(config),
             rotateVisualHalfTurn: rotateVisualHalfTurn, authoredPostTransform: authoredPostTransform);
 
-        AttachConfiguredFeatures(ref ecb, newBuilding, config, direction);
+        AttachConfiguredFeatures(ref ecb, newBuilding, config, simulationDirection);
 
         return newBuilding;
     }
 
     // 생성과 승인된 벨트 방향 변경은 격자 원점을 그대로 두고 같은 표시 변환을 기록한다.
     internal static void RecordVisualTransform(ref EntityCommandBuffer ecb, Entity building, LocalTransform transform,
-        int2 footprint, DirectionEnum direction, float textureHeightToWidth, bool fitFootprint, float overlapPerSide = 0f,
+        int2 footprint, DirectionEnum visualDirection, float textureHeightToWidth, bool fitFootprint, float overlapPerSide = 0f,
         bool rotateVisualHalfTurn = false, float4x4 authoredPostTransform = default)
     {
-        transform.Rotation = direction.ToWorldRotation();
+        transform.Rotation = visualDirection.ToWorldRotation();
         ecb.SetComponent(building, transform);
         bool nonSquareTexture = textureHeightToWidth > 0f && textureHeightToWidth != 1f;
         bool needsFit = fitFootprint && (overlapPerSide > 0f || math.any(footprint > 1) || nonSquareTexture);
@@ -187,7 +202,7 @@ public static class BuildingLifecycleUtility
         float4x4 postTransform = fitFootprint ? float4x4.identity : authoredPostTransform;
         if (needsFit)
         {
-            postTransform = BuildingFootprintUtility.GetVisualPostTransform(footprint, direction, textureHeightToWidth, overlapPerSide);
+            postTransform = BuildingFootprintUtility.GetVisualPostTransform(footprint, visualDirection, textureHeightToWidth, overlapPerSide);
         }
         if (rotateVisualHalfTurn)
         {

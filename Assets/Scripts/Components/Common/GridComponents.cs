@@ -44,9 +44,10 @@ public struct GridPosition : IComponentData
 
 /// <summary>
 /// 역할·목적: 건물 회전과 벨트·아이템 진행 방향의 원본을 제공한다.
-/// 부착 엔티티: 방향이 필요한 완공 건물·공사 현장 및 벨트 인계가 설정한 아이템 엔티티다.
+/// 부착 엔티티: 벨트·지하벨트·펌프의 완공 건물과 공사 현장 및 벨트 인계가 설정한 아이템 엔티티다.
 /// 생성: BuildingPlacementCommandSystem(Command)과 BuildingLifecycleUtility가 건물/현장 생성에 붙인다. 아이템 생성 Utility는 Direction을 추가하지 않으며 인계는 이미 존재하는 경우에만 갱신한다.
-/// 이용: 공간/footprint·벨트·입출고·라우팅 판단이 읽는다. BeltMovementExecutionSystem(Execution)과 RoutingApplySystem/BuildingItemStorageApplySystem(StateApply)이 벨트 이동 방향을 갱신한다.
+/// 이용: 벨트 경로와 펌프 입출구를 정한다. 공통 점유 계산은 방향이 없는 엔티티의 설정 크기를 그대로 사용한다.
+/// BeltMovementExecutionSystem(Execution)과 RoutingApplySystem/BuildingItemStorageApplySystem(StateApply)이 벨트 아이템의 이동 방향을 갱신한다.
 /// 제거: 엔티티 삭제 시 함께 제거한다. 방향 변경이 Synchronization 이전 공간 인덱스의 즉시 변경을 뜻하지 않는다.
 /// </summary>
 public struct Direction : IComponentData

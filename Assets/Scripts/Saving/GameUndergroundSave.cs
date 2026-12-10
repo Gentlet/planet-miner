@@ -59,15 +59,41 @@ internal static class GameUndergroundSave
         return pairs;
     }
 
-    internal static void Restore(EntityManager manager, List<SavedUndergroundPair> pairs, Dictionary<string, Entity> ids,
+    internal static DirectionEnum CapturePipeDirection(EntityManager manager, Entity entity, int2 origin)
+    {
+        if (!manager.HasComponent<UndergroundEndpoint>(entity))
+        {
+            throw new InvalidDataException("저장할 지하파이프에 연결 관계가 없습니다.");
+        }
+        var endpoint = manager.GetComponentData<UndergroundEndpoint>(entity);
+        if (!UndergroundBuildingUtility.TryGetSegment(manager, endpoint, origin, out var segment))
+        {
+            throw new InvalidDataException("저장할 지하파이프 경로가 유효하지 않습니다.");
+        }
+        return segment.Direction;
+    }
+
+    internal static void Restore(EntityManager manager, GameWorldSnapshot snapshot, Dictionary<string, Entity> ids,
         IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
     {
         using var query = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
         var configs = manager.GetBuffer<BuildingConfigElement>(query.GetSingletonEntity(), true);
+        var savedDirections = new Dictionary<string, DirectionEnum>();
+        if (snapshot.Underground.Count != 0)
+        {
+            foreach (var building in snapshot.Buildings)
+            {
+                savedDirections.Add(building.Id, building.Direction);
+            }
+            foreach (var site in snapshot.ConstructionSites)
+            {
+                savedDirections.Add(site.Id, site.Direction);
+            }
+        }
         using var commands = new EntityCommandBuffer(Allocator.Temp);
         var endpoints = new HashSet<Entity>();
         var segments = new List<UndergroundSegment>();
-        foreach (var pair in pairs)
+        foreach (var pair in snapshot.Underground)
         {
             if (pair?.Entrance == null || pair.Exit == null || !ids.TryGetValue(pair.Entrance, out Entity entrance) ||
                 !ids.TryGetValue(pair.Exit, out Entity exit) || !endpoints.Add(entrance) || !endpoints.Add(exit))
@@ -80,7 +106,7 @@ internal static class GameUndergroundSave
                 throw new InvalidDataException("지하 설비의 종류 또는 공사 단계가 일치하지 않습니다.");
             var segment = new UndergroundSegment(manager.GetComponentData<GridPosition>(entrance).Value, manager.GetComponentData<GridPosition>(exit).Value);
             if (!segment.IsStraight || segment.Distance - 1 > int.MaxValue || segments.Exists(segment.Overlaps) ||
-                manager.GetComponentData<Direction>(entrance).dir != segment.Direction || manager.GetComponentData<Direction>(exit).dir != segment.Direction)
+                savedDirections[pair.Entrance] != segment.Direction || savedDirections[pair.Exit] != segment.Direction)
                 throw new InvalidDataException("지하 설비의 방향 또는 경로가 유효하지 않습니다.");
             segments.Add(segment);
             if (site)

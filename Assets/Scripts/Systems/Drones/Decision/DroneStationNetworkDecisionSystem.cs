@@ -21,7 +21,7 @@ public partial struct DroneStationNetworkDecisionSystem : ISystem
     {
         _allStations = SystemAPI.QueryBuilder().WithAll<DroneStation, DroneStationNetworkDecision>()
             .WithOptions(EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IgnoreComponentEnabledState).Build();
-        _activeStations = SystemAPI.QueryBuilder().WithAll<DroneStation, BuildingIdentity, GridPosition, Direction, BuildingFootprint>()
+        _activeStations = SystemAPI.QueryBuilder().WithAll<DroneStation, BuildingIdentity, GridPosition, BuildingFootprint>()
             .WithAll<DroneStationNetworkDecision>().WithNone<PendingBuildingDemolition>()
             .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState).Build();
         state.RequireForUpdate<BuildingConfig>();
@@ -41,7 +41,7 @@ public partial struct DroneStationNetworkDecisionSystem : ISystem
             ConfigLookup = SystemAPI.GetBufferLookup<BuildingConfigElement>(true),
             TypeLookup = SystemAPI.GetComponentLookup<BuildingIdentity>(true),
             PositionLookup = SystemAPI.GetComponentLookup<GridPosition>(true),
-            DirectionLookup = SystemAPI.GetComponentLookup<Direction>(true),
+            Directions = SystemAPI.GetComponentLookup<Direction>(true),
             FootprintLookup = SystemAPI.GetComponentLookup<BuildingFootprint>(true),
             StampLookup = SystemAPI.GetComponentLookup<PlacementStamp>(true),
             DecisionLookup = SystemAPI.GetComponentLookup<DroneStationNetworkDecision>(),
@@ -73,7 +73,7 @@ internal struct DecideDroneStationNetworkJob : IJob
     [ReadOnly] public BufferLookup<BuildingConfigElement> ConfigLookup;
     [ReadOnly] public ComponentLookup<BuildingIdentity> TypeLookup;
     [ReadOnly] public ComponentLookup<GridPosition> PositionLookup;
-    [ReadOnly] public ComponentLookup<Direction> DirectionLookup;
+    [ReadOnly] public ComponentLookup<Direction> Directions;
     [ReadOnly] public ComponentLookup<BuildingFootprint> FootprintLookup;
     [ReadOnly] public ComponentLookup<PlacementStamp> StampLookup;
     public ComponentLookup<DroneStationNetworkDecision> DecisionLookup;
@@ -98,8 +98,9 @@ internal struct DecideDroneStationNetworkJob : IJob
             }
             Parents[i] = i;
             int2 position = PositionLookup[station].Value;
+            var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, station);
             Bounds[i] = DroneStationRangeUtility.GetActivityBounds(position,
-                FootprintLookup[station].Size, DirectionLookup[station].dir, config.DroneStation.RangeInChunks);
+                FootprintLookup[station].Size, direction, config.DroneStation.RangeInChunks);
         }
         for (int i = 0; i < Stations.Length; i++)
         {

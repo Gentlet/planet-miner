@@ -98,7 +98,8 @@ public sealed class WorldConstructionController : MonoBehaviour
             var b = _catalog[i].Config;
             same = a.BuildingId == b.BuildingId && a.DisplayName == b.DisplayName &&
                 a.Footprint.Equals(b.Footprint) &&
-                a.BeltTransport.IsPresent == b.BeltTransport.IsPresent && a.Fluid.Role == b.Fluid.Role;
+                a.UsesDirection == b.UsesDirection && a.Fluid.Role == b.Fluid.Role &&
+                a.Underground.Kind == b.Underground.Kind && a.Underground.MaximumGap == b.Underground.MaximumGap;
         }
         if (!same)
         {
@@ -131,8 +132,8 @@ public sealed class WorldConstructionController : MonoBehaviour
                 return;
             }
             _selected = new PlacementRequestCandidateElement(buildingId, config.Footprint, int2.zero);
-            _selectedCanRotate = config.BeltTransport.IsPresent || config.Fluid.CanRotate;
             _underground = config.Underground;
+            _selectedCanRotate = config.UsesDirection && _underground.Kind == UndergroundTransportKind.None;
             _choosingSecondEnd = false;
             _selectedIsPipe = config.Fluid.Role == FluidBuildingRole.Pipe && _underground.Kind == UndergroundTransportKind.None;
             _initialPipeFluidId = 0;

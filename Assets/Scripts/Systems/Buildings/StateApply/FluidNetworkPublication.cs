@@ -183,18 +183,21 @@ internal static class FluidNetworkPublication
     private static List<PlacedFluidBuilding> ReadBuildings(EntityManager manager)
     {
         using var query = new EntityQueryBuilder(Allocator.Temp)
-            .WithAll<FluidBuilding, GridPosition, BuildingFootprint, Direction, PlacementStamp>()
+            .WithAll<FluidBuilding, GridPosition, BuildingFootprint, PlacementStamp>()
             .AddAdditionalQuery()
-            .WithAll<FluidBuilding, GridPosition, BuildingFootprint, Direction, PlacementStamp, UndergroundEndpoint, Disabled>()
+            .WithAll<FluidBuilding, GridPosition, BuildingFootprint, PlacementStamp, UndergroundEndpoint, Disabled>()
             .WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build(manager);
         using var buildings = query.ToEntityArray(Allocator.Temp);
         var buildingsSnapshot = new List<PlacedFluidBuilding>();
         foreach (Entity entity in buildings)
         {
             var config = manager.GetComponentData<FluidBuilding>(entity).Config;
+            var direction = config.Role == FluidBuildingRole.Pump
+                ? manager.GetComponentData<Direction>(entity).dir
+                : BuildingFootprintUtility.GetFootprintDirection(manager, entity);
             buildingsSnapshot.Add(new PlacedFluidBuilding(entity, manager.GetComponentData<GridPosition>(entity).Value,
                 manager.GetComponentData<BuildingFootprint>(entity).Size,
-                manager.GetComponentData<Direction>(entity).dir, config, manager.GetComponentData<PlacementStamp>(entity)));
+                direction, config, manager.GetComponentData<PlacementStamp>(entity)));
         }
         buildingsSnapshot.Sort((left, right) => PlacementStamp.Compare(!left.Stamp.IsDefault, left.Stamp, left.Origin,
             !right.Stamp.IsDefault, right.Stamp, right.Origin));

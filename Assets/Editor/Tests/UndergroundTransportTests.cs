@@ -100,6 +100,8 @@ public sealed class UndergroundTransportTests
         SpawnBuilding(manager, 11000012, b + new int2(1,0), DirectionEnum.Up);
         SpawnBuilding(manager, 11000012, a + new int2(0,1), DirectionEnum.Up);
         Tick(world);
+        Assert.IsFalse(manager.HasComponent<Direction>(At<ConstructionSite>(manager, a)));
+        Assert.IsFalse(manager.HasComponent<Direction>(At<ConstructionSite>(manager, b)));
         DeliverTunnelIron(manager, a);
         DeliverTunnelIron(manager, b);
         Tick(world);
@@ -107,8 +109,8 @@ public sealed class UndergroundTransportTests
         {
             Entity entrance = At<FluidBuilding>(em, a);
             Entity exit = At<FluidBuilding>(em, b);
-            Assert.AreEqual(DirectionEnum.Right, em.GetComponentData<Direction>(entrance).dir);
-            Assert.AreEqual(DirectionEnum.Right, em.GetComponentData<Direction>(exit).dir);
+            Assert.IsFalse(em.HasComponent<Direction>(entrance));
+            Assert.IsFalse(em.HasComponent<Direction>(exit));
             var localPort = new float3(0f, -1f, 0f);
             float3 entrancePort = math.rotate(em.GetComponentData<LocalTransform>(entrance).Rotation, localPort);
             float3 exitPort = math.rotate(em.GetComponentData<LocalTransform>(exit).Rotation,
@@ -167,8 +169,8 @@ public sealed class UndergroundTransportTests
         {
             Entity entrance = At<FluidBuilding>(manager, entranceCell);
             Entity exit = At<FluidBuilding>(manager, exitCell);
-            Assert.AreEqual(DirectionEnum.Up, manager.GetComponentData<Direction>(entrance).dir);
-            Assert.AreEqual(DirectionEnum.Up, manager.GetComponentData<Direction>(exit).dir);
+            Assert.IsFalse(manager.HasComponent<Direction>(entrance));
+            Assert.IsFalse(manager.HasComponent<Direction>(exit));
             Assert.AreEqual(expectedEntrance, manager.GetComponentData<PostTransformMatrix>(entrance).Value);
             Assert.AreEqual(expectedExit, manager.GetComponentData<PostTransformMatrix>(exit).Value);
         }

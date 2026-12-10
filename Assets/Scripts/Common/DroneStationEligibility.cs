@@ -270,12 +270,12 @@ internal struct DroneStationEligibility
     public bool TryReadDockFootprint(Entity station, out DroneStationDockFootprint bounds)
     {
         bounds = default;
-        if (!Footprints.TryGetComponent(station, out var footprint) ||
-            !Directions.TryGetComponent(station, out var direction))
+        if (!Footprints.TryGetComponent(station, out var footprint))
         {
             return false;
         }
-        bounds = new DroneStationDockFootprint(station, Positions[station].Value, footprint.GetEffectiveSize(direction.dir));
+        var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, station);
+        bounds = new DroneStationDockFootprint(station, Positions[station].Value, footprint.GetEffectiveSize(direction));
         return true;
     }
 

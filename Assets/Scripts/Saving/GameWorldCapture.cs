@@ -15,6 +15,8 @@ internal static class GameWorldCapture
 
         using var itemRegistry = manager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
         var items = manager.GetBuffer<ItemConfigElement>(itemRegistry.GetSingletonEntity(), true);
+        using var configQuery = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        var configs = manager.GetBuffer<BuildingConfigElement>(configQuery.GetSingletonEntity(), true);
         var snapshot = new GameWorldSnapshot();
         CaptureWorld(manager, snapshot.World, items);
         snapshot.Research = CaptureResearch(manager);
@@ -47,11 +49,11 @@ internal static class GameWorldCapture
         {
             if (manager.HasComponent<ConstructionSite>(entity))
             {
-                snapshot.ConstructionSites.Add(GameConstructionSave.Capture(manager, entity, savedIds[entity], items));
+                snapshot.ConstructionSites.Add(GameConstructionSave.Capture(manager, entity, savedIds[entity], items, configs));
             }
             else
             {
-                snapshot.Buildings.Add(CaptureBuilding(manager, entity, savedIds, items));
+                snapshot.Buildings.Add(CaptureBuilding(manager, entity, savedIds, items, configs));
             }
         }
 
@@ -164,15 +166,17 @@ internal static class GameWorldCapture
     }
 
     private static SavedBuilding CaptureBuilding(EntityManager manager, Entity entity,
-        Dictionary<Entity, string> savedIds, DynamicBuffer<ItemConfigElement> items)
+        Dictionary<Entity, string> savedIds, DynamicBuffer<ItemConfigElement> items, DynamicBuffer<BuildingConfigElement> configs)
     {
         var stamp = manager.GetComponentData<PlacementStamp>(entity);
+        int buildingId = manager.GetComponentData<BuildingIdentity>(entity).BuildingId;
+        int2 origin = manager.GetComponentData<GridPosition>(entity).Value;
         var building = new SavedBuilding
         {
             Id = savedIds[entity],
-            BuildingTypeId = manager.GetComponentData<BuildingIdentity>(entity).BuildingId,
-            Origin = GameWorldSnapshot.WriteCell(manager.GetComponentData<GridPosition>(entity).Value),
-            Direction = manager.GetComponentData<Direction>(entity).dir,
+            BuildingTypeId = buildingId,
+            Origin = GameWorldSnapshot.WriteCell(origin),
+            Direction = CaptureBuildingDirection(manager, entity, buildingId, origin, configs),
             Stamp = new SavedPlacementStamp { Tick = stamp.Tick, Receipt = stamp.ReceiptSequence, Order = stamp.Order },
             Disabled = manager.HasComponent<Disabled>(entity),
             Production = CaptureProduction(manager, entity, items)
@@ -297,6 +301,28 @@ internal static class GameWorldCapture
             });
         }
         return saved;
+    }
+
+    internal static DirectionEnum CaptureBuildingDirection(EntityManager manager, Entity entity, int buildingId,
+        int2 origin, DynamicBuffer<BuildingConfigElement> configs)
+    {
+        if (!BuildingConfigLookupUtility.TryGetConfig(configs, buildingId, out var config))
+        {
+            throw new InvalidOperationException("저장할 건물의 정의가 없습니다.");
+        }
+        if (config.UsesDirection)
+        {
+            if (!manager.HasComponent<Direction>(entity))
+            {
+                throw new InvalidOperationException("저장할 방향 설비에 방향이 없습니다.");
+            }
+            return manager.GetComponentData<Direction>(entity).dir;
+        }
+        if (config.Underground.Kind == UndergroundTransportKind.Pipe)
+        {
+            return GameUndergroundSave.CapturePipeDirection(manager, entity, origin);
+        }
+        return DirectionEnum.Up;
     }
 
     private static void ValidateSupportedState(EntityManager manager)

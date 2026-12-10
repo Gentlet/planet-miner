@@ -118,7 +118,9 @@ internal readonly struct SavedBeltPathCells : IBeltPathCells
             }
             if (HasBuildingOutput(config))
             {
-                int2 size = BuildingFootprintUtility.GetEffectiveSize(config.Footprint, building.Direction);
+                int2 size = config.UsesDirection
+                    ? BuildingFootprintUtility.GetEffectiveSize(config.Footprint, building.Direction)
+                    : config.Footprint;
                 AddOutputFootprint(outputCells, origin, size);
             }
             if (config.BeltRouting == BeltRoutingMode.Merge && !pendingDemolition)

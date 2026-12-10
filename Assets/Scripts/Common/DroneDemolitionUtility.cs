@@ -10,8 +10,7 @@ public static class DroneDemolitionUtility
     {
         if (target == Entity.Null || !manager.HasComponent<BuildingIdentity>(target)) return false;
         if (manager.HasComponent<Prefab>(target) || manager.HasComponent<IndestructibleBuilding>(target)) return false;
-        return manager.HasComponent<GridPosition>(target) && manager.HasComponent<BuildingFootprint>(target) &&
-            manager.HasComponent<Direction>(target);
+        return manager.HasComponent<GridPosition>(target) && manager.HasComponent<BuildingFootprint>(target);
     }
 
     public static bool IsApprovedTarget(EntityManager manager, Entity target) =>

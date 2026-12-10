@@ -91,7 +91,7 @@ public static class DroneTaskNetworkUtility
         if (manager.HasComponent<BuildingIdentity>(target) || manager.HasComponent<ConstructionSite>(target))
         {
             size = BuildingFootprintUtility.GetEffectiveSize(manager.GetComponentData<BuildingFootprint>(target).Size,
-                manager.GetComponentData<Direction>(target).dir);
+                BuildingFootprintUtility.GetFootprintDirection(manager, target));
         }
         return new DroneStationActivityBounds
         {

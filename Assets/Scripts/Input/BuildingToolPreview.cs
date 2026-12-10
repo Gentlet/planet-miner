@@ -69,9 +69,13 @@ public sealed class BuildingToolPreview : MonoBehaviour
                 continue;
             }
             _outlines[i].enabled = true;
-            _arrows[i].enabled = true;
             Color color = !item.Validation.IsValid ? _blocked : item.Validation.HasGroundItems ? Color.yellow : _allowed;
             Rectangle(_outlines[i], candidate.OriginPosition, end, color);
+            if (!item.ShowDirection)
+            {
+                continue;
+            }
+            _arrows[i].enabled = true;
             int2 direction = candidate.Direction.ToInt2();
             Vector3 center = new Vector3(candidate.OriginPosition.x + (size.x - 1) * 0.5f,
                 candidate.OriginPosition.y + (size.y - 1) * 0.5f, -0.3f);

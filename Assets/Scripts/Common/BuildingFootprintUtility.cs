@@ -1,4 +1,5 @@
 using Unity.Burst;
+using Unity.Entities;
 using Unity.Mathematics;
 
 /// <summary>
@@ -20,6 +21,13 @@ public static class BuildingFootprintUtility
         int2 normalized = math.max(footprintSize, new int2(1, 1));
         return SwapsAxes(direction) ? normalized.yx : normalized;
     }
+
+    // 공통 점유 계산에서 방향 없는 엔티티는 설정 크기를 그대로 사용한다.
+    public static DirectionEnum GetFootprintDirection(EntityManager manager, Entity entity) =>
+        manager.HasComponent<Direction>(entity) ? manager.GetComponentData<Direction>(entity).dir : DirectionEnum.Up;
+
+    public static DirectionEnum GetFootprintDirection(in ComponentLookup<Direction> directions, Entity entity) =>
+        directions.TryGetComponent(entity, out var direction) ? direction.dir : DirectionEnum.Up;
 
     public static bool Contains(int2 origin, int2 effectiveSize, int2 cell) =>
         cell.x >= origin.x && cell.y >= origin.y &&

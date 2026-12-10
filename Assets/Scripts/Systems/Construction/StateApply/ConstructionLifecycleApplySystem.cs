@@ -29,7 +29,7 @@ public partial struct ConstructionLifecycleApplySystem : ISystem
     {
         _siteQuery = SystemAPI.QueryBuilder()
             .WithAllRW<ConstructionSite>()
-            .WithAll<GridPosition, Direction, BuildingFootprint>()
+            .WithAll<GridPosition, BuildingFootprint>()
             .WithAll<ConstructionMaterialRequirementElement>()
             .Build();
 
@@ -81,7 +81,7 @@ public partial struct ConstructionLifecycleApplySystem : ISystem
             EntityHandle = SystemAPI.GetEntityTypeHandle(),
             ConstructionSiteHandle = SystemAPI.GetComponentTypeHandle<ConstructionSite>(false),
             GridPositionHandle = SystemAPI.GetComponentTypeHandle<GridPosition>(true),
-            DirectionHandle = SystemAPI.GetComponentTypeHandle<Direction>(true),
+            Directions = SystemAPI.GetComponentLookup<Direction>(true),
             BuildingFootprintHandle = SystemAPI.GetComponentTypeHandle<BuildingFootprint>(true),
             ConstructionMaterialRequirementElementHandle = SystemAPI.GetBufferTypeHandle<ConstructionMaterialRequirementElement>(true),
             ECB = ecb,
@@ -130,7 +130,7 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
     [ReadOnly] public EntityTypeHandle EntityHandle;
     public ComponentTypeHandle<ConstructionSite> ConstructionSiteHandle;
     [ReadOnly] public ComponentTypeHandle<GridPosition> GridPositionHandle;
-    [ReadOnly] public ComponentTypeHandle<Direction> DirectionHandle;
+    [ReadOnly] public ComponentLookup<Direction> Directions;
     [ReadOnly] public ComponentTypeHandle<BuildingFootprint> BuildingFootprintHandle;
     [ReadOnly] public BufferTypeHandle<ConstructionMaterialRequirementElement> ConstructionMaterialRequirementElementHandle;
 
@@ -139,7 +139,6 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
         var entities = chunk.GetNativeArray(EntityHandle);
         var constructionSiteValues = chunk.GetNativeArray(ref ConstructionSiteHandle);
         var gridPositionValues = chunk.GetNativeArray(ref GridPositionHandle);
-        var directionValues = chunk.GetNativeArray(ref DirectionHandle);
         var buildingFootprintValues = chunk.GetNativeArray(ref BuildingFootprintHandle);
         var constructionMaterialRequirementElementValues = chunk.GetBufferAccessorRO(ref ConstructionMaterialRequirementElementHandle);
         var registryRead = new BuildingLifecycleUtility.SpawnRegistryReadContext();
@@ -148,13 +147,11 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
         {
             var siteRef = new RefRW<ConstructionSite>(constructionSiteValues, index);
             var posValue = gridPositionValues[index];
-            var dirValue = directionValues[index];
             var footprintValue = buildingFootprintValues[index];
             var requirementsValue = constructionMaterialRequirementElementValues[index];
             ExecuteEntity(entities[index],
                 ref siteRef.ValueRW,
                 in posValue,
-                in dirValue,
                 in footprintValue,
                 in requirementsValue, ref registryRead);
         }
@@ -188,7 +185,6 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
         Entity siteEntity,
         ref ConstructionSite site,
         in GridPosition pos,
-        in Direction dir,
         in BuildingFootprint footprint,
         in DynamicBuffer<ConstructionMaterialRequirementElement> requirements, ref BuildingLifecycleUtility.SpawnRegistryReadContext registryRead)
     {
@@ -198,7 +194,9 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
             return;
         }
 
-        int2 size = BuildingFootprintUtility.GetEffectiveSize(footprint.Size, dir.dir);
+        // Count는 현장 방향 미부착을 나타낸다. 설정 크기로 바닥을 검사하고 생성 시 방향 필수 여부를 검증한다.
+        var direction = Directions.TryGetComponent(siteEntity, out var placed) ? placed.dir : DirectionEnum.Count;
+        int2 size = direction == DirectionEnum.Count ? footprint.Size : footprint.GetEffectiveSize(direction);
         bool hasWorldItem = ConstructionCompletionUtility.HasBlockingWorldItem(pos.Value, size, OccupiedCells, ItemCount);
 
         if (hasWorldItem)
@@ -217,9 +215,39 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
         }
 
         bool paired = Ends.TryGetComponent(siteEntity, out var entrance);
-        if (paired && (!entrance.IsEntrance || DisabledSites.HasComponent(entrance.Partner) || !Materials.TryGetBuffer(entrance.Partner, out var mateMaterials) ||
-            !ConstructionCompletionUtility.AreMaterialsSatisfied(mateMaterials) ||
-            OccupiedCells.Contains(Positions[entrance.Partner].Value))) return;
+        int2 partnerPosition = default;
+        if (paired)
+        {
+            if (!entrance.IsEntrance || DisabledSites.HasComponent(entrance.Partner) ||
+                !Materials.TryGetBuffer(entrance.Partner, out var mateMaterials) ||
+                !ConstructionCompletionUtility.AreMaterialsSatisfied(mateMaterials))
+            {
+                return;
+            }
+            if (!Positions.TryGetComponent(entrance.Partner, out var partner))
+            {
+                return;
+            }
+            partnerPosition = partner.Value;
+            if (OccupiedCells.Contains(partnerPosition))
+            {
+                return;
+            }
+            var segment = new UndergroundSegment(pos.Value, partnerPosition);
+            if (!segment.IsStraight)
+            {
+                return;
+            }
+            if (entrance.Transport.Kind == UndergroundTransportKind.Pipe)
+            {
+                direction = segment.Direction;
+            }
+            else if (direction != segment.Direction || !Directions.TryGetComponent(entrance.Partner, out var exitDirection) ||
+                exitDirection.dir != direction)
+            {
+                return;
+            }
+        }
 
         // 4. 완공 건물 엔티티 인스턴스화 및 컴포넌트 초기화 (BuildingLifecycleUtility 활용)
         StampLookup.TryGetComponent(siteEntity, out var stamp);
@@ -228,7 +256,7 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
             ref ECB,
             site.TargetBuildingId,
             pos.Value,
-            dir.dir,
+            direction,
             footprint.Size,
             stamp,
             PrefabDbEntity,
@@ -247,9 +275,9 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
 
         if (paired)
         {
-            // 두 끝은 배치에서 같은 건물 ID, 프리팹, 방향과 1×1 크기를 검증했다.
+            // 같은 설정의 두 끝을 함께 생성한다. 지하벨트는 검증한 진행 방향을, 지하파이프는 쌍 좌표에서 얻은 표시 방향을 쓴다.
             Entity other = BuildingLifecycleUtility.SpawnBuilding(ref ECB, site.TargetBuildingId,
-                Positions[entrance.Partner].Value, dir.dir, footprint.Size, StampLookup[entrance.Partner],
+                partnerPosition, direction, footprint.Size, StampLookup[entrance.Partner],
                 PrefabDbEntity, ConfigEntity, in PrefabBufferLookup, in ConfigBufferLookup, in PrefabPostTransforms, ref registryRead,
                 rotateVisualHalfTurn: entrance.Transport.Kind == UndergroundTransportKind.Pipe);
             UndergroundBuildingUtility.Attach(ECB, building, other, entrance.Transport);

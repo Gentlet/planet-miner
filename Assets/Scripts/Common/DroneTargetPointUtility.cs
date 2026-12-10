@@ -17,10 +17,10 @@ public static class DroneTargetPointUtility
         }
         anchor = manager.GetComponentData<GridPosition>(entity).Value;
         point = anchor;
-        if (manager.HasComponent<BuildingFootprint>(entity) && manager.HasComponent<Direction>(entity))
+        if (manager.HasComponent<BuildingFootprint>(entity))
         {
             point += (float2)manager.GetComponentData<BuildingFootprint>(entity)
-                .GetEffectiveSize(manager.GetComponentData<Direction>(entity).dir) * 0.5f;
+                .GetEffectiveSize(BuildingFootprintUtility.GetFootprintDirection(manager, entity)) * 0.5f;
         }
         return math.all(math.isfinite(point));
     }
@@ -34,9 +34,9 @@ public static class DroneTargetPointUtility
             return false;
         }
         point = position.Value;
-        if (footprints.TryGetComponent(entity, out var footprint) && directions.TryGetComponent(entity, out var direction))
+        if (footprints.TryGetComponent(entity, out var footprint))
         {
-            point += (float2)footprint.GetEffectiveSize(direction.dir) * 0.5f;
+            point += (float2)footprint.GetEffectiveSize(BuildingFootprintUtility.GetFootprintDirection(directions, entity)) * 0.5f;
         }
         return math.all(math.isfinite(point));
     }

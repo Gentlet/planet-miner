@@ -18,7 +18,7 @@ public partial struct PowerGridConnectionDecisionSystem : ISystem
     public void OnCreate(ref SystemState state)
     {
         _participantQuery = SystemAPI.QueryBuilder().WithAll<PowerGridConnectionDecision, GridPosition>()
-            .WithAll<BuildingFootprint, Direction>()
+            .WithAll<BuildingFootprint>()
             .WithNone<PowerPole, PendingBuildingDemolition>()
             .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState).Build();
         _poleQuery = SystemAPI.QueryBuilder().WithAll<PowerPole, BuildingIdentity, GridPosition>()
@@ -48,6 +48,7 @@ public partial struct PowerGridConnectionDecisionSystem : ISystem
         var selection = new SelectPowerGridConnectionJob
         {
             Validation = validationOwner.Validation, Inputs = inputs.AsDeferredJobArray(), Ready = inputsReady,
+            Directions = SystemAPI.GetComponentLookup<Direction>(true),
             StampLookup = SystemAPI.GetComponentLookup<PlacementStamp>(true)
         }.ScheduleParallel(_participantQuery, JobHandle.CombineDependencies(build, state.Dependency));
         state.Dependency = JobHandle.CombineDependencies(poles.Dispose(selection), inputs.Dispose(selection), inputsReady.Dispose(selection));
@@ -112,15 +113,17 @@ internal partial struct SelectPowerGridConnectionJob : IJobEntity
     [ReadOnly] public NativeReference<bool> Ready;
     [ReadOnly] public ComponentLookup<PlacementStamp> StampLookup;
 
-    private void Execute(ref PowerGridConnectionDecision decision,
+    [ReadOnly] public ComponentLookup<Direction> Directions;
+
+    private void Execute(Entity entity, ref PowerGridConnectionDecision decision,
         EnabledRefRW<PowerGridConnectionDecision> prepared, in GridPosition position,
-        in BuildingFootprint footprint, in Direction direction)
+        in BuildingFootprint footprint)
     {
         if (Validation.Value.HasError || !Ready.Value)
         {
             return;
         }
-        var effectiveSize = footprint.GetEffectiveSize(direction.dir);
+        var effectiveSize = footprint.GetEffectiveSize(BuildingFootprintUtility.GetFootprintDirection(Directions, entity));
         Entity selectedPole = Entity.Null;
         int2 selectedPolePosition = default;
         long selectedDistance = long.MaxValue;

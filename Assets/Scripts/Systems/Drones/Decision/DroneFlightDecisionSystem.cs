@@ -175,9 +175,10 @@ public partial struct DroneFlightDecisionSystem : ISystem
                 }
                 int2 anchor = Positions[entity].Value;
                 float2 position = anchor;
-                if (Footprints.TryGetComponent(entity, out var footprint) && Directions.TryGetComponent(entity, out var direction))
+                if (Footprints.TryGetComponent(entity, out var footprint))
                 {
-                    position += (float2)footprint.GetEffectiveSize(direction.dir) * 0.5f;
+                    var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, entity);
+                    position += (float2)footprint.GetEffectiveSize(direction) * 0.5f;
                 }
                 bool canDock = Docks.HasBuffer(entity) && !Preparing.HasComponent(entity);
                 bool canStore = false;
@@ -207,9 +208,9 @@ public partial struct DroneFlightDecisionSystem : ISystem
                 }
                 int2 anchor = Positions[entity].Value;
                 float2 center = anchor;
-                if (Footprints.TryGetComponent(entity, out var footprint) && Directions.TryGetComponent(entity, out var direction))
+                if (Footprints.TryGetComponent(entity, out var footprint))
                 {
-                    int2 size = footprint.GetEffectiveSize(direction.dir);
+                    int2 size = footprint.GetEffectiveSize(BuildingFootprintUtility.GetFootprintDirection(Directions, entity));
                     center += (float2)size * 0.5f;
                     Sites.Add(new DroneFlightSite { Anchor = anchor, Size = size });
                 }

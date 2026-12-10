@@ -326,14 +326,14 @@ public sealed partial class BuildingInfoController
 
         var position = manager.GetComponentData<GridPosition>(drone).Value;
         using var stations = manager.CreateEntityQuery(typeof(DroneStation), typeof(GridPosition),
-            typeof(BuildingFootprint), typeof(Direction));
+            typeof(BuildingFootprint));
         using var entities = stations.ToEntityArray(Allocator.Temp);
         foreach (Entity candidate in entities)
         {
             var origin = manager.GetComponentData<GridPosition>(candidate).Value;
             var footprint = manager.GetComponentData<BuildingFootprint>(candidate);
-            var direction = manager.GetComponentData<Direction>(candidate).dir;
-            if (BuildingToolGeometry.Overlaps(origin, footprint.Size, direction, position, position))
+            var direction = BuildingFootprintUtility.GetFootprintDirection(manager, candidate);
+            if (BuildingFootprintUtility.Contains(origin, footprint.GetEffectiveSize(direction), position))
             {
                 station = candidate;
                 return true;

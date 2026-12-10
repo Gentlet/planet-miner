@@ -2,7 +2,7 @@
 
 ## 원본과 요청
 
-- `GridPosition.Value`가 실제 격자 좌표다. 건물과 현장은 좌하단을 사용한다. `LocalTransform`은 표현용이다. `BuildingFootprint.Size`는 설정의 회전 전 크기이고 각 Reader가 `BuildingFootprintUtility.GetEffectiveSize`로 한 번 회전한다.
+- `GridPosition.Value`가 실제 격자 좌표다. 건물과 현장은 좌하단을 사용한다. `LocalTransform`은 표현용이다. `BuildingFootprint.Size`는 설정의 원본 크기다. 공통 점유 Reader는 `Direction`이 있으면 방향을 적용하고, 없으면 원본 크기를 쓴다. 모든 건물과 현장을 찾는 쿼리는 `Direction`을 필수로 요구하지 않는다. [건설](../Systems/Construction.md)
 - 상태는 원본, Decision은 현재 계획, Request는 처리 의도, Result는 소비자가 읽는 적용 결과다. 존재와 enable을 구분한다. `IgnoreComponentEnabledState`는 실제 조회 범위를 검토한다.
 - 일회성 요청은 성공/최종 거부/명시적 Pending 인계에 소비한다. 접수와 중복 단위는 Producer API를 따른다. 소비자가 결과 엔티티를 삭제하는 형태에서는 요청 컴포넌트 제거와 결과 기록을 함께 한다. Enableable 요청은 비활성화하며 임시 버퍼는 지정 소비자가 정리한다.
 - ECB 기록은 실제 Playback 뒤 보인다. Deferred Entity는 같은 ECB의 기록에서만 remap한다. 구조 변경 전후 `DynamicBuffer`를 보관하지 말고 필요한 값을 복사하거나 다시 가져온다. [공개 경계](Simulation.md)

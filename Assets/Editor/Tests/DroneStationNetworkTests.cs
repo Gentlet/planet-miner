@@ -101,15 +101,17 @@ public class DroneStationNetworkTests : EcsWorldTestFixture
         Assert.AreEqual(second, Network(third));
     }
 
-    [TestCase(2, 4, DirectionEnum.Up, -1, 0)]
-    [TestCase(2, 4, DirectionEnum.Right, 0, -1)]
-    [TestCase(2, 3, DirectionEnum.Up, 0, 0)]
-    public void SquareCoverage_RotatedFootprint_IncludesSharedCellButNotAdjacency(int width, int height,
-        DirectionEnum direction, int expectedSquareMinX, int expectedSquareMinY)
+    [TestCase(2, 4, false, -1, 0)]
+    [TestCase(2, 4, true, 0, -1)]
+    [TestCase(2, 3, false, 0, 0)]
+    public void SquareCoverage_UsesOccupiedFootprintAndConnectsOnlyOverlappingRanges(int width, int height,
+        bool hasBelt, int expectedSquareMinX, int expectedSquareMinY)
     {
         int side = math.max(width, height);
-        SetStationConfig(TestBuildingIds.DroneStation, new int2(width, height), 1);
-        Entity station = CreateStation(TestBuildingIds.DroneStation, int2.zero, 1, direction);
+        SetStationConfig(TestBuildingIds.DroneStation, new int2(width, height), 1, hasBelt);
+        Entity station = CreateStation(TestBuildingIds.DroneStation, int2.zero, 1, DirectionEnum.Right);
+        Assert.AreEqual(hasBelt, _entityManager.HasComponent<Direction>(station));
+        Assert.AreEqual(hasBelt, _entityManager.HasComponent<BeltComponent>(station));
         int maxX = expectedSquareMinX + side - 1 + 16;
         Entity boundary = CreateStation(TestBuildingIds.MainFacility, new int2(maxX + 16, 0), 2);
         RunTick();
@@ -182,6 +184,10 @@ public class DroneStationNetworkTests : EcsWorldTestFixture
         var configs = _entityManager.GetBuffer<BuildingConfigElement>(_config);
         Assert.IsTrue(BuildingConfigLookupUtility.TryGetConfig(configs, buildingId, out var config));
         Entity entity = Entities.CreateBuilding(buildingId, position, config.Footprint, direction);
+        if (!config.UsesDirection)
+        {
+            _entityManager.RemoveComponent<Direction>(entity);
+        }
         _entityManager.AddComponentData(entity, new PlacementStamp(order, 0));
         var ecb = new EntityCommandBuffer(Allocator.Temp);
         BuildingLifecycleUtility.AttachConfiguredFeatures(ref ecb, entity, config, direction);
@@ -190,7 +196,7 @@ public class DroneStationNetworkTests : EcsWorldTestFixture
         return entity;
     }
 
-    private void SetStationConfig(int buildingId, int2 footprint, int range)
+    private void SetStationConfig(int buildingId, int2 footprint, int range, bool hasBelt = false)
     {
         var configs = _entityManager.GetBuffer<BuildingConfigElement>(_config);
         int index = -1;
@@ -199,6 +205,7 @@ public class DroneStationNetworkTests : EcsWorldTestFixture
             ? TestEntityFactory.BuildingDefinition(TestBuildingIds.DroneStation, "Test station", 0, 20, true, footprint: footprint, droneStationStorageCapacity: 5, buildingId: buildingId)
             : configs[index];
         row.Footprint = footprint;
+        row.BeltTransport = hasBelt ? new BuildingSpeedConfig(1f) : default;
         row.DroneStation.RangeInChunks = range;
         if (index < 0) configs.Add(row);
         else configs[index] = row;

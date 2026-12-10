@@ -78,7 +78,7 @@ public class GameBootstrapTests : EcsWorldTestFixture
         Assert.AreEqual(new int2(3, 3), _entityManager.GetComponentData<BuildingFootprint>(main).Size);
         float expectedVisualWidth = 3f + 2f * math.max(0f, BuildingFootprintUtility.VisualOverlapPerSide);
         Assert.AreEqual(expectedVisualWidth, _entityManager.GetComponentData<PostTransformMatrix>(main).Value.c0.x, 0.0001f);
-        Assert.AreEqual(DirectionEnum.Up, _entityManager.GetComponentData<Direction>(main).dir);
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(main));
         Assert.AreEqual(55, _entityManager.GetComponentData<Storage>(main).SlotCount);
         Assert.AreEqual(5, _entityManager.GetComponentData<DroneStationStorage>(main).DedicatedSlotCount);
         Assert.IsFalse(_entityManager.GetComponentData<PlacementStamp>(main).IsDefault);

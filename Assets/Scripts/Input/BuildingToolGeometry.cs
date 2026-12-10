@@ -5,8 +5,7 @@ public struct BuildingBlueprintElement
 {
     public int2 Offset;
     public PlacementRequestCandidateElement Candidate;
-    public bool IsBelt;
-    public bool CanRotateFluidBuilding;
+    public bool RotatesDirection;
 }
 
 /// <summary>UI가 소유한 배치 정보만 계산한다. 점유/실물/예약을 변경하지 않는다.</summary>
@@ -96,7 +95,7 @@ public static class BuildingToolGeometry
             {
                 return false;
             }
-            if (value.IsBelt || value.CanRotateFluidBuilding)
+            if (value.RotatesDirection)
             {
                 value.Candidate.Direction = RoutingDirectionUtility.RotateQuarterTurns(value.Candidate.Direction, 1);
             }

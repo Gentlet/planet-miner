@@ -194,14 +194,12 @@ public struct ApplyGameBootstrapJob : IJob
     private bool IsValidRecord(Entity main, int expectedBuildingId)
     {
         if (!Identities.TryGetComponent(main, out var type) ||
-            !Positions.TryGetComponent(main, out var position) ||
-            !Directions.TryGetComponent(main, out var direction))
+            !Positions.TryGetComponent(main, out var position))
         {
             return false;
         }
 
-        if (type.BuildingId != expectedBuildingId ||
-            !math.all(position.Value == int2.zero) || direction.dir != DirectionEnum.Up)
+        if (type.BuildingId != expectedBuildingId || !math.all(position.Value == int2.zero))
         {
             return false;
         }
@@ -229,13 +227,12 @@ public struct ApplyGameBootstrapJob : IJob
                 return false;
             }
             if (!Positions.TryGetComponent(building, out var position) ||
-                !Footprints.TryGetComponent(building, out var footprint) ||
-                !Directions.TryGetComponent(building, out var direction))
+                !Footprints.TryGetComponent(building, out var footprint))
             {
                 Fail("[GameBootstrapApplySystem] Existing building has incomplete placement data.");
                 return false;
             }
-            int2 occupiedSize = BuildingFootprintUtility.GetEffectiveSize(footprint.Size, direction.dir);
+            int2 occupiedSize = footprint.GetEffectiveSize(BuildingFootprintUtility.GetFootprintDirection(Directions, building));
             int2 buildingPosition = position.Value;
             if (OverlapsStart(buildingPosition, occupiedSize, size))
             {
@@ -282,7 +279,9 @@ public struct ApplyGameBootstrapJob : IJob
                 Fail("[GameBootstrapApplySystem] Another main facility spawn is already pending.");
                 return false;
             }
-            int2 occupiedSize = BuildingFootprintUtility.GetEffectiveSize(target.Footprint, spawn.Direction);
+            int2 occupiedSize = target.UsesDirection
+                ? BuildingFootprintUtility.GetEffectiveSize(target.Footprint, spawn.Direction)
+                : target.Footprint;
             if (OverlapsStart(spawn.Position, occupiedSize, size))
             {
                 Fail("[GameBootstrapApplySystem] Starting footprint conflicts with a pending spawn.");

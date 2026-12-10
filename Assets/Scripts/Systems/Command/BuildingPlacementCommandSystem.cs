@@ -216,7 +216,7 @@ public partial struct BuildingPlacementCommandSystem : ISystem
                     BuildingConfigLookupUtility.TryGetConfig(configs, candidate.BuildingId, out var definition);
                     var stamp = new PlacementStamp(candidateTick, (uint)i, request.ReceiptSequence);
                     Entity siteEntity = BuildingLifecycleUtility.CreateConstructionSite(ref ecb, candidate.OriginPosition,
-                        candidate.FootprintSize, candidate.Direction, site, stamp, candidateBuffer[i].Settings, definition.DisplayName);
+                        definition, candidate.Direction, site, stamp, candidateBuffer[i].Settings);
 
                     if (definition.Underground.Kind != UndergroundTransportKind.None) tunnelSites[i] = siteEntity;
                     // 요구 수량과 실물 참조를 분리한다. 현장은 요구량만으로 자재를 소유하지 않으며

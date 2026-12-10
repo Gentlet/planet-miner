@@ -362,15 +362,14 @@ public static class DroneSchedulingUtility
         for (int i = 0; i < sites.Length; i++)
         {
             Entity site = sites[i];
-            if (!IsSite(manager, site) || !manager.HasComponent<BuildingFootprint>(site) ||
-                !manager.HasComponent<Direction>(site))
+            if (!IsSite(manager, site) || !manager.HasComponent<BuildingFootprint>(site))
             {
                 continue;
             }
 
             var origin = manager.GetComponentData<GridPosition>(site).Value;
             var size = manager.GetComponentData<BuildingFootprint>(site)
-                .GetEffectiveSize(manager.GetComponentData<Direction>(site).dir);
+                .GetEffectiveSize(BuildingFootprintUtility.GetFootprintDirection(manager, site));
             if (BuildingFootprintUtility.Contains(origin, size, position))
             {
                 return true;

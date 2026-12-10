@@ -241,7 +241,8 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         var querySplitter = _entityManager.CreateEntityQuery(typeof(SplitterRoutingState));
         Assert.AreEqual(1, querySplitter.CalculateEntityCount());
         var splitter = querySplitter.GetSingletonEntity();
-        Assert.AreEqual(DirectionEnum.Down, _entityManager.GetComponentData<SplitterRoutingState>(splitter).ForwardDirection);
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(splitter));
+        Assert.AreEqual(DirectionEnum.Up, _entityManager.GetComponentData<SplitterRoutingState>(splitter).ForwardDirection);
         Assert.IsTrue(_entityManager.HasComponent<RoutingTransferDecision>(splitter));
         Assert.IsFalse(_entityManager.IsComponentEnabled<RoutingTransferDecision>(splitter));
 
@@ -249,7 +250,8 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         var queryMerger = _entityManager.CreateEntityQuery(typeof(MergerRoutingState));
         Assert.AreEqual(1, queryMerger.CalculateEntityCount());
         var merger = queryMerger.GetSingletonEntity();
-        Assert.AreEqual(DirectionEnum.Left, _entityManager.GetComponentData<MergerRoutingState>(merger).ForwardDirection);
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(merger));
+        Assert.AreEqual(DirectionEnum.Up, _entityManager.GetComponentData<MergerRoutingState>(merger).ForwardDirection);
         Assert.IsTrue(_entityManager.HasComponent<RoutingTransferDecision>(merger));
         Assert.IsFalse(_entityManager.IsComponentEnabled<RoutingTransferDecision>(merger));
     }
@@ -315,13 +317,13 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         Assert.IsFalse(_entityManager.Exists(reqEntity), "요청 엔티티는 소비되어 파괴되어야 함");
     }
 
-    [TestCase(2, 3, DirectionEnum.Right, 0f, 3f, 2f, -0.5f)]
-    [TestCase(2, 3, DirectionEnum.Right, 0.75f, 1.5f, 2f, -0.5f)]
+    [TestCase(2, 3, DirectionEnum.Right, 0f, 2f, 3f, -0.5f)]
+    [TestCase(2, 3, DirectionEnum.Right, 0.75f, 2f, 1.5f, 0.25f)]
     [TestCase(1, 1, DirectionEnum.Up, 1f, 1f, 1f, -0.5f)]
-    [TestCase(1, 1, DirectionEnum.Right, 2f, 1f, 0.5f, -0.25f)]
+    [TestCase(1, 1, DirectionEnum.Right, 2f, 1f, 2f, -0.5f)]
     [TestCase(3, 3, DirectionEnum.Up, 1.2f, 3f, 3.6f, -0.5f)]
     [TestCase(3, 3, DirectionEnum.Down, 1.2f, 3f, 3.6f, -0.5f)]
-    public void Test09_SpawnBuilding_ExpandsFittedVisualByConfiguredOverlapOnEachEdge(
+    public void Test09_SpawnBuilding_FixedVisualExpandsByConfiguredOverlapOnEachEdge(
         int width, int height, DirectionEnum direction, float textureHeightToWidth,
         float expectedVisualWidth, float expectedVisualHeight, float expectedBottom)
     {
@@ -348,7 +350,9 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         using var query = _entityManager.CreateEntityQuery(typeof(BuildingFootprint));
         var building = query.GetSingletonEntity();
         Assert.AreEqual(footprint, _entityManager.GetComponentData<BuildingFootprint>(building).Size);
+        Assert.IsFalse(_entityManager.HasComponent<Direction>(building));
         var localTransform = _entityManager.GetComponentData<LocalTransform>(building);
+        Assert.AreEqual(quaternion.identity, localTransform.Rotation);
         var visualTransform = localTransform.ToMatrix();
         if (_entityManager.HasComponent<PostTransformMatrix>(building))
         {
@@ -356,8 +360,7 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         }
         float3 firstCorner = math.transform(visualTransform, new float3(-0.5f, -0.5f, 0f));
         float3 oppositeCorner = math.transform(visualTransform, new float3(0.5f, 0.5f, 0f));
-        int occupiedWidth = direction == DirectionEnum.Right ? height : width;
-        float expectedLeft = (occupiedWidth - 1f - expectedVisualWidth) * 0.5f;
+        float expectedLeft = (width - 1f - expectedVisualWidth) * 0.5f;
         float3 expectedMin = new float3(expectedLeft, expectedBottom, 0f);
         float3 expectedMax = expectedMin + new float3(expectedVisualWidth, expectedVisualHeight, 0f);
         float overlapPerSide = math.max(0f, BuildingFootprintUtility.VisualOverlapPerSide);

@@ -16,10 +16,13 @@ public readonly struct BuildingToolPreviewItem
 {
     public readonly PlacementRequestCandidateElement Candidate;
     public readonly PlacementValidationResult Validation;
-    public BuildingToolPreviewItem(PlacementRequestCandidateElement candidate, PlacementValidationResult validation)
+    public readonly bool ShowDirection;
+
+    public BuildingToolPreviewItem(PlacementRequestCandidateElement candidate, PlacementValidationResult validation, bool showDirection)
     {
         Candidate = candidate;
         Validation = validation;
+        ShowDirection = showDirection;
     }
 
     internal bool MatchesPlacement(in BuildingToolPreviewItem other) =>
@@ -122,7 +125,7 @@ public static class BuildingToolWorld
             return false;
         }
         if (!manager.HasComponent<BuildingFootprint>(entity) ||
-            !manager.HasComponent<GridPosition>(entity) || !manager.HasComponent<Direction>(entity))
+            !manager.HasComponent<GridPosition>(entity))
         {
             return false;
         }
@@ -174,10 +177,32 @@ public static class BuildingToolWorld
             return false;
         }
 
+        int2 origin = manager.GetComponentData<GridPosition>(entity).Value;
+        DirectionEnum direction = DirectionEnum.Up;
+        if (definition.UsesDirection)
+        {
+            if (!manager.HasComponent<Direction>(entity))
+            {
+                return false;
+            }
+            direction = manager.GetComponentData<Direction>(entity).dir;
+        }
+        else if (definition.Underground.Kind == UndergroundTransportKind.Pipe)
+        {
+            if (!manager.HasComponent<UndergroundEndpoint>(entity))
+            {
+                return false;
+            }
+            var end = manager.GetComponentData<UndergroundEndpoint>(entity);
+            if (!UndergroundBuildingUtility.TryGetSegment(manager, end, origin, out var segment))
+            {
+                return false;
+            }
+            direction = segment.Direction;
+        }
+
         candidate = new PlacementRequestCandidateElement(buildingId,
-            manager.GetComponentData<BuildingFootprint>(entity).Size,
-            manager.GetComponentData<GridPosition>(entity).Value,
-            manager.GetComponentData<Direction>(entity).dir) { Settings = settings };
+            manager.GetComponentData<BuildingFootprint>(entity).Size, origin, direction) { Settings = settings };
         return true;
     }
 
@@ -193,7 +218,7 @@ public static class BuildingToolWorld
         var result = new List<Entity>();
         using var query = manager.CreateEntityQuery(new EntityQueryDesc
         {
-            All = new[] { ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>(), ComponentType.ReadOnly<Direction>() },
+            All = new[] { ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>() },
             Any = new[] { ComponentType.ReadOnly<BuildingIdentity>(), ComponentType.ReadOnly<ConstructionSite>() },
             Options = forRemoval ? EntityQueryOptions.IncludeDisabledEntities : EntityQueryOptions.Default
         });
@@ -248,15 +273,11 @@ public static class BuildingToolWorld
             }
             copied.Add(entity);
             candidate.OriginPosition = int2.zero;
-            bool isBelt = definition.BeltTransport.IsPresent;
-            bool rotates = definition.Fluid.CanRotate || definition.Underground.Kind != UndergroundTransportKind.None;
-            if (!isBelt && !rotates)
-            {
-                candidate.Direction = DirectionEnum.Up;
-            }
             result.Add(new BuildingBlueprintElement
             {
-                Candidate = candidate, Offset = offset, IsBelt = isBelt, CanRotateFluidBuilding = rotates
+                Candidate = candidate,
+                Offset = offset,
+                RotatesDirection = definition.HasPlacementDirection
             });
         }
         for (int i = 0; i < copied.Count; i++)
@@ -356,7 +377,7 @@ public static class BuildingToolWorld
                 buildings.GetSingleton<BuildingSpatialIndex>().Map.AsReadOnly(),
                 resources.GetSingleton<ResourceSpatialIndex>().Map.AsReadOnly(), items.GetSingleton<ItemSpatialIndex>().Map.AsReadOnly(),
                 config, default, default, fluidSources);
-            preview.Add(new BuildingToolPreviewItem(candidates[0], cell));
+            preview.Add(new BuildingToolPreviewItem(candidates[0], cell, showDirection: false));
             return cell.IsValid;
         }
         var native = new NativeArray<PlacementCandidate>(candidates.Count, Allocator.Temp);
@@ -384,7 +405,10 @@ public static class BuildingToolWorld
             bool allowed = true;
             for (int i = 0; i < candidates.Count; i++)
             {
-                preview.Add(new BuildingToolPreviewItem(candidates[i], validation[i]));
+                var candidate = candidates[i];
+                bool showDirection = BuildingConfigLookupUtility.TryGetConfig(definitions, candidate.BuildingId, out var config) &&
+                    config.HasPlacementDirection;
+                preview.Add(new BuildingToolPreviewItem(candidate, validation[i], showDirection));
                 allowed &= validation[i].IsValid;
             }
             return allowed;

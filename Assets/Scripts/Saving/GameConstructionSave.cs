@@ -8,7 +8,7 @@ using Unity.Mathematics;
 internal static class GameConstructionSave
 {
     public static SavedConstructionSite Capture(EntityManager manager, Entity entity, string id,
-        DynamicBuffer<ItemConfigElement> items)
+        DynamicBuffer<ItemConfigElement> items, DynamicBuffer<BuildingConfigElement> configs)
     {
         var state = manager.GetComponentData<ConstructionSite>(entity);
         if ((state.Flags & ConstructionSiteFlags.Cancelled) != 0)
@@ -16,12 +16,13 @@ internal static class GameConstructionSave
             throw new InvalidOperationException("공사 취소가 정산된 뒤 저장할 수 있습니다.");
         }
         var stamp = manager.GetComponentData<PlacementStamp>(entity);
+        int2 origin = manager.GetComponentData<GridPosition>(entity).Value;
         var site = new SavedConstructionSite
         {
             Id = id,
             TargetBuildingId = state.TargetBuildingId,
-            Origin = GameWorldSnapshot.WriteCell(manager.GetComponentData<GridPosition>(entity).Value),
-            Direction = manager.GetComponentData<Direction>(entity).dir,
+            Origin = GameWorldSnapshot.WriteCell(origin),
+            Direction = GameWorldCapture.CaptureBuildingDirection(manager, entity, state.TargetBuildingId, origin, configs),
             Stamp = new SavedPlacementStamp { Tick = stamp.Tick, Receipt = stamp.ReceiptSequence, Order = stamp.Order },
             Disabled = manager.HasComponent<Disabled>(entity),
             AwaitingItemClearance = (state.Flags & ConstructionSiteFlags.AwaitingItemClearance) != 0
@@ -83,7 +84,10 @@ internal static class GameConstructionSave
             }
 
             int2 origin = GameWorldSnapshot.ReadCell(saved.Origin);
-            GameWorldRestore.AddFootprint(occupied, origin, BuildingFootprintUtility.GetEffectiveSize(config.Footprint, saved.Direction));
+            int2 size = config.UsesDirection
+                ? BuildingFootprintUtility.GetEffectiveSize(config.Footprint, saved.Direction)
+                : config.Footprint;
+            GameWorldRestore.AddFootprint(occupied, origin, size);
             var flags = saved.AwaitingItemClearance ? ConstructionSiteFlags.AwaitingItemClearance : ConstructionSiteFlags.None;
             var state = new ConstructionSite(config.BuildingId, flags);
             var stamp = new PlacementStamp(saved.Stamp.Tick, saved.Stamp.Order, saved.Stamp.Receipt);
@@ -102,8 +106,8 @@ internal static class GameConstructionSave
                 throw new InvalidDataException("공사 현장의 예정 건물 설정이 유효하지 않습니다.");
             }
 
-            Entity entity = BuildingLifecycleUtility.CreateConstructionSite(ref ecb, origin, config.Footprint,
-                saved.Direction, state, stamp, settings, config.DisplayName);
+            Entity entity = BuildingLifecycleUtility.CreateConstructionSite(ref ecb, origin, config,
+                saved.Direction, state, stamp, settings);
             if (!GameWorldRestore.TryRecordTarget(ecb, taskTargets, saved.Id, entity))
             {
                 throw new InvalidDataException("공사 현장 저장 ID가 중복됩니다.");

@@ -30,8 +30,6 @@ public struct BuildingFluidConfig
     public int ProducedFluidId;
     public double CycleSeconds;
     public double AmountPerCycle;
-
-    public bool CanRotate => Role is FluidBuildingRole.Pump or FluidBuildingRole.Tank or FluidBuildingRole.Crafter;
 }
 
 /// <summary>완공 건물의 유체 역할. 공통 건물 생성이 설정을 복사하고 연결 계산과 이송이 읽는다.</summary>

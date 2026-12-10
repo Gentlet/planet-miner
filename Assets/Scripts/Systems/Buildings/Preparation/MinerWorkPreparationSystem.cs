@@ -29,7 +29,7 @@ public partial struct MinerWorkPreparationSystem : ISystem
 
         _minerQuery = SystemAPI.QueryBuilder()
             .WithAllRW<MinerWorkPreparation>()
-            .WithAll<MinerState, BuildingFootprint, GridPosition, Direction, ProductSlotElement, ProductResult>()
+            .WithAll<MinerState, BuildingFootprint, GridPosition, ProductSlotElement, ProductResult>()
             .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState)
             .Build();
     }
@@ -63,9 +63,9 @@ public partial struct MinerWorkPreparationSystem : ISystem
             MinerWorkPreparationHandle = SystemAPI.GetComponentTypeHandle<MinerWorkPreparation>(false),
             ProductSlotElementHandle = SystemAPI.GetBufferTypeHandle<ProductSlotElement>(true),
             ProductResultHandle = SystemAPI.GetBufferTypeHandle<ProductResult>(true),
+            DirectionHandle = SystemAPI.GetComponentTypeHandle<Direction>(true),
             BuildingFootprintHandle = SystemAPI.GetComponentTypeHandle<BuildingFootprint>(true),
             GridPositionHandle = SystemAPI.GetComponentTypeHandle<GridPosition>(true),
-            DirectionHandle = SystemAPI.GetComponentTypeHandle<Direction>(true),
             ResourceMap = resIndex.Map,
             ResourceNodeLookup = _resourceNodeLookup,
             PendingDemolitionLookup = _pendingDemolitionLookup,
@@ -92,9 +92,9 @@ public partial struct MinerWorkPreparationJob : IJobChunk
     public ComponentTypeHandle<MinerWorkPreparation> MinerWorkPreparationHandle;
     [ReadOnly] public BufferTypeHandle<ProductSlotElement> ProductSlotElementHandle;
     [ReadOnly] public BufferTypeHandle<ProductResult> ProductResultHandle;
+    [ReadOnly] public ComponentTypeHandle<Direction> DirectionHandle;
     [ReadOnly] public ComponentTypeHandle<BuildingFootprint> BuildingFootprintHandle;
     [ReadOnly] public ComponentTypeHandle<GridPosition> GridPositionHandle;
-    [ReadOnly] public ComponentTypeHandle<Direction> DirectionHandle;
 
     private struct RegistryReadContext
     {
@@ -108,9 +108,9 @@ public partial struct MinerWorkPreparationJob : IJobChunk
         var minerWorkPreparationEnabled = chunk.GetEnabledMask(ref MinerWorkPreparationHandle);
         var productItemElementValues = chunk.GetBufferAccessorRO(ref ProductSlotElementHandle);
         var productResultValues = chunk.GetBufferAccessorRO(ref ProductResultHandle);
+        var directions = chunk.GetNativeArray(ref DirectionHandle);
         var buildingFootprintValues = chunk.GetNativeArray(ref BuildingFootprintHandle);
         var gridPositionValues = chunk.GetNativeArray(ref GridPositionHandle);
-        var directionValues = chunk.GetNativeArray(ref DirectionHandle);
         var registryRead = new RegistryReadContext();
         var enumerator = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
         while (enumerator.NextEntityIndex(out int index))
@@ -118,17 +118,16 @@ public partial struct MinerWorkPreparationJob : IJobChunk
             var preparationRef = new RefRW<MinerWorkPreparation>(minerWorkPreparationValues, index);
             var productItemsValue = productItemElementValues[index];
             var productResultsValue = productResultValues[index];
+            var direction = directions.Length == 0 ? DirectionEnum.Up : directions[index].dir;
             var footprintValue = buildingFootprintValues[index];
             var gridPosValue = gridPositionValues[index];
-            var dirValue = directionValues[index];
             ExecuteEntity(entities[index],
                 ref preparationRef.ValueRW,
                 minerWorkPreparationEnabled.GetEnabledRefRW<MinerWorkPreparation>(index),
                 in productItemsValue,
                 in productResultsValue,
-                in footprintValue,
-                in gridPosValue,
-                in dirValue, ref registryRead);
+                footprintValue.GetEffectiveSize(direction),
+                in gridPosValue, ref registryRead);
         }
     }
 
@@ -152,9 +151,8 @@ public partial struct MinerWorkPreparationJob : IJobChunk
         EnabledRefRW<MinerWorkPreparation> decisionEnabled,
         in DynamicBuffer<ProductSlotElement> productItems,
         in DynamicBuffer<ProductResult> productResults,
-        in BuildingFootprint footprint,
-        in GridPosition gridPos,
-        in Direction dir, ref RegistryReadContext registryRead)
+        int2 effectiveSize,
+        in GridPosition gridPos, ref RegistryReadContext registryRead)
     {
         if (PendingDemolitionLookup.HasComponent(building))
         {
@@ -165,7 +163,6 @@ public partial struct MinerWorkPreparationJob : IJobChunk
         }
 
         int2 anchor = gridPos.Value;
-        int2 effectiveSize = footprint.GetEffectiveSize(dir.dir);
 
         // 1. 하부 자원 탐색 (다중 타일 시 좌하단 (0,0)부터 순회하여 첫 번째 유효 자원 선택)
         Entity targetResource = Entity.Null;

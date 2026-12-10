@@ -62,7 +62,7 @@ internal static class GameWorldRestore
 
         RestoreBuildingState(manager, savedBuildings, itemTypes, savedWorld.MainFacilityId);
         var restoredTargets = ResolveTargetsAndRemoveIndices(manager, taskTargets);
-        GameUndergroundSave.Restore(manager, snapshot.Underground, restoredTargets, itemTypes);
+        GameUndergroundSave.Restore(manager, snapshot, restoredTargets, itemTypes);
         using var droneCommands = new EntityCommandBuffer(Allocator.Temp);
         GameDroneSave.Record(manager, droneCommands, snapshot.DroneLogistics, restoredTargets);
         droneCommands.Playback(manager);
@@ -185,7 +185,10 @@ internal static class GameWorldRestore
                 }
                 hasMainFacility = true;
             }
-            AddFootprint(occupied, origin, BuildingFootprintUtility.GetEffectiveSize(config.Footprint, direction));
+            int2 size = config.UsesDirection
+                ? BuildingFootprintUtility.GetEffectiveSize(config.Footprint, direction)
+                : config.Footprint;
+            AddFootprint(occupied, origin, size);
 
             var stamp = new PlacementStamp(building.Stamp.Tick, building.Stamp.Order, building.Stamp.Receipt);
             if (!PrefabLookupUtility.TryGetBuildingPrefab(prefabs, config.BuildingId, out Entity prefab,

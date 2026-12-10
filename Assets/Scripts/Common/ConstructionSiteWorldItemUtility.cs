@@ -27,8 +27,7 @@ public static class ConstructionSiteWorldItemUtility
     public static NativeArray<Footprint> CaptureFootprints(EntityManager manager, Allocator allocator)
     {
         using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ConstructionSite>(),
-            ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>(),
-            ComponentType.ReadOnly<Direction>());
+            ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>());
         using var sites = query.ToEntityArray(Allocator.Temp);
         using var footprints = new NativeList<Footprint>(sites.Length, Allocator.Temp);
         for (int i = 0; i < sites.Length; i++)
@@ -44,7 +43,7 @@ public static class ConstructionSiteWorldItemUtility
                 Origin = manager.GetComponentData<GridPosition>(site).Value,
                 Size = BuildingFootprintUtility.GetEffectiveSize(
                     manager.GetComponentData<BuildingFootprint>(site).Size,
-                    manager.GetComponentData<Direction>(site).dir)
+                    BuildingFootprintUtility.GetFootprintDirection(manager, site))
             });
         }
 

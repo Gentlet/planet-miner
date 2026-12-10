@@ -19,7 +19,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
         _candidates = DroneSchedulingUtility.GetOrCreateCandidates(state.EntityManager);
         _stations = state.GetEntityQuery(typeof(DroneStation), typeof(DroneStationStorage), typeof(Storage),
             typeof(GridPosition), typeof(DroneStationNetworkDecision), typeof(StorageSlotElement), typeof(DockedDroneElement),
-            typeof(DroneStationReservedSlotElement), typeof(BuildingFootprint), typeof(Direction));
+            typeof(DroneStationReservedSlotElement), typeof(BuildingFootprint));
         state.RequireForUpdate<DroneBatteryConfig>();
         state.RequireForUpdate<DroneMovementConfig>();
         state.RequireForUpdate<ItemRegistry>();
@@ -39,7 +39,8 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             Members = SystemAPI.GetBufferLookup<DroneStationRelocationMemberElement>(),
             Reserved = SystemAPI.GetBufferLookup<DroneStationReservedSlotElement>(),
             Positions = SystemAPI.GetComponentLookup<GridPosition>(true),
-            Footprints = SystemAPI.GetComponentLookup<BuildingFootprint>(true), Directions = SystemAPI.GetComponentLookup<Direction>(true),
+            Footprints = SystemAPI.GetComponentLookup<BuildingFootprint>(true),
+            Directions = SystemAPI.GetComponentLookup<Direction>(true),
             FuelSlots = SystemAPI.GetComponentLookup<FuelStorageSlots>(true),
             Networks = SystemAPI.GetComponentLookup<DroneStationNetworkDecision>(true), Storages = SystemAPI.GetComponentLookup<Storage>(true),
             Dedicated = SystemAPI.GetComponentLookup<DroneStationStorage>(true), Stamps = SystemAPI.GetComponentLookup<PlacementStamp>(true),
@@ -454,7 +455,8 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
                 {
                     row.HasStamp = Stamps.TryGetComponent(station, out row.Stamp);
                     row.Position = Positions[station].Value;
-                    row.Center = (float2)row.Position + (float2)Footprints[station].GetEffectiveSize(Directions[station].dir) * 0.5f;
+                    var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, station);
+                    row.Center = (float2)row.Position + (float2)Footprints[station].GetEffectiveSize(direction) * 0.5f;
                 }
                 // 목적지 보관 예약은 경유 충전을 막지 않는다. 철거 준비 원점은 기존 이관 기체만 쓴다.
                 bool canDock = !Preparations.HasComponent(station) || station == source;

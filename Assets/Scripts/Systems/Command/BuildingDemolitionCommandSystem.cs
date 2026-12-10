@@ -36,8 +36,7 @@ public partial struct BuildingDemolitionCommandSystem : ISystem
         });
         _targetsWithGeometry = state.GetEntityQuery(new EntityQueryDesc
         {
-            All = new[] { ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>(),
-                ComponentType.ReadOnly<Direction>() },
+            All = new[] { ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>() },
             Options = EntityQueryOptions.IncludeDisabledEntities
         });
     }

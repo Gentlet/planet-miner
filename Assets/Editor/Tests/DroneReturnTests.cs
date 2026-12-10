@@ -529,8 +529,9 @@ public class DroneReturnTests : EcsWorldTestFixture
         Assert.AreEqual(station, _entityManager.GetComponentData<DroneDocked>(returningWorker).Station);
     }
 
-    [Test]
-    public void AutomaticDock_MatchesRotatedFootprintAndUsesFirstValidStationInQueryOrder()
+    [TestCase(false, -0.5f, -3.5f)]
+    [TestCase(true, -2.5f, -1.5f)]
+    public void AutomaticDock_UsesOccupiedFootprintAndFirstValidStationInQueryOrder(bool hasBelt, float workerX, float workerY)
     {
         var anchor = new int2(-3, -4);
         Entity first = Station(anchor, stamp: 2);
@@ -538,9 +539,13 @@ public class DroneReturnTests : EcsWorldTestFixture
         foreach (Entity station in new[] { first, second })
         {
             _entityManager.SetComponentData(station, new BuildingFootprint(3, 1));
-            _entityManager.SetComponentData(station, new Direction(DirectionEnum.Left));
+            if (hasBelt)
+            {
+                _entityManager.AddComponentData(station, new BeltComponent(1f));
+                _entityManager.AddComponentData(station, new Direction(DirectionEnum.Left));
+            }
         }
-        Entity worker = Worker(new float3(-2.5f, -1.5f, 0), 40f);
+        Entity worker = Worker(new float3(workerX, workerY, 0), 40f);
         using var stations = _entityManager.CreateEntityQuery(typeof(DroneStation), typeof(DroneStationNetworkDecision));
         using var stationOrder = stations.ToEntityArray(Allocator.Temp);
 
@@ -631,8 +636,7 @@ public class DroneReturnTests : EcsWorldTestFixture
         else
         {
             Entity boundaryTarget = Storage(new int2(-7, 0));
-            _entityManager.SetComponentData(boundaryTarget, new BuildingFootprint(new int2(1, 2)));
-            _entityManager.SetComponentData(boundaryTarget, new Direction(DirectionEnum.Right));
+            _entityManager.SetComponentData(boundaryTarget, new BuildingFootprint(new int2(2, 1)));
             expected = CreateImportDemand(boundaryTarget, 3);
             Entity laterQueryTask = CreateImportDemand(Storage(new int2(3, 0)), 2);
             using var taskQuery = _entityManager.CreateEntityQuery(ComponentType.ReadOnly<DroneLogisticsTask>());
@@ -675,8 +679,7 @@ public class DroneReturnTests : EcsWorldTestFixture
 
         Storage(new int2(-10, 0), quantity: 3);
         Entity firstSource = Storage(new int2(-7, 0), quantity: 1);
-        _entityManager.SetComponentData(firstSource, new BuildingFootprint(new int2(1, 2)));
-        _entityManager.SetComponentData(firstSource, new Direction(DirectionEnum.Right));
+        _entityManager.SetComponentData(firstSource, new BuildingFootprint(new int2(2, 1)));
         Entity secondSource = Storage(new int2(-9, 0), quantity: 3);
         _entityManager.SetComponentData(secondSource, new BuildingFootprint(new int2(4, 1)));
         Entity task = CreateImportDemand(Storage(new int2(3, 0)), 1);
@@ -907,6 +910,7 @@ public class DroneReturnTests : EcsWorldTestFixture
         ulong stamp = 1, DroneStationActivityBounds? bounds = null)
     {
         Entity station = Entities.CreateStorage(position, new int2(1, 1), slotCount: slots);
+        _entityManager.RemoveComponent<Direction>(station);
         TestEntityFactory.SetBuildingIdentity(_entityManager, station, TestBuildingIds.DroneStation);
         _entityManager.AddComponent<DroneStation>(station);
         _entityManager.AddComponentData(station, new DroneStationStorage { DedicatedSlotCount = slots });
@@ -923,6 +927,7 @@ public class DroneReturnTests : EcsWorldTestFixture
     private Entity Storage(int2 position, int quantity = 0)
     {
         Entity storage = Entities.CreateStorage(position, new int2(1, 1), slotCount: 1);
+        _entityManager.RemoveComponent<Direction>(storage);
         for (int i = 0; i < quantity; i++) Entities.CreateStoredItem(storage, ItemTypeEnum.Iron);
         return storage;
     }

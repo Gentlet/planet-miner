@@ -23,7 +23,7 @@ public partial struct DroneStationSpatialSyncSystem : ISystem
             Map = new NativeParallelHashMap<Entity, DroneStationCoverage>(_mapCapacity, Allocator.Persistent)
         });
         state.EntityManager.AddComponent<DroneStationSpatialIndexFence>(entity);
-        _stations = SystemAPI.QueryBuilder().WithAll<DroneStation, DroneStationNetwork, BuildingIdentity, GridPosition, Direction>()
+        _stations = SystemAPI.QueryBuilder().WithAll<DroneStation, DroneStationNetwork, BuildingIdentity, GridPosition>()
             .WithAll<BuildingFootprint>().WithNone<PendingBuildingDemolition>().Build();
         state.RequireForUpdate<BuildingConfig>();
     }
@@ -102,11 +102,12 @@ internal struct PopulateDroneStationSpatialIndexJob : IJobChunk
             var type = types[index];
             var configs = configRead.Read(ConfigLookup, Config);
             BuildingConfigLookupUtility.TryGetConfig(configs, type.BuildingId, out var config);
+            var direction = directions.Length == 0 ? DirectionEnum.Up : directions[index].dir;
             Writer.TryAdd(entities[index], new DroneStationCoverage
             {
                 RepresentativeStation = representative,
                 Bounds = DroneStationRangeUtility.GetActivityBounds(positions[index].Value, footprints[index].Size,
-                    directions[index].dir, config.DroneStation.RangeInChunks)
+                    direction, config.DroneStation.RangeInChunks)
             });
         }
     }

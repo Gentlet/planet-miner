@@ -57,8 +57,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
         _creationPendingRecoveryItems = state.GetEntityQuery(ComponentType.ReadOnly<ItemIdentity>(),
             ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<DroneRecoveryPending>());
         _creationFootprints = state.GetEntityQuery(ComponentType.ReadOnly<ConstructionSite>(),
-            ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>(),
-            ComponentType.ReadOnly<Direction>());
+            ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>());
         _recoveryItemEntityHandle = state.GetEntityTypeHandle();
         _recoveryItemPositionHandle = state.GetComponentTypeHandle<GridPosition>(true);
         _recoveryPendingHandle = state.GetComponentTypeHandle<DroneRecoveryPending>(true);
@@ -1286,7 +1285,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
                 Origin = manager.GetComponentData<GridPosition>(site).Value,
                 Size = BuildingFootprintUtility.GetEffectiveSize(
                     manager.GetComponentData<BuildingFootprint>(site).Size,
-                    manager.GetComponentData<Direction>(site).dir)
+                    BuildingFootprintUtility.GetFootprintDirection(manager, site))
             });
         }
 

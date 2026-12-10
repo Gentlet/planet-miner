@@ -78,7 +78,7 @@ public sealed class WorldSelectionController : MonoBehaviour
         {
             using var query = manager.CreateEntityQuery(new EntityQueryDesc
             {
-                All = new[] { ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>(), ComponentType.ReadOnly<Direction>() },
+                All = new[] { ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>() },
                 Any = new[] { ComponentType.ReadOnly<BuildingIdentity>(), ComponentType.ReadOnly<ConstructionSite>() }
             });
             using var buildings = query.ToEntityArray(Allocator.Temp);
@@ -91,7 +91,7 @@ public sealed class WorldSelectionController : MonoBehaviour
 
                 var origin = manager.GetComponentData<GridPosition>(building).Value;
                 var size = manager.GetComponentData<BuildingFootprint>(building).Size;
-                var direction = manager.GetComponentData<Direction>(building).dir;
+                var direction = BuildingFootprintUtility.GetFootprintDirection(manager, building);
                 if (!BuildingToolGeometry.Overlaps(origin, size, direction, cell, cell))
                 {
                     continue;

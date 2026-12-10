@@ -117,7 +117,7 @@ public class ConstructionToolTests : EcsWorldTestFixture
     }
 
     [Test]
-    public void Copy_UsesPartialRotatedFootprint_AndCapturesActiveSiteSettingsWithoutItems()
+    public void Copy_UsesPartialFootprint_AndCapturesActiveSiteSettingsWithoutItems()
     {
         Entity crafter = Spawn(TestBuildingIds.Crafter, new int2(5, 5));
         Entity request = _entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
@@ -151,7 +151,7 @@ public class ConstructionToolTests : EcsWorldTestFixture
         Assert.AreEqual(new int2(-6, 0), line[2].OriginPosition);
         var blueprint = new List<BuildingBlueprintElement>
         {
-            new BuildingBlueprintElement { Offset = new int2(-1, 2), Candidate = template, IsBelt = true }
+            new BuildingBlueprintElement { Offset = new int2(-1, 2), Candidate = template, RotatesDirection = true }
         };
         for (int i = 0; i < 4; i++)
         {
@@ -448,7 +448,7 @@ public class ConstructionToolTests : EcsWorldTestFixture
             Assert.AreEqual(DirectionEnum.Up, candidates[0].Direction);
             Assert.AreEqual(new int2(50, 49), candidates[1].OriginPosition);
             Assert.AreEqual(DirectionEnum.Down, candidates[1].Direction);
-            Assert.AreEqual(DirectionEnum.Left, _entityManager.GetComponentData<Direction>(originalStorage).dir);
+            Assert.IsFalse(_entityManager.HasComponent<Direction>(originalStorage));
         }
         finally
         {

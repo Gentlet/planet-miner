@@ -34,7 +34,7 @@ public static class BuildingPlacementValidationUtility
         }
 
         if ((uint)candidate.Direction >= (uint)DirectionEnum.Count ||
-            (!config.BeltTransport.IsPresent && !config.Fluid.CanRotate && config.Underground.Kind == UndergroundTransportKind.None && candidate.Direction != DirectionEnum.Up))
+            (candidate.Direction != DirectionEnum.Up && !config.HasPlacementDirection))
         {
             return new PlacementValidationResult(PlacementValidationCode.InvalidBuildingDirection);
         }

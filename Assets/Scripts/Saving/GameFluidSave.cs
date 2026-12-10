@@ -220,8 +220,10 @@ internal static class GameFluidSave
         // 실제 접속은 복원 뒤 다시 찾는다. 이 기록의 두 설비는 배치상 서로 맞닿아 있어야 한다.
         int2 a = manager.GetComponentData<GridPosition>(building).Value;
         int2 b = manager.GetComponentData<GridPosition>(storage).Value;
-        int2 aSize = manager.GetComponentData<BuildingFootprint>(building).GetEffectiveSize(manager.GetComponentData<Direction>(building).dir);
-        int2 bSize = manager.GetComponentData<BuildingFootprint>(storage).GetEffectiveSize(manager.GetComponentData<Direction>(storage).dir);
+        int2 aSize = manager.GetComponentData<BuildingFootprint>(building)
+            .GetEffectiveSize(BuildingFootprintUtility.GetFootprintDirection(manager, building));
+        int2 bSize = manager.GetComponentData<BuildingFootprint>(storage)
+            .GetEffectiveSize(BuildingFootprintUtility.GetFootprintDirection(manager, storage));
         long ar = (long)a.x + aSize.x;
         long at = (long)a.y + aSize.y;
         long br = (long)b.x + bSize.x;
