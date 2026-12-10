@@ -24,17 +24,38 @@ internal static class ResourceTileSelector
 {
     public const int ConnectedTileCount = 47;
 
-    public static ResourceTileNeighbors ReadNeighbors<T>(int2 cell, int resourceId, in T cells)
+    // 반환 마스크는 지정한 아틀라스 선택에 필요한 이웃만 담는다.
+    public static ResourceTileNeighbors ReadTileNeighbors<T>(int2 cell, int resourceId, bool usesConnectedAtlas, in T cells)
         where T : struct, IResourceTileCells
     {
-        return Neighbor(cell, 0, 1, ResourceTileNeighbors.North, resourceId, cells) |
-               Neighbor(cell, 1, 0, ResourceTileNeighbors.East, resourceId, cells) |
-               Neighbor(cell, 0, -1, ResourceTileNeighbors.South, resourceId, cells) |
-               Neighbor(cell, -1, 0, ResourceTileNeighbors.West, resourceId, cells) |
-               Neighbor(cell, 1, 1, ResourceTileNeighbors.NorthEast, resourceId, cells) |
-               Neighbor(cell, 1, -1, ResourceTileNeighbors.SouthEast, resourceId, cells) |
-               Neighbor(cell, -1, -1, ResourceTileNeighbors.SouthWest, resourceId, cells) |
-               Neighbor(cell, -1, 1, ResourceTileNeighbors.NorthWest, resourceId, cells);
+        var neighbors = Neighbor(cell, 0, 1, ResourceTileNeighbors.North, resourceId, cells) |
+                        Neighbor(cell, 1, 0, ResourceTileNeighbors.East, resourceId, cells) |
+                        Neighbor(cell, 0, -1, ResourceTileNeighbors.South, resourceId, cells) |
+                        Neighbor(cell, -1, 0, ResourceTileNeighbors.West, resourceId, cells);
+        if (!usesConnectedAtlas && neighbors != ResourceTileNeighbors.Sides)
+        {
+            return neighbors;
+        }
+
+        // 연결된 두 면 사이의 대각선만 선택에 관여한다. 일반 아틀라스는 네 면이 연결됐을 때만 안쪽 모서리를 고른다.
+        var supportedCorners = (ResourceTileNeighbors)(GetSupportedCornerMask((int)neighbors) << 4);
+        if ((supportedCorners & ResourceTileNeighbors.NorthEast) != 0)
+        {
+            neighbors |= Neighbor(cell, 1, 1, ResourceTileNeighbors.NorthEast, resourceId, cells);
+        }
+        if ((supportedCorners & ResourceTileNeighbors.SouthEast) != 0)
+        {
+            neighbors |= Neighbor(cell, 1, -1, ResourceTileNeighbors.SouthEast, resourceId, cells);
+        }
+        if ((supportedCorners & ResourceTileNeighbors.SouthWest) != 0)
+        {
+            neighbors |= Neighbor(cell, -1, -1, ResourceTileNeighbors.SouthWest, resourceId, cells);
+        }
+        if ((supportedCorners & ResourceTileNeighbors.NorthWest) != 0)
+        {
+            neighbors |= Neighbor(cell, -1, 1, ResourceTileNeighbors.NorthWest, resourceId, cells);
+        }
+        return neighbors;
     }
 
     public static int Select(ResourceTileNeighbors neighbors, uint worldSeed, int2 cell)
@@ -75,7 +96,7 @@ internal static class ResourceTileSelector
     public static int SelectConnected(ResourceTileNeighbors neighbors)
     {
         int sides = (int)(neighbors & ResourceTileNeighbors.Sides);
-        int supportedCorners = sides & ((sides >> 1) | (sides << 3));
+        int supportedCorners = GetSupportedCornerMask(sides);
         int corners = (int)neighbors >> 4;
         // 상하좌우 마스크별 시작 칸. 연결된 두 변 사이에서만 대각선 유무로 칸을 나눈다.
         int tile = sides switch
@@ -114,6 +135,8 @@ internal static class ResourceTileSelector
         // 완전히 둘러싸인 표면을 기본 머티리얼의 첫 칸에 둔다.
         return (tile + 1) % ConnectedTileCount;
     }
+
+    private static int GetSupportedCornerMask(int sides) => sides & ((sides >> 1) | (sides << 3));
 
     private static ResourceTileNeighbors Neighbor<T>(int2 cell, int offsetX, int offsetY,
         ResourceTileNeighbors direction, int resourceId, in T cells) where T : struct, IResourceTileCells

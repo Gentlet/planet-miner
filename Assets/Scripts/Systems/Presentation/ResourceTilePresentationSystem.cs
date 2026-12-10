@@ -229,7 +229,7 @@ internal partial struct SelectResourceTileJob : IJobEntity
         {
             return;
         }
-        var neighbors = ResourceTileSelector.ReadNeighbors(position.Value, node.TileId,
+        var neighbors = ResourceTileSelector.ReadTileNeighbors(position.Value, node.TileId, range.UsesConnectedAtlas,
             new ResourceTileCells { Cells = Cells, Nodes = Nodes });
         int tile = range.UsesConnectedAtlas ? ResourceTileSelector.SelectConnected(neighbors) :
             ResourceTileSelector.Select(neighbors, WorldSeed, position.Value);

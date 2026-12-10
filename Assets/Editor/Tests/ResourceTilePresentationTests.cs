@@ -211,6 +211,50 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
             SelectedMaterial(replacement));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AtlasSelection_MatchesFullNeighborhoodForEveryMask(bool usesConnectedAtlas)
+    {
+        for (int i = 0; i <= byte.MaxValue; i++)
+        {
+            var allNeighbors = (ResourceTileNeighbors)i;
+            var cells = new NeighborhoodCells(allNeighbors);
+            var read = ResourceTileSelector.ReadTileNeighbors(int2.zero, 1, usesConnectedAtlas, cells);
+            int expected = usesConnectedAtlas ? ResourceTileSelector.SelectConnected(allNeighbors) :
+                ResourceTileSelector.Select(allNeighbors, 1, int2.zero);
+            int selected = usesConnectedAtlas ? ResourceTileSelector.SelectConnected(read) :
+                ResourceTileSelector.Select(read, 1, int2.zero);
+            Assert.AreEqual(expected, selected, $"Neighbor mask {i}");
+        }
+    }
+
+    private readonly struct NeighborhoodCells : IResourceTileCells
+    {
+        private readonly ResourceTileNeighbors _neighbors;
+
+        public NeighborhoodCells(ResourceTileNeighbors neighbors)
+        {
+            _neighbors = neighbors;
+        }
+
+        public bool Contains(int2 cell, int resourceId)
+        {
+            var direction = (cell.x, cell.y) switch
+            {
+                (0, 1) => ResourceTileNeighbors.North,
+                (1, 0) => ResourceTileNeighbors.East,
+                (0, -1) => ResourceTileNeighbors.South,
+                (-1, 0) => ResourceTileNeighbors.West,
+                (1, 1) => ResourceTileNeighbors.NorthEast,
+                (1, -1) => ResourceTileNeighbors.SouthEast,
+                (-1, -1) => ResourceTileNeighbors.SouthWest,
+                (-1, 1) => ResourceTileNeighbors.NorthWest,
+                _ => throw new System.ArgumentOutOfRangeException(nameof(cell))
+            };
+            return (_neighbors & direction) != 0;
+        }
+    }
+
     private Entity AddNode(int2 cell, in ResourceNode resource)
     {
         Entity node = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
