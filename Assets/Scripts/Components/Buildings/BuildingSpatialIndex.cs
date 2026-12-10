@@ -6,7 +6,7 @@ using Unity.Mathematics;
 /// 역할·목적: 점유 셀의 엔티티, 건물 ID, 방향과 배치 원점을 공간 조회에 전달한다.
 /// 부착 엔티티: 독립 ECS 컴포넌트가 아니며 BuildingSpatialIndex.Map의 셀별 값이다.
 /// 생성·이용: BuildingSpatialSyncSystem(Synchronization)이 현재 ECS 원본에서 회전 footprint 셀마다 등록하고 배치 Command와 건물 입고 Decision이 읽는다.
-/// 제거: 매 Synchronization Clear/재등록과 Native 맵 Dispose의 수명을 따른다. 요약 값 수정으로 실제 건물 상태를 바꾸지 않는다.
+/// 제거: 다음 재구축 또는 Native 맵 해제 때까지 유지된다. 요약 값 수정으로 실제 건물 상태를 바꾸지 않는다.
 /// </summary>
 public struct BuildingInfo
 {
@@ -29,7 +29,7 @@ public struct BuildingInfo
 /// 역할·목적: 회전 footprint의 모든 점유 셀에서 건물/현장을 조회하는 파생 공간 인덱스다. ECS 좌표/소유권 원본을 대체하지 않는다.
 /// 부착 엔티티: BuildingSpatialIndexFence와 함께 있는 World 단일 인덱스 엔티티다.
 /// 생성: BuildingSpatialSyncSystem.OnCreate가 Persistent Native 맵을 생성하여 붙인다.
-/// 이용: BuildingSpatialSyncSystem(Synchronization)이 매 틱 Clear 후 현재 ECS 원본을 재등록하고 BuildingPlacementCommandSystem(Command)의 배치 검증과 BuildingItemInputDecisionSystem(Decision)이 읽는다.
+/// 이용: BuildingSpatialSyncSystem(Synchronization)이 첫 게시, 점유 변경 감지 또는 원본 Writer 진행 중에는 현재 ECS 원본을 재등록하고 BuildingPlacementCommandSystem(Command)의 배치 검증과 BuildingItemInputDecisionSystem(Decision)이 읽는다.
 /// 제거: 엔티티 개별 삭제를 즉시 맵에서 반영하지 않고 다음 Synchronization에 재구축한다. SyncSystem.OnDestroy가 Fence 완료 후 Native 맵을 Dispose한다.
 /// 동일 틱 구조 변경은 아직 이 맵에 없을 수 있으며 Reader는 BuildingSpatialIndexFence 의존성을 등록해야 한다.
 /// </summary>

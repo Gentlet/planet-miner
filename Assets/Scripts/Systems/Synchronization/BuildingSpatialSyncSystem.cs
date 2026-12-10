@@ -7,9 +7,9 @@ using Unity.Mathematics;
 /// <summary>
 /// 역할·목적: Synchronization에서 현장/완공 건물의 회전 footprint 전체 점유를 BuildingSpatialIndex로 재구축한다.
 /// 입력·생성자: 배치/완공/철거가 반영한 BuildingIdentity, 방향 적용 전 BuildingFootprint, GridPosition 및 선택적 Direction.
-/// 출력·소유권: 시스템 소유 Persistent 맵을 Clear→병렬 등록하고 Fence에 최종 Writer를 게시한다. 건물 원본을 변경하지 않는다.
+/// 출력·소유권: 첫 게시, 점유 변경 감지 또는 원본 Writer 진행 중에는 맵을 재구축한다. 원본은 읽고 최종 Writer만 Fence에 게시한다.
 /// 이용·가시화: 다음 배치 검증/건물 입고 판단이 Fence를 통해 현재 점유를 읽는다. Command 삭제 직후의 이전 점유는 이 재구축 전까지 남는다.
-/// 정리: 대상이 없어도 Clear한다. 용량은 건물 수가 아닌 점유 면적 합으로 확보하고 재할당/종료 전 Fence를 완료한 뒤 종료 시 맵을 Dispose한다.
+/// 정리: 갱신 시 대상이 없으면 Clear만 게시한다. 용량은 건물 수가 아닌 점유 면적 합으로 확보하고 재할당/종료 전 Fence를 완료한 뒤 종료 시 맵을 Dispose한다.
 /// </summary>
 [UpdateInGroup(typeof(SynchronizationGroup))]
 [BurstCompile]
@@ -17,6 +17,9 @@ public partial struct BuildingSpatialSyncSystem : ISystem
 {
     private int _mapCapacity;
     private EntityQuery _buildingQuery;
+    private int _publishedBuildingOrderVersion;
+    private int _publishedSiteOrderVersion;
+    private bool _hasPublishedIndex;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
@@ -62,6 +65,15 @@ public partial struct BuildingSpatialSyncSystem : ISystem
     {
         if (!SystemAPI.HasSingleton<BuildingSpatialIndex>() || !SystemAPI.HasSingleton<BuildingSpatialIndexFence>())
         {
+            _hasPublishedIndex = false;
+            return;
+        }
+
+        // 순서 버전은 구성을, 청크 변경 버전은 점유 입력에 대한 쓰기를 보수적으로 감지한다.
+        int buildingOrderVersion = state.EntityManager.GetComponentOrderVersion<BuildingIdentity>();
+        int siteOrderVersion = state.EntityManager.GetComponentOrderVersion<ConstructionSite>();
+        if (CanReuseIndex(ref state, buildingOrderVersion, siteOrderVersion))
+        {
             return;
         }
 
@@ -78,8 +90,7 @@ public partial struct BuildingSpatialSyncSystem : ISystem
                 Map = index.Map
             };
             var clearOnlyHandle = clearOnlyJob.Schedule(clearDep);
-            fence.State.SetWriter(clearOnlyHandle);
-            state.Dependency = clearOnlyHandle;
+            PublishIndex(ref state, ref fence.State, clearOnlyHandle, buildingOrderVersion, siteOrderVersion);
             return;
         }
 
@@ -122,10 +133,50 @@ public partial struct BuildingSpatialSyncSystem : ISystem
 
         var populateHandle = populateJob.ScheduleParallel(_buildingQuery, populateDep);
 
-        // 3. Fence에 신규 Writer 등록 및 이전 Readers 초기화
-        fence.State.SetWriter(populateHandle);
+        PublishIndex(ref state, ref fence.State, populateHandle, buildingOrderVersion, siteOrderVersion);
+    }
 
-        state.Dependency = populateHandle;
+    private bool CanReuseIndex(ref SystemState state, int buildingOrderVersion, int siteOrderVersion)
+    {
+        if (!_hasPublishedIndex || _publishedBuildingOrderVersion != buildingOrderVersion ||
+            _publishedSiteOrderVersion != siteOrderVersion)
+        {
+            return false;
+        }
+        // 원본 Writer가 진행 중이면 메인 스레드에서 기다리는 대신 기존 Job 의존성으로 재구축한다.
+        if (!state.Dependency.IsCompleted)
+        {
+            return false;
+        }
+        state.CompleteDependency();
+
+        uint previousVersion = state.LastSystemVersion;
+        var footprints = SystemAPI.GetComponentTypeHandle<BuildingFootprint>(true);
+        var positions = SystemAPI.GetComponentTypeHandle<GridPosition>(true);
+        var directions = SystemAPI.GetComponentTypeHandle<Direction>(true);
+        var identities = SystemAPI.GetComponentTypeHandle<BuildingIdentity>(true);
+        using var chunks = _buildingQuery.ToArchetypeChunkArray(Allocator.Temp);
+        foreach (var chunk in chunks)
+        {
+            if (chunk.DidChange(ref footprints, previousVersion) ||
+                chunk.DidChange(ref positions, previousVersion) ||
+                (chunk.Has(ref directions) && chunk.DidChange(ref directions, previousVersion)) ||
+                (chunk.Has(ref identities) && chunk.DidChange(ref identities, previousVersion)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void PublishIndex(ref SystemState state, ref NativeContainerFence fence, JobHandle writerHandle,
+        int buildingOrderVersion, int siteOrderVersion)
+    {
+        fence.SetWriter(writerHandle);
+        state.Dependency = writerHandle;
+        _publishedBuildingOrderVersion = buildingOrderVersion;
+        _publishedSiteOrderVersion = siteOrderVersion;
+        _hasPublishedIndex = true;
     }
 }
 

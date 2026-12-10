@@ -234,6 +234,85 @@ public class SpatialIndexRefactorTests : EcsWorldTestFixture
         Assert.AreEqual(resource, map[moved]);
     }
 
+    [Test]
+    public void BuildingIndex_ReusesOnlyUnchangedOccupancyAndRefreshesDisabledEndpoint()
+    {
+        var sync = _world.GetOrCreateSystem<BuildingSpatialSyncSystem>();
+        using var indexes = _entityManager.CreateEntityQuery(typeof(BuildingSpatialIndex), typeof(BuildingSpatialIndexFence));
+        Entity building = _entityManager.CreateEntity(typeof(BuildingIdentity), typeof(BuildingFootprint), typeof(GridPosition), typeof(Direction));
+        var origin = new int2(3, 7);
+        var relocated = new int2(9, 7);
+        _entityManager.SetComponentData(building, new BuildingIdentity(1));
+        _entityManager.SetComponentData(building, new BuildingFootprint(2, 1));
+        _entityManager.SetComponentData(building, new GridPosition(origin));
+        _entityManager.SetComponentData(building, new Direction(DirectionEnum.Up));
+        Simulation.UpdateAndComplete(sync);
+
+        var map = indexes.GetSingleton<BuildingSpatialIndex>().Map;
+        Assert.AreEqual(building, map[origin + new int2(1, 0)].Entity);
+        var writer = indexes.GetSingleton<BuildingSpatialIndexFence>().State.GetReaderDependency();
+
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(writer, indexes.GetSingleton<BuildingSpatialIndexFence>().State.GetReaderDependency());
+
+        _entityManager.SetComponentData(building, new Direction(DirectionEnum.Right));
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsFalse(map.ContainsKey(origin + new int2(1, 0)));
+        Assert.AreEqual(DirectionEnum.Right, map[origin + new int2(0, 1)].Direction);
+
+        _entityManager.SetComponentData(building, new BuildingFootprint(3, 1));
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(building, map[origin + new int2(0, 2)].Entity);
+
+        _entityManager.SetComponentData(building, new GridPosition(relocated));
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsFalse(map.ContainsKey(origin));
+        Assert.AreEqual(relocated, map[relocated + new int2(0, 2)].OriginPosition);
+
+        _entityManager.SetComponentData(building, new BuildingIdentity(2));
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(2, map[relocated].BuildingId);
+
+        _entityManager.RemoveComponent<Direction>(building);
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsFalse(map.ContainsKey(relocated + new int2(0, 2)));
+        Assert.AreEqual(DirectionEnum.Up, map[relocated + new int2(2, 0)].Direction);
+
+        var previousPosition = relocated;
+        relocated += new int2(4, 0);
+        Entity indexOwner = indexes.GetSingletonEntity();
+        _entityManager.RemoveComponent<BuildingSpatialIndexFence>(indexOwner);
+        _entityManager.SetComponentData(building, new GridPosition(relocated));
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsTrue(map.ContainsKey(previousPosition));
+        _entityManager.AddComponent<BuildingSpatialIndexFence>(indexOwner);
+        Simulation.UpdateAndComplete(sync);
+        Assert.IsFalse(map.ContainsKey(previousPosition));
+        Assert.AreEqual(building, map[relocated].Entity);
+
+        _entityManager.DestroyEntity(building);
+        Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(BuildingFootprint), typeof(GridPosition), typeof(Direction));
+        _entityManager.SetComponentData(site, new BuildingFootprint(1, 1));
+        _entityManager.SetComponentData(site, new GridPosition(relocated));
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(site, map[relocated].Entity);
+        Assert.AreEqual(0, map[relocated].BuildingId);
+        Assert.AreEqual(1, map.Count());
+
+        _entityManager.SetEnabled(site, false);
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(0, map.Count());
+
+        // 비활성 상태에서도 지하 끝은 점유 쿼리에 포함된다.
+        _entityManager.AddComponent<UndergroundEndpoint>(site);
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(site, map[relocated].Entity);
+
+        _entityManager.DestroyEntity(site);
+        Simulation.UpdateAndComplete(sync);
+        Assert.AreEqual(0, map.Count());
+    }
+
     private struct SlowMapWriter : IJob
     {
         public NativeParallelHashMap<Entity, PowerGridConnection> Map;
