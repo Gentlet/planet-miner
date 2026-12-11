@@ -23,8 +23,9 @@ public readonly struct WorldTaskVisualRecord
     public readonly DirectionEnum Direction;
     public readonly int BuildingId;
     public readonly bool RotateVisualHalfTurn;
+    public readonly float? MaterialDeliveryProgress;
     public WorldTaskVisualRecord(Entity target, WorldTaskVisualKindEnum kind, int2 position, int2 footprint,
-        DirectionEnum direction, int buildingId = 0, bool rotateVisualHalfTurn = false)
+        DirectionEnum direction, int buildingId = 0, bool rotateVisualHalfTurn = false, float? materialDeliveryProgress = null)
     {
         Target = target;
         Kind = kind;
@@ -33,6 +34,7 @@ public readonly struct WorldTaskVisualRecord
         Direction = direction;
         BuildingId = buildingId;
         RotateVisualHalfTurn = rotateVisualHalfTurn;
+        MaterialDeliveryProgress = materialDeliveryProgress;
     }
 }
 
@@ -43,7 +45,11 @@ public readonly struct WorldTaskVisualRecord
 public sealed class WorldTaskVisualView : PeriodicWorldView
 {
     private static readonly Color ConstructionOutline = new(0.47f, 0.76f, 1f, 0.94f);
-    private static readonly Color ConstructionGhost = new(0.33f, 0.70f, 0.96f, 0.41f);
+    private static readonly Color ConstructionGhost = new(0.78f, 0.92f, 1f, 0.72f);
+    private static readonly Color ConstructionTrack = new(0.07f, 0.15f, 0.20f, 0.96f);
+    private static readonly Color ConstructionDelivery = new(0.56f, 0.91f, 0.82f, 1f);
+    private static readonly int BaseMapProperty = Shader.PropertyToID("_BaseMap");
+    private static readonly int MainTextureProperty = Shader.PropertyToID("_MainTex");
     private static readonly Color DemolitionMark = new(1f, 0.36f, 0.27f, 0.98f);
     private static readonly Color RecoveryMark = new(1f, 0.81f, 0.40f, 0.98f);
 
@@ -51,6 +57,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
     {
         public readonly List<Mesh> Meshes = new List<Mesh>();
         public readonly List<Matrix4x4> Transforms = new List<Matrix4x4>();
+        public readonly List<Texture> Textures = new List<Texture>();
         public bool HasAuthoredPostTransform;
         public float4x4 AuthoredPostTransform;
         public float TextureHeightToWidth;
@@ -66,6 +73,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
     private World _world;
     private Material _lineMaterial;
     private Material _ghostMaterial;
+    private MaterialPropertyBlock _ghostProperties;
     private readonly List<Visual> _pool = new List<Visual>();
     private readonly Dictionary<int, GhostTemplate> _templates = new();
     private readonly List<WorldTaskVisualRecord> _records = new List<WorldTaskVisualRecord>();
@@ -90,6 +98,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         _ghostMaterial.SetFloat("_Cull", (float)CullMode.Off);
         _ghostMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         _ghostMaterial.renderQueue = (int)RenderQueue.Transparent;
+        _ghostProperties = new MaterialPropertyBlock();
         Refresh();
     }
 
@@ -120,7 +129,8 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
                     }
                 }
                 records.Add(new WorldTaskVisualRecord(entity, WorldTaskVisualKindEnum.Construction, origin,
-                    manager.GetComponentData<BuildingFootprint>(entity).Size, direction, site.TargetBuildingId, rotateVisualHalfTurn));
+                    manager.GetComponentData<BuildingFootprint>(entity).Size, direction, site.TargetBuildingId,
+                    rotateVisualHalfTurn, ReadMaterialDeliveryProgress(manager, entity)));
             }
         }
         var marked = new HashSet<(Entity, WorldTaskVisualKindEnum)>();
@@ -164,6 +174,26 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
                 manager.GetComponentData<GridPosition>(target).Value, manager.GetComponentData<BuildingFootprint>(target).Size,
                 BuildingFootprintUtility.GetFootprintDirection(manager, target)));
         }
+    }
+
+    private static float? ReadMaterialDeliveryProgress(EntityManager manager, Entity site)
+    {
+        if (!manager.HasBuffer<ConstructionMaterialRequirementElement>(site))
+        {
+            return null;
+        }
+
+        long required = 0;
+        long delivered = 0;
+        foreach (var material in manager.GetBuffer<ConstructionMaterialRequirementElement>(site, true))
+        {
+            if (material.RequiredQuantity > 0)
+            {
+                required += material.RequiredQuantity;
+                delivered += math.clamp(material.DeliveredQuantity, 0, material.RequiredQuantity);
+            }
+        }
+        return required > 0 ? (float)((double)delivered / required) : null;
     }
 
     public override void Refresh()
@@ -225,7 +255,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         int2 size = new BuildingFootprint(record.Footprint).GetEffectiveSize(record.Direction);
         var min = new Vector3(record.Position.x - 0.5f, record.Position.y - 0.5f, -0.3f);
         var max = new Vector3((float)((long)record.Position.x + size.x) - 0.5f, (float)((long)record.Position.y + size.y) - 0.5f, -0.3f);
-        DrawMarker(visual, record.Kind, min, max);
+        DrawMarker(visual, record, min, max);
         bool construction = record.Kind == WorldTaskVisualKindEnum.Construction;
         var template = construction ? ReadTemplate(record.BuildingId) : null;
         if (!ReferenceEquals(template, visual.Template))
@@ -250,6 +280,13 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
                         materials[material] = _ghostMaterial;
                     }
                     renderer.sharedMaterials = materials;
+                    Texture texture = template.Textures[i];
+                    if (texture != null)
+                    {
+                        _ghostProperties.SetTexture(BaseMapProperty, texture);
+                        _ghostProperties.SetTexture(MainTextureProperty, texture);
+                        renderer.SetPropertyBlock(_ghostProperties);
+                    }
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
                     renderer.receiveShadows = false;
                     visual.Parts.Add(part);
@@ -283,8 +320,9 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         }
     }
 
-    private static void DrawMarker(Visual visual, WorldTaskVisualKindEnum kind, Vector3 min, Vector3 max)
+    private static void DrawMarker(Visual visual, WorldTaskVisualRecord record, Vector3 min, Vector3 max)
     {
+        var kind = record.Kind;
         var outline = visual.Lines[0];
         var firstMark = visual.Lines[1];
         var secondMark = visual.Lines[2];
@@ -323,12 +361,34 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         outline.SetPosition(1, new Vector3(max.x, min.y, min.z));
         outline.SetPosition(2, max);
         outline.SetPosition(3, new Vector3(min.x, max.y, min.z));
+        if (kind == WorldTaskVisualKindEnum.Construction && record.MaterialDeliveryProgress is float progress)
+        {
+            DrawConstructionProgress(firstMark, secondMark, min, max, progress);
+        }
         if (kind == WorldTaskVisualKindEnum.Demolition)
         {
             Vector3 inset = new(0.13f, 0.13f, 0);
             DrawSegment(firstMark, min + inset, max - inset);
             DrawSegment(secondMark, new Vector3(min.x + inset.x, max.y - inset.y, min.z),
                 new Vector3(max.x - inset.x, min.y + inset.y, min.z));
+        }
+    }
+
+    private static void DrawConstructionProgress(LineRenderer track, LineRenderer fill, Vector3 min, Vector3 max,
+        float progress)
+    {
+        float center = (min.x + max.x) * 0.5f;
+        float halfWidth = Mathf.Min(0.34f, (max.x - min.x) * 0.34f);
+        var start = new Vector3(center - halfWidth, min.y + 0.16f, min.z - 0.04f);
+        var end = new Vector3(center + halfWidth, start.y, start.z);
+        track.enabled = true;
+        track.startColor = track.endColor = ConstructionTrack;
+        DrawSegment(track, start, end);
+        fill.enabled = progress > 0f;
+        if (fill.enabled)
+        {
+            fill.startColor = fill.endColor = ConstructionDelivery;
+            DrawSegment(fill, start, Vector3.Lerp(start, end, progress));
         }
     }
 
@@ -426,6 +486,8 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
             }
             template.Meshes.Add(mesh);
             template.Transforms.Add(relative);
+            var sourceMaterial = meshes.GetMaterial(info);
+            template.Textures.Add(sourceMaterial != null ? sourceMaterial.mainTexture : null);
         }
         // 그래픽이 없는 유효 프리팹도 현장 윤곽은 남긴다. 게임 생성/승인에 대체 프리팹을 공급하지 않는다.
         _templates.Add(buildingId, template);
@@ -456,6 +518,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         ClearVisuals();
         _templates.Clear();
         _world = null;
+        _ghostProperties = null;
         if (_lineMaterial != null)
         {
             UnityObjectLifecycleUtility.DestroyOwned(_lineMaterial);

@@ -83,7 +83,9 @@ internal sealed class BuildingInfoItemTile : Button
 {
     private readonly BuildingInfoItemCatalog _catalog;
     private readonly Image _icon;
+    private readonly Label _name;
     private readonly Label _value;
+    private readonly Label _check;
 
     public BuildingInfoItemTile(BuildingInfoItemCatalog catalog, Action action = null) : base(action)
     {
@@ -93,8 +95,14 @@ internal sealed class BuildingInfoItemTile : Button
         _icon = new Image { name = "icon", pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
         _icon.AddToClassList("pm-selection-tile__icon");
         Add(_icon);
+        _name = PlanetMinerUi.Text(string.Empty, "pm-selection-tile__name", "item-name");
+        Add(_name);
         _value = PlanetMinerUi.Text(string.Empty, "pm-selection-tile__value", "quantity");
         Add(_value);
+        _check = PlanetMinerUi.Text("✓", "pm-selection-tile__check", "item-selected");
+        Add(_check);
+        SetSelected(false);
+        PlanetMinerUi.AttachTooltip(this, () => tooltip);
     }
 
     public void Show(ItemTypeEnum type, string value, string description = null, bool marked = false)
@@ -114,12 +122,20 @@ internal sealed class BuildingInfoItemTile : Button
         EnableInClassList("pm-selection-tile--reserved", marked);
         _icon.image = texture;
         text = texture == null ? label ?? string.Empty : string.Empty;
+        _name.text = label;
+        PlanetMinerUi.Show(_name, texture != null && !string.IsNullOrEmpty(label));
         tooltip = description ?? label ?? "빈 슬롯";
         _value.text = value;
         PlanetMinerUi.Show(_value, !string.IsNullOrEmpty(value));
     }
 
-    public void SetSelected(bool selected) => EnableInClassList("pm-selection-tile--selected", selected);
+    public void SetSelected(bool selected)
+    {
+        EnableInClassList("pm-selection-tile--selected", selected);
+        PlanetMinerUi.Show(_check, selected);
+    }
+
+    public void SetGhost(bool ghost) => EnableInClassList("pm-selection-tile--ghost", ghost);
 
     public static VisualElement NewGrid(string name)
     {

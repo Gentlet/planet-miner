@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -6,7 +7,8 @@ internal struct BuildingInfoPowerGrid
 {
     public bool IsConnected;
     public bool HasConfiguration;
-    public bool HasPowerSample;
+    public float SampleDuration;
+    public bool HasPowerSample => SampleDuration > 0f;
     public double MaximumGeneration;
     public double MaximumConsumption;
     public double CurrentGeneration;
@@ -14,21 +16,36 @@ internal struct BuildingInfoPowerGrid
     public double RequestedEnergy;
     public double AllocatedEnergy;
 
-    public static BuildingInfoPowerGrid Read(World world, Entity building)
+    public double CurrentDemand => HasPowerSample ? RequestedEnergy / SampleDuration : 0d;
+
+    public static float ReadSampleDuration(World world) =>
+        world.GetExistingSystemManaged<EndPowerEntityCommandBufferSystem>()?.LastCommittedDeltaTime ?? 0f;
+
+    public static bool IsConnectedToGrid(EntityManager manager, Entity building) =>
+        ReadConnectedGrid(manager, building) != Entity.Null;
+
+    private static Entity ReadConnectedGrid(EntityManager manager, Entity building)
     {
-        var manager = world.EntityManager;
         if (!manager.HasComponent<PowerGridConnection>(building) || manager.HasComponent<PendingBuildingDemolition>(building))
         {
-            return default;
+            return Entity.Null;
         }
 
         Entity grid = manager.GetComponentData<PowerGridConnection>(building).Grid;
-        if (grid == Entity.Null || !manager.HasComponent<PowerGrid>(grid))
+        return manager.HasComponent<PowerGrid>(grid) ? grid : Entity.Null;
+    }
+
+    public static BuildingInfoPowerGrid Read(World world, Entity building, List<string> participantDetails = null)
+    {
+        var manager = world.EntityManager;
+        Entity grid = ReadConnectedGrid(manager, building);
+        float deltaTime = ReadSampleDuration(world);
+        var summary = new BuildingInfoPowerGrid { IsConnected = grid != Entity.Null, SampleDuration = deltaTime };
+        if (!summary.IsConnected)
         {
-            return default;
+            return summary;
         }
 
-        var summary = new BuildingInfoPowerGrid { IsConnected = true };
         using var definitions = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
         if (!definitions.HasSingleton<BuildingConfig>())
         {
@@ -36,9 +53,6 @@ internal struct BuildingInfoPowerGrid
         }
         summary.HasConfiguration = true;
 
-        var boundary = world.GetExistingSystemManaged<EndPowerEntityCommandBufferSystem>();
-        float deltaTime = boundary != null ? boundary.LastCommittedDeltaTime : 0f;
-        summary.HasPowerSample = deltaTime > 0f;
         var configs = manager.GetBuffer<BuildingConfigElement>(definitions.GetSingletonEntity(), true);
         using var charging = manager.CreateEntityQuery(typeof(DroneChargingConfig));
         float powerPerDrone = charging.HasSingleton<DroneChargingConfig>() ? charging.GetSingleton<DroneChargingConfig>().PowerPerDrone : 0f;
@@ -63,9 +77,17 @@ internal struct BuildingInfoPowerGrid
                 continue;
             }
 
+            string name = participantDetails == null ? null : PlanetMinerUiNames.Building(config.DisplayName.ToString());
+            if (name != null && manager.HasComponent<GridPosition>(entity))
+            {
+                int2 position = manager.GetComponentData<GridPosition>(entity).Value;
+                name += $" ({position.x}, {position.y})";
+            }
             if (manager.HasComponent<PowerGenerator>(entity))
             {
-                summary.MaximumGeneration += config.Power.Generation.MaximumGeneration;
+                float maximum = config.Power.Generation.MaximumGeneration;
+                summary.MaximumGeneration += maximum;
+                participantDetails?.Add($"{name} / 생산 최대 {maximum:0.##} 에너지/초");
                 if (summary.HasPowerSample && manager.HasComponent<PowerGeneratorSupplyPlan>(entity) &&
                     manager.IsComponentEnabled<PowerGeneratorSupplyPlan>(entity))
                 {
@@ -86,7 +108,9 @@ internal struct BuildingInfoPowerGrid
                         }
                     }
                 }
-                summary.MaximumConsumption += math.max(config.Power.Work.MaximumConsumption, chargingLimit);
+                float maximum = math.max(config.Power.Work.MaximumConsumption, chargingLimit);
+                summary.MaximumConsumption += maximum;
+                participantDetails?.Add($"{name} / 소비 최대 {maximum:0.##} 에너지/초");
                 if (summary.HasPowerSample && manager.HasComponent<PowerDemand>(entity) &&
                     manager.IsComponentEnabled<PowerDemand>(entity) && manager.HasComponent<PowerSupplyResult>(entity))
                 {

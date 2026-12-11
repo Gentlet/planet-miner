@@ -102,8 +102,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
     public void OwnedResults_DeliverOnceToMatchingSessionAndIgnoreOldWorldOrDisabledUi()
     {
         Entity target = Building(TestBuildingIds.Storage);
-        _entityManager.AddComponentData(target, new Storage(1));
-        InventoryTestUtility.Initialize(_entityManager, target);
+        PrepareTransportStorage(target);
         var controller = _object.AddComponent<BuildingInfoController>();
         if (typeof(BuildingInfoController).GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller) == null)
             Invoke(controller, "OnEnable");
@@ -134,15 +133,15 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
     }
 
     [Test]
-    public void InformationView_RestrictsAreasAndDisablesProductImportWithoutLosingSelection()
+    public void InformationView_UsesDirectionAreaAndStockToValidateTransportWithoutLosingSelection()
     {
         Entity crafter = Building(TestBuildingIds.Crafter);
         _entityManager.AddComponentData(crafter, new Storage(1));
         _entityManager.AddComponentData(crafter, new StorageFilter());
         _entityManager.AddComponentData(crafter, new CrafterState());
         InventoryTestUtility.Initialize(_entityManager, crafter);
-        _entityManager.AddBuffer<BuildingInputSlotElement>(crafter);
-        _entityManager.AddBuffer<ProductSlotElement>(crafter);
+        _entityManager.AddBuffer<BuildingInputSlotElement>(crafter).Add(new BuildingInputSlotElement(ItemTypeEnum.Iron_Ore));
+        _entityManager.AddBuffer<ProductSlotElement>(crafter).Add(new ProductSlotElement(0, ItemTypeEnum.Iron, 2));
         SetItemStackLimits(2);
         var input = PrepareInput();
         var controller = _object.AddComponent<BuildingInfoController>();
@@ -160,16 +159,80 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         _selection.SelectAt(Vector3.zero, int2.zero);
         if (typeof(BuildingInfoView).GetField("_panel", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(view) == null)
             Invoke(view, "OnEnable");
-        var area = (UnityEngine.UIElements.DropdownField)typeof(BuildingInfoView).GetField("_area", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(view);
+        var panel = (VisualElement)typeof(BuildingInfoView).GetField("_panel", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(view);
+        var direction = panel.Q<DropdownField>("transport-direction");
+        var area = panel.Q<DropdownField>("transport-area");
+        var item = panel.Q<DropdownField>("transport-item");
+        var quantity = panel.Q<IntegerField>("transport-quantity");
+        var submit = panel.Q<Button>("submit-transport");
+        CollectionAssert.AreEqual(new[] { "투입 재고" }, area.choices);
+        CollectionAssert.AreEqual(new[] { "철광석" }, item.choices);
+        Assert.IsTrue(submit.enabledSelf);
+
+        direction.index = 1;
         CollectionAssert.AreEqual(new[] { "투입 재고", "생산품 보관" }, area.choices);
+        Assert.IsFalse(submit.enabledSelf);
+        CollectionAssert.IsEmpty(item.choices);
         area.index = 1;
-        var panel = (UnityEngine.UIElements.VisualElement)typeof(BuildingInfoView).GetField("_panel", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(view);
-        Assert.IsFalse(UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Button>(panel, "import-items").enabledSelf);
+        CollectionAssert.AreEqual(new[] { "철" }, item.choices);
+        Assert.AreEqual("반출 요청", submit.text);
+        Assert.IsTrue(submit.enabledSelf);
+        quantity.value = 3;
+        Assert.IsFalse(submit.enabledSelf);
+        StringAssert.Contains("1~2개", panel.Q<Label>("transport-hint").text);
+        Invoke(view, "SubmitTransport");
+        using var requests = _entityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+        Assert.IsTrue(requests.IsEmptyIgnoreFilter);
+        quantity.value = 2;
+        Assert.IsTrue(submit.enabledSelf);
+        var products = _entityManager.GetBuffer<ProductSlotElement>(crafter);
+        products[0] = new ProductSlotElement(0, ItemTypeEnum.Copper, 2);
+        controller.Refresh();
+        CollectionAssert.AreEqual(new[] { "구리" }, item.choices);
+        Assert.AreEqual(-1, item.index);
+        Assert.AreEqual(1, quantity.value);
+        Assert.IsFalse(submit.enabledSelf);
+        StringAssert.Contains("품목을 선택", panel.Q<Label>("transport-hint").text);
+        item.index = 0;
+        quantity.value = 2;
+        Assert.IsTrue(submit.enabledSelf);
+        Invoke(view, "SubmitTransport");
+        Assert.AreEqual(2, requests.GetSingleton<DroneTaskRequest>().Quantity);
+        Assert.AreEqual(ItemTypeEnum.Copper, requests.GetSingleton<DroneTaskRequest>().ItemType);
         Assert.AreEqual(crafter, _selection.Selected);
-        _selection.Clear();
+        Assert.IsTrue(view.TryHandleBack());
+        Assert.IsFalse(view.TryHandleBack());
         Assert.IsTrue(panel.ClassListContains("pm-hidden"));
         Invoke(view, "OnDisable");
         Invoke(controller, "OnDisable");
+    }
+
+    [Test]
+    public void InformationSite_UsesDeliveredProgressAndSubmitsOneTrackedCancellation()
+    {
+        Entity site = Building(0);
+        _entityManager.AddComponentData(site, new ConstructionSite(TestBuildingIds.Storage));
+        _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site)
+            .Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 3, deliveredQuantity: 1, reservedQuantity: 2));
+        var controller = _object.AddComponent<BuildingInfoController>();
+        if (typeof(BuildingInfoController).GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller) == null)
+        {
+            Invoke(controller, "OnEnable");
+        }
+        Assert.IsTrue(_selection.SelectEntity(_world, site));
+        Assert.AreEqual(1f / 3f, controller.ConstructionProgress.Value, 0.00001f);
+        Assert.AreEqual(2, controller.ConstructionMaterials[0].ReservedQuantity);
+        StringAssert.Contains("드론 자재 인계 대기", controller.Details);
+        Assert.IsTrue(controller.CanCancelConstruction);
+
+        controller.CancelConstruction();
+        controller.CancelConstruction();
+
+        using var requests = _entityManager.CreateEntityQuery(typeof(CancelConstructionRequest), typeof(WorldUiRequestOwner));
+        Assert.AreEqual(1, requests.CalculateEntityCount());
+        Assert.AreEqual(site, requests.GetSingleton<CancelConstructionRequest>().TargetSite);
+        Assert.IsFalse(controller.CanCancelConstruction);
+        Assert.AreEqual(ConstructionSiteFlags.None, _entityManager.GetComponentData<ConstructionSite>(site).Flags);
     }
 
     [TestCase(false, "입고 필터를 적용했습니다.")]
@@ -274,6 +337,14 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         return entity;
     }
 
+    private void PrepareTransportStorage(Entity storage)
+    {
+        _entityManager.AddComponentData(storage, new Storage(1));
+        _entityManager.AddComponent<GeneralItemStorage>(storage);
+        InventoryTestUtility.Initialize(_entityManager, storage);
+        SetItemStackLimits(2);
+    }
+
     private static void Invoke(object target, string method)
     {
         target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, null);
@@ -289,8 +360,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
     public void SelectionChange_DiscardsLateFeedbackWithinTheSameToken()
     {
         Entity first = Building(TestBuildingIds.Storage);
-        _entityManager.AddComponentData(first, new Storage(1));
-        InventoryTestUtility.Initialize(_entityManager, first);
+        PrepareTransportStorage(first);
         Entity second = Building(TestBuildingIds.Storage);
         _entityManager.AddComponentData(second, new Storage(1));
         InventoryTestUtility.Initialize(_entityManager, second);
@@ -322,8 +392,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
     public void WorldReplacement_DiscardsOldResultBeforeSelectionRefresh()
     {
         Entity target = Building(TestBuildingIds.Storage);
-        _entityManager.AddComponentData(target, new Storage(1));
-        InventoryTestUtility.Initialize(_entityManager, target);
+        PrepareTransportStorage(target);
         var controller = _object.AddComponent<BuildingInfoController>();
         if (typeof(BuildingInfoController).GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller) == null)
         {
@@ -434,7 +503,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         Assert.IsTrue(controller.CanEditRecipe);
         var settingsView = new BuildingInfoSettingsView(controller, new BuildingInfoItemCatalog());
         settingsView.Render();
-        StringAssert.EndsWith("증기", settingsView.Root.Q<Button>("open-recipe").text);
+        StringAssert.EndsWith("증기", settingsView.Entry.Q<Button>("open-recipe").text);
         Invoke(settingsView, "ToggleRecipe");
         Assert.IsNull(settingsView.Root.Q<Button>("recipe-" + other.Id));
         var steam = Resources.Load<Texture2D>("Sprites/Fluid/Steam");
@@ -444,10 +513,15 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         Assert.AreSame(steam, settingsView.Root.Q<Button>("recipe-" + recipeId).Q<Image>().image);
         Assert.AreSame(water, settingsView.Root.Q<Button>("recipe-ingredients-0").Q<Image>().image);
         Assert.AreSame(steam, settingsView.Root.Q<Button>("recipe-outputs-0").Q<Image>().image);
+        Assert.AreEqual("현재 적용 / 증기", settingsView.Root.Q<Label>("recipe-applied").text);
+        Assert.AreEqual("적용 전 / 증기", settingsView.Root.Q<Label>("recipe-preview-name").text);
+        Assert.IsFalse(settingsView.Root.Q<ScrollView>("selection-settings-scroll").Contains(settingsView.Root.Q<Button>("apply-recipe")));
         var unpictured = new BuildingInfoItemTile(new BuildingInfoItemCatalog());
         unpictured.ShowFluid(16000999, "냉각수");
         Assert.IsNull(unpictured.Q<Image>().image);
         Assert.AreEqual("냉각수", unpictured.text);
+        Assert.IsTrue(settingsView.TryCloseEditor());
+        Assert.IsFalse(settingsView.TryCloseEditor());
         _entityManager.AddComponent<PendingBuildingDemolition>(target);
         controller.Refresh();
         Assert.IsFalse(controller.CanEditRecipe);

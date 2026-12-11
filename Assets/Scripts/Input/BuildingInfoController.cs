@@ -28,6 +28,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     private ulong _feedbackToken;
     private bool _noticeInitialized;
     private uint _observedResetRevision;
+    private Entity _constructionCancelRequest;
     private float _resetNoticeUntil;
     private ResearchCycleResetReasonEnum _resetReason;
     private readonly StringBuilder _text = new StringBuilder();
@@ -53,8 +54,18 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     public StorageFilter Filter { get; private set; }
     internal float? MiningProgress { get; private set; }
     internal float? CraftingProgress { get; private set; }
+    internal float? ResearchProgress { get; private set; }
     internal string CraftingStatus { get; private set; }
+    internal string WorkPowerStatus { get; private set; }
     internal FuelEnergyState? FuelProgress { get; private set; }
+    internal bool IsResearchFacility { get; private set; }
+    internal bool HasActiveResearch { get; private set; }
+    internal bool CanCancelConstruction { get; private set; }
+    internal float? ConstructionProgress { get; private set; }
+    internal readonly List<BuildingInfoSlot> ConstructionMaterials = new();
+    internal readonly List<BuildingInfoSlot> CraftingRequirements = new();
+    internal readonly List<(string Name, string Status, double Amount, double Capacity)> FluidNetworks = new();
+    internal readonly List<(DirectionEnum Side, bool Input)> RoutingPorts = new();
 
     public event Action Changed;
     public event Action SelectionChanged;
@@ -94,6 +105,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     {
         if (!ReferenceEquals(_world, _selection.SelectedWorld))
         {
+            _constructionCancelRequest = Entity.Null;
             WorldUiRequestFeedbackRelay.Unregister(_feedbackToken);
             _feedbackToken = 0;
             _world = _selection.SelectedWorld;
@@ -104,6 +116,11 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         InputSlots.Clear();
         ProductSlots.Clear();
         DroneSlots.Clear();
+        ConstructionMaterials.Clear();
+        CraftingRequirements.Clear();
+        FluidNetworks.Clear();
+        RoutingPorts.Clear();
+        PowerParticipants.Clear();
         Recipes.Clear();
         _itemStackLimits.Clear();
         Sections.Clear();
@@ -119,6 +136,15 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         HasDroneStationTarget = false;
         IsSelectedDroneDocked = false;
         StationChargingSummary = string.Empty;
+        DroneStationName = string.Empty;
+        DroneStationActionReason = string.Empty;
+        DroneStoreReason = string.Empty;
+        DroneBattery = null;
+        FuelGenerationSummary = string.Empty;
+        IsResearchFacility = false;
+        HasActiveResearch = false;
+        CanCancelConstruction = false;
+        ConstructionProgress = null;
         Tasks.Clear();
         ItemTypes.Clear();
         HasCrafting = false;
@@ -129,7 +155,9 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         CanEditRecipe = false;
         MiningProgress = null;
         CraftingProgress = null;
+        ResearchProgress = null;
         CraftingStatus = string.Empty;
+        WorkPowerStatus = string.Empty;
         FuelProgress = null;
         HasSelection = CanSubmit();
         if (!HasSelection)
@@ -175,8 +203,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         IsMainFacility = buildingConfig.Placement.BootstrapOnly && !site;
         if (IsMainFacility)
         {
-            _text.AppendLine(buildingConfig.Placement.Indestructible ? "초기 주 시설 / 철거 불가" : "초기 주 시설");
-            CompleteSection("facility", "주 시설");
+            SelectionState = buildingConfig.Placement.Indestructible ? "철거 불가" : string.Empty;
         }
         if (HasCrafting)
         {
@@ -186,9 +213,15 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         {
             ReadMiningStatus(manager, entity);
         }
-        if (manager.HasComponent<ResearchCycleState>(entity))
+        IsResearchFacility = manager.HasComponent<ResearchCycleState>(entity);
+        if (IsResearchFacility)
         {
-            ResearchStatusTextUtility.Append(manager, entity, _text);
+            HasActiveResearch = ResearchStatusTextUtility.Append(manager, entity, _text, out float? researchProgress);
+            ResearchProgress = researchProgress;
+            if (HasActiveResearch)
+            {
+                ReadWorkPowerStatus(manager, entity);
+            }
             ReadResearchResetNotice(manager);
             CompleteSection("lab", "연구");
         }
@@ -198,13 +231,15 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             CompleteSection("drone", "드론 활동");
         }
         ReadBelt(manager, entity);
-        CompleteSection("belt", "벨트");
+        CompleteSection("belt", manager.HasComponent<SplitterRoutingState>(entity) ? "분배" :
+            manager.HasComponent<MergerRoutingState>(entity) ? "합류" : "벨트");
         AppendUndergroundStatus(manager, entity);
         CompleteSection("underground", "지하 운송");
         AppendFluidStatus(manager, entity);
         CompleteSection("fluid", "유체");
 
         ReadPowerStatus(manager, entity, buildingConfig);
+        ReadServiceRanges(manager, entity, buildingConfig);
         if (manager.HasComponent<StorageFilter>(entity))
         {
             Filter = manager.GetComponentData<StorageFilter>(entity);
@@ -216,6 +251,10 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         foreach (var section in Sections)
         {
             _text.AppendLine(section.Text);
+        }
+        if (!string.IsNullOrEmpty(WorkPowerStatus))
+        {
+            _text.AppendLine(WorkPowerStatus);
         }
         Details = _text.ToString();
         Changed?.Invoke();
@@ -326,10 +365,37 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         {
             return;
         }
+        int maximum = ReadTransportMaximum(kind, area, type, out string reason);
+        if (quantity <= 0 || quantity > maximum)
+        {
+            Feedback = maximum > 0 ? $"수량을 1~{maximum}개로 입력하세요." : reason;
+            IsFeedbackError = true;
+            Changed?.Invoke();
+            return;
+        }
 
         Entity request = DroneTaskRequestUtility.SubmitTransport(_world.EntityManager, kind, _selection.Selected, type, quantity, area);
         TrackRequest(request, "운반 요청");
     }
+
+    internal void CancelConstruction()
+    {
+        if (!CanSubmit() || !CanSendConstructionCancel(_world.EntityManager, _selection.Selected))
+        {
+            return;
+        }
+
+        var manager = _world.EntityManager;
+        Entity request = manager.CreateEntity(typeof(CancelConstructionRequest));
+        manager.SetComponentData(request, new CancelConstructionRequest(_selection.Selected));
+        _constructionCancelRequest = request;
+        CanCancelConstruction = false;
+        TrackRequest(request, "공사 취소 요청");
+    }
+
+    private bool CanSendConstructionCancel(EntityManager manager, Entity site) => IsConstructionCancellable(manager, site) &&
+        (!manager.HasComponent<CancelConstructionRequest>(_constructionCancelRequest) ||
+         manager.GetComponentData<CancelConstructionRequest>(_constructionCancelRequest).TargetSite != site);
 
     public void CancelTask(Entity task)
     {

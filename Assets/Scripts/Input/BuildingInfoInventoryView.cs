@@ -10,15 +10,19 @@ internal sealed class BuildingInfoInventoryView
     private readonly VisualElement _grid;
     private readonly Label _heading;
     private readonly Button _activateButton;
+    private readonly Label _activateReason;
+    private readonly Button _showEmpty;
     private readonly string _title;
     private readonly bool _showOccupancy;
     private IReadOnlyList<BuildingInfoSlot> _slots = Array.Empty<BuildingInfoSlot>();
+    private string _renderedTitle;
     private int _selectedSlot = -1;
+    private bool _emptyExpanded;
 
     public VisualElement Root { get; } = new();
 
     public BuildingInfoInventoryView(BuildingInfoItemCatalog catalog, string title, string gridName,
-        Action<int> activateStored = null, bool showOccupancy = true)
+        Action<int> activateStored = null, bool showOccupancy = true, bool collapseEmpty = false)
     {
         _catalog = catalog;
         _activateStored = activateStored;
@@ -30,10 +34,17 @@ internal sealed class BuildingInfoInventoryView
         Root.Add(_heading);
         _grid = BuildingInfoItemTile.NewGrid(gridName);
         Root.Add(_grid);
+        if (collapseEmpty)
+        {
+            _showEmpty = PlanetMinerUi.Button("빈 칸 표시", ToggleEmpty, name: gridName + "-show-empty");
+            Root.Add(_showEmpty);
+        }
         if (activateStored != null)
         {
             _activateButton = PlanetMinerUi.Button("1기 출고", Activate, "pm-button--accent", gridName + "-activate");
+            _activateReason = PlanetMinerUi.Text(string.Empty, "pm-caption", gridName + "-activate-reason");
             Root.Add(_activateButton);
+            Root.Add(_activateReason);
             UpdateActivateButton();
         }
     }
@@ -41,6 +52,7 @@ internal sealed class BuildingInfoInventoryView
     public void Render(IReadOnlyList<BuildingInfoSlot> slots, string title = null)
     {
         _slots = slots;
+        _renderedTitle = title ?? _title;
         PlanetMinerUi.Show(Root, slots.Count > 0);
         if (slots.Count == 0)
         {
@@ -58,19 +70,26 @@ internal sealed class BuildingInfoInventoryView
         }
 
         int occupied = 0;
+        int empty = 0;
         for (int index = 0; index < _tiles.Count; index++)
         {
             var tile = _tiles[index];
             bool visible = index < slots.Count;
-            PlanetMinerUi.Show(tile, visible);
             if (!visible)
             {
+                PlanetMinerUi.Show(tile, false);
                 continue;
             }
 
             var data = slots[index];
             bool hasReservation = data.ReservedQuantity > 0;
-            string description = data.Type == ItemTypeEnum.None && !hasReservation ? null : data.DisplayName;
+            bool unused = data.Quantity <= 0 && data.RequiredQuantity == 0 && !hasReservation;
+            if (unused)
+            {
+                empty++;
+            }
+            PlanetMinerUi.Show(tile, _showEmpty == null || _emptyExpanded || !unused);
+            string description = data.Type == ItemTypeEnum.None ? null : $"{data.DisplayName} / {data.Quantity:0}개";
             string value = data.Quantity > 0 ? $"{data.Quantity:0.##}" : null;
             if (data.MaximumStack > 0)
             {
@@ -79,32 +98,53 @@ internal sealed class BuildingInfoInventoryView
             }
             if (hasReservation)
             {
-                value = data.Quantity > 0 ? $"{data.Quantity:0}\n예약 {data.ReservedQuantity}" : $"예약 {data.ReservedQuantity}";
-                description = $"{data.DisplayName}  이전 예약 {data.ReservedQuantity}기";
+                value ??= $"예약 {data.ReservedQuantity}";
+                description = $"{description ?? data.DisplayName} / 이전 예약 {data.ReservedQuantity}기";
+            }
+            if (data.RequiredQuantity > 0)
+            {
+                value = $"{data.Quantity:0.##}/{data.RequiredQuantity:0.##}";
+                string unit = data.FluidId == 0 ? "개" : " 유체 단위";
+                string reservation = hasReservation ? $" / 공급 예약 {data.ReservedQuantity}개" : string.Empty;
+                description = $"{data.DisplayName} / {data.Quantity:0.##}{unit} / 필요 {data.RequiredQuantity:0.##}{unit}{reservation}";
             }
             if (data.FluidId != 0)
             {
-                tile.ShowFluid(data.FluidId, data.FluidName, value, $"{data.DisplayName}  {data.Quantity:0.##} 유체 단위");
+                tile.ShowFluid(data.FluidId, data.FluidName, value, data.RequiredQuantity > 0
+                    ? description : $"{data.DisplayName}  {data.Quantity:0.##} 유체 단위");
             }
             else
             {
                 tile.Show(data.Type, value, description, hasReservation);
             }
-            tile.focusable = data.CanActivateStored;
+            tile.focusable = !unused || data.CanActivateStored;
+            tile.EnableInClassList("pm-selection-tile--interactive", data.CanActivateStored);
+            tile.SetGhost(data.RequiredQuantity > 0 && data.Quantity < data.RequiredQuantity);
             tile.SetSelected(index == _selectedSlot && data.CanActivateStored);
             if (data.Quantity > 0)
             {
                 occupied++;
             }
         }
-        title ??= _title;
-        _heading.text = _showOccupancy ? $"{title}  {occupied} / {slots.Count}칸" : title;
+        _heading.text = _showOccupancy ? $"{_renderedTitle}  사용 {occupied} / {slots.Count}칸" : _renderedTitle;
+        if (_showEmpty != null)
+        {
+            _showEmpty.text = _emptyExpanded ? "빈 칸 접기" : $"빈 칸 {empty}개 보기";
+            PlanetMinerUi.Show(_showEmpty, empty > 0);
+        }
         UpdateActivateButton();
+    }
+
+    private void ToggleEmpty()
+    {
+        _emptyExpanded = !_emptyExpanded;
+        Render(_slots, _renderedTitle);
     }
 
     public void ResetSelection()
     {
         _selectedSlot = -1;
+        _emptyExpanded = false;
         UpdateActivateButton();
     }
 
@@ -143,7 +183,15 @@ internal sealed class BuildingInfoInventoryView
     {
         if (_activateButton != null)
         {
-            PlanetMinerUi.Show(_activateButton, HasStoredSelection());
+            bool canActivate = HasStoredSelection();
+            _activateButton.SetEnabled(canActivate);
+            bool hasCandidate = false;
+            foreach (var slot in _slots)
+            {
+                hasCandidate |= slot.CanActivateStored;
+            }
+            _activateReason.text = canActivate ? $"전용 보관 {_selectedSlot + 1}번 칸에서 출고합니다." : hasCandidate
+                ? "드론이 있는 칸을 선택하세요." : "현재 출고할 수 있는 드론이 없습니다.";
         }
     }
 }

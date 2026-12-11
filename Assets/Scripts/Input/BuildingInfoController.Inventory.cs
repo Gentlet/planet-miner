@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
 
 internal readonly struct BuildingInfoSlot
 {
@@ -13,9 +15,10 @@ internal readonly struct BuildingInfoSlot
     public readonly bool CanActivateStored;
     public readonly int ReservedQuantity;
     public readonly int MaximumStack;
+    public readonly double RequiredQuantity;
 
     public BuildingInfoSlot(ItemTypeEnum type, int quantity, int sourceIndex = -1, bool canActivateStored = false,
-        int reservedQuantity = 0, int maximumStack = 0) : this()
+        int reservedQuantity = 0, int maximumStack = 0, int requiredQuantity = 0) : this()
     {
         Type = type;
         Quantity = quantity;
@@ -23,13 +26,15 @@ internal readonly struct BuildingInfoSlot
         CanActivateStored = canActivateStored;
         ReservedQuantity = reservedQuantity;
         MaximumStack = maximumStack;
+        RequiredQuantity = requiredQuantity;
     }
 
-    public BuildingInfoSlot(in FluidRecipeAmount fluid, string name) : this()
+    public BuildingInfoSlot(in FluidRecipeAmount fluid, string name, double? available = null) : this()
     {
         FluidId = fluid.FluidId;
         FluidName = name;
-        Quantity = fluid.Amount;
+        Quantity = available ?? fluid.Amount;
+        RequiredQuantity = available.HasValue ? fluid.Amount : 0;
         SourceIndex = -1;
     }
 }
@@ -63,9 +68,16 @@ public sealed partial class BuildingInfoController
     internal readonly List<BuildingInfoRecipeChoice> Recipes = new();
     internal bool HasPowerGridSection { get; private set; }
     internal BuildingInfoPowerGrid GridDisplay { get; private set; }
+    internal readonly List<string> PowerParticipants = new();
+    internal bool ShowPowerParticipants { get; set; }
     internal bool HasDroneStationTarget { get; private set; }
     internal bool IsSelectedDroneDocked { get; private set; }
     internal string StationChargingSummary { get; private set; }
+    internal string DroneStationName { get; private set; }
+    internal string DroneStationActionReason { get; private set; }
+    internal string DroneStoreReason { get; private set; }
+    internal (float Current, float Maximum)? DroneBattery { get; private set; }
+    internal string FuelGenerationSummary { get; private set; }
 
     private void ReadInventorySlots(EntityManager manager, Entity entity)
     {
@@ -84,6 +96,8 @@ public sealed partial class BuildingInfoController
     {
         var items = manager.GetBuffer<StorageSlotElement>(entity, true);
         bool isStation = manager.HasComponent<DroneStation>(entity);
+        bool canActivateStored = isStation && !manager.HasComponent<PreparingStationDemolition>(entity) &&
+            !manager.HasComponent<PendingBuildingDemolition>(entity);
         bool isGeneralStorage = manager.HasComponent<GeneralItemStorage>(entity);
         int nonFuel = StationStorageUtility.NonFuelSlotCount(manager, entity, items.Length);
         int dedicatedStart = nonFuel - StationStorageUtility.ReadDedicatedCount(manager, entity);
@@ -103,8 +117,8 @@ public sealed partial class BuildingInfoController
                 ? DroneStationRelocationUtility.CountReservedDrones(reservations, index) : 0;
             _itemStackLimits.TryGetValue(item.ItemType, out int maximumStack);
             var slot = new BuildingInfoSlot(item.ItemType, item.Quantity, index,
-                isStation && index >= dedicatedStart && index < nonFuel && item.ItemType == ItemTypeEnum.Drone && item.Quantity > 0,
-                reserved, index < dedicatedStart && isGeneralStorage ? maximumStack : 0);
+                canActivateStored && index >= dedicatedStart && index < nonFuel && item.ItemType == ItemTypeEnum.Drone && item.Quantity > 0,
+                reserved, maximumStack);
             if (index >= nonFuel)
             {
                 InputSlots.Add(slot);
@@ -128,6 +142,7 @@ public sealed partial class BuildingInfoController
             return;
         }
         float maximum = config.GetSingleton<DroneBatteryConfig>().MaximumCharge;
+        int docked = 0;
         int charging = 0;
         int powerWaiting = 0;
         int storageWaiting = 0;
@@ -138,6 +153,7 @@ public sealed partial class BuildingInfoController
             {
                 continue;
             }
+            docked++;
             if (manager.GetComponentData<DroneBatteryState>(entry.Drone).CurrentCharge >= maximum)
             {
                 var assignment = manager.GetComponentData<DroneWorkerAssignment>(entry.Drone);
@@ -156,7 +172,7 @@ public sealed partial class BuildingInfoController
                 powerWaiting++;
             }
         }
-        StationChargingSummary = $"충전 중 {charging}기 / 전력 대기 {powerWaiting}기 / 수납 대기 {storageWaiting}기";
+        StationChargingSummary = $"정박 {docked}기 / 충전 중 {charging}기 / 충전 대기 {powerWaiting}기 / 수납 대기 {storageWaiting}기";
     }
 
     private void ReadProductSlots(EntityManager manager, Entity entity)
@@ -294,6 +310,7 @@ public sealed partial class BuildingInfoController
         using var configQuery = manager.CreateEntityQuery(typeof(FluidConfig), typeof(FluidNetworkWorldState));
         if (configQuery.CalculateEntityCount() != 1)
         {
+            _text.AppendLine("유체망 확인 중");
             return;
         }
         var state = manager.GetComponentObject<FluidNetworkWorldState>(configQuery.GetSingletonEntity());
@@ -304,7 +321,7 @@ public sealed partial class BuildingInfoController
         }
         if (!state.ConnectionsByBuilding.TryGetValue(building, out var connections) || connections.Count == 0)
         {
-            _text.AppendLine("연결 유체망 없음");
+            AppendFluidNetwork(manager, null, "연결 유체망", state.MaximumSpan);
             return;
         }
 
@@ -343,16 +360,13 @@ public sealed partial class BuildingInfoController
     {
         if (network == null)
         {
-            _text.AppendLine($"{label}  미연결");
+            FluidNetworks.Add((label, "미연결", 0, 0));
             return;
         }
 
-        string fluid = network.FluidId == 0 ? "빈 배관" : ReadFluidName(manager, network.FluidId);
-        _text.AppendLine($"{label}  {fluid} / {network.Amount:0.##} / {network.Capacity:0.##} 유체 단위");
-        if (network.ExceedsSpan)
-        {
-            _text.AppendLine($"유체망 범위 초과 / 최대 {maximumSpan}칸");
-        }
+        string fluid = network.FluidId == 0 ? "비어 있음" : ReadFluidName(manager, network.FluidId);
+        string status = network.ExceedsSpan ? $"연결 / {fluid} / 범위 초과 (최대 {maximumSpan}칸)" : $"연결 / {fluid}";
+        FluidNetworks.Add((label, status, network.Amount, network.Capacity));
     }
 
     internal void ReadRecipeStacks(int recipeId, List<BuildingInfoSlot> input, List<BuildingInfoSlot> output)
@@ -413,20 +427,31 @@ public sealed partial class BuildingInfoController
         {
             station = manager.GetComponentData<DroneDocked>(drone).Station;
             docked = true;
-            return DroneSchedulingUtility.IsActiveEntity(manager, station) && manager.HasComponent<DroneStation>(station);
+            return DroneSchedulingUtility.IsActiveEntity(manager, station) && manager.HasComponent<DroneStation>(station) &&
+                !manager.HasComponent<PendingBuildingDemolition>(station);
         }
 
-        if (!manager.HasComponent<GridPosition>(drone))
+        if (!manager.HasComponent<GridPosition>(drone) || !manager.HasComponent<LocalTransform>(drone))
         {
             return false;
         }
 
         var position = manager.GetComponentData<GridPosition>(drone).Value;
+        float3 actual = manager.GetComponentData<LocalTransform>(drone).Position;
+        if (!math.all(math.isfinite(actual)) || !math.all(math.floor(actual.xy) == position))
+        {
+            return false;
+        }
+
         using var stations = manager.CreateEntityQuery(typeof(DroneStation), typeof(GridPosition),
             typeof(BuildingFootprint));
         using var entities = stations.ToEntityArray(Allocator.Temp);
         foreach (Entity candidate in entities)
         {
+            if (manager.HasComponent<PendingBuildingDemolition>(candidate))
+            {
+                continue;
+            }
             var origin = manager.GetComponentData<GridPosition>(candidate).Value;
             var footprint = manager.GetComponentData<BuildingFootprint>(candidate);
             var direction = BuildingFootprintUtility.GetFootprintDirection(manager, candidate);

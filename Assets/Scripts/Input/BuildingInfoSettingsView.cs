@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;
 
@@ -14,9 +15,15 @@ internal sealed class BuildingInfoSettingsView
     private readonly VisualElement _filterGrid;
     private readonly Label _recipeTitle;
     private readonly Label _recipeTime;
+    private readonly Label _recipeApplied;
+    private readonly Label _filterApplied;
+    private readonly Label _filterSummary;
     private readonly DropdownField _filterMode;
     private readonly Button _applyRecipe;
     private readonly Button _clearRecipe;
+    private readonly Button _applyFilter;
+    private readonly VisualElement _recipeActions;
+    private readonly VisualElement _filterActions;
     private readonly BuildingInfoInventoryView _recipeInput;
     private readonly BuildingInfoInventoryView _recipeOutput;
     private readonly List<BuildingInfoSlot> _input = new();
@@ -31,6 +38,9 @@ internal sealed class BuildingInfoSettingsView
     private FixedBitSet _filterDraft;
 
     public VisualElement Root { get; } = new();
+    public VisualElement Entry { get; } = new();
+    public bool IsOpen => _recipeOpen || _filterOpen;
+    public event Action EditorChanged;
 
     public BuildingInfoSettingsView(BuildingInfoController controller, BuildingInfoItemCatalog catalog)
     {
@@ -38,9 +48,15 @@ internal sealed class BuildingInfoSettingsView
         _catalog = catalog;
         Root.name = "selection-settings";
         Root.AddToClassList("pm-selection-settings");
+        Entry.name = "selection-settings-entry";
+        var body = new ScrollView { name = "selection-settings-scroll" };
+        body.AddToClassList("pm-selection__content");
+        Root.Add(body);
         _recipeButton = PlanetMinerUi.Button("레시피 선택", ToggleRecipe, name: "open-recipe");
-        Root.Add(_recipeButton);
-        _recipeEditor = BuildingInfoView.AddSection(Root, "레시피 선택", "recipe-editor");
+        Entry.Add(_recipeButton);
+        _recipeEditor = BuildingInfoView.AddSection(body, "레시피 편집", "recipe-editor");
+        _recipeApplied = PlanetMinerUi.Text(string.Empty, "pm-caption", "recipe-applied");
+        _recipeEditor.Add(_recipeApplied);
         _recipeGrid = BuildingInfoItemTile.NewGrid("recipe-options");
         _recipeEditor.Add(_recipeGrid);
         _recipeDetails = new VisualElement { name = "recipe-preview" };
@@ -54,23 +70,29 @@ internal sealed class BuildingInfoSettingsView
         _recipeDetails.Add(_recipeTime);
         _recipeOutput = new BuildingInfoInventoryView(catalog, "생산품", "recipe-outputs", showOccupancy: false);
         _recipeDetails.Add(_recipeOutput.Root);
-        _clearRecipe = PlanetMinerUi.Button("선택 해제", () => SelectRecipe(0), name: "clear-recipe");
+        _clearRecipe = PlanetMinerUi.Button("레시피 해제", () => SelectRecipe(0), name: "clear-recipe");
         _applyRecipe = PlanetMinerUi.Button("적용", ApplyRecipe, "pm-button--accent", "apply-recipe");
-        _recipeEditor.Add(BuildActions(_clearRecipe, PlanetMinerUi.Button("취소", CloseEditors, name: "cancel-recipe"), _applyRecipe));
+        _recipeActions = BuildActions(_clearRecipe, PlanetMinerUi.Button("취소", CancelEditor, name: "cancel-recipe"), _applyRecipe);
+        Root.Add(_recipeActions);
 
         _filterButton = PlanetMinerUi.Button("입고 필터", ToggleFilter, name: "open-filter");
-        Root.Add(_filterButton);
-        _filterEditor = BuildingInfoView.AddSection(Root, "입고 필터", "filter-editor");
-        _filterMode = new DropdownField("필터 방식", new List<string> { "전체 허용", "허용 목록", "차단 목록" }, 0)
+        Entry.Add(_filterButton);
+        _filterEditor = BuildingInfoView.AddSection(body, "입고 필터 편집", "filter-editor");
+        _filterApplied = PlanetMinerUi.Text(string.Empty, "pm-caption", "filter-applied");
+        _filterEditor.Add(_filterApplied);
+        _filterMode = new DropdownField("초안 방식", new List<string> { "전체 허용", "허용 목록", "차단 목록" }, 0)
         {
             name = "filter-mode"
         };
         _filterMode.RegisterValueChangedCallback(_ => RenderFilterSelection());
         _filterEditor.Add(_filterMode);
         _filterGrid = BuildingInfoItemTile.NewGrid("filter-options");
+        _filterSummary = PlanetMinerUi.Text(string.Empty, "pm-caption", "filter-draft-summary");
+        _filterEditor.Add(_filterSummary);
         _filterEditor.Add(_filterGrid);
-        _filterEditor.Add(BuildActions(PlanetMinerUi.Button("취소", CloseEditors, name: "cancel-filter"),
-            PlanetMinerUi.Button("적용", ApplyFilter, "pm-button--accent", "apply-filter")));
+        _applyFilter = PlanetMinerUi.Button("적용", ApplyFilter, "pm-button--accent", "apply-filter");
+        _filterActions = BuildActions(PlanetMinerUi.Button("취소", CancelEditor, name: "cancel-filter"), _applyFilter);
+        Root.Add(_filterActions);
         CloseEditors();
     }
 
@@ -78,7 +100,7 @@ internal sealed class BuildingInfoSettingsView
     {
         bool crafter = _controller.HasCrafting;
         bool filter = _controller.HasEditableFilter;
-        PlanetMinerUi.Show(Root, crafter || filter);
+        PlanetMinerUi.Show(Entry, crafter || filter);
         PlanetMinerUi.Show(_recipeButton, crafter);
         _recipeButton.SetEnabled(_controller.CanEditRecipe);
         PlanetMinerUi.Show(_filterButton, filter);
@@ -90,18 +112,25 @@ internal sealed class BuildingInfoSettingsView
         if (crafter)
         {
             _recipeButton.text = $"레시피  /  {_controller.CurrentRecipeName}";
+            _recipeApplied.text = $"현재 적용 / {_controller.CurrentRecipeName}";
         }
         if (filter)
         {
             _filterButton.text = $"입고 필터  /  {BuildingInfoController.FilterModeName(_controller.Filter.Mode)}";
+            _filterApplied.text = $"현재 적용 / {BuildingInfoController.FilterModeName(_controller.Filter.Mode)}";
         }
 
-        if (_recipeOpen && UpdateRecipeChoices())
+        if (_recipeOpen)
         {
-            SelectRecipe(_recipeDraft);
+            if (UpdateRecipeChoices())
+            {
+                SelectRecipe(_recipeDraft);
+            }
+            UpdateRecipeApply();
         }
-        if (_filterOpen && UpdateFilterChoices())
+        if (_filterOpen)
         {
+            UpdateFilterChoices();
             RenderFilterSelection();
         }
     }
@@ -110,15 +139,48 @@ internal sealed class BuildingInfoSettingsView
     {
         _recipeOpen = false;
         _filterOpen = false;
-        PlanetMinerUi.Show(_recipeEditor, false);
-        PlanetMinerUi.Show(_filterEditor, false);
+        UpdateEditorVisibility();
+    }
+
+    public bool TryCloseEditor()
+    {
+        if (!IsOpen)
+        {
+            return false;
+        }
+
+        CancelEditor();
+        return true;
+    }
+
+    private void CancelEditor()
+    {
+        Button entry = _recipeOpen ? _recipeButton : _filterButton;
+        CloseEditors();
+        entry.schedule.Execute(() =>
+        {
+            if (!IsOpen)
+            {
+                entry.Focus();
+            }
+        });
+    }
+
+    private void UpdateEditorVisibility()
+    {
+        PlanetMinerUi.Show(Root, IsOpen);
+        PlanetMinerUi.Show(_recipeEditor, _recipeOpen);
+        PlanetMinerUi.Show(_filterEditor, _filterOpen);
+        PlanetMinerUi.Show(_recipeActions, _recipeOpen);
+        PlanetMinerUi.Show(_filterActions, _filterOpen);
+        EditorChanged?.Invoke();
     }
 
     private static VisualElement BuildActions(params Button[] buttons)
     {
         var row = new VisualElement();
         row.AddToClassList("pm-row");
-        row.AddToClassList("pm-wrap");
+        row.AddToClassList("pm-selection__editor-actions");
         foreach (var button in buttons)
         {
             row.Add(button);
@@ -136,9 +198,26 @@ internal sealed class BuildingInfoSettingsView
         }
 
         _recipeOpen = true;
-        PlanetMinerUi.Show(_recipeEditor, true);
-        UpdateRecipeChoices();
-        SelectRecipe(_controller.SelectedRecipe);
+        _recipeDraft = _controller.SelectedRecipe;
+        Render();
+        SelectRecipe(_recipeDraft);
+        UpdateEditorVisibility();
+        (_recipeTiles.Count > 0 ? _recipeTiles[0] : (VisualElement)_clearRecipe).schedule.Execute(() =>
+        {
+            if (_recipeOpen)
+            {
+                FocusRecipe();
+            }
+        });
+    }
+
+    private void FocusRecipe()
+    {
+        int index = _recipeChoices.FindIndex(choice => choice.Id == _recipeDraft);
+        if (_recipeTiles.Count > 0)
+        {
+            _recipeTiles[index >= 0 ? index : 0].Focus();
+        }
     }
 
     private bool UpdateRecipeChoices()
@@ -172,32 +251,35 @@ internal sealed class BuildingInfoSettingsView
             {
                 tile.Show(choice.Output, null);
             }
+            AddRecipeDetails(tile, choice);
             _recipeTiles.Add(tile);
-            if (_recipeChoices.Exists(other => other.Id != choice.Id && other.OutputName == choice.OutputName))
-            {
-                _recipeGrid.Add(BuildRecipeVariant(tile, choice));
-            }
-            else
-            {
-                _recipeGrid.Add(tile);
-            }
+            _recipeGrid.Add(tile);
         }
         return true;
     }
 
-    private VisualElement BuildRecipeVariant(BuildingInfoItemTile tile, in BuildingInfoRecipeChoice choice)
+    private void AddRecipeDetails(BuildingInfoItemTile tile, in BuildingInfoRecipeChoice choice)
     {
         _controller.ReadRecipeStacks(choice.Id, _input, _output);
         string ingredients = FormatRecipeStacks(_input);
         string results = FormatRecipeStacks(_output);
-        string description = $"재료 {ingredients} / {choice.CraftTime:0.##}초\n결과 {results}";
-        var variant = new VisualElement { name = $"recipe-variant-{choice.Id}" };
-        variant.AddToClassList("pm-selection-variant");
-        var detail = PlanetMinerUi.Text(description, "pm-caption");
-        variant.Add(tile);
-        variant.Add(detail);
-        tile.tooltip = $"{choice.OutputName} / {description}";
-        return variant;
+        tile.AddToClassList("pm-selection-recipe-option");
+        tile.Add(PlanetMinerUi.Text(RecipeDisplayName(choice, _input), "pm-selection-recipe-option__name"));
+        tile.Add(PlanetMinerUi.Text($"{ingredients} / {choice.CraftTime:0.##}초", "pm-selection-recipe-option__detail"));
+        tile.tooltip = $"{choice.OutputName} / 재료 {ingredients} / {choice.CraftTime:0.##}초 / 결과 {results}";
+    }
+
+    private string RecipeDisplayName(in BuildingInfoRecipeChoice choice, List<BuildingInfoSlot> ingredients)
+    {
+        foreach (var other in _recipeChoices)
+        {
+            if (other.Id != choice.Id && other.OutputName == choice.OutputName)
+            {
+                return $"{choice.OutputName} ({FormatRecipeStacks(ingredients)})";
+            }
+        }
+
+        return choice.OutputName;
     }
 
     private static string FormatRecipeStacks(List<BuildingInfoSlot> slots)
@@ -216,11 +298,11 @@ internal sealed class BuildingInfoSettingsView
         }
 
         _clearRecipe.SetEnabled(id != 0);
-        _applyRecipe.SetEnabled(id != _controller.SelectedRecipe && (id == 0 || index >= 0));
+        UpdateRecipeApply();
         PlanetMinerUi.Show(_recipeDetails, true);
         if (index < 0)
         {
-            _recipeTitle.text = "레시피 미선택";
+            _recipeTitle.text = "적용 전 / 레시피 없음";
             PlanetMinerUi.Show(_recipeTime, false);
             PlanetMinerUi.Show(_recipeInput.Root, false);
             PlanetMinerUi.Show(_recipeOutput.Root, false);
@@ -228,18 +310,21 @@ internal sealed class BuildingInfoSettingsView
         }
 
         var recipe = _recipeChoices[index];
-        _recipeTitle.text = recipe.OutputName;
+        _controller.ReadRecipeStacks(id, _input, _output);
+        _recipeTitle.text = $"적용 전 / {RecipeDisplayName(recipe, _input)}";
         _recipeTime.text = $"제작 시간  {recipe.CraftTime:0.##}초";
         PlanetMinerUi.Show(_recipeTime, true);
-        _controller.ReadRecipeStacks(id, _input, _output);
         _recipeInput.Render(_input);
         _recipeOutput.Render(_output);
     }
 
+    private void UpdateRecipeApply() => _applyRecipe.SetEnabled(_controller.CanEditRecipe &&
+        _recipeDraft != _controller.SelectedRecipe && (_recipeDraft == 0 || _recipeChoices.Exists(choice => choice.Id == _recipeDraft)));
+
     private void ApplyRecipe()
     {
         _controller.SubmitSettings(new PlannedBuildingSettings { HasRecipe = true, RecipeId = _recipeDraft });
-        CloseEditors();
+        CancelEditor();
     }
 
     private void ToggleFilter()
@@ -252,11 +337,18 @@ internal sealed class BuildingInfoSettingsView
         }
 
         _filterOpen = true;
-        PlanetMinerUi.Show(_filterEditor, true);
         _filterDraft = _controller.Filter.Mask;
         _filterMode.index = (int)_controller.Filter.Mode;
         UpdateFilterChoices();
         RenderFilterSelection();
+        UpdateEditorVisibility();
+        _filterMode.schedule.Execute(() =>
+        {
+            if (_filterOpen)
+            {
+                _filterMode.Focus();
+            }
+        });
     }
 
     private bool UpdateFilterChoices()
@@ -317,16 +409,25 @@ internal sealed class BuildingInfoSettingsView
     {
         bool usesList = _filterMode.index != (int)StorageFilterMode.AllowAll;
         _filterGrid.SetEnabled(usesList);
+        int selectedCount = 0;
         for (int index = 0; index < _filterTiles.Count; index++)
         {
-            _filterTiles[index].SetSelected(usesList && _filterDraft.IsSet((byte)_filterTypes[index]));
+            bool selected = usesList && _filterDraft.IsSet((byte)_filterTypes[index]);
+            _filterTiles[index].SetSelected(selected);
+            if (selected)
+            {
+                selectedCount++;
+            }
         }
+        var mode = (StorageFilterMode)_filterMode.index;
+        _filterSummary.text = usesList ? $"적용 전 / {BuildingInfoController.FilterModeName(mode)} / {selectedCount}개 품목" : "적용 전 / 전체 허용";
+        _applyFilter.SetEnabled(mode != _controller.Filter.Mode || usesList && !_filterDraft.Equals(_controller.Filter.Mask));
     }
 
     private void ApplyFilter()
     {
         var filter = new StorageFilter((StorageFilterMode)_filterMode.index) { Mask = _filterDraft };
         _controller.SubmitSettings(new PlannedBuildingSettings { HasStorageFilter = true, Filter = filter });
-        CloseEditors();
+        CancelEditor();
     }
 }
