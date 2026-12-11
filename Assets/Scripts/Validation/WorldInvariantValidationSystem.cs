@@ -14,11 +14,27 @@ using UnityEngine;
 /// 입력: EndSimulation 재생 이후 ECS 원본과 Synchronization이 최신 원본으로 재구축한 공간 인덱스. 벨트/아이템/건물/자원 맵 조회 전 각 Fence를 완료한다.
 /// 출력·소유권: 위반 누적 수와 세션별 진단 파일을 기록하며 일시정지는 플레이 중에만 요청한다. 도메인 상태를 복구하거나 요청을 대신 소비하지 않는다.
 /// 이용·정리: 개발자/테스트가 로그와 누적 수를 확인한다. 검사 주기는 프레임 간격으로 조정하며 임시 검사용 컨테이너는 검사 뒤 해제한다.
+/// 에디터 Play Mode에서는 활성 World의 틱 검사를 에디터 세션 동안 켜거나 끌 수 있다.
 /// 가시화: 최종 EndSimulation 재생과 공간 Writer 완료 뒤의 상태만 검사한다. 진단 순번은 누적 위반 수 초기화와 별도로 유지하며 ECB 기록은 없다.
 /// </summary>
 [UpdateInGroup(typeof(SynchronizationGroup), OrderLast = true)]
 public partial class WorldInvariantValidationSystem : SystemBase
 {
+#if UNITY_EDITOR
+    private const string EditorPlayModeValidationKey = "PlanetMiner.WorldInvariantValidation.PlayModeEnabled";
+    private static bool? _editorPlayModeValidationEnabled;
+
+    public static bool EditorPlayModeValidationEnabled
+    {
+        get => _editorPlayModeValidationEnabled ??= UnityEditor.SessionState.GetBool(EditorPlayModeValidationKey, true);
+        set
+        {
+            UnityEditor.SessionState.SetBool(EditorPlayModeValidationKey, value);
+            _editorPlayModeValidationEnabled = value;
+        }
+    }
+#endif
+
     /// <summary>
     /// 검증 주기 (기본값: 매 1프레임마다 검사, N프레임 간격 조절 가능)
     /// </summary>
@@ -79,6 +95,15 @@ public partial class WorldInvariantValidationSystem : SystemBase
 
     protected override void OnUpdate()
     {
+#if UNITY_EDITOR
+        // 불러오기 후보는 아직 기본 World가 아니므로 토글이 OFF여도 검사한다.
+        if (Application.isPlaying && !EditorPlayModeValidationEnabled &&
+            ReferenceEquals(World, Unity.Entities.World.DefaultGameObjectInjectionWorld))
+        {
+            return;
+        }
+#endif
+
         _frameCounter++;
         if (_frameCounter < CheckIntervalFrames)
         {

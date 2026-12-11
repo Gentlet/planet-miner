@@ -15,6 +15,7 @@ internal sealed class WorldEntityBrowserWindow : EditorWindow
             ?.CreateDelegate(typeof(Action<World, Entity>)) as Action<World, Entity>;
 
     private Label _worldLabel;
+    private Button _invariantValidationButton;
     private ScrollView _groupsView;
     private EntityGroup[] _groups;
     private World _world;
@@ -36,9 +37,17 @@ internal sealed class WorldEntityBrowserWindow : EditorWindow
 
         _worldLabel = new Label { name = "world" };
         _worldLabel.style.marginBottom = 6f;
+        _invariantValidationButton = new Button(ToggleInvariantValidation)
+        {
+            name = "world-invariant-validation",
+            tooltip = "Play Mode의 틱 종료 검사를 켜거나 끕니다. 설정은 에디터를 닫을 때까지 유지되며, 불러오기 검사는 계속 실행됩니다."
+        };
+        _invariantValidationButton.style.alignSelf = Align.FlexStart;
+        _invariantValidationButton.style.marginBottom = 6f;
         _groupsView = new ScrollView();
         _groupsView.style.flexGrow = 1f;
         rootVisualElement.Add(_worldLabel);
+        rootVisualElement.Add(_invariantValidationButton);
         rootVisualElement.Add(_groupsView);
 
         _groups = new[]
@@ -73,11 +82,26 @@ internal sealed class WorldEntityBrowserWindow : EditorWindow
         }
 
         _worldLabel.text = world?.Name ?? "실행 중인 게임 월드가 없습니다.";
+        RefreshInvariantValidationButton();
         _groupsView.style.display = world != null ? DisplayStyle.Flex : DisplayStyle.None;
         foreach (var group in _groups)
         {
             group.Refresh();
         }
+    }
+
+    private void ToggleInvariantValidation()
+    {
+        WorldInvariantValidationSystem.EditorPlayModeValidationEnabled =
+            !WorldInvariantValidationSystem.EditorPlayModeValidationEnabled;
+        RefreshInvariantValidationButton();
+    }
+
+    private void RefreshInvariantValidationButton()
+    {
+        _invariantValidationButton.text = WorldInvariantValidationSystem.EditorPlayModeValidationEnabled
+            ? "월드 정합성 검사 ON"
+            : "월드 정합성 검사 OFF";
     }
 
     private static World GetActiveGameWorld()
