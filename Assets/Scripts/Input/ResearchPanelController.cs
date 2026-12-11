@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
@@ -18,6 +19,8 @@ public sealed class ResearchPanelController : PeriodicWorldView
     public int ViewedId { get; private set; }
     public int ActiveId { get; private set; }
     public string ActiveText { get; private set; }
+    internal string FacilityText { get; private set; }
+    internal bool HasPendingSelection => _latestRequest != Entity.Null;
     public string Feedback { get; private set; }
     public bool Ready { get; private set; }
     public int LayoutVersion { get; private set; }
@@ -64,6 +67,7 @@ public sealed class ResearchPanelController : PeriodicWorldView
         ViewedId = 0;
         ActiveId = 0;
         ActiveText = string.Empty;
+        FacilityText = string.Empty;
         Feedback = string.Empty;
         Ready = false;
         _nodesById.Clear();
@@ -147,44 +151,25 @@ public sealed class ResearchPanelController : PeriodicWorldView
                 Name = definition.DisplayName.ToString(),
                 Description = definition.Description.ToString(),
                 RequiredProgress = definition.RequiredProgress,
-                Materials = ReadMaterials(definition, ingredients),
                 Rewards = ReadRewards(manager, definition, rewards, buildingConfigs, recipeConfigs, recipeOutputs)
             };
+            double cycleCount = Math.Ceiling((double)definition.RequiredProgress / definition.ProgressPerCycle);
+            for (int i = 0; i < definition.IngredientCount; i++)
+            {
+                var ingredient = ingredients[definition.IngredientStart + i];
+                node.Materials.Add(new ResearchUiMaterial(ingredient.ItemType, ingredient.Amount, cycleCount * ingredient.Amount));
+            }
             for (int i = 0; i < definition.PrerequisiteCount; i++)
             {
                 node.Parents.Add(prerequisites[definition.PrerequisiteStart + i].ResearchId);
             }
             Nodes.Add(node);
             _nodesById.Add(node.Id, node);
-            if (RootId == 0 && node.Parents.Count == 0)
-            {
-                RootId = node.Id;
-            }
         }
 
         int activeId = manager.GetComponentData<ResearchState>(_registry).ActiveResearchId;
-        ViewedId = Find(activeId) != null ? activeId : RootId;
-        Ready = ResearchTreeLayoutUtility.TryArrange(Nodes, RootId, VisibleNodes);
-    }
-
-    private static string ReadMaterials(in ResearchDefinitionElement definition, DynamicBuffer<ResearchIngredientElement> ingredients)
-    {
-        if (definition.IngredientCount == 0)
-        {
-            return "요구 재료 없음";
-        }
-
-        var text = new StringBuilder();
-        text.AppendLine("품목 / 1주기 수량 / 시작부터 완료까지 계획 총량");
-        double cycleCount = Math.Ceiling((double)definition.RequiredProgress / definition.ProgressPerCycle);
-        for (int i = 0; i < definition.IngredientCount; i++)
-        {
-            var ingredient = ingredients[definition.IngredientStart + i];
-            string name = BuildingInfoItemCatalog.GetName(ingredient.ItemType);
-            double total = cycleCount * ingredient.Amount;
-            text.AppendLine($"{name} / {ingredient.Amount:N0}개 / {total:N0}개");
-        }
-        return text.ToString().TrimEnd();
+        ViewedId = Find(activeId) != null ? activeId : Nodes.Count > 0 ? Nodes[0].Id : 0;
+        Ready = ResearchTreeLayoutUtility.TryArrangeAll(Nodes, VisibleNodes);
     }
 
     private static string ReadRewards(EntityManager manager, in ResearchDefinitionElement definition,
@@ -271,22 +256,103 @@ public sealed class ResearchPanelController : PeriodicWorldView
         var active = Find(ActiveId);
         ActiveText = active == null
             ? "활성 연구 없음"
-            : $"{active.Name} / 진척 {active.Progress:0.##} / {active.RequiredProgress:0.##}점";
+            : $"전역 연구 {active.Name} / {active.Progress:0.##} / {active.RequiredProgress:0.##}점";
+        FacilityText = ReadFacilityStatus(manager, active);
+    }
+
+    private static string ReadFacilityStatus(EntityManager manager, ResearchUiNode active)
+    {
+        using var facilities = manager.CreateEntityQuery(new EntityQueryDesc
+        {
+            All = new[] { ComponentType.ReadOnly<BuildingIdentity>(), ComponentType.ReadOnly<ResearchCycleState>() },
+            None = new[] { ComponentType.ReadOnly<ConstructionSite>(), ComponentType.ReadOnly<PendingBuildingDemolition>() }
+        });
+        using var buildings = facilities.ToEntityArray(Allocator.Temp);
+        int cycling = 0;
+        int waitingForRecovery = 0;
+        int waitingForMaterials = 0;
+        int waitingForPower = 0;
+        foreach (Entity building in buildings)
+        {
+            bool recovering = ResearchRecoveryUtility.Count(manager, building, ItemTypeEnum.None) > 0;
+            if (recovering)
+            {
+                waitingForRecovery++;
+            }
+            if (active == null)
+            {
+                continue;
+            }
+            var cycle = manager.GetComponentData<ResearchCycleState>(building);
+            if (cycle.ResearchId == active.Id)
+            {
+                cycling++;
+                if (HasUnpoweredDemand(manager, building))
+                {
+                    waitingForPower++;
+                }
+                continue;
+            }
+
+            if (recovering || cycle.ResearchId != 0 || !manager.HasComponent<ResearchInputConfigured>(building) ||
+                !manager.IsComponentEnabled<ResearchInputConfigured>(building) || !manager.HasBuffer<StorageSlotElement>(building))
+            {
+                continue;
+            }
+
+            var stored = manager.GetBuffer<StorageSlotElement>(building, true);
+            bool materialsReady = true;
+            foreach (var material in active.Materials)
+            {
+                materialsReady &= InventorySlotUtility.Count(stored, material.Type) >= material.PerCycle;
+            }
+            if (!materialsReady)
+            {
+                waitingForMaterials++;
+            }
+            else if (HasUnpoweredDemand(manager, building))
+            {
+                waitingForPower++;
+            }
+        }
+        var status = new StringBuilder($"연구 시설 {buildings.Length:N0}곳");
+        if (active != null) status.Append($" / 주기 착수 {cycling:N0}곳");
+        if (waitingForMaterials > 0) status.Append($" / 재료 대기 {waitingForMaterials:N0}곳");
+        if (waitingForPower > 0) status.Append($" / 전력 대기 {waitingForPower:N0}곳");
+        if (waitingForRecovery > 0) status.Append($" / 회수 대기 {waitingForRecovery:N0}곳");
+        return status.ToString();
+    }
+
+    private static bool HasUnpoweredDemand(EntityManager manager, Entity building)
+    {
+        if (!manager.HasComponent<PowerDemand>(building) || !manager.IsComponentEnabled<PowerDemand>(building) ||
+            !manager.HasComponent<PowerSupplyResult>(building))
+        {
+            return false;
+        }
+        var demand = manager.GetComponentData<PowerDemand>(building);
+        var supply = manager.GetComponentData<PowerSupplyResult>(building);
+        return demand.RequestedEnergy > 0f && (supply.AllocatedEnergy <= 0f || supply.SupplyRatio <= 0f);
     }
 
     public ResearchUiNode Find(int id) => _nodesById.TryGetValue(id, out var node) ? node : null;
 
     public void SelectRoot(int id)
     {
-        if (!isActiveAndEnabled || Find(id) == null || RootId == id)
+        if (!isActiveAndEnabled || !Ready || (id != 0 && Find(id) == null) || RootId == id)
         {
             return;
         }
 
         RootId = id;
-        ViewedId = id;
         LayoutVersion++;
-        Ready = ResearchTreeLayoutUtility.TryArrange(Nodes, RootId, VisibleNodes);
+        Ready = RootId == 0
+            ? ResearchTreeLayoutUtility.TryArrangeAll(Nodes, VisibleNodes)
+            : ResearchTreeLayoutUtility.TryArrange(Nodes, RootId, VisibleNodes);
+        if (!VisibleNodes.Exists(node => node.Id == ViewedId))
+        {
+            ViewedId = id;
+        }
         Changed?.Invoke();
     }
 
@@ -303,8 +369,9 @@ public sealed class ResearchPanelController : PeriodicWorldView
 
     public Entity StartViewed()
     {
-        if (!isActiveAndEnabled || !Ready || _world == null || !_world.IsCreated ||
-            !ReferenceEquals(_world, World.DefaultGameObjectInjectionWorld))
+        if (!isActiveAndEnabled || !Ready || HasPendingSelection || _world == null || !_world.IsCreated ||
+            !ReferenceEquals(_world, World.DefaultGameObjectInjectionWorld) ||
+            !_world.EntityManager.HasComponent<ResearchRegistry>(_registry))
         {
             return Entity.Null;
         }
@@ -315,8 +382,14 @@ public sealed class ResearchPanelController : PeriodicWorldView
             return Entity.Null;
         }
 
-        Entity request = ResearchSelectionRequestUtility.Submit(_world.EntityManager, node.Id);
-        WorldUiRequestFeedbackRelay.Track(_world.EntityManager, _feedbackToken, request);
+        var manager = _world.EntityManager;
+        if (manager.GetComponentData<ResearchState>(_registry).ActiveResearchId != ActiveId)
+        {
+            Refresh();
+            return Entity.Null;
+        }
+        Entity request = ResearchSelectionRequestUtility.Submit(manager, node.Id);
+        WorldUiRequestFeedbackRelay.Track(manager, _feedbackToken, request);
         _latestRequest = request;
         Feedback = "연구 시작 요청 대기 중";
         Changed?.Invoke();

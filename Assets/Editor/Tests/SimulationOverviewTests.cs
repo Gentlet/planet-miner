@@ -68,6 +68,9 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         Assert.IsTrue(ResearchTreeLayoutUtility.TryArrange(nodes, 14000003, visible));
         Assert.AreEqual(2, visible.Count);
         Assert.AreEqual(1, d.Depth);
+        Assert.IsTrue(ResearchTreeLayoutUtility.TryArrangeAll(nodes, visible));
+        Assert.AreEqual(4, visible.Count);
+        Assert.AreEqual(2, d.Depth);
     }
 
     [Test]
@@ -83,10 +86,16 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         Assert.AreEqual(0, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
         controller.ViewNode(14000002);
         var materials = controller.Find(controller.ViewedId).Materials;
-        StringAssert.Contains("시작부터 완료까지 계획 총량", materials);
-        StringAssert.Contains("철 / 1개 / 10개", materials);
-        StringAssert.Contains("구리 / 1개 / 10개", materials);
+        Assert.AreEqual(2, materials.Count);
+        Assert.AreEqual(ItemTypeEnum.Iron, materials[0].Type);
+        Assert.AreEqual(ItemTypeEnum.Copper, materials[1].Type);
+        Assert.AreEqual(1, materials[0].PerCycle);
+        Assert.AreEqual(10d, materials[0].PlannedTotal);
+        Assert.AreEqual(1, materials[1].PerCycle);
+        Assert.AreEqual(10d, materials[1].PlannedTotal);
         Entity own = controller.StartViewed();
+        Assert.AreNotEqual(Entity.Null, own);
+        Assert.AreEqual(Entity.Null, controller.StartViewed());
         controller.SelectRoot(14000001);
         controller.ViewNode(14000004);
         Entity other = ResearchSelectionRequestUtility.Submit(_entityManager, 14000002);
@@ -144,13 +153,53 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         var panel = (VisualElement)typeof(SimulationOverviewView).GetField("_panel", PrivateInstance).GetValue(view);
         Assert.AreEqual(controller.Find(14000004).Description, panel.Q<Label>("research-description").text);
         Assert.IsFalse(panel.Q<Button>("start-research").enabledSelf);
+        Assert.AreEqual(2, panel.Query<VisualElement>("research-material-row").ToList().Count);
+        Assert.IsFalse(panel.Q<ScrollView>("research-detail").Contains(panel.Q<Button>("start-research")));
         Assert.AreEqual(0, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
         controller.SelectRoot(14000002);
         Assert.Greater(controller.LayoutVersion, layout);
         Assert.AreEqual(Vector2.zero, scroll.scrollOffset);
+        _entityManager.SetComponentData(_registry, new ResearchState { ActiveResearchId = 14000001 });
+        controller.ViewNode(14000002);
+        controller.Refresh();
+        Assert.AreEqual("이 연구로 변경", panel.Q<Button>("start-research").text);
+        StringAssert.Contains("전역 진척은 유지되고 시설별 주기는 초기화", panel.Q<Label>("research-start-hint").text);
+        Assert.IsTrue(view.TryHandleBack());
+        Assert.AreEqual(0, view.VisiblePage);
+        Assert.IsFalse(view.TryHandleBack());
         Invoke(view, "OnDisable");
         Invoke(controller, "OnDisable");
         Invoke(input, "OnDisable");
+    }
+
+    [Test]
+    public void ActiveResearch_WaitsOnlyOnPublishedFacilitiesAndNeverUsesZeroGlobalProgressAsAReason()
+    {
+        _entityManager.SetComponentData(_registry, new ResearchState { ActiveResearchId = 14000001 });
+        Entity unconfigured = ResearchFacility(int2.zero);
+        Entity waiting = ResearchFacility(new int2(3, 0));
+        _entityManager.AddComponent<ResearchInputConfigured>(waiting);
+        Entity cycling = ResearchFacility(new int2(6, 0));
+        _entityManager.SetComponentData(cycling, new ResearchCycleState { ResearchId = 14000001, ElapsedTime = 2f });
+        _entityManager.AddComponentData(cycling, new PowerDemand { RequestedEnergy = 1f });
+        _entityManager.AddComponentData(cycling, new PowerSupplyResult());
+        Entity recovering = ResearchFacility(new int2(9, 0));
+        var storage = _entityManager.GetBuffer<StorageSlotElement>(recovering);
+        storage[0] = new StorageSlotElement(ItemTypeEnum.Coal, 4);
+        _entityManager.AddBuffer<ResearchRecoveryElement>(recovering).Add(new ResearchRecoveryElement
+        {
+            SlotIndex = 0,
+            ItemType = ItemTypeEnum.Coal,
+            Quantity = 4
+        });
+
+        var controller = _object.AddComponent<ResearchPanelController>();
+        _object.SetActive(true);
+        controller.Refresh();
+        StringAssert.Contains("0 / 100점", controller.ActiveText);
+        Assert.AreEqual("연구 시설 4곳 / 주기 착수 1곳 / 재료 대기 1곳 / 전력 대기 1곳 / 회수 대기 1곳", controller.FacilityText);
+        Assert.AreEqual(2f, _entityManager.GetComponentData<ResearchCycleState>(cycling).ElapsedTime);
+        Assert.IsFalse(_entityManager.HasComponent<ResearchInputConfigured>(unconfigured));
     }
 
     [Test]
@@ -246,11 +295,81 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         demolitionSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 11);
 
         var totals = new Dictionary<ItemTypeEnum, long>();
-        FactoryInventoryView.ReadStoredItems(_entityManager, totals, out long usedSlots, out long totalSlots);
+        var locations = new Dictionary<Entity, long>();
+        FactoryInventoryView.ReadStoredItems(_entityManager, totals, out long usedSlots, out long totalSlots, ItemTypeEnum.Iron, locations);
         Assert.AreEqual(2, usedSlots);
         Assert.AreEqual(3, totalSlots);
         Assert.AreEqual(1, totals.Count);
         Assert.AreEqual(10, totals[ItemTypeEnum.Iron]);
+        Assert.AreEqual(2, locations.Count);
+        Assert.AreEqual(3, locations[storage]);
+        Assert.AreEqual(7, locations[station]);
+    }
+
+    [Test]
+    public void TaskRows_GroupRelatedTasksAndRevalidateCancellationAndTargetAtClick()
+    {
+        Entity building = Entities.CreateStorage(int2.zero, new int2(2, 1), slotCount: 1);
+        Entity demolition = Root(DroneLogisticsTaskKindEnum.BuildingDemolition, building, ItemTypeEnum.None);
+        _entityManager.AddComponentData(demolition, new DroneDemolitionProgress { AwaitingSpace = true });
+        Entity item = WorldItem(new int2(3, 0));
+        Entity recovery = Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemTypeEnum.Iron);
+        Entity export = Root(DroneLogisticsTaskKindEnum.StorageExport, building, ItemTypeEnum.Iron);
+        var transport = _entityManager.GetComponentData<DroneLogisticsTask>(export);
+        transport.DemolitionRoot = demolition;
+        _entityManager.SetComponentData(export, transport);
+        _entityManager.AddComponentData(export, new DroneTransportRequirement { Quantity = 4 });
+        _entityManager.AddComponentData(export, new DroneTransportProgress { DeliveredQuantity = 1 });
+        DroneSchedulingUtility.GetOrCreateCandidates(_entityManager);
+
+        var controller = _object.AddComponent<TaskOverviewController>();
+        _object.SetActive(true);
+        controller.Refresh();
+        CollectionAssert.AreEqual(new[] { demolition, export, recovery }, controller.Rows.ConvertAll(row => row.Task));
+        Assert.AreEqual("창고 공간 대기", controller.Rows[0].Status);
+        Assert.AreEqual("철거 전 반출 / 운반 완료 1 / 4개", controller.Rows[1].Progress);
+        Assert.IsFalse(controller.Rows[1].CanCancel);
+        Assert.AreEqual(Entity.Null, controller.Cancel(_world, export));
+        Assert.IsTrue(controller.Rows[0].CanCancel);
+        Entity request = controller.Cancel(_world, demolition);
+        Assert.AreNotEqual(Entity.Null, request);
+        Assert.AreEqual(DroneTaskRequestOperationEnum.Cancel, _entityManager.GetComponentData<DroneTaskRequest>(request).Operation);
+        Assert.AreEqual(Entity.Null, controller.Cancel(_world, demolition));
+        Assert.AreEqual(DroneLogisticsTaskStateEnum.Open, _entityManager.GetComponentData<DroneLogisticsTask>(demolition).State);
+
+        _entityManager.DestroyEntity(item);
+        Assert.IsFalse(controller.TrySelectTarget(_world, recovery, item, out _));
+        using var next = new World("overview replacement");
+        World.DefaultGameObjectInjectionWorld = next;
+        try
+        {
+            Assert.AreEqual(Entity.Null, controller.Cancel(_world, recovery));
+            Assert.IsFalse(controller.TrySelectTarget(_world, demolition, building, out _));
+            using var requests = next.EntityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+            Assert.IsTrue(requests.IsEmpty);
+        }
+        finally
+        {
+            World.DefaultGameObjectInjectionWorld = _world;
+        }
+    }
+
+    [Test]
+    public void TargetFocus_UsesFreeAreaAcrossBothSidePanelsAndDock()
+    {
+        var areas = new List<Rect> { new(0f, 0f, 1000f, 600f) };
+        var left = new Rect(0f, 0f, 430f, 530f);
+        var right = new Rect(638f, 0f, 362f, 520f);
+        var bottom = new Rect(0f, 530f, 1000f, 70f);
+        OverviewTargetFocus.ExcludeArea(areas, left);
+        OverviewTargetFocus.ExcludeArea(areas, right);
+        OverviewTargetFocus.ExcludeArea(areas, bottom);
+        Rect area = OverviewTargetFocus.FindBestArea(areas, new Vector2(500f, 300f), new Vector2(150f, 150f));
+        Assert.GreaterOrEqual(area.width, 150f);
+        Assert.GreaterOrEqual(area.height, 150f);
+        Assert.IsFalse(area.Overlaps(left));
+        Assert.IsFalse(area.Overlaps(right));
+        Assert.IsFalse(area.Overlaps(bottom));
     }
 
     [TestCase(TestBuildingIds.Miner, DirectionEnum.Up, 0f, 3.5f, 5.5f)]
@@ -356,6 +475,14 @@ public class SimulationOverviewTests : EcsWorldTestFixture
 
         _entityManager.SetComponentData(item, new GridPosition(position));
         return item;
+    }
+
+    private Entity ResearchFacility(int2 position)
+    {
+        Entity facility = Entities.CreateStorage(position, new int2(1), slotCount: 1);
+        _entityManager.SetComponentData(facility, new BuildingIdentity(TestBuildingIds.ResearchBuilding));
+        _entityManager.AddComponent<ResearchCycleState>(facility);
+        return facility;
     }
 
     private Entity Root(DroneLogisticsTaskKindEnum kind, Entity target, ItemTypeEnum type)
