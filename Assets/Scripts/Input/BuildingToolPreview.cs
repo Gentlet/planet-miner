@@ -8,12 +8,15 @@ public sealed class BuildingToolPreview : MonoBehaviour
 {
     [SerializeField] private Color _allowed = new Color(0.2f, 1f, 0.55f, 0.8f);
     [SerializeField] private Color _blocked = new Color(1f, 0.25f, 0.25f, 0.8f);
+    private static readonly Color Withheld = new(1f, 0.73f, 0.35f, 0.95f);
+    private static readonly Color Excluded = new(0.72f, 0.75f, 0.76f, 0.84f);
+    private static readonly Color CancelSite = new(0.49f, 0.78f, 1f, 0.98f);
     private WorldConstructionController _tools;
     private Material _material;
     private readonly List<LineRenderer> _outlines = new List<LineRenderer>();
     private readonly List<LineRenderer> _arrows = new List<LineRenderer>();
     private LineRenderer _selection;
-    private WorldOverlayMesh _tunnelGuide;
+    private WorldOverlayMesh _markers;
 
     private void OnEnable()
     {
@@ -26,7 +29,7 @@ public sealed class BuildingToolPreview : MonoBehaviour
             return;
         }
         _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-        _tunnelGuide = new WorldOverlayMesh(shader, "Underground placement", 1999);
+        _markers = new WorldOverlayMesh(shader, "Construction preview markers", 2002);
         _selection = CreateLine("Construction range", true);
         _selection.widthMultiplier = 0.082f;
         _tools.Changed += Refresh;
@@ -49,6 +52,7 @@ public sealed class BuildingToolPreview : MonoBehaviour
 
     private void Refresh()
     {
+        _markers.Begin();
         while (_outlines.Count < _tools.Preview.Count)
         {
             _outlines.Add(CreateLine("Placement footprint", true));
@@ -74,10 +78,26 @@ public sealed class BuildingToolPreview : MonoBehaviour
             {
                 continue;
             }
-            _outlines[i].enabled = true;
-            Color color = !item.Validation.IsValid ? _blocked : item.Validation.HasGroundItems ? Color.yellow : _allowed;
-            Rectangle(_outlines[i], candidate.OriginPosition, end, color);
-            if (!item.ShowDirection)
+            bool withheld = item.Validation.Code == PlacementValidationCode.BatchAllOrNothingRolledBack;
+            Color color = withheld ? Withheld : !item.Validation.IsValid ? _blocked : item.Validation.HasGroundItems ? Color.yellow : _allowed;
+            if (withheld)
+            {
+                WorldOverlayMesh.GetCellBounds(candidate.OriginPosition.x, candidate.OriginPosition.y, end.x, end.y,
+                    out var min, out var max);
+                _markers.Outline(min, max, color, dashed: true, thickness: 0.075f);
+            }
+            else
+            {
+                _outlines[i].enabled = true;
+                Rectangle(_outlines[i], candidate.OriginPosition, end, color);
+                if (!item.Validation.IsValid)
+                {
+                    WorldOverlayMesh.GetCellBounds(candidate.OriginPosition.x, candidate.OriginPosition.y, end.x, end.y,
+                        out var min, out var max);
+                    DrawCross(min, max, color);
+                }
+            }
+            if (!item.ShowDirection || !item.Validation.IsValid)
             {
                 continue;
             }
@@ -99,29 +119,94 @@ public sealed class BuildingToolPreview : MonoBehaviour
             arrow.endColor = color;
         }
         DrawTunnelGuide();
+        DrawHighlightedRejection();
         _selection.enabled = _tools.HasSelectionRectangle;
         if (_selection.enabled)
         {
             Rectangle(_selection, math.min(_tools.SelectionFirst, _tools.SelectionLast),
                 math.max(_tools.SelectionFirst, _tools.SelectionLast),
                 _tools.Mode == BuildingToolModeEnum.CopyRange ? Color.cyan : _blocked);
+            if (_tools.Mode == BuildingToolModeEnum.DemolitionRange)
+                DrawRangeTargets();
         }
+        _markers.Publish();
     }
 
     private void DrawTunnelGuide()
     {
-        if (!_tools.HasTunnelPreview) { _tunnelGuide.Hide(); return; }
+        if (!_tools.HasTunnelPreview) return;
         int2 start = _tools.TunnelStart;
         int2 end = _tools.TunnelEnd;
         var a = new Vector2(start.x, start.y);
         var b = new Vector2(end.x, end.y);
         bool allowed = _tools.Preview.Count == 2 && _tools.Preview[0].Validation.IsValid && _tools.Preview[1].Validation.IsValid;
         var color = allowed ? _allowed : _blocked;
-        _tunnelGuide.Begin();
-        _tunnelGuide.BorderedOutline(a - Vector2.one * 0.42f, a + Vector2.one * 0.42f, color,
+        _markers.BorderedOutline(a - Vector2.one * 0.42f, a + Vector2.one * 0.42f, color,
             new Color(0.12f, 0.16f, 0.16f, 0.96f), dashed: false, thickness: 0.06f);
-        _tunnelGuide.Line(a, b, color, dashed: true, thickness: 0.08f);
-        _tunnelGuide.Publish();
+        var segment = new UndergroundSegment(start, end);
+        if (segment.IsStraight)
+            _markers.Line(a, b, color, dashed: !allowed, thickness: 0.045f);
+        if (!allowed)
+            DrawCross(b - Vector2.one * 0.43f, b + Vector2.one * 0.43f, _blocked);
+    }
+
+    private void DrawHighlightedRejection()
+    {
+        if (_tools.HighlightedRejection is not { } item) return;
+        var candidate = item.Candidate;
+        int2 size = BuildingFootprintUtility.GetEffectiveSize(candidate.FootprintSize, candidate.Direction);
+        var position = candidate.OriginPosition;
+        WorldOverlayMesh.GetCellBounds(position.x, position.y, (long)position.x + size.x - 1,
+            (long)position.y + size.y - 1, out var min, out var max);
+        _markers.BorderedOutline(min, max, Color.white, _blocked, dashed: false, thickness: 0.12f);
+        DrawCross(min, max, _blocked);
+    }
+
+    private void DrawRangeTargets()
+    {
+        foreach (var target in _tools.RangeTargets)
+        {
+            int2 position = target.Position;
+            WorldOverlayMesh.GetCellBounds(position.x, position.y, (long)position.x + target.Size.x - 1,
+                (long)position.y + target.Size.y - 1, out var min, out var max);
+            switch (target.Kind)
+            {
+                case BuildingToolRangeRequestKind.Demolition:
+                    DrawCross(min, max, _blocked);
+                    break;
+                case BuildingToolRangeRequestKind.CancelSite:
+                    _markers.BorderedOutline(min + Vector2.one * 0.12f, max - Vector2.one * 0.12f, CancelSite,
+                        new Color(0.09f, 0.15f, 0.21f, 0.95f), dashed: false, thickness: 0.08f);
+                    break;
+                case BuildingToolRangeRequestKind.Recovery:
+                    Vector2 center = (min + max) * 0.5f;
+                    Vector2 top = center + Vector2.up * 0.34f;
+                    Vector2 right = center + Vector2.right * 0.34f;
+                    Vector2 bottom = center + Vector2.down * 0.34f;
+                    Vector2 left = center + Vector2.left * 0.34f;
+                    _markers.Line(top, right, Withheld, thickness: 0.09f);
+                    _markers.Line(right, bottom, Withheld, thickness: 0.09f);
+                    _markers.Line(bottom, left, Withheld, thickness: 0.09f);
+                    _markers.Line(left, top, Withheld, thickness: 0.09f);
+                    break;
+                case BuildingToolRangeRequestKind.Excluded:
+                    _markers.Outline(min + Vector2.one * 0.11f, max - Vector2.one * 0.11f, Excluded, dashed: true);
+                    break;
+            }
+        }
+    }
+
+    private void DrawCross(Vector2 min, Vector2 max, Color color)
+    {
+        min += Vector2.one * 0.19f;
+        max -= Vector2.one * 0.19f;
+        var topLeft = new Vector2(min.x, max.y);
+        var bottomRight = new Vector2(max.x, min.y);
+        Color backing = new(0.23f, 0.09f, 0.07f, 0.92f);
+        _markers.Line(min, max, backing, thickness: 0.14f);
+        _markers.Line(topLeft, bottomRight, backing, thickness: 0.14f);
+        _markers.Line(min, max, color, thickness: 0.075f);
+        _markers.Line(topLeft, bottomRight, color, thickness: 0.075f);
     }
 
     private static void Rectangle(LineRenderer line, int2 min, int2 max, Color color)
@@ -149,8 +234,8 @@ public sealed class BuildingToolPreview : MonoBehaviour
         {
             UnityObjectLifecycleUtility.DestroyOwned(line.gameObject);
         }
-        _tunnelGuide?.Dispose();
-        _tunnelGuide = null;
+        _markers?.Dispose();
+        _markers = null;
         _outlines.Clear();
         _arrows.Clear();
         if (_selection != null)

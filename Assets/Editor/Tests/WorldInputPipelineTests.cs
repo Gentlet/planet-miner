@@ -946,7 +946,9 @@ public class WorldInputPipelineTests
         var updated = tools.Catalog;
         Assert.AreNotSame(published, updated);
         Assert.AreEqual(publishedCount, published.Count);
-        Assert.AreEqual(publishedCount + 1, updated.Count);
+        Assert.AreEqual(publishedCount, updated.Count);
+        Assert.IsFalse(System.Linq.Enumerable.Single(published, entry => entry.Config.BuildingId == unlockedId).Config.IsUnlocked);
+        Assert.IsTrue(System.Linq.Enumerable.Single(updated, entry => entry.Config.BuildingId == unlockedId).Config.IsUnlocked);
         Assert.AreEqual(revision + 1, tools.CatalogVersion);
 
         Invoke(tools, "RefreshWorld");
@@ -991,12 +993,16 @@ public class WorldInputPipelineTests
         {
             var ui = (GameObject)typeof(BuildingToolbarView).GetField("_rootObject", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(toolbar);
             Assert.IsNotEmpty(tools.Catalog);
-            var firstBuilding = tools.Catalog[0].Config;
+            var firstBuilding = System.Linq.Enumerable.First(tools.Catalog, entry => entry.Config.IsUnlocked).Config;
             string buttonName = $"building-{firstBuilding.BuildingId}";
-            Button button = ui.GetComponent<UIDocument>().rootVisualElement.Q<Button>(buttonName);
+            var root = ui.GetComponent<UIDocument>().rootVisualElement;
+            Button button = root.Q<Button>(buttonName);
             Assert.IsNotNull(button);
             string displayName = firstBuilding.DisplayName.ToString();
-            StringAssert.EndsWith("  " + PlanetMinerUiNames.Building(displayName), button.text);
+            const InputControlPath.HumanReadableStringOptions omitDevice = InputControlPath.HumanReadableStringOptions.OmitDevice;
+            Assert.AreEqual(PlanetMinerUiNames.Building(displayName), button.Q<Label>("building-name")?.text);
+            Assert.AreEqual(InputControlPath.ToHumanReadableString("<Keyboard>/1", omitDevice),
+                button.Q<Label>("building-shortcut")?.text);
             ClickToolbarButton(button);
             Assert.AreEqual(displayName, tools.Status);
             Assert.AreEqual(BuildingToolModeEnum.Building, tools.Mode, "The fixture must actually invoke the live button callback.");
@@ -1006,9 +1012,8 @@ public class WorldInputPipelineTests
                 tools.SelectBuilding(TestBuildingIds.Belt);
             }
             Assert.IsTrue(tools.CanRotate);
-            var root = ui.GetComponent<UIDocument>().rootVisualElement;
-            var status = root.Q<Label>();
-            const InputControlPath.HumanReadableStringOptions omitDevice = InputControlPath.HumanReadableStringOptions.OmitDevice;
+            var status = root.Q<Label>("construction-mode");
+            Assert.IsNotNull(status);
             StringAssert.Contains(InputControlPath.ToHumanReadableString("<Keyboard>/r", omitDevice) + " 회전", status.text);
 
             var settings = _input.GetSettings();
@@ -1022,12 +1027,15 @@ public class WorldInputPipelineTests
             Invoke(_input, "ProcessFrame", 0f);
 
             StringAssert.Contains(InputControlPath.ToHumanReadableString("<Keyboard>/t", omitDevice) + " 회전", status.text);
-            StringAssert.Contains(InputControlPath.ToHumanReadableString("<Keyboard>/leftAlt", omitDevice) + "+우/좌클릭", status.text);
             button = root.Q<Button>(buttonName);
-            StringAssert.StartsWith(InputControlPath.ToHumanReadableString("<Keyboard>/f2", omitDevice) + "  ", button.text);
+            Assert.IsNotNull(button);
+            Assert.AreEqual(InputControlPath.ToHumanReadableString("<Keyboard>/f2", omitDevice),
+                button.Q<Label>("building-shortcut")?.text);
 
             tools.enabled = false;
             Invoke(tools, "OnDisable");
+            StringAssert.Contains("Alt+우클릭 설정 복사", status.text);
+            StringAssert.Contains("Alt+좌클릭 붙여넣기", status.text);
             ClickToolbarButton(button);
             Assert.AreEqual(BuildingToolModeEnum.None, tools.Mode, "Toolbar callbacks must not select a disabled controller.");
             Assert.AreEqual(0, tools.Preview.Count);

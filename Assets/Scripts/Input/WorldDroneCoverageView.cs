@@ -9,11 +9,11 @@ using UnityEngine;
 [RequireComponent(typeof(Camera), typeof(WorldConstructionController))]
 public sealed class WorldDroneCoverageView : PeriodicWorldView
 {
-    private static readonly Color CoverageFill = new(0.12f, 0.74f, 0.64f, 0.12f);
+    private static readonly Color CoverageFill = new(0.12f, 0.74f, 0.64f, 0.025f);
     private static readonly Color CoverageEdge = new(0.43f, 0.90f, 0.79f, 0.90f);
-    private static readonly Color ProposedFill = new(0.94f, 0.74f, 0.30f, 0.13f);
+    private static readonly Color ProposedFill = new(0.94f, 0.74f, 0.30f, 0.04f);
     private static readonly Color ProposedEdge = new(1f, 0.82f, 0.51f, 1f);
-    private static readonly Color CoveredCell = new(0.36f, 0.96f, 0.84f, 0.34f);
+    private static readonly Color CoveredCell = new(0.36f, 0.96f, 0.84f, 0.10f);
     private static readonly Color UncoveredFootprint = new(1f, 0.58f, 0.35f, 0.81f);
 
     private readonly List<(Entity Station, DroneStationActivityBounds Bounds)> _stationBounds = new();
@@ -30,6 +30,8 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
 
     public string Status { get; private set; } = string.Empty;
     internal string Readout { get; private set; } = string.Empty;
+    internal string Annotation { get; private set; } = string.Empty;
+    internal int2 AnnotationCell { get; private set; }
     public event Action StatusChanged;
 
     private void OnEnable()
@@ -89,6 +91,7 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
         }
         if (!BuildingToolWorld.IsAvailable(_world))
         {
+            Annotation = string.Empty;
             _mesh.Hide();
             SetStatus(string.Empty);
             return;
@@ -108,6 +111,7 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
         }
 
         _wasPlacing = true;
+        Annotation = string.Empty;
         if (_tools.Preview.Count == 0)
         {
             _placements.Clear();
@@ -144,6 +148,7 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
 
     private void ResetWorld(World world)
     {
+        Annotation = string.Empty;
         _world = world;
         _stationRanges.Clear();
         _stationBounds.Clear();
@@ -241,12 +246,14 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
         if (WorldOverlayMesh.IsVisible(_viewFrustum, min, max))
         {
             _mesh.Fill(min, max, CoverageFill);
-            _mesh.Outline(min, max, CoverageEdge, thickness: 0.085f);
+            var inset = Vector2.one * 0.12f;
+            _mesh.Outline(min + inset, max - inset, CoverageEdge, dashed: true, thickness: 0.085f);
         }
     }
 
     private void DrawSelection(EntityManager manager)
     {
+        Annotation = string.Empty;
         if (_selection == null || !ReferenceEquals(_selection.SelectedWorld, _world) ||
             _selection.Selected == Entity.Null || !manager.Exists(_selection.Selected) ||
             !manager.HasComponent<GridPosition>(_selection.Selected) || !manager.HasComponent<BuildingFootprint>(_selection.Selected))
@@ -263,6 +270,8 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
         }
 
         Entity selected = _selection.Selected;
+        AnnotationCell = manager.GetComponentData<GridPosition>(selected).Value;
+        string name = BuildingToolbarContent.GetBuildingName(manager, selected);
         GeometryUtility.CalculateFrustumPlanes(_camera, _viewFrustum);
         _mesh.Begin();
         foreach (var station in _stationBounds)
@@ -271,23 +280,26 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
             {
                 DrawPublishedBounds(station.Bounds);
                 _mesh.Publish();
+                Annotation = name + " / 드론 활동 범위 1곳";
                 SetStatus(DescribeStationBounds(station.Bounds));
                 return;
             }
         }
 
-        var origin = manager.GetComponentData<GridPosition>(selected).Value;
+        var origin = AnnotationCell;
         var footprint = manager.GetComponentData<BuildingFootprint>(selected);
         var direction = BuildingFootprintUtility.GetFootprintDirection(manager, selected);
         var bounds = GetFootprintBounds(origin, footprint.GetEffectiveSize(direction));
         DrawExistingBounds(bounds);
-        bool covered = DrawBuildingCoverage(bounds);
+        int coverage = DrawBuildingCoverage(bounds);
         _mesh.Publish();
-        SetStatus(covered ? "드론 범위 안" : "드론 범위 밖");
+        Annotation = name + (coverage > 0 ? $" / 드론 범위 {coverage:N0}곳" : " / 드론 범위 밖");
+        SetStatus(coverage > 0 ? "드론 범위 안" : "드론 범위 밖");
     }
 
     private void DrawPlacements()
     {
+        Annotation = string.Empty;
         int stations = 0;
         int connectedStations = 0;
         int coveredBuildings = 0;
@@ -306,7 +318,7 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
                 }
             }
             else if (DrawBuildingCoverage(GetFootprintBounds(candidate.OriginPosition,
-                BuildingFootprintUtility.GetEffectiveSize(candidate.FootprintSize, candidate.Direction))))
+                BuildingFootprintUtility.GetEffectiveSize(candidate.FootprintSize, candidate.Direction))) > 0)
             {
                 coveredBuildings++;
             }
@@ -360,9 +372,9 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
         };
     }
 
-    private bool DrawBuildingCoverage(in DroneStationActivityBounds bounds)
+    private int DrawBuildingCoverage(in DroneStationActivityBounds bounds)
     {
-        bool covered = false;
+        int covered = 0;
         foreach (var entry in _stationBounds)
         {
             var station = entry.Bounds;
@@ -371,10 +383,10 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
                 WorldOverlayMesh.GetCellBounds(Math.Max(station.MinX, bounds.MinX), Math.Max(station.MinY, bounds.MinY),
                     Math.Min(station.MaxX, bounds.MaxX), Math.Min(station.MaxY, bounds.MaxY), out var min, out var max);
                 _mesh.Fill(min, max, CoveredCell);
-                covered = true;
+                covered++;
             }
         }
-        if (!covered)
+        if (covered == 0)
         {
             WorldOverlayMesh.GetCellBounds(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY, out var min, out var max);
             _mesh.Outline(min, max, UncoveredFootprint, dashed: true);

@@ -6,6 +6,26 @@
     color: var(--pm-text);
     -unity-font-style: bold;
     margin-bottom: 6px;
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.pm-build__header {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pm-build__categories {
+    margin-bottom: 3px;
+}
+
+.pm-build__categories > .pm-caption {
+    margin-left: 10px;
+}
+
+.pm-ui .pm-build__compact {
+    min-height: 21px;
+    padding: 2px 9px;
 }
 
 .pm-build__catalog {
@@ -18,26 +38,44 @@
 }
 
 .pm-ui .pm-build__card {
-    width: 166px;
-    height: 78px;
+    width: 191px;
+    height: 74px;
     flex-shrink: 0;
     position: relative;
     margin-right: 5px;
-    padding: 7px 7px 40px;
+    padding: 7px;
     -unity-text-align: upper-left;
     white-space: normal;
 }
 
-.pm-ui .pm-build__card--icon {
-    padding-left: 35px;
+.pm-ui .pm-build__card--locked {
+    background-color: var(--pm-field);
 }
 
 .pm-build__icon {
     position: absolute;
     left: 7px;
+    top: 8px;
+    width: 29px;
+    height: 29px;
+}
+
+.pm-build__card-name {
+    position: absolute;
+    left: 42px;
+    right: 25px;
     top: 7px;
-    width: 23px;
-    height: 23px;
+    -unity-font-style: bold;
+}
+
+.pm-build__shortcut {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background-color: var(--pm-field);
+    color: var(--pm-text);
 }
 
 .pm-build__size,
@@ -50,13 +88,18 @@
 }
 
 .pm-build__size {
-    top: 36px;
+    left: 42px;
+    top: 25px;
 }
 
 .pm-build__cost {
-    top: 51px;
+    top: 43px;
+    color: var(--pm-text);
+    white-space: normal;
+    -unity-font-style: bold;
 }
 
+.pm-button--accent .pm-build__card-name,
 .pm-button--accent .pm-build__size,
 .pm-button--accent .pm-build__cost {
     color: var(--pm-ink);
@@ -72,18 +115,67 @@
 }
 
 .pm-build__rejections {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    min-width: 190px;
+    max-width: 440px;
+    margin-bottom: 4px;
+    padding: 4px 8px;
+    background-color: var(--pm-field);
     color: var(--pm-warning);
 }
 
 .pm-build__rejection-list {
-    max-height: 80px;
+    max-height: 104px;
     flex-shrink: 0;
 }
 
-.pm-build__readout {
-    margin-top: 4px;
-    margin-right: 10px;
-    padding: 2px 6px;
+.pm-ui .pm-build__rejection-button {
+    -unity-text-align: middle-left;
+    min-height: 23px;
+}
+
+.pm-build__tag {
+    position: absolute;
+    padding: 4px 8px;
     border-radius: 3px;
     background-color: var(--pm-field);
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+}
+
+.pm-build__power-tag { color: #c3e2ff; }
+.pm-build__drone-tag { color: #a9f0dd; }
+.pm-build__fluid-tag { color: #ddd0ff; }
+
+.pm-build__layer {
+    margin-right: 8px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+}
+
+.pm-build__layer .unity-label { min-width: 0; }
+
+.pm-build__confirmation {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(7, 13, 17, 0.50);
+}
+
+.pm-ui .pm-build__confirmation-panel {
+    width: 480px;
+    max-width: 92%;
+    padding: 16px;
+}
+
+.pm-build__confirmation-panel .pm-status,
+.pm-build__confirmation-panel .pm-warning {
+    margin-top: 6px;
+    white-space: normal;
 }

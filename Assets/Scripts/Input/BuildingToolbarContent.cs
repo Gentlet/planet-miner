@@ -5,6 +5,15 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 
+internal enum BuildingToolbarCategory
+{
+    Production,
+    Logistics,
+    Power,
+    Fluids,
+    Drones
+}
+
 internal sealed class BuildingToolbarContent
 {
     [Serializable]
@@ -23,7 +32,9 @@ internal sealed class BuildingToolbarContent
     private readonly Dictionary<int, Texture2D> _textures = new();
     private readonly Dictionary<int, List<BuildingConstructionMaterialElement>> _materials = new();
     private readonly SortedDictionary<ItemTypeEnum, long> _total = new();
+    private readonly Dictionary<ItemTypeEnum, long> _stored = new();
     private bool _materialsPublished;
+    private bool _stockPublished;
 
     public BuildingToolbarContent()
     {
@@ -49,6 +60,62 @@ internal sealed class BuildingToolbarContent
     }
 
     public Texture2D GetTexture(int buildingId) => _textures.TryGetValue(buildingId, out var texture) ? texture : null;
+
+    public static BuildingToolbarCategory GetCategory(in BuildingConfigElement config)
+    {
+        if (config.DroneStation.IsPresent || config.DroneCharging) return BuildingToolbarCategory.Drones;
+        if (config.Power.Grid.IsPresent || config.Power.Generation.IsPresent) return BuildingToolbarCategory.Power;
+        if (config.Mining.IsPresent || config.Crafting.IsPresent || config.Research.IsPresent)
+            return BuildingToolbarCategory.Production;
+        if (config.Fluid.Role != FluidBuildingRole.None || config.Underground.Kind == UndergroundTransportKind.Pipe)
+            return BuildingToolbarCategory.Fluids;
+        return BuildingToolbarCategory.Logistics;
+    }
+
+    public static string GetCategoryName(BuildingToolbarCategory category) => category switch
+    {
+        BuildingToolbarCategory.Production => "생산",
+        BuildingToolbarCategory.Logistics => "물류",
+        BuildingToolbarCategory.Power => "전력",
+        BuildingToolbarCategory.Fluids => "유체",
+        BuildingToolbarCategory.Drones => "드론",
+        _ => string.Empty
+    };
+
+    public static string GetBuildingName(IReadOnlyList<BuildingToolCatalogEntry> catalog, int id)
+    {
+        foreach (var entry in catalog)
+        {
+            if (entry.Config.BuildingId == id)
+                return PlanetMinerUiNames.Building(entry.Config.DisplayName.ToString());
+        }
+        return "설비";
+    }
+
+    public static string GetBuildingName(EntityManager manager, Entity entity)
+    {
+        int id = manager.HasComponent<BuildingIdentity>(entity) ? manager.GetComponentData<BuildingIdentity>(entity).BuildingId :
+            manager.HasComponent<ConstructionSite>(entity) ? manager.GetComponentData<ConstructionSite>(entity).TargetBuildingId : 0;
+        if (id == 0) return "설비";
+        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<BuildingConfig>(), ComponentType.ReadOnly<BuildingConfigElement>());
+        if (query.TryGetSingletonBuffer<BuildingConfigElement>(out var definitions, true) &&
+            BuildingConfigLookupUtility.TryGetConfig(definitions.AsNativeArray(), id, out var config))
+            return PlanetMinerUiNames.Building(config.DisplayName.ToString());
+        return "설비";
+    }
+
+    public void RefreshStock(World world)
+    {
+        _stockPublished = _materialsPublished && BuildingToolWorld.IsAvailable(world);
+        if (_stockPublished)
+        {
+            FactoryInventoryView.ReadStoredItems(world.EntityManager, _stored, out _, out _);
+        }
+        else
+        {
+            _stored.Clear();
+        }
+    }
 
     public void ReadMaterials(World world)
     {
@@ -131,7 +198,13 @@ internal sealed class BuildingToolbarContent
             {
                 text.Append(" / ");
             }
-            text.Append(BuildingInfoItemCatalog.GetName(entry.Key)).Append(' ').Append(entry.Value.ToString("N0")).Append('개');
+            text.Append(BuildingInfoItemCatalog.GetName(entry.Key)).Append(' ');
+            if (_stockPublished)
+            {
+                _stored.TryGetValue(entry.Key, out long stored);
+                text.Append(stored.ToString("N0")).Append(" / ");
+            }
+            text.Append(entry.Value.ToString("N0")).Append('개');
         }
         return text.ToString();
     }

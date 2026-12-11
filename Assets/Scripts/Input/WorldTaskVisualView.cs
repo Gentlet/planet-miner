@@ -43,7 +43,7 @@ public readonly struct WorldTaskVisualRecord
 public sealed class WorldTaskVisualView : PeriodicWorldView
 {
     private static readonly Color ConstructionOutline = new(0.47f, 0.76f, 1f, 0.94f);
-    private static readonly Color ConstructionGhost = new(0.28f, 0.66f, 0.93f, 0.32f);
+    private static readonly Color ConstructionGhost = new(0.33f, 0.70f, 0.96f, 0.41f);
     private static readonly Color DemolitionMark = new(1f, 0.36f, 0.27f, 0.98f);
     private static readonly Color RecoveryMark = new(1f, 0.81f, 0.40f, 0.98f);
 

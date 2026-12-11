@@ -7,7 +7,33 @@ internal enum BuildingToolRangeRequestKind : byte
 {
     CancelSite,
     Demolition,
-    Recovery
+    Recovery,
+    Excluded
+}
+
+internal readonly struct BuildingToolRangeTarget
+{
+    public readonly Entity Target;
+    public readonly BuildingToolRangeRequestKind Kind;
+    public readonly int2 Position;
+    public readonly int2 Size;
+    public readonly string Exclusion;
+    public readonly bool HasStock;
+    public readonly bool HasNetworkFluid;
+    public readonly bool IsPartner;
+
+    public BuildingToolRangeTarget(Entity target, BuildingToolRangeRequestKind kind, int2 position, int2 size,
+        string exclusion = null, bool hasStock = false, bool isPartner = false, bool hasNetworkFluid = false)
+    {
+        Target = target;
+        Kind = kind;
+        Position = position;
+        Size = size;
+        Exclusion = exclusion;
+        HasStock = hasStock;
+        HasNetworkFluid = hasNetworkFluid;
+        IsPartner = isPartner;
+    }
 }
 
 public readonly struct BuildingToolCatalogEntry
@@ -89,21 +115,24 @@ public static class BuildingToolWorld
     }
 
     public static bool TryReadChangedCatalog(EntityManager manager, IReadOnlyList<BuildingToolCatalogEntry> current,
-        out List<BuildingToolCatalogEntry> updated)
+        out List<BuildingToolCatalogEntry> updated) => TryReadChangedCatalog(manager, current, out updated, false);
+
+    internal static bool TryReadChangedCatalog(EntityManager manager, IReadOnlyList<BuildingToolCatalogEntry> current,
+        out List<BuildingToolCatalogEntry> updated, bool includeLocked)
     {
         TryReadDefinitions(manager, out var definitions);
-        if (CatalogMatches(definitions, current))
+        if (CatalogMatches(definitions, current, includeLocked))
         {
             updated = null;
             return false;
         }
 
-        updated = BuildCatalog(definitions);
+        updated = BuildCatalog(definitions, includeLocked);
         return true;
     }
 
     private static bool CatalogMatches(in DynamicBuffer<BuildingConfigElement> definitions,
-        IReadOnlyList<BuildingToolCatalogEntry> current)
+        IReadOnlyList<BuildingToolCatalogEntry> current, bool includeLocked)
     {
         if (!definitions.IsCreated)
         {
@@ -113,7 +142,7 @@ public static class BuildingToolWorld
         int index = 0;
         foreach (var config in definitions)
         {
-            if (!IsVisibleCatalogEntry(config))
+            if (!IsCatalogEntry(config, includeLocked))
             {
                 continue;
             }
@@ -130,12 +159,14 @@ public static class BuildingToolWorld
     private static bool MatchesPublishedEntry(in BuildingConfigElement config, in BuildingConfigElement published)
     {
         return config.BuildingId == published.BuildingId && config.DisplayName == published.DisplayName &&
+            config.IsUnlocked == published.IsUnlocked && config.RequiredResearch == published.RequiredResearch &&
+            BuildingToolbarContent.GetCategory(config) == BuildingToolbarContent.GetCategory(published) &&
             config.Footprint.Equals(published.Footprint) && config.UsesDirection == published.UsesDirection &&
             config.Fluid.Role == published.Fluid.Role && config.Underground.Kind == published.Underground.Kind &&
             config.Underground.MaximumGap == published.Underground.MaximumGap;
     }
 
-    private static List<BuildingToolCatalogEntry> BuildCatalog(in DynamicBuffer<BuildingConfigElement> definitions)
+    private static List<BuildingToolCatalogEntry> BuildCatalog(in DynamicBuffer<BuildingConfigElement> definitions, bool includeLocked = false)
     {
         var result = new List<BuildingToolCatalogEntry>();
         if (!definitions.IsCreated)
@@ -145,7 +176,7 @@ public static class BuildingToolWorld
 
         foreach (var config in definitions)
         {
-            if (IsVisibleCatalogEntry(config))
+            if (IsCatalogEntry(config, includeLocked))
             {
                 result.Add(new BuildingToolCatalogEntry(config));
             }
@@ -153,8 +184,8 @@ public static class BuildingToolWorld
         return result;
     }
 
-    private static bool IsVisibleCatalogEntry(in BuildingConfigElement config) =>
-        config.BuildingId > 0 && config.IsUnlocked && !config.Placement.BootstrapOnly;
+    private static bool IsCatalogEntry(in BuildingConfigElement config, bool includeLocked) =>
+        config.BuildingId > 0 && (includeLocked || config.IsUnlocked) && !config.Placement.BootstrapOnly;
 
     public static bool TryCapture(EntityManager manager, Entity entity, out PlacementRequestCandidateElement candidate)
     {
@@ -426,6 +457,217 @@ public static class BuildingToolWorld
         }
 
         onSubmitted(request, kind);
+    }
+
+    internal static void ReadRangeTargets(EntityManager manager, int2 first, int2 last, List<BuildingToolRangeTarget> targets)
+    {
+        targets.Clear();
+        if (!TryReadDefinitions(manager, out var definitions))
+        {
+            return;
+        }
+
+        using var buildings = manager.CreateEntityQuery(new EntityQueryDesc
+        {
+            All = new[] { ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>() },
+            Any = new[] { ComponentType.ReadOnly<BuildingIdentity>(), ComponentType.ReadOnly<ConstructionSite>() },
+            None = new[] { ComponentType.ReadOnly<Prefab>() },
+            Options = EntityQueryOptions.IncludeDisabledEntities
+        });
+        using var entities = buildings.ToEntityArray(Allocator.Temp);
+        using var fluidQuery = manager.CreateEntityQuery(typeof(FluidConfig), typeof(FluidNetworkWorldState));
+        var fluidState = fluidQuery.TryGetSingletonEntity<FluidConfig>(out var fluidConfig)
+            ? manager.GetComponentObject<FluidNetworkWorldState>(fluidConfig) : null;
+        var seen = new HashSet<Entity>();
+        foreach (Entity entity in entities)
+        {
+            if (manager.HasComponent<Disabled>(entity) && !manager.HasComponent<UndergroundEndpoint>(entity))
+            {
+                continue;
+            }
+            int2 position = manager.GetComponentData<GridPosition>(entity).Value;
+            var direction = BuildingFootprintUtility.GetFootprintDirection(manager, entity);
+            var footprint = manager.GetComponentData<BuildingFootprint>(entity);
+            bool captured = TryCapture(manager, entity, definitions, out var candidate, out _, forRemoval: true);
+            if (captured)
+            {
+                direction = candidate.Direction;
+            }
+            if (!BuildingToolGeometry.Overlaps(position, footprint.Size, direction, first, last))
+            {
+                continue;
+            }
+
+            Entity target = entity;
+            if (manager.HasComponent<UndergroundEndpoint>(entity))
+            {
+                var end = manager.GetComponentData<UndergroundEndpoint>(entity);
+                target = end.IsEntrance ? entity : end.Partner;
+            }
+            Entity key = target == Entity.Null ? entity : target;
+            if (!seen.Add(key))
+            {
+                continue;
+            }
+            string exclusion = DescribeRemovalExclusion(manager, target, captured);
+            if (exclusion != null)
+            {
+                const BuildingToolRangeRequestKind excludedKind = BuildingToolRangeRequestKind.Excluded;
+                if (manager.HasComponent<GridPosition>(target) && manager.HasComponent<BuildingFootprint>(target) &&
+                    manager.HasComponent<UndergroundEndpoint>(target))
+                {
+                    var end = manager.GetComponentData<UndergroundEndpoint>(target);
+                    AddBuildingRangeTarget(manager, targets, target, excludedKind, null, isPartner: false, exclusion: exclusion);
+                    if (end.Partner != target)
+                        AddBuildingRangeTarget(manager, targets, end.Partner, excludedKind, null, isPartner: true, exclusion: exclusion);
+                }
+                else
+                {
+                    targets.Add(new BuildingToolRangeTarget(entity, excludedKind, position, footprint.GetEffectiveSize(direction), exclusion));
+                }
+                continue;
+            }
+
+            bool isSite = manager.HasComponent<ConstructionSite>(target);
+            var kind = isSite ? BuildingToolRangeRequestKind.CancelSite : BuildingToolRangeRequestKind.Demolition;
+            AddBuildingRangeTarget(manager, targets, target, kind, fluidState, isPartner: false);
+            if (manager.HasComponent<UndergroundEndpoint>(target))
+            {
+                var end = manager.GetComponentData<UndergroundEndpoint>(target);
+                AddBuildingRangeTarget(manager, targets, end.Partner, kind, fluidState, isPartner: true);
+            }
+        }
+
+        using var itemQuery = manager.CreateEntityQuery(typeof(ItemIdentity), typeof(GridPosition));
+        using var items = itemQuery.ToEntityArray(Allocator.Temp);
+        using var belts = DroneWorldItemRecoveryUtility.ReadBeltPositions(manager);
+        var beltTargets = new Dictionary<int2, int>();
+        for (int i = 0; i < targets.Count; i++)
+        {
+            if (targets[i].Kind == BuildingToolRangeRequestKind.Demolition && manager.HasComponent<BeltComponent>(targets[i].Target))
+                beltTargets[targets[i].Position] = i;
+        }
+        int2 min = math.min(first, last);
+        int2 max = math.max(first, last);
+        foreach (Entity item in items)
+        {
+            int2 position = manager.GetComponentData<GridPosition>(item).Value;
+            bool inRange = math.all(position >= min) && math.all(position <= max);
+            bool onTargetBelt = beltTargets.TryGetValue(position, out int beltIndex);
+            if ((!inRange && !onTargetBelt) ||
+                !DroneSchedulingUtility.IsWorldItem(manager, item, manager.GetComponentData<ItemIdentity>(item).Type))
+            {
+                continue;
+            }
+            if (onTargetBelt && DroneDemolitionUtility.IsStoppedBeltItem(manager, targets[beltIndex].Target, item))
+            {
+                var belt = targets[beltIndex];
+                targets[beltIndex] = new BuildingToolRangeTarget(belt.Target, belt.Kind, belt.Position, belt.Size,
+                    hasStock: true, isPartner: belt.IsPartner, hasNetworkFluid: belt.HasNetworkFluid);
+            }
+            if (!inRange) continue;
+            bool onBelt = DroneWorldItemRecoveryUtility.ContainsBelt(belts, position);
+            targets.Add(new BuildingToolRangeTarget(item,
+                onBelt ? BuildingToolRangeRequestKind.Excluded : BuildingToolRangeRequestKind.Recovery, position,
+                new int2(1), onBelt ? "벨트 칸의 아이템" : null));
+        }
+        targets.Sort((a, b) =>
+        {
+            bool aItem = a.Kind == BuildingToolRangeRequestKind.Recovery;
+            bool bItem = b.Kind == BuildingToolRangeRequestKind.Recovery;
+            int order = aItem.CompareTo(bItem);
+            if (order != 0) return order;
+            if (!aItem)
+            {
+                order = a.Position.y.CompareTo(b.Position.y);
+                if (order != 0) return order;
+                order = a.Position.x.CompareTo(b.Position.x);
+                if (order != 0) return order;
+            }
+            int index = a.Target.Index.CompareTo(b.Target.Index);
+            return index != 0 ? index : a.Target.Version.CompareTo(b.Target.Version);
+        });
+    }
+
+    private static string DescribeRemovalExclusion(EntityManager manager, Entity target, bool captured)
+    {
+        if (!manager.Exists(target)) return "연결된 끝점 없음";
+        if (manager.HasComponent<IndestructibleBuilding>(target)) return "보호된 시설";
+        if (manager.HasComponent<PendingBuildingDemolition>(target) || manager.HasComponent<PreparingStationDemolition>(target))
+            return "철거 요청이 진행 중";
+        if (manager.HasComponent<ConstructionSite>(target) &&
+            (manager.GetComponentData<ConstructionSite>(target).Flags & ConstructionSiteFlags.Cancelled) != 0)
+            return "취소된 현장";
+        return captured ? null : "요청할 수 없는 대상";
+    }
+
+    private static void AddBuildingRangeTarget(EntityManager manager, List<BuildingToolRangeTarget> targets, Entity entity,
+        BuildingToolRangeRequestKind kind, FluidNetworkWorldState fluidState, bool isPartner, string exclusion = null)
+    {
+        if (!manager.HasComponent<GridPosition>(entity) || !manager.HasComponent<BuildingFootprint>(entity))
+        {
+            return;
+        }
+        int2 position = manager.GetComponentData<GridPosition>(entity).Value;
+        var direction = BuildingFootprintUtility.GetFootprintDirection(manager, entity);
+        var footprint = manager.GetComponentData<BuildingFootprint>(entity);
+        bool hasNetworkFluid = fluidState != null && fluidState.Topology.NetworkByBuilding.TryGetValue(entity, out var network) &&
+            network.Amount > 0;
+        targets.Add(new BuildingToolRangeTarget(entity, kind, position, footprint.GetEffectiveSize(direction),
+            exclusion, hasStock: exclusion == null && HasRangeTargetStock(manager, entity), isPartner: isPartner,
+            hasNetworkFluid: hasNetworkFluid));
+    }
+
+    private static bool HasRangeTargetStock(EntityManager manager, Entity target)
+    {
+        if (manager.HasBuffer<StorageSlotElement>(target))
+            foreach (var slot in manager.GetBuffer<StorageSlotElement>(target, true))
+                if (slot.Quantity > 0) return true;
+        if (manager.HasBuffer<ProductSlotElement>(target))
+            foreach (var slot in manager.GetBuffer<ProductSlotElement>(target, true))
+                if (slot.Quantity > 0) return true;
+        if (manager.HasBuffer<ConstructionMaterialRequirementElement>(target))
+            foreach (var slot in manager.GetBuffer<ConstructionMaterialRequirementElement>(target, true))
+                if (slot.DeliveredQuantity > 0) return true;
+        if (manager.HasBuffer<DockedDroneElement>(target) && manager.GetBuffer<DockedDroneElement>(target, true).Length > 0)
+            return true;
+        if (manager.HasBuffer<UndergroundBeltCargo>(target) && manager.GetBuffer<UndergroundBeltCargo>(target, true).Length > 0)
+            return true;
+        if (manager.HasBuffer<FluidInventoryElement>(target))
+            foreach (var slot in manager.GetBuffer<FluidInventoryElement>(target, true))
+                if (slot.Amount > 0) return true;
+        return false;
+    }
+
+    internal static bool SubmitRangeTargets(EntityManager manager, List<BuildingToolRangeTarget> targets,
+        System.Action<Entity, BuildingToolRangeRequestKind> onSubmitted)
+    {
+        ulong droneRequests = 0;
+        foreach (var target in targets)
+        {
+            if (!target.IsPartner && target.Kind is BuildingToolRangeRequestKind.Demolition or BuildingToolRangeRequestKind.Recovery)
+                droneRequests++;
+        }
+        if (droneRequests > DroneTaskRequestUtility.ReadAvailableRequestSequenceCount(manager))
+        {
+            return false;
+        }
+        foreach (var target in targets)
+        {
+            if (target.IsPartner || target.Kind == BuildingToolRangeRequestKind.Excluded) continue;
+            if (target.Kind == BuildingToolRangeRequestKind.Recovery)
+            {
+                var type = manager.GetComponentData<ItemIdentity>(target.Target).Type;
+                Entity request = DroneTaskRequestUtility.SubmitCreate(manager, DroneLogisticsTaskKindEnum.WorldItemRecovery,
+                    target.Target, type);
+                TrackDroneRequest(manager, request, target.Kind, onSubmitted);
+            }
+            else
+            {
+                SubmitRemoval(manager, target.Target, onSubmitted);
+            }
+        }
+        return true;
     }
 
     public static bool Preview(EntityManager manager, IReadOnlyList<PlacementRequestCandidateElement> candidates,

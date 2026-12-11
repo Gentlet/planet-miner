@@ -10,14 +10,14 @@ using UnityEngine;
 [RequireComponent(typeof(Camera), typeof(WorldConstructionController), typeof(WorldSelectionController))]
 public sealed class WorldPowerOverlayView : PeriodicWorldView
 {
-    private static readonly Color CoverageFill = new(0.25f, 0.55f, 0.83f, 0.06f);
+    private static readonly Color CoverageFill = new(0.25f, 0.55f, 0.83f, 0.025f);
     private static readonly Color CoverageEdge = new(0.41f, 0.64f, 0.84f, 0.52f);
-    private static readonly Color FocusedFill = new(0.27f, 0.61f, 0.93f, 0.16f);
+    private static readonly Color FocusedFill = new(0.27f, 0.61f, 0.93f, 0.045f);
     private static readonly Color FocusedEdge = new(0.55f, 0.78f, 1f, 0.96f);
     private static readonly Color ConnectionRange = new(0.98f, 0.79f, 0.40f, 0.92f);
     private static readonly Color Connected = new(0.68f, 0.87f, 1f, 0.97f);
     private static readonly Color GenerationLink = new(0.99f, 0.86f, 0.53f, 0.98f);
-    private static readonly Color OverlapFill = new(0.49f, 0.79f, 1f, 0.30f);
+    private static readonly Color OverlapFill = new(0.49f, 0.79f, 1f, 0.10f);
     private static readonly Color Disconnected = new(1f, 0.51f, 0.39f, 0.95f);
 
     // 전력망의 원본은 ECS에 있다. 이 읽기 사본은 다음 표시 갱신까지만 사용한다.
@@ -44,6 +44,8 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
     private bool _hasTool;
 
     public string Status { get; private set; } = string.Empty;
+    internal string Annotation { get; private set; } = string.Empty;
+    internal int2 AnnotationCell { get; private set; }
     public event Action StatusChanged;
 
     private void OnEnable()
@@ -77,6 +79,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         }
         _mesh?.Dispose();
         _mesh = null;
+        Annotation = string.Empty;
         ResetSnapshot(null);
         SetStatus(string.Empty);
     }
@@ -254,6 +257,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
 
     private void DrawPlacement()
     {
+        Annotation = string.Empty;
         DrawExistingRanges(Entity.Null, Entity.Null);
         int valid = 0;
         int connected = 0;
@@ -363,6 +367,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
     private void DrawSelection(EntityManager manager, Entity selected)
     {
         var connection = manager.GetComponentData<PowerGridConnection>(selected);
+        Annotation = string.Empty;
         if (manager.HasComponent<PowerPole>(selected))
         {
             DrawSelectedPole(manager, selected, connection.Grid);
@@ -374,6 +379,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         DrawExistingRanges(connected ? connection.PowerPole : Entity.Null, connected ? connection.Grid : Entity.Null);
         if (!connected)
         {
+            AnnotateSelection(manager, selected, "전력망 미연결");
             SetStatus("전력망 미연결");
             return;
         }
@@ -382,6 +388,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         var direction = BuildingFootprintUtility.GetFootprintDirection(manager, selected);
         GetFootprintBounds(origin, footprint.GetEffectiveSize(direction), out var min, out var max);
         _mesh.Line((min + max) * 0.5f, Cell(pole.Position), Connected);
+        AnnotateSelection(manager, selected, "전력 연결 1곳");
         SetStatus("전력망 연결");
     }
 
@@ -403,11 +410,13 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
     {
         if (!TryGetPole(entity, grid, out var selected))
         {
+            AnnotateSelection(manager, entity, "전력망 미연결");
             SetStatus("전력망 미연결");
             return;
         }
         DrawExistingRanges(entity, grid);
         DrawConnectionRange(selected.Position, selected.Power.ConnectionRange);
+        int links = 0;
         if (grid != Entity.Null)
         {
             foreach (var other in _poles)
@@ -417,17 +426,20 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
                         other.Position, other.Power.ConnectionRange))
                 {
                     _mesh.Line(Cell(selected.Position), Cell(other.Position), Connected);
+                    links++;
                 }
             }
-            DrawGeneratorConnections(manager, selected);
+            links += DrawGeneratorConnections(manager, selected);
         }
         long supplyWidth = 2L * selected.Power.SupplyRange + 1;
         long connectionWidth = 2L * selected.Power.ConnectionRange + 1;
+        AnnotateSelection(manager, entity, $"전력선 {links:N0}곳");
         SetStatus($"공급 {supplyWidth}×{supplyWidth}칸 / 연결 {connectionWidth}×{connectionWidth}칸");
     }
 
-    private void DrawGeneratorConnections(EntityManager manager, in Pole selected)
+    private int DrawGeneratorConnections(EntityManager manager, in Pole selected)
     {
+        int links = 0;
         using var generators = manager.CreateEntityQuery(new EntityQueryDesc
         {
             All = new[] { ComponentType.ReadOnly<PowerGenerator>(), ComponentType.ReadOnly<PowerGridConnection>(),
@@ -449,7 +461,16 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
             var direction = BuildingFootprintUtility.GetFootprintDirection(manager, generator);
             GetFootprintBounds(origin, footprint.GetEffectiveSize(direction), out var min, out var max);
             _mesh.Line((min + max) * 0.5f, Cell(selected.Position), GenerationLink, thickness: 0.085f);
+            links++;
         }
+        return links;
+    }
+
+    private void AnnotateSelection(EntityManager manager, Entity selected, string status)
+    {
+        if (!manager.HasComponent<GridPosition>(selected)) return;
+        AnnotationCell = manager.GetComponentData<GridPosition>(selected).Value;
+        Annotation = BuildingToolbarContent.GetBuildingName(manager, selected) + " / " + status;
     }
 
     private void DrawExistingRanges(Entity focus, Entity grid)
@@ -497,6 +518,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
 
     private void Hide()
     {
+        Annotation = string.Empty;
         _mesh.Hide();
         SetStatus(string.Empty);
     }

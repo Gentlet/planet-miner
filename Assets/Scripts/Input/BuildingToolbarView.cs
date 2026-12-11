@@ -4,17 +4,18 @@ using System.Text;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(WorldConstructionController), typeof(WorldInputController))]
-public sealed class BuildingToolbarView : PeriodicWorldView
+public sealed partial class BuildingToolbarView : PeriodicWorldView
 {
     private sealed class CatalogCard
     {
         public Button Button;
         public Label Size;
+        public Label Cost;
+        public BuildingToolbarCategory Category;
         public int2 Footprint;
         public string DisplayName;
     }
@@ -28,17 +29,16 @@ public sealed class BuildingToolbarView : PeriodicWorldView
     private BuildingToolbarContent _content;
     private World _catalogWorld;
     private readonly Dictionary<int, CatalogCard> _cards = new();
-    private readonly Dictionary<PlacementValidationCode, int> _rejectionCounts = new();
-    private readonly StringBuilder _candidateDetails = new();
     private VisualElement _buttons;
     private VisualElement _actions;
     private Label _status;
     private Label _preview;
     private Foldout _rejections;
-    private Label _rejectionDetails;
     private Label _batchCost;
     private Label _operation;
     private Label _placementFeedback;
+    private Label _settingsFeedback;
+    private Button _openWork;
     private Label _power;
     private Label _drone;
     private Label _cellResource;
@@ -52,7 +52,6 @@ public sealed class BuildingToolbarView : PeriodicWorldView
     private World _previewWorld;
     private BuildingToolModeEnum _previewMode;
     private int _previewBuildingId;
-    private string _previewMessage;
     private bool _hasBatchRejections;
     private string _rotateKey;
     private string _settingsModifierKey;
@@ -82,6 +81,7 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         BuildLayout(root);
         _tools.Changed += RefreshTool;
         _tools.RequestFeedback.Changed += RefreshOperation;
+        _input.FrameReady += RefreshPointer;
         if (_powerOverlay != null)
         {
             _powerOverlay.StatusChanged += RefreshOverlays;
@@ -104,9 +104,9 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         PlanetMinerDocking.RegisterBottom(bar);
 
         _status = PlanetMinerUi.Text(string.Empty, "pm-build__mode", "construction-mode");
-        bar.Add(_status);
+        AddCatalogHeader(bar);
 
-        var catalog = new ScrollView(ScrollViewMode.Horizontal) { name = "unlocked-buildings" };
+        var catalog = _catalogScroll = new ScrollView(ScrollViewMode.Horizontal) { name = "unlocked-buildings" };
         catalog.AddToClassList("pm-build__catalog");
         catalog.horizontalScrollerVisibility = ScrollerVisibility.Auto;
         bar.Add(catalog);
@@ -123,39 +123,37 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         _batchCost = PlanetMinerUi.Text(string.Empty, "pm-caption", "placement-materials");
         _operation = PlanetMinerUi.Text(string.Empty, "pm-status", "construction-feedback");
         _placementFeedback = PlanetMinerUi.Text(string.Empty, "pm-status", "placement-command-feedback");
+        _settingsFeedback = PlanetMinerUi.Text(string.Empty, "pm-status", "settings-command-feedback");
+        _openWork = PlanetMinerUi.Button("전체 작업 열기", () => GetComponent<SimulationOverviewView>()?.ShowPage(2),
+            name: "open-range-work");
 
         var feedback = new VisualElement { name = "construction-feedback-row" };
         feedback.AddToClassList("pm-wrap");
         feedback.AddToClassList("pm-build__feedback");
-        feedback.Add(_preview);
         feedback.Add(_batchCost);
         feedback.Add(_operation);
         feedback.Add(_placementFeedback);
+        feedback.Add(_settingsFeedback);
+        feedback.Add(_openWork);
         bar.Add(feedback);
 
         _rejections = new Foldout { name = "placement-rejections", value = false };
         _rejections.AddToClassList("pm-build__rejections");
-        var rejectionList = new ScrollView(ScrollViewMode.Vertical) { name = "placement-rejection-list" };
+        _rejections.AddToClassList(WorldInputUiBlocker.BlockingUiClass);
+        _rejections.RegisterValueChangedCallback(evt =>
+        {
+            if (evt.newValue) BuildRejectionRows();
+            else _tools.HighlightRejection(null);
+        });
+        var rejectionList = _rejectionList = new ScrollView(ScrollViewMode.Vertical) { name = "placement-rejection-list" };
         rejectionList.AddToClassList("pm-build__rejection-list");
         _rejections.Add(rejectionList);
-        _rejectionDetails = PlanetMinerUi.Text(string.Empty, "pm-warning", "placement-rejection-cells");
-        rejectionList.Add(_rejectionDetails);
         bar.Add(_rejections);
 
         var worldFeedback = new VisualElement { name = "construction-world-feedback" };
         worldFeedback.AddToClassList("pm-wrap");
         bar.Add(worldFeedback);
-        _power = AddReadout(worldFeedback, "power-feedback");
-        _drone = AddReadout(worldFeedback, "drone-coverage-feedback");
-        _cellResource = AddReadout(worldFeedback, "pointed-cell-resource");
-    }
-
-    private static Label AddReadout(VisualElement parent, string name)
-    {
-        var label = PlanetMinerUi.Text(string.Empty, "pm-status", name);
-        label.AddToClassList("pm-build__readout");
-        parent.Add(label);
-        return label;
+        BuildPointerAndRangeLayout(root, worldFeedback);
     }
 
     public override void Refresh()
@@ -166,11 +164,14 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         }
 
         RefreshTool();
-        _resourceWorld = World.DefaultGameObjectInjectionWorld;
-        var frame = _input.CurrentFrame;
-        _resourceCell = frame.GridCell;
-        SetText(_cellResource, frame.HasWorldPosition
-            ? BuildingToolbarContent.DescribeWorldResource(_resourceWorld, _resourceCell) : string.Empty);
+        _content.RefreshStock(_catalogWorld);
+        foreach (var card in _cards)
+        {
+            string cost = _content.DescribeCost(card.Key);
+            if (card.Value.Cost.text != cost) card.Value.Cost.text = cost;
+        }
+        RefreshPointer(_input.CurrentFrame);
+        RefreshSelectedResource();
     }
 
     private void RefreshTool()
@@ -190,11 +191,6 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         RefreshMode();
         RefreshPreview();
         RefreshOperation();
-        var frame = _input.CurrentFrame;
-        if (!frame.HasWorldPosition || !_resourceCell.Equals(frame.GridCell) || !ReferenceEquals(_resourceWorld, world))
-        {
-            SetText(_cellResource, string.Empty);
-        }
     }
 
     private void RebuildCatalog(World world)
@@ -210,14 +206,20 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         _actions.Clear();
         _highlightedBuildingId = 0;
         _content.ReadMaterials(world);
+        _content.RefreshStock(world);
 
-        for (int i = 0; i < _tools.Catalog.Count; i++)
+        int slot = 0;
+        foreach (var entry in _tools.Catalog)
         {
-            var config = _tools.Catalog[i].Config;
+            var config = entry.Config;
             int buildingId = config.BuildingId;
-            string shortcut = i < 10 ? Key(bindings, "SelectSlot" + (i + 1)) + "  " : string.Empty;
+            string shortcut = config.IsUnlocked && ++slot <= 10 ? Key(bindings, "SelectSlot" + slot) : string.Empty;
             string displayName = PlanetMinerUiNames.Building(config.DisplayName.ToString());
-            var button = PlanetMinerUi.Button(shortcut + displayName, () => _tools.SelectBuilding(buildingId),
+            var button = PlanetMinerUi.Button(string.Empty, () =>
+            {
+                if (config.IsUnlocked) _tools.SelectBuilding(buildingId);
+                else GetComponent<SimulationOverviewView>()?.ShowPage(1);
+            },
                 "pm-build__card", "building-" + buildingId);
             var texture = _content.GetTexture(buildingId);
             if (texture != null)
@@ -228,14 +230,22 @@ public sealed class BuildingToolbarView : PeriodicWorldView
                 button.AddToClassList("pm-build__card--icon");
                 button.Add(image);
             }
-            var size = PlanetMinerUi.Text(DescribeFootprint(config.Footprint), "pm-build__size", "building-footprint");
+            button.Add(PlanetMinerUi.Text(displayName, "pm-build__card-name", "building-name"));
+            if (shortcut.Length > 0)
+                button.Add(PlanetMinerUi.Text(shortcut, "pm-build__shortcut", "building-shortcut"));
+            var size = PlanetMinerUi.Text(config.IsUnlocked ? DescribeFootprint(config.Footprint) : "잠김 / 연구 열기",
+                "pm-build__size", "building-footprint");
+            button.EnableInClassList("pm-build__card--locked", !config.IsUnlocked);
             var cost = PlanetMinerUi.Text(_content.DescribeCost(buildingId), "pm-build__cost", "building-materials");
             button.Add(size);
             button.Add(cost);
             _buttons.Add(button);
-            _cards.Add(buildingId, new CatalogCard { Button = button, Footprint = config.Footprint, Size = size,
-                DisplayName = displayName });
+            var card = new CatalogCard { Button = button, Footprint = config.Footprint, Size = size,
+                DisplayName = displayName, Cost = cost, Category = BuildingToolbarContent.GetCategory(config) };
+            button.RegisterCallback<FocusInEvent>(_ => ScrollToCard(card));
+            _cards.Add(buildingId, card);
         }
+        SelectCategory(_category);
 
         _copy = AddAction(Key(bindings, "Copy") + "  범위 복사", _tools.BeginCopyRange, "copy-area");
         _range = AddAction("범위 작업", _tools.BeginDemolitionRange, "work-area");
@@ -259,6 +269,11 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         }
         if (_cards.TryGetValue(buildingId, out var current))
         {
+            if (_highlightedBuildingId != buildingId)
+            {
+                SelectCategory(current.Category);
+                ScrollToCard(current);
+            }
             current.Button.AddToClassList("pm-button--accent");
             string size = DescribeFootprint(_tools.SelectedFootprint);
             if (current.Size.text != size)
@@ -272,11 +287,12 @@ public sealed class BuildingToolbarView : PeriodicWorldView
 
         string mode = _tools.Mode switch
         {
-            BuildingToolModeEnum.Building => "건설",
-            BuildingToolModeEnum.CopyRange => "범위 복사 / 드래그로 건물 선택",
-            BuildingToolModeEnum.Blueprint => "복사한 배치 붙여넣기 / 시작 셀 선택",
-            BuildingToolModeEnum.DemolitionRange => "범위 작업 / 드래그로 현장 취소, 철거, 바닥 아이템 회수",
-            _ => "건설 후보 선택 / 우클릭 드래그로 직선 취소 및 철거"
+            BuildingToolModeEnum.Building when _tools.HasTunnelTool => _tools.IsChoosingTunnelExit ? "② 출구 클릭" : "① 입구 클릭",
+            BuildingToolModeEnum.Building => "좌클릭 배치 / 드래그 직선",
+            BuildingToolModeEnum.CopyRange => "범위 복사 / 좌클릭 드래그",
+            BuildingToolModeEnum.Blueprint => "복사한 배치 / 좌클릭",
+            BuildingToolModeEnum.DemolitionRange => "현장 취소 / 철거 / 바닥 회수: 좌클릭 드래그",
+            _ => $"건설 후보 선택 / {_settingsModifierKey}+우클릭 설정 복사 / {_settingsModifierKey}+좌클릭 붙여넣기"
         };
         if (current != null)
         {
@@ -297,28 +313,22 @@ public sealed class BuildingToolbarView : PeriodicWorldView
             hint += " / 첫 연결 " + _tools.PipeFluidSelection;
         }
 
-        SetText(_status, mode + hint + $" / {_settingsModifierKey}+우/좌클릭 설정 복사/붙여넣기");
+        SetText(_status, mode + hint);
     }
 
     private void RefreshPreview()
     {
-        const int MaximumDetailRows = 16;
         var preview = _tools.Preview;
-        // HUD로 들어가면 월드 미리보기는 취소된다. 세부 사유는 같은 도구에서 직전 후보로 표시한다.
-        if (preview.Count == 0 && _hasBatchRejections && !_input.CurrentFrame.HasWorldPosition &&
-            _tools.isActiveAndEnabled && ReferenceEquals(_previewWorld, _catalogWorld) &&
-            _previewMode == _tools.Mode && _previewBuildingId == _tools.SelectedBuildingId)
-        {
-            SetText(_preview, "최근 미리보기 / " + _previewMessage);
-            return;
-        }
+        // 목록은 같은 도구의 마지막 실패 후보를 보존한다. 커서 표시는 현재 후보만 표시한다.
+        bool sameTool = _tools.isActiveAndEnabled && ReferenceEquals(_previewWorld, _catalogWorld) &&
+            _previewMode == _tools.Mode && _previewBuildingId == _tools.SelectedBuildingId;
+        if (!sameTool) ClearRejectionRows();
 
-        _rejectionCounts.Clear();
-        _candidateDetails.Clear();
         int groundItems = 0;
         int beltRedirects = 0;
         int rejected = 0;
         int batchWithheld = 0;
+        string firstRejection = string.Empty;
         foreach (var item in preview)
         {
             if (!item.Validation.IsValid)
@@ -331,20 +341,8 @@ public sealed class BuildingToolbarView : PeriodicWorldView
                 }
 
                 rejected++;
-                _rejectionCounts.TryGetValue(code, out int count);
-                _rejectionCounts[code] = count + 1;
-                if (rejected > MaximumDetailRows)
-                {
-                    continue;
-                }
-
-                var cell = item.Candidate.OriginPosition;
-                if (_candidateDetails.Length > 0)
-                {
-                    _candidateDetails.AppendLine();
-                }
-                _candidateDetails.Append(cell.x).Append(", ").Append(cell.y).Append(" / ")
-                    .Append(BuildingToolbarContent.DescribeRejection(code));
+                if (firstRejection.Length == 0)
+                    firstRejection = BuildingToolbarContent.DescribeRejection(code);
             }
             else if (item.Validation.HasGroundItems)
             {
@@ -359,20 +357,13 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         string text = _tools.PreviewIssue;
         bool hasRejection = rejected > 0 || batchWithheld > 0;
         bool warning = text.Length > 0 || hasRejection || groundItems > 0;
-        if (_tools.HasTunnelTool)
-        {
-            if (text.Length == 0)
-            {
-                text = DescribeTunnel();
-            }
-        }
-        else if (text.Length == 0 && preview.Count > 0 && !hasRejection)
+        if (text.Length == 0 && preview.Count > 0 && !hasRejection)
         {
             text = $"사전 검증 통과 / 후보 {preview.Count:N0}개";
         }
         if (rejected > 0)
         {
-            text = JoinStatus(text, $"배치 불가 원인 {rejected:N0}곳 / {DescribeRejections()}");
+            text = JoinStatus(text, $"배치 불가 {rejected:N0}곳 / {firstRejection}");
         }
         if (batchWithheld > 0)
         {
@@ -388,33 +379,18 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         }
         _preview.EnableInClassList("pm-warning", warning);
         _preview.EnableInClassList("pm-status", !warning);
-        _previewMessage = text;
         _previewWorld = _catalogWorld;
         _previewMode = _tools.Mode;
         _previewBuildingId = _tools.SelectedBuildingId;
-        SetText(_preview, text);
+        SetText(_preview, DescribePointerCandidate(text));
         SetText(_batchCost, preview.Count > 1 ? "후보 자재 합계 / " + _content.DescribeBatchCost(preview) :
             _tools.Mode == BuildingToolModeEnum.Blueprint && preview.Count == 1
                 ? "후보 자재 / " + _content.DescribeBatchCost(preview) : string.Empty);
-        if (rejected > MaximumDetailRows)
+        if (rejected > 0)
         {
-            _candidateDetails.AppendLine().Append($"상세 생략 {rejected - MaximumDetailRows:N0}곳");
+            CaptureRejectionRows(preview, rejected);
         }
-        SetText(_rejectionDetails, _candidateDetails.ToString());
-        _rejections.text = $"배치 불가 원인 위치 {rejected:N0}곳";
-        _hasBatchRejections = rejected > 0 && preview.Count > 1;
         PlanetMinerUi.Show(_rejections, _hasBatchRejections);
-    }
-
-    private string DescribeRejections()
-    {
-        string text = string.Empty;
-        foreach (var group in _rejectionCounts)
-        {
-            string reason = BuildingToolbarContent.DescribeRejection(group.Key);
-            text = JoinStatus(text, group.Value > 1 ? $"{reason} ({group.Value:N0}곳)" : reason);
-        }
-        return text;
     }
 
     private string DescribeTunnel()
@@ -424,22 +400,25 @@ public sealed class BuildingToolbarView : PeriodicWorldView
             return "지하 연결 / 입구 선택";
         }
 
-        string instruction = $"지하 연결 / 같은 행 또는 열에서 출구 선택 / 최대 {_tools.TunnelMaximumGap}칸";
+        string instruction = $"같은 행 또는 열 / 최대 {_tools.TunnelMaximumGap}칸";
         if (!_tools.HasTunnelPreview)
         {
             return instruction;
         }
         var segment = new UndergroundSegment(_tools.TunnelStart, _tools.TunnelEnd);
-        return segment.IsStraight ? instruction + $" / 현재 {segment.Distance - 1:N0}칸" : instruction;
+        if (!segment.IsStraight) return instruction;
+
+        long gap = segment.Distance - 1;
+        string description = $"{DirectionName(segment.Direction)} / 사이 {gap:N0}칸";
+        return gap <= _tools.TunnelMaximumGap ? description + $" / 남은 거리 {_tools.TunnelMaximumGap - gap:N0}칸" : description;
     }
 
     private void RefreshOperation()
     {
         var feedback = _tools.RequestFeedback;
-        bool rangeMode = _tools.Mode is BuildingToolModeEnum.None or BuildingToolModeEnum.DemolitionRange;
-        string action = _tools.ActionFeedback;
+        string action = _tools.HasRangeConfirmation ? string.Empty : _tools.ActionFeedback;
         bool warning = _tools.HasActionWarning;
-        if (rangeMode && feedback.HasRange)
+        if (feedback.HasRange)
         {
             string work = feedback.SiteCancellation.Submitted > 0
                 ? DescribeRequests("공사 취소", "취소", feedback.SiteCancellation) : string.Empty;
@@ -451,7 +430,8 @@ public sealed class BuildingToolbarView : PeriodicWorldView
             {
                 work = JoinStatus(work, DescribeRequests("바닥 아이템 회수 작업", "작업 생성", feedback.Recovery));
             }
-            action = JoinStatus(action, work.Length == 0 ? "범위에 요청할 대상이 없습니다" : work);
+            if (work.Length > 0 || !warning)
+                action = JoinStatus(action, work.Length == 0 ? "최근 범위 / 접수할 대상 없음" : "최근 범위 / " + work);
             warning |= feedback.SiteCancellation.Unavailable > 0 || feedback.Demolition.Unavailable > 0 ||
                 feedback.Recovery.Unavailable > 0;
         }
@@ -459,7 +439,13 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         _operation.EnableInClassList("pm-status", !warning);
         SetText(_operation, action);
         _placementFeedback.EnableInClassList("pm-warning", feedback.PlacementRejected);
-        SetText(_placementFeedback, feedback.PlacementMessage.Length > 0 ? "최근 배치 요청 / " + feedback.PlacementMessage : string.Empty);
+        SetText(_placementFeedback, feedback.PlacementMessage.Length > 0 && Time.unscaledTime <= feedback.PlacementVisibleUntil
+            ? $"{feedback.PlacementTime} / 배치 {feedback.PlacementCount:N0}개 / {feedback.PlacementMessage}" : string.Empty);
+        _settingsFeedback.EnableInClassList("pm-warning", feedback.SettingsRejected);
+        SetText(_settingsFeedback, feedback.SettingsMessage.Length > 0 ? $"{feedback.SettingsTarget} / {feedback.SettingsMessage}" : string.Empty);
+        PlanetMinerUi.Show(_openWork, GetComponent<SimulationOverviewView>() != null &&
+            (feedback.Demolition.Submitted > 0 || feedback.Recovery.Submitted > 0));
+        RefreshRange();
     }
 
     private static string DescribeRequests(string label, string accepted, BuildingToolRequestFeedback.RequestCounts counts)
@@ -482,8 +468,7 @@ public sealed class BuildingToolbarView : PeriodicWorldView
 
     private void RefreshOverlays()
     {
-        SetText(_power, _powerOverlay != null ? _powerOverlay.Status : string.Empty);
-        SetText(_drone, _droneCoverage != null ? _droneCoverage.Readout : string.Empty);
+        RefreshOverlayLabels();
     }
 
     private static string DescribeFootprint(int2 footprint) => $"{footprint.x} × {footprint.y}칸";
@@ -509,9 +494,7 @@ public sealed class BuildingToolbarView : PeriodicWorldView
             {
                 continue;
             }
-            string part = string.IsNullOrEmpty(binding.EffectivePath) ? string.Empty :
-                InputControlPath.ToHumanReadableString(binding.EffectivePath,
-                    InputControlPath.HumanReadableStringOptions.OmitDevice);
+            string part = ShortKey(binding.EffectivePath);
             if (action == "Copy")
             {
                 if (string.Equals(binding.Name, "modifier", StringComparison.OrdinalIgnoreCase))
@@ -542,6 +525,8 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         {
             _tools.Changed -= RefreshTool;
             _tools.RequestFeedback.Changed -= RefreshOperation;
+            _tools.CancelRangeConfirmation();
+            _tools.HighlightRejection(null);
         }
         if (_powerOverlay != null)
         {
@@ -553,6 +538,8 @@ public sealed class BuildingToolbarView : PeriodicWorldView
         }
 
         _cards.Clear();
+        if (_input != null) _input.FrameReady -= RefreshPointer;
+        ClearHudState();
         _status = null;
         _content = null;
         _catalogWorld = null;

@@ -650,7 +650,6 @@ internal sealed class WorldInputSettingsView
         "Player/Sprint" => "카메라 가속",
         "Construction/Rotate" => "건설 방향 회전",
         CopyAction => "범위 복사",
-        "Construction/RangeDemolish" => "범위 철거 / 회수",
         CancelAction => "건설 도구 / 선택 해제",
         SettingsModifierAction => "건물 설정 복사 / 적용 조합",
         _ when action.StartsWith("Construction/SelectSlot", StringComparison.Ordinal) =>

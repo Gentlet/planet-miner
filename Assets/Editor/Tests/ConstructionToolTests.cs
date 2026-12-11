@@ -251,7 +251,64 @@ public class ConstructionToolTests : EcsWorldTestFixture
     }
 
     [Test]
-    public void Controller_RightDragDoesNotResumeAfterToolCancelOrPointerCancellation()
+    public void Controller_RangeDrag_RequestsOnlyPreviewedTypesAfterConfirmation()
+    {
+        Entity crafter = Spawn(TestBuildingIds.Crafter, int2.zero);
+        Entity storage = Spawn(TestBuildingIds.Storage, new int2(3, 1));
+        Spawn(TestBuildingIds.Storage, new int2(3, 2));
+        Submit(PlacementFlags.StrictAllOrNothing, Candidate(TestBuildingIds.Storage, new int2(5, 1)));
+        Place();
+        Entity site = At(new int2(5, 1));
+        Entity floor = Entities.CreateBeltItem(new int2(4, 1), DirectionEnum.Right, 0.5f);
+        _entityManager.SetComponentEnabled<BeltMovementState>(floor, false);
+
+        World previous = World.DefaultGameObjectInjectionWorld;
+        World.DefaultGameObjectInjectionWorld = _world;
+        var cameraObject = CreateController(out var tools);
+        try
+        {
+            using var tasks = _entityManager.CreateEntityQuery(typeof(DroneTaskRequest), typeof(WorldUiRequestOwner));
+            using var cancellations = _entityManager.CreateEntityQuery(typeof(CancelConstructionRequest));
+            int2 start = new int2(0, 1);
+            int2 end = new int2(6, 1);
+            tools.BeginDemolitionRange();
+            Frame(tools, start, WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Held);
+            Frame(tools, end, WorldPointerButtonStateEnum.Held);
+            Assert.IsTrue(tools.HasSelectionRectangle);
+            Assert.AreEqual(start, tools.SelectionFirst);
+            Assert.AreEqual(end, tools.SelectionLast);
+            Assert.AreEqual(0, tasks.CalculateEntityCount());
+            Assert.AreEqual(0, cancellations.CalculateEntityCount());
+
+            Frame(tools, end, WorldPointerButtonStateEnum.Released);
+            Assert.IsTrue(tools.HasSelectionRectangle, "Multiple removal targets require confirmation.");
+            Assert.AreEqual(0, tasks.CalculateEntityCount());
+            Assert.AreEqual(0, cancellations.CalculateEntityCount());
+            Frame(tools, new int2(30, 30), WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Released);
+            Assert.AreEqual(end, tools.SelectionLast, "The active confirmation owns the stored selection.");
+            Invoke(tools, "ConfirmRange");
+            Assert.IsFalse(tools.HasSelectionRectangle);
+            using var requests = tasks.ToComponentDataArray<DroneTaskRequest>(Allocator.Temp);
+            var targets = new List<Entity>();
+            foreach (var request in requests)
+            {
+                Assert.AreEqual(request.Target == floor ? DroneLogisticsTaskKindEnum.WorldItemRecovery :
+                    DroneLogisticsTaskKindEnum.BuildingDemolition, request.Kind);
+                targets.Add(request.Target);
+            }
+            CollectionAssert.AreEquivalent(new[] { crafter, storage, floor }, targets);
+            Assert.AreEqual(site, cancellations.GetSingleton<CancelConstructionRequest>().TargetSite);
+        }
+        finally
+        {
+            Invoke(tools, "OnDisable");
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+            World.DefaultGameObjectInjectionWorld = previous;
+        }
+    }
+
+    [Test]
+    public void Controller_RangeDragDoesNotResumeAfterRightClickOrPointerCancellation()
     {
         Spawn(TestBuildingIds.Storage, int2.zero);
         Entity target = Spawn(TestBuildingIds.Storage, new int2(3, 0));
@@ -271,12 +328,13 @@ public class ConstructionToolTests : EcsWorldTestFixture
             Frame(tools, end, default, WorldPointerButtonStateEnum.Released);
             Assert.AreEqual(0, tasks.CalculateEntityCount());
 
-            Frame(tools, int2.zero, default, press);
+            tools.BeginDemolitionRange();
+            Frame(tools, int2.zero, press);
             Assert.IsTrue(tools.HasSelectionRectangle);
-            Frame(tools, end, default, WorldPointerButtonStateEnum.Cancelled);
+            Frame(tools, end, WorldPointerButtonStateEnum.Cancelled);
             Assert.IsFalse(tools.HasSelectionRectangle);
-            Frame(tools, end, default, WorldPointerButtonStateEnum.Held);
-            Frame(tools, end, default, WorldPointerButtonStateEnum.Released);
+            Frame(tools, end, WorldPointerButtonStateEnum.Held);
+            Frame(tools, end, WorldPointerButtonStateEnum.Released);
             Assert.AreEqual(0, tasks.CalculateEntityCount());
 
             tools.BeginCopyRange();
@@ -288,6 +346,44 @@ public class ConstructionToolTests : EcsWorldTestFixture
             Frame(tools, end, default, WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Released);
             Assert.AreEqual(target, tasks.GetSingleton<DroneTaskRequest>().Target);
             Assert.IsFalse(tools.HasSelectionRectangle);
+        }
+        finally
+        {
+            Invoke(tools, "OnDisable");
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+            World.DefaultGameObjectInjectionWorld = previous;
+        }
+    }
+
+    [Test]
+    public void Controller_RangeShowsBothExcludedUndergroundEndsAsOneExcludedJob()
+    {
+        int2 start = int2.zero;
+        int2 end = new int2(3, 0);
+        Entity entrance = Spawn(TestBuildingIds.Belt, start);
+        Entity exit = Spawn(TestBuildingIds.Belt, end);
+        _entityManager.AddComponentData(entrance, new UndergroundEndpoint { Partner = exit, IsEntrance = true });
+        _entityManager.AddComponentData(exit, new UndergroundEndpoint { Partner = entrance });
+        _entityManager.AddComponent<PendingBuildingDemolition>(entrance);
+        _entityManager.AddComponent<PendingBuildingDemolition>(exit);
+        World previous = World.DefaultGameObjectInjectionWorld;
+        World.DefaultGameObjectInjectionWorld = _world;
+        var cameraObject = CreateController(out var tools);
+        try
+        {
+            tools.BeginDemolitionRange();
+            Frame(tools, start, WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Held);
+            Frame(tools, end, WorldPointerButtonStateEnum.Held);
+            const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var range = (System.Collections.IList)typeof(WorldConstructionController).GetProperty("RangeTargets", instance).GetValue(tools);
+            Assert.AreEqual(2, range.Count, "Both ends must still have world markers.");
+            const System.Reflection.BindingFlags staticMethod = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            string summary = (string)typeof(BuildingToolbarView).GetMethod("DescribeRange", staticMethod)
+                .Invoke(null, new object[] { range });
+            Assert.That(summary, Does.Contain("제외 1 (철거 요청이 진행 중)"));
+            Frame(tools, end, WorldPointerButtonStateEnum.Released);
+            using var requests = _entityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+            Assert.AreEqual(0, requests.CalculateEntityCount());
         }
         finally
         {
@@ -377,10 +473,15 @@ public class ConstructionToolTests : EcsWorldTestFixture
             var modifier = new WorldConstructionInput(default, true, 0);
             Frame(tools, new int2(20, 20), default, WorldPointerButtonStateEnum.Pressed, modifier);
             Frame(tools, new int2(22, 20), WorldPointerButtonStateEnum.Pressed, default, modifier);
+            using var settingsOwners = _entityManager.CreateEntityQuery(typeof(WorldUiRequestOwner), typeof(ChangeStorageFilterRequest));
+            Entity settingsRequest = settingsOwners.GetSingletonEntity();
             Assert.IsTrue(_entityManager.GetComponentData<StorageFilter>(receiver).IsItemAllowed(ItemTypeEnum.Iron));
             Run<StorageFilterCommandSystem>();
             Simulation.Playback(_endCommand);
             Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(receiver).IsItemAllowed(ItemTypeEnum.Iron));
+            Assert.IsTrue(_entityManager.HasComponent<WorldUiBuildingCommandResult>(settingsRequest));
+            Run<WorldUiRequestResultConsumptionSystem>();
+            Assert.IsFalse(_entityManager.Exists(settingsRequest));
             Assert.AreEqual(1, requests.CalculateEntityCount());
             Invoke(tools, "OnDisable");
         }
@@ -563,9 +664,9 @@ public class ConstructionToolTests : EcsWorldTestFixture
             string published = null;
             tools.Changed += () => published = tools.Status;
             Frame(tools, start + new int2(5,0), WorldPointerButtonStateEnum.Pressed, default);
-            StringAssert.Contains("건설 요청을 접수했습니다", published);
+            Assert.AreEqual("건설 요청 접수", published);
             Frame(tools, start + new int2(5,0), WorldPointerButtonStateEnum.Released, default);
-            StringAssert.Contains("건설 요청을 접수했습니다", tools.Status);
+            Assert.AreEqual("건설 요청 접수", tools.Status);
             Assert.AreEqual(1, tools.Preview.Count);
             var rows = _entityManager.GetBuffer<PlacementRequestCandidateElement>(requests.GetSingletonEntity());
             Assert.AreEqual(2, rows.Length);
