@@ -196,12 +196,14 @@ public class ConstructionToolTests : EcsWorldTestFixture
         Assert.AreEqual(requests.Length, owners.CalculateEntityCount());
     }
 
-    [Test]
-    public void Controller_OrdinaryRightDrag_RequestsEachBuildingOnThePreviewedLineAtRelease()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Controller_OrdinaryRightDrag_RequestsEachBuildingInThePreviewedRectangleAtRelease(bool reverse)
     {
         Entity crafter = Spawn(TestBuildingIds.Crafter, int2.zero);
         Entity storage = Spawn(TestBuildingIds.Storage, new int2(3, 1));
-        Spawn(TestBuildingIds.Storage, new int2(3, 2));
+        Entity interior = Spawn(TestBuildingIds.Storage, new int2(3, 2));
+        Spawn(TestBuildingIds.Storage, new int2(3, 4));
         Submit(PlacementFlags.StrictAllOrNothing, Candidate(TestBuildingIds.Storage, new int2(5, 1)));
         Place();
         Entity site = At(new int2(5, 1));
@@ -215,14 +217,16 @@ public class ConstructionToolTests : EcsWorldTestFixture
         {
             using var tasks = _entityManager.CreateEntityQuery(typeof(DroneTaskRequest), typeof(WorldUiRequestOwner));
             using var cancellations = _entityManager.CreateEntityQuery(typeof(CancelConstructionRequest));
-            int2 start = new int2(0, 1);
-            int2 end = new int2(6, 3);
+            var lowerCorner = new int2(0, 1);
+            var upperCorner = new int2(6, 3);
+            int2 start = reverse ? upperCorner : lowerCorner;
+            int2 end = reverse ? lowerCorner : upperCorner;
             Frame(tools, start, default, WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Held);
             Assert.AreEqual(0, tasks.CalculateEntityCount());
             Frame(tools, end, default, WorldPointerButtonStateEnum.Held);
             Assert.IsTrue(tools.HasSelectionRectangle);
             Assert.AreEqual(start, tools.SelectionFirst);
-            Assert.AreEqual(new int2(6, 1), tools.SelectionLast);
+            Assert.AreEqual(end, tools.SelectionLast);
             Assert.AreEqual(0, tasks.CalculateEntityCount());
             Assert.AreEqual(0, cancellations.CalculateEntityCount());
 
@@ -235,7 +239,7 @@ public class ConstructionToolTests : EcsWorldTestFixture
                 Assert.AreEqual(DroneLogisticsTaskKindEnum.BuildingDemolition, request.Kind);
                 targets.Add(request.Target);
             }
-            CollectionAssert.AreEquivalent(new[] { crafter, storage }, targets);
+            CollectionAssert.AreEquivalent(new[] { crafter, storage, interior }, targets);
             Assert.AreEqual(site, cancellations.GetSingleton<CancelConstructionRequest>().TargetSite);
         }
         finally

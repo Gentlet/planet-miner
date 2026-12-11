@@ -1026,15 +1026,6 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "RangeDemolish",
-                    "type": "Button",
-                    "id": "4199f09e-fa15-45b7-878c-116c95cc9765",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
                     "name": "Cancel",
                     "type": "Button",
                     "id": "6f674a3a-def2-4eab-83a6-368193fe47e3",
@@ -1161,17 +1152,6 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "Rotate",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "ecb2b1b5-0009-4cfb-bccc-b139a489dcf4",
-                    "path": "<Keyboard>/delete",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "RangeDemolish",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

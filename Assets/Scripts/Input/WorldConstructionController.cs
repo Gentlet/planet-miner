@@ -49,7 +49,7 @@ public sealed class WorldConstructionController : MonoBehaviour
     public IReadOnlyList<BuildingToolPreviewItem> Preview => _preview;
     public bool HasSelectionRectangle => _dragging && Mode is BuildingToolModeEnum.None or BuildingToolModeEnum.CopyRange or BuildingToolModeEnum.DemolitionRange;
     public int2 SelectionFirst => _start;
-    public int2 SelectionLast => Mode == BuildingToolModeEnum.None ? BuildingToolGeometry.GetLineEnd(_start, _pointer) : _pointer;
+    public int2 SelectionLast => _pointer;
     public event Action Changed;
 
     private void OnEnable()
@@ -189,10 +189,6 @@ public sealed class WorldConstructionController : MonoBehaviour
         {
             BeginCopyRange();
         }
-        if (frame.Construction.Has(WorldConstructionCommandEnum.RangeDemolish))
-        {
-            BeginDemolitionRange();
-        }
         bool rotatePressed = frame.Construction.Has(WorldConstructionCommandEnum.Rotate);
         if (rotatePressed && !IsPlacingPipe)
         {
@@ -259,7 +255,6 @@ public sealed class WorldConstructionController : MonoBehaviour
         bool consumed = Mode != BuildingToolModeEnum.None || _dragging || frame.Construction.SettingsModifier ||
             frame.Secondary != WorldPointerButtonStateEnum.None || frame.Construction.SelectedSlot > 0 ||
             frame.Construction.Has(WorldConstructionCommandEnum.Copy) ||
-            frame.Construction.Has(WorldConstructionCommandEnum.RangeDemolish) ||
             frame.Construction.Has(WorldConstructionCommandEnum.Cancel);
         OnFrame(frame);
         return consumed || Mode != BuildingToolModeEnum.None;

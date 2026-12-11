@@ -488,11 +488,15 @@ public class WorldInputPipelineTests
     [Test]
     public void ConstructionKeys_ArePublishedFromActionsAndCanBeRebound()
     {
-        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R, Key.Delete, Key.Digit2, Key.LeftShift));
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Delete));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 0f);
+        Assert.AreEqual(WorldConstructionCommandEnum.None, _input.CurrentFrame.Construction.Commands);
+
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R, Key.Digit2, Key.LeftShift));
         InputSystem.Update();
         Invoke(_input, "ProcessFrame", 0f);
         Assert.IsTrue(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Rotate));
-        Assert.IsTrue(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.RangeDemolish));
         Assert.AreEqual(2, _input.CurrentFrame.Construction.SelectedSlot);
         Assert.IsTrue(_input.CurrentFrame.Construction.SettingsModifier);
         var settings = _input.GetSettings();

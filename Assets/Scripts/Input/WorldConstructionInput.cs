@@ -7,13 +7,14 @@ public enum WorldConstructionCommandEnum : byte
     None = 0,
     Rotate = 1,
     Copy = 2,
-    RangeDemolish = 4,
     Cancel = 8
 }
 
 /// <summary>현재 입력 갱신의 건설 단축키다. 전체 UI 차단과 Mouse 기여분의 포인터 차단을 적용한 값이며 게임 요청은 아니다.</summary>
 public readonly struct WorldConstructionInput
 {
+    private const int FirstSlotActionIndex = 4;
+
     public readonly WorldConstructionCommandEnum Commands;
     public readonly bool SettingsModifier;
     public readonly int SelectedSlot;
@@ -29,7 +30,7 @@ public readonly struct WorldConstructionInput
 
     internal static readonly string[] ActionNames =
     {
-        "Rotate", "Copy", "RangeDemolish", "Cancel", "SettingsModifier",
+        "Rotate", "Copy", "Cancel", "SettingsModifier",
         "SelectSlot1", "SelectSlot2", "SelectSlot3", "SelectSlot4", "SelectSlot5",
         "SelectSlot6", "SelectSlot7", "SelectSlot8", "SelectSlot9", "SelectSlot10"
     };
@@ -68,20 +69,16 @@ public readonly struct WorldConstructionInput
         {
             commands |= WorldConstructionCommandEnum.Copy;
         }
-        if (WasPressed(map.FindAction("RangeDemolish"), pointerFilter))
-        {
-            commands |= WorldConstructionCommandEnum.RangeDemolish;
-        }
         if (WasPressed(map.FindAction("Cancel"), pointerFilter))
         {
             commands |= WorldConstructionCommandEnum.Cancel;
         }
         int slot = 0;
-        for (int i = 5; i < ActionNames.Length; i++)
+        for (int i = FirstSlotActionIndex; i < ActionNames.Length; i++)
         {
             if (WasPressed(map.FindAction(ActionNames[i]), pointerFilter))
             {
-                slot = i - 4;
+                slot = i - FirstSlotActionIndex + 1;
                 break;
             }
         }

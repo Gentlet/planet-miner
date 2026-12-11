@@ -101,7 +101,7 @@ public sealed class BuildingToolbarView : MonoBehaviour
                 AddButton(key + config.DisplayName, () => _tools.SelectBuilding(buildingId));
             }
             AddButton(Key(bindings, "Copy") + " 복사", _tools.BeginCopyRange);
-            AddButton(Key(bindings, "RangeDemolish") + " 범위 작업", _tools.BeginDemolitionRange);
+            AddButton("범위 작업", _tools.BeginDemolitionRange);
             AddButton(Key(bindings, "Cancel") + " 해제", _tools.CancelTool);
         }
         RefreshStatus();
