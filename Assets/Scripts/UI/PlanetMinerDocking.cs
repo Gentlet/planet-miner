@@ -7,28 +7,26 @@ internal static class PlanetMinerDocking
     private const float DockGap = 12f;
     private static readonly Dictionary<IPanel, PanelDocks> Panels = new();
 
-    public static void RegisterBottom(VisualElement element)
-    {
-        new Registration(element, isBottom: true);
-    }
+    private enum DockRole { Bottom, Top, Side }
 
-    public static void RegisterSide(VisualElement element)
-    {
-        new Registration(element, isBottom: false);
-    }
+    public static void RegisterBottom(VisualElement element) => new Registration(element, DockRole.Bottom);
+
+    public static void RegisterTop(VisualElement element) => new Registration(element, DockRole.Top);
+
+    public static void RegisterSide(VisualElement element) => new Registration(element, DockRole.Side);
 
     private sealed class Registration
     {
         private readonly VisualElement _element;
-        private readonly bool _isBottom;
+        private readonly DockRole _role;
         private IPanel _panel;
         private PanelDocks _docks;
         private VisualElement _layoutParent;
 
-        public Registration(VisualElement element, bool isBottom)
+        public Registration(VisualElement element, DockRole role)
         {
             _element = element;
-            _isBottom = isBottom;
+            _role = role;
             element.RegisterCallback<AttachToPanelEvent>(OnAttach);
             element.RegisterCallback<DetachFromPanelEvent>(OnDetach);
             Attach(element.panel);
@@ -67,7 +65,7 @@ internal static class PlanetMinerDocking
                 Panels.Add(panel, _docks);
             }
 
-            (_isBottom ? _docks.Bottoms : _docks.Sides).Add(_element);
+            _docks.Elements(_role).Add(_element);
             _element.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
             BindLayoutParent();
             _docks.Refresh();
@@ -83,12 +81,13 @@ internal static class PlanetMinerDocking
             _element.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
             _layoutParent?.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
             _layoutParent = null;
-            (_isBottom ? _docks.Bottoms : _docks.Sides).Remove(_element);
-            if (!_isBottom)
+            _docks.Elements(_role).Remove(_element);
+            if (_role == DockRole.Side)
             {
                 _element.style.bottom = StyleKeyword.Null;
+                _element.style.top = StyleKeyword.Null;
             }
-            if (_docks.Bottoms.Count == 0 && _docks.Sides.Count == 0)
+            if (_docks.IsEmpty)
             {
                 Panels.Remove(_panel);
             }
@@ -124,13 +123,23 @@ internal static class PlanetMinerDocking
 
     private sealed class PanelDocks
     {
-        public readonly List<VisualElement> Bottoms = new();
-        public readonly List<VisualElement> Sides = new();
+        private readonly List<VisualElement> _bottoms = new();
+        private readonly List<VisualElement> _tops = new();
+        private readonly List<VisualElement> _sides = new();
+
+        public bool IsEmpty => _bottoms.Count == 0 && _tops.Count == 0 && _sides.Count == 0;
+
+        public List<VisualElement> Elements(DockRole role) => role switch
+        {
+            DockRole.Bottom => _bottoms,
+            DockRole.Top => _tops,
+            _ => _sides
+        };
 
         public void Refresh()
         {
             float hudTop = float.PositiveInfinity;
-            foreach (VisualElement hud in Bottoms)
+            foreach (VisualElement hud in _bottoms)
             {
                 Rect bounds = hud.worldBound;
                 if (hud.resolvedStyle.display != DisplayStyle.None &&
@@ -141,9 +150,22 @@ internal static class PlanetMinerDocking
                 }
             }
 
-            foreach (VisualElement side in Sides)
+            float headerBottom = float.NegativeInfinity;
+            foreach (VisualElement header in _tops)
+            {
+                Rect bounds = header.worldBound;
+                if (header.resolvedStyle.display != DisplayStyle.None &&
+                    header.resolvedStyle.visibility == Visibility.Visible &&
+                    bounds.width > 0f && bounds.height > 0f && float.IsFinite(bounds.yMax))
+                {
+                    headerBottom = Mathf.Max(headerBottom, bounds.yMax);
+                }
+            }
+
+            foreach (VisualElement side in _sides)
             {
                 StyleLength bottom = StyleKeyword.Null;
+                StyleLength top = StyleKeyword.Null;
                 VisualElement parent = side.parent;
                 if (float.IsFinite(hudTop) && parent != null)
                 {
@@ -156,9 +178,22 @@ internal static class PlanetMinerDocking
                     }
                 }
 
+                if (parent != null && float.IsFinite(headerBottom))
+                {
+                    float offset = parent.WorldToLocal(new Vector2(0f, headerBottom)).y + DockGap;
+                    if (float.IsFinite(offset))
+                    {
+                        top = Mathf.Max(76f, offset);
+                    }
+                }
+
                 if (!side.style.bottom.Equals(bottom))
                 {
                     side.style.bottom = bottom;
+                }
+                if (!side.style.top.Equals(top))
+                {
+                    side.style.top = top;
                 }
             }
         }

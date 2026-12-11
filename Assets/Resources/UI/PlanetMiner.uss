@@ -161,3 +161,52 @@
 .pm-ui .unity-scroller .unity-base-slider__dragger {
     background-color: #56747a;
 }
+
+.pm-ui .pm-tooltip {
+    position: absolute;
+    border-width: 1px;
+    border-color: #8ba3a6;
+    border-radius: 5px;
+    background-color: #101b1e;
+    padding: 7px 11px;
+    color: #f6faf9;
+    white-space: normal;
+    font-size: 14px;
+}
+
+.pm-ui .unity-button:focus,
+.pm-ui .unity-base-field:focus {
+    border-color: #f2d181;
+}
+
+.pm-ui .unity-base-popup-field__arrow,
+.pm-ui .unity-scroller .unity-button {
+    -unity-background-image-tint-color: #9fb4b5;
+}
+
+.pm-ui .pm-button--danger {
+    background-color: #8d4546;
+    color: #fff5f2;
+    border-color: #c57973;
+}
+
+.pm-ui .pm-button--danger:hover {
+    background-color: #a34f50;
+}
+
+.pm-ui .pm-button--danger:active {
+    background-color: #773238;
+}
+
+.pm-ui .pm-button--danger:focus {
+    border-color: #fff4df;
+}
+
+.pm-ui--compact .pm-dock-left,
+.pm-ui--compact .pm-dock-right {
+    min-width: 0;
+}
+
+.pm-ui--compact .pm-caption {
+    font-size: 15px;
+}

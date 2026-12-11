@@ -77,6 +77,48 @@ public sealed class PlanetMinerDockingTests
         }
     }
 
+    [UnityTest]
+    public IEnumerator SideDockMovesBelowGrowingTopHudAndReleasesOnDetach()
+    {
+        var window = ScriptableObject.CreateInstance<DockingTestWindow>();
+        window.position = new Rect(100, 100, 780, 620);
+        window.Show();
+        try
+        {
+            var style = Resources.Load<StyleSheet>("UI/PlanetMiner");
+            var headerRoot = AddDocumentRoot(window.rootVisualElement, style);
+            var sideRoot = AddDocumentRoot(window.rootVisualElement, style);
+            VisualElement header = PlanetMinerUi.Panel("pm-dock-top-right");
+            VisualElement side = PlanetMinerUi.Panel("pm-dock-right");
+            header.style.width = 130f;
+            header.style.height = 96f;
+            side.style.width = 250f;
+            headerRoot.Add(header);
+            sideRoot.Add(side);
+            PlanetMinerDocking.RegisterTop(header);
+            PlanetMinerDocking.RegisterSide(side);
+            yield return null;
+            yield return null;
+            ValidateLayout(side);
+            Assert.That(ReadBounds(side).yMin - ReadBounds(header).yMax, Is.EqualTo(12f).Within(1f));
+
+            header.style.height = 120f;
+            yield return null;
+            yield return null;
+            Assert.That(ReadBounds(side).yMin - ReadBounds(header).yMax, Is.EqualTo(12f).Within(1f));
+
+            header.RemoveFromHierarchy();
+            yield return null;
+            yield return null;
+            Assert.That(side.style.top.keyword, Is.EqualTo(StyleKeyword.Null));
+            Assert.That(ReadBounds(side).yMin - ReadBounds(sideRoot).yMin, Is.EqualTo(76f).Within(1f));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static VisualElement AddDocumentRoot(VisualElement parent, StyleSheet style)
     {
         var root = new VisualElement();

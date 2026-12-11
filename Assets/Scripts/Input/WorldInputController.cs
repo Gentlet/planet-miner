@@ -44,6 +44,9 @@ public sealed class WorldInputController : MonoBehaviour
     private EntityQuery _bootstrapQuery;
     private bool _gameplayStartupBlocked;
 
+    private bool _dropdownWasOpen;
+    private int _handledBackFrame = -1;
+
     public bool IsReady => _ownedActions != null && isActiveAndEnabled;
     public WorldInputFrame CurrentFrame { get; private set; }
     public uint SettingsRevision { get; private set; }
@@ -172,6 +175,8 @@ public sealed class WorldInputController : MonoBehaviour
     private void OnDisable()
     {
         InputSystem.onEvent -= OnInputEvent;
+        _dropdownWasOpen = false;
+        _handledBackFrame = -1;
         ObserveConstructionActions(null);
         PublishCancellation();
         _pointerWorld = null;
@@ -325,6 +330,23 @@ public sealed class WorldInputController : MonoBehaviour
             PublishCancellation();
             return;
         }
+
+        bool dropdownOpen = PlanetMinerBackNavigation.HasOpenDropdown(this);
+        bool escapePressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+        if (escapePressed && _handledBackFrame == Time.frameCount)
+        {
+            return;
+        }
+        if (escapePressed && PlanetMinerBackNavigation.TryHandle(this, _dropdownWasOpen))
+        {
+            _handledBackFrame = Time.frameCount;
+            _dropdownWasOpen = false;
+            _awaitingButtonRelease = true;
+            _constructionPointerFilter.CancelGestures();
+            PublishCancellation();
+            return;
+        }
+        _dropdownWasOpen = dropdownOpen;
 
         if (!_movement.CanProcessInput)
         {

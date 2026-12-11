@@ -15,15 +15,22 @@ internal static class PlanetMinerUi
         documentObject.transform.SetParent(owner.transform, false);
 
         var document = documentObject.AddComponent<UIDocument>();
-        document.panelSettings = settings;
         document.sortingOrder = sortingOrder;
         var input = owner.GetComponent<WorldInputController>();
+        document.panelSettings = documentObject.AddComponent<PlanetMinerPanelLease>().Initialize(input, settings);
         documentObject.AddComponent<WorldInputUiBlocker>().Initialize(input);
         documentObject.SetActive(true);
 
         VisualElement root = document.rootVisualElement;
         root.pickingMode = PickingMode.Ignore;
         root.AddToClassList("pm-ui");
+        root.RegisterCallback<GeometryChangedEvent>(evt =>
+        {
+            if (evt.newRect.width > 0f && evt.newRect.height > 0f)
+            {
+                root.EnableInClassList("pm-ui--compact", evt.newRect.width < 1680f || evt.newRect.height < 840f);
+            }
+        });
         StyleSheet style = Resources.Load<StyleSheet>("UI/PlanetMiner");
         if (style != null)
         {
@@ -50,6 +57,15 @@ internal static class PlanetMinerUi
             documents.ReleaseSession(sessionRoot);
         }
     }
+
+    public static void RegisterBackHandler(MonoBehaviour owner, VisualElement root, PlanetMinerBackStage stage,
+        Func<bool> execute) => PlanetMinerBackNavigation.Register(owner, root, stage, execute);
+
+    public static void AttachTooltip(VisualElement source, Func<string> text) => PlanetMinerTooltip.Attach(source, text);
+
+    public static void SetTextScale(WorldInputController input, float scale) => PlanetMinerPanelLease.SetScale(input, scale);
+
+    public static float GetTextScale(WorldInputController input) => PlanetMinerPanelLease.GetScale(input);
 
     public static VisualElement Panel(string className = null, string name = null)
     {
@@ -213,6 +229,10 @@ internal static class PlanetMinerUi
                 ? new StyleEnum<DisplayStyle>(StyleKeyword.Null)
                 : new StyleEnum<DisplayStyle>(DisplayStyle.None);
             root.SetEnabled(_interactive && !startupBlocked);
+            if (!_interactive || startupBlocked)
+            {
+                PlanetMinerTooltip.HideIn(root);
+            }
         }
 
         private void RemoveEmptyRegistration()
