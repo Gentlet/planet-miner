@@ -2,7 +2,8 @@
 
 ## 슬롯과 호환
 
-- `GameSessionStartView`가 메뉴의 `GameSessionStartPending`을 소유한다. 새 게임은 기존 시작 절차를 연다. 이어하기는 현재 슬롯을 다시 읽고 후보 World 검사를 통과한 뒤에만 교체한다.
+- `GameSessionStartView`가 메뉴의 `GameSessionStartPending`을 소유한다. 새 게임은 기존 시작 절차를 연다. 타이틀의 슬롯 새로고침은 현재 파일을 다시 조회하고 이어하기 가능 여부를 갱신한다. 이어하기는 현재 슬롯을 다시 읽고 후보 World 검사를 통과한 뒤에만 교체한다.
+- 일시정지 메뉴는 입력을 막고 현재 World에서 활성 게임 그룹만 일시정지한다. 세션과 메뉴 수명에 따라 자신이 정지한 그룹을 다시 켠다. 저장 진행 중에는 일시정지와 타이틀 복귀가 잠긴다. 타이틀 복귀는 준비한 별도 World가 활성화된 뒤 시작 게이트를 UI에 넘긴다. 사용자가 확인한 타이틀 복귀는 슬롯을 쓰지 않는다.
 - `GameSaveSlot`은 `Application.persistentDataPath/Saves/slot-01.sav` 한 슬롯을 사용한다. `GameSaveContainer`는 PMGZ/GZip/SHA-256, `GameWorldBinarySnapshot`은 PMSV/스키마 15를 사용한다. `GameSaveSlot.ContentVersion`과 `WorldGeneratorVersion`도 일치해야 한다. `slot-01.json`만 있으면 빈 슬롯이다. 구형 바이너리는 미지원 상태로 표시한다.
 - 슬롯 잠금 아래 `.sav.tmp`를 쓰고 플러시한 뒤 제품 Reader로 확인한다. 최초 파일은 이동하고 기존 파일은 원자적으로 교체한다. `.bak`는 자동 사용하지 않는다. 손상 파일과 이전 스키마는 확인 뒤에 덮어쓸 수 있다. 새 게임에서 이전 슬롯을 덮거나 관측한 파일이 달라졌으면 확인하고 잠금 안에서 해시를 다시 비교한다. 미지원 컨테이너/이후 스키마/콘텐츠 또는 생성 버전 불일치/접근 오류는 기존 파일을 보존한다.
 - 캡처 대기/파일 쓰기 동안 저장/종료를 잠근다. HUD를 껐다 켜도 접수 상태와 결과를 World/세션 기준으로 이어간다. 파일 교체 성공 후만 완료를 표시한다.

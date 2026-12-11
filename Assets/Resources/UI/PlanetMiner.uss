@@ -1,0 +1,163 @@
+.pm-ui {
+    --pm-panel: rgba(23, 32, 35, 0.98);
+    --pm-field: #192124;
+    --pm-raised: #303e42;
+    --pm-border: #4d6268;
+    --pm-text: #edf3f1;
+    --pm-muted: #bac9c9;
+    --pm-status: #a8dfd4;
+    --pm-warning: #ffd29a;
+    --pm-accent: #e9bd55;
+    --pm-ink: #1e2321;
+    --pm-edge: 16px;
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    color: var(--pm-text);
+    font-size: 14px;
+}
+
+.pm-panel {
+    background-color: var(--pm-panel);
+    border-width: 1px;
+    border-color: var(--pm-border);
+    border-top-color: #718d90;
+    border-radius: 6px;
+    padding: 12px 14px;
+}
+
+.pm-dock-top-left, .pm-dock-top-right, .pm-dock-bottom, .pm-dock-left, .pm-dock-right, .pm-modal {
+    position: absolute;
+}
+
+.pm-dock-top-left { top: var(--pm-edge); left: var(--pm-edge); }
+.pm-dock-top-right { top: var(--pm-edge); right: var(--pm-edge); }
+.pm-dock-bottom { bottom: var(--pm-edge); left: var(--pm-edge); right: var(--pm-edge); }
+.pm-dock-left { left: var(--pm-edge); top: 76px; bottom: 128px; }
+.pm-dock-right { right: var(--pm-edge); top: 76px; bottom: 128px; }
+
+.pm-modal {
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    max-width: 94%;
+    max-height: 94%;
+}
+
+.pm-modal-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(10, 16, 18, 0.76);
+}
+
+.pm-ui .pm-hidden { display: none; }
+.pm-row, .pm-wrap, .pm-grid { flex-direction: row; }
+.pm-row, .pm-wrap { align-items: center; }
+.pm-wrap, .pm-grid { flex-wrap: wrap; }
+.pm-section { margin-top: 10px; }
+
+.pm-text {
+    margin: 0;
+    flex-shrink: 1;
+    white-space: normal;
+}
+
+.pm-title {
+    font-size: 22px;
+    -unity-font-style: bold;
+    margin-bottom: 6px;
+}
+
+.pm-section__title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+}
+
+.pm-caption { color: var(--pm-muted); }
+.pm-status { color: var(--pm-status); }
+.pm-warning { color: var(--pm-warning); }
+
+.pm-ui .unity-button {
+    min-height: 30px;
+    padding: 4px 10px;
+    margin: 2px 4px 2px 0;
+    color: var(--pm-text);
+    background-color: var(--pm-raised);
+    border-color: var(--pm-border);
+    border-radius: 4px;
+}
+
+.pm-ui .unity-button:hover { background-color: #3e5357; }
+.pm-ui .unity-button:focus { border-color: var(--pm-accent); }
+.pm-ui .unity-button:active { background-color: #25383a; }
+
+.pm-ui .pm-button--accent {
+    background-color: var(--pm-accent);
+    color: var(--pm-ink);
+    border-color: #f1d185;
+    -unity-font-style: bold;
+}
+
+.pm-ui .pm-button--accent:hover { background-color: #f9d47f; }
+.pm-ui .pm-button--accent:focus { border-color: var(--pm-text); }
+.pm-ui .pm-button--accent:active { background-color: #cfa246; }
+.pm-ui .unity-button:disabled { opacity: 0.55; }
+
+.pm-ui .unity-base-text-field__input,
+.pm-ui .unity-base-popup-field__input {
+    background-color: var(--pm-field);
+    border-color: var(--pm-border);
+}
+
+.pm-ui .unity-base-field__label,
+.pm-ui .unity-base-popup-field__text,
+.pm-ui .unity-base-text-field__input .unity-text-element {
+    color: var(--pm-text);
+}
+
+.pm-ui .unity-base-text-field__input:focus,
+.pm-ui .unity-base-popup-field__input:focus {
+    border-color: var(--pm-accent);
+}
+
+.pm-ui .unity-scroller {
+    background-color: var(--pm-field);
+}
+
+.pm-ui .unity-scroller--horizontal {
+    height: 14px;
+}
+
+.pm-ui .unity-scroller--vertical {
+    width: 14px;
+}
+
+.pm-ui .unity-scroller .unity-button {
+    min-height: 0;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background-color: var(--pm-raised);
+    -unity-background-image-tint-color: var(--pm-muted);
+}
+
+.pm-ui .unity-scroller .unity-base-slider__tracker,
+.pm-ui .unity-scroller .unity-base-slider__dragger {
+    background-image: none;
+    border-color: var(--pm-border);
+}
+
+.pm-ui .unity-scroller .unity-base-slider__tracker {
+    background-color: var(--pm-field);
+}
+
+.pm-ui .unity-scroller .unity-base-slider__dragger {
+    background-color: #56747a;
+}

@@ -101,6 +101,8 @@ public partial struct CrafterRecipeCommandSystem : ISystem
             var reqEntity = requestEntities[i];
             Entity crafter = req.TargetCrafter;
             int newRecipeId = math.max(0, req.NewRecipeId);
+            bool uiOwned = state.EntityManager.HasComponent<WorldUiRequestOwner>(reqEntity);
+            bool applied = false;
 
             if (BuildingSettingsUtility.IsEditableCrafter(state.EntityManager, crafter))
             {
@@ -108,7 +110,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                 if (!TryGetInputConfiguration(crafter, out var inputSlots, out var storedItems, out var productItems))
                 {
                     UnityEngine.Debug.LogError("[CrafterRecipeCommandSystem] Missing Crafter input configuration. Recipe change rejected.");
-                    ecb.DestroyEntity(reqEntity);
+                    Finish(ref ecb, reqEntity, uiOwned, false);
                     continue;
                 }
 
@@ -129,7 +131,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                     if (!RecipeConfigLookupUtility.TryGetRecipe(recipes, newRecipeId, out var recipe))
                     {
                         UnityEngine.Debug.LogError($"[CrafterRecipeCommandSystem] Unknown recipe {newRecipeId}. Recipe change rejected.");
-                        ecb.DestroyEntity(reqEntity);
+                        Finish(ref ecb, reqEntity, uiOwned, false);
                         continue;
                     }
 
@@ -137,13 +139,13 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                     if (!recipe.CanSelectAt(buildingId))
                     {
                         // 잠긴 레시피와 다른 건물의 레시피는 기존 주기와 재고를 건드리기 전에 거부한다.
-                        ecb.DestroyEntity(reqEntity);
+                        Finish(ref ecb, reqEntity, uiOwned, false);
                         continue;
                     }
                     if (recipe.FluidIngredients.Length + recipe.FluidOutputs.Length > 0 &&
                         !CanSelectFluidRecipe(state.EntityManager, crafter))
                     {
-                        ecb.DestroyEntity(reqEntity);
+                        Finish(ref ecb, reqEntity, uiOwned, false);
                         continue;
                     }
                     if (!ingredients.IsCreated)
@@ -157,7 +159,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                             out slots, out var error))
                     {
                         UnityEngine.Debug.LogError($"[CrafterRecipeCommandSystem] Invalid input slots for recipe {newRecipeId}: {error}. Recipe change rejected.");
-                        ecb.DestroyEntity(reqEntity);
+                        Finish(ref ecb, reqEntity, uiOwned, false);
                         continue;
                     }
                 }
@@ -209,10 +211,10 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                 _crafterStateLookup[crafter] = crafterState;
                 // 같은 레시피의 재적용도 입력을 다시 구성했으므로 이 틱에는 입고 후보를 만들지 않는다.
                 ecb.AddComponent<CrafterRecipeInputHold>(crafter);
+                applied = true;
             }
 
-            // 6. 요청 엔티티 파괴
-            ecb.DestroyEntity(reqEntity);
+            Finish(ref ecb, reqEntity, uiOwned, applied);
         }
 
         requestEntities.Dispose();
@@ -223,6 +225,12 @@ public partial struct CrafterRecipeCommandSystem : ISystem
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
         }
+    }
+
+    private static void Finish(ref EntityCommandBuffer ecb, Entity request, bool uiOwned, bool applied)
+    {
+        WorldUiBuildingCommandResult.Finish<ChangeCrafterRecipeRequest>(ref ecb, request, uiOwned,
+            WorldUiBuildingCommandKindEnum.ChangeRecipe, applied ? 1 : 0);
     }
 
     private static bool CanSelectFluidRecipe(EntityManager manager, Entity crafter)

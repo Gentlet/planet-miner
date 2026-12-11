@@ -22,13 +22,17 @@ public sealed class WorldConstructionController : MonoBehaviour
     private readonly List<PlacementRequestCandidateElement> _candidates = new List<PlacementRequestCandidateElement>();
     private readonly List<BuildingToolPreviewItem> _preview = new List<BuildingToolPreviewItem>();
     private readonly SortedSet<int> _pipeFluidOptions = new();
+    private readonly BuildingToolRequestFeedback _requestFeedback = new();
     private PlacementRequestCandidateElement _selected;
     private bool _selectedCanRotate;
     private bool _selectedIsPipe;
     private int _initialPipeFluidId;
     private UndergroundTransportConfig _underground;
     private bool _choosingSecondEnd;
-    internal bool HasTunnelPreview => Mode == BuildingToolModeEnum.Building && _choosingSecondEnd && _hasPointer;
+    internal bool HasTunnelTool => Mode == BuildingToolModeEnum.Building && _underground.Kind != UndergroundTransportKind.None;
+    internal bool HasTunnelPreview => HasTunnelTool && _choosingSecondEnd && _hasPointer;
+    internal bool IsChoosingTunnelExit => HasTunnelTool && _choosingSecondEnd;
+    internal int TunnelMaximumGap => _underground.MaximumGap;
     internal int2 TunnelStart => _start;
     internal int2 TunnelEnd => _pointer;
     private PlannedBuildingSettings _copiedSettings;
@@ -39,6 +43,12 @@ public sealed class WorldConstructionController : MonoBehaviour
 
     public BuildingToolModeEnum Mode { get; private set; }
     public string Status { get; private set; } = "건물을 선택하세요";
+    internal string ActionFeedback { get; private set; } = string.Empty;
+    internal bool HasActionWarning { get; private set; }
+    internal string PreviewIssue { get; private set; } = string.Empty;
+    internal int SelectedBuildingId => Mode == BuildingToolModeEnum.Building ? _selected.BuildingId : 0;
+    internal int2 SelectedFootprint => BuildingFootprintUtility.GetEffectiveSize(_selected.FootprintSize, _selected.Direction);
+    internal BuildingToolRequestFeedback RequestFeedback => _requestFeedback;
     public int CatalogVersion { get; private set; }
     public bool CanRotate => Mode == BuildingToolModeEnum.Blueprint ||
         (Mode == BuildingToolModeEnum.Building && _selectedCanRotate);
@@ -68,6 +78,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         {
             _input.FrameReady -= OnFrame;
         }
+        _requestFeedback.SetWorld(null);
         CancelTool();
         _world = null;
         _catalog.Clear();
@@ -81,13 +92,16 @@ public sealed class WorldConstructionController : MonoBehaviour
         if (!ReferenceEquals(current, _world))
         {
             _world = current;
+            _requestFeedback.SetWorld(BuildingToolWorld.IsAvailable(current) ? current : null);
             _blueprint.Clear();
             _copiedSettings = default;
+            ClearCatalog();
             CancelTool();
         }
         if (!BuildingToolWorld.IsAvailable(_world))
         {
-            _catalog.Clear();
+            _requestFeedback.SetWorld(null);
+            ClearCatalog();
             return false;
         }
         if (BuildingToolWorld.TryReadChangedCatalog(_world.EntityManager, _catalog, out var next))
@@ -96,6 +110,15 @@ public sealed class WorldConstructionController : MonoBehaviour
             CatalogVersion++;
         }
         return true;
+    }
+
+    private void ClearCatalog()
+    {
+        if (_catalog.Count > 0)
+        {
+            _catalog.Clear();
+            CatalogVersion++;
+        }
     }
 
     public void SelectBuilding(int buildingId)
@@ -128,6 +151,8 @@ public sealed class WorldConstructionController : MonoBehaviour
             _initialPipeFluidId = 0;
             Mode = BuildingToolModeEnum.Building;
             _dragging = false;
+            ActionFeedback = string.Empty;
+            HasActionWarning = false;
             Status = _underground.Kind == UndergroundTransportKind.None ? config.DisplayName.ToString() : "첫 번째 끝을 선택하세요";
             UpdatePreview();
             return;
@@ -147,6 +172,9 @@ public sealed class WorldConstructionController : MonoBehaviour
         Mode = mode;
         _dragging = false;
         _preview.Clear();
+        PreviewIssue = string.Empty;
+        ActionFeedback = string.Empty;
+        HasActionWarning = false;
         Status = status;
         Changed?.Invoke();
     }
@@ -158,6 +186,9 @@ public sealed class WorldConstructionController : MonoBehaviour
         _dragging = false;
         _preview.Clear();
         _candidates.Clear();
+        PreviewIssue = string.Empty;
+        ActionFeedback = string.Empty;
+        HasActionWarning = false;
         ResetPipeFluidSelection();
         Status = "건물을 선택하세요";
         Changed?.Invoke();
@@ -207,6 +238,7 @@ public sealed class WorldConstructionController : MonoBehaviour
             // UI/포커스 취소는 제스처만 버린다. 선택/복사본은 World 교체나 비활성화 때 정리한다.
             _dragging = false;
             _preview.Clear();
+            PreviewIssue = string.Empty;
             ResetPipeFluidSelection();
             Changed?.Invoke();
             return;
@@ -285,6 +317,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         _hasPointer = false;
         _preview.Clear();
         _candidates.Clear();
+        PreviewIssue = string.Empty;
         ResetPipeFluidSelection();
         Changed?.Invoke();
     }
@@ -307,10 +340,8 @@ public sealed class WorldConstructionController : MonoBehaviour
                 }
                 else if (_preview.Count == 2 && _preview[0].Validation.IsValid && _preview[1].Validation.IsValid)
                 {
-                    BuildingPlacementRequestUtility.Submit(_world.EntityManager,
-                        new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), _candidates.ToArray());
+                    SubmitPlacement();
                     _choosingSecondEnd = false;
-                    Status = "지하 연결 건설 요청을 접수했습니다. 다음 입구를 선택하세요";
                 }
             }
             UpdatePreview();
@@ -354,13 +385,14 @@ public sealed class WorldConstructionController : MonoBehaviour
         }
         else if (!BuildingToolGeometry.TryRotate(_blueprint))
         {
-            Status = "회전할 수 없는 좌표 범위입니다";
+            SetActionFeedback("회전할 수 없는 좌표 범위입니다", warning: true);
         }
     }
 
     private void UpdatePreview()
     {
         _preview.Clear();
+        PreviewIssue = string.Empty;
         _pipeFluidOptions.Clear();
         PipeFluidSelection = string.Empty;
         if (!_hasPointer || !BuildingToolWorld.IsAvailable(_world))
@@ -384,7 +416,10 @@ public sealed class WorldConstructionController : MonoBehaviour
                     BuildingToolWorld.PreviewUndergroundEntrance(_world.EntityManager, _candidates, _preview);
                     if (_choosingSecondEnd)
                     {
-                        Status = $"같은 행이나 열에서 출구 선택 / 최대 {_underground.MaximumGap}칸";
+                        string maximum = $"최대 {_underground.MaximumGap}칸";
+                        PreviewIssue = segment.Distance == 0 ? $"입구와 다른 셀에서 출구를 선택하세요 / {maximum}" :
+                            !segment.IsStraight ? $"출구는 입구와 같은 행 또는 열에 놓으세요 / {maximum}" :
+                            $"사이 {segment.Distance - 1:N0}칸 / {maximum} 초과";
                     }
                     Changed?.Invoke();
                     return;
@@ -401,7 +436,6 @@ public sealed class WorldConstructionController : MonoBehaviour
                 second.PartnerIndexPlusOne = 1;
                 _candidates.Add(first);
                 _candidates.Add(second);
-                Status = $"사이 {segment.Distance - 1}칸 / 최대 {_underground.MaximumGap}칸";
             }
             else
             {
@@ -416,11 +450,15 @@ public sealed class WorldConstructionController : MonoBehaviour
         {
             if (!valid)
             {
-                Status = "배치 범위 또는 후보 수 제한을 초과했습니다";
+                PreviewIssue = $"배치 범위 또는 후보 {_maximumCandidates:N0}개 제한을 초과했습니다";
             }
             else
             {
                 bool ready = BuildingToolWorld.Preview(_world.EntityManager, _candidates, _preview);
+                if (_preview.Count == 0 && _candidates.Count > 0)
+                {
+                    PreviewIssue = "배치에 필요한 월드 정보 확인 중";
+                }
                 if (ready && IsPlacingPipe)
                 {
                     UpdatePipeFluidOptions();
@@ -472,18 +510,22 @@ public sealed class WorldConstructionController : MonoBehaviour
     {
         if (Mode == BuildingToolModeEnum.None)
         {
-            BuildingToolWorld.RequestBuildingRemoval(_world.EntityManager, SelectionFirst, SelectionLast);
+            ActionFeedback = string.Empty;
+            HasActionWarning = false;
+            _requestFeedback.BeginRange();
+            BuildingToolWorld.RequestBuildingRemoval(_world.EntityManager, SelectionFirst, SelectionLast, _requestFeedback.TrackRange);
         }
         else if (Mode == BuildingToolModeEnum.CopyRange)
         {
             _blueprint = BuildingToolWorld.Copy(_world.EntityManager, _start, _pointer);
             Mode = _blueprint.Count > 0 ? BuildingToolModeEnum.Blueprint : BuildingToolModeEnum.None;
-            Status = _blueprint.Count + "개 배치 정보 복사";
+            SetActionFeedback(_blueprint.Count > 0 ? $"배치 정보 {_blueprint.Count:N0}개 복사" : "복사할 건물이 없습니다",
+                warning: _blueprint.Count == 0);
         }
         else if (Mode == BuildingToolModeEnum.DemolitionRange)
         {
-            BuildingToolWorld.RequestRange(_world.EntityManager, _start, _pointer);
-            Status = "범위 작업 요청을 접수했습니다";
+            _requestFeedback.BeginRange();
+            BuildingToolWorld.RequestRange(_world.EntityManager, _start, _pointer, _requestFeedback.TrackRange);
         }
         else if (Mode == BuildingToolModeEnum.Building || Mode == BuildingToolModeEnum.Blueprint)
         {
@@ -499,16 +541,32 @@ public sealed class WorldConstructionController : MonoBehaviour
                         _candidates[i] = candidate;
                     }
                 }
-                BuildingPlacementRequestUtility.Submit(_world.EntityManager,
-                    new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), _candidates.ToArray());
-                Status = _candidates.Count + "개 묶음 요청 접수";
+                SubmitPlacement();
             }
             else
             {
-                Status = "배치 불가능한 후보가 있어 전체 요청을 보내지 않았습니다";
+                SetActionFeedback("사전 검증에서 배치 요청을 보내지 않았습니다", warning: true);
             }
             ResetPipeFluidSelection();
         }
+    }
+
+    private void SubmitPlacement()
+    {
+        Entity request = BuildingPlacementRequestUtility.Submit(_world.EntityManager,
+            new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), _candidates.ToArray());
+        string receipt = $"배치 후보 {_candidates.Count:N0}개 / 건설 요청을 접수했습니다";
+        _requestFeedback.TrackPlacement(request, receipt);
+        Status = receipt;
+        ActionFeedback = string.Empty;
+        HasActionWarning = false;
+    }
+
+    private void SetActionFeedback(string message, bool warning = false)
+    {
+        Status = message;
+        ActionFeedback = message;
+        HasActionWarning = warning;
     }
 
     private void CopySettings()
@@ -517,24 +575,24 @@ public sealed class WorldConstructionController : MonoBehaviour
         Entity target = BuildingToolWorld.TargetAt(_world.EntityManager, _pointer);
         if (!BuildingToolWorld.TryCapture(_world.EntityManager, target, out var candidate))
         {
-            Status = "복사할 설정이 없습니다";
+            SetActionFeedback("복사할 설정이 없습니다", warning: true);
             Changed?.Invoke();
             return;
         }
         if (!candidate.Settings.HasValues)
         {
-            Status = "복사할 설정이 없습니다";
+            SetActionFeedback("복사할 설정이 없습니다", warning: true);
             Changed?.Invoke();
             return;
         }
         if (candidate.Settings.InitialPipeFluidId != 0)
         {
-            Status = "첫 연결 유체는 범위 복사에 포함됩니다";
+            SetActionFeedback("첫 연결 유체는 범위 복사에 포함됩니다");
             Changed?.Invoke();
             return;
         }
         _copiedSettings = candidate.Settings;
-        Status = "설정을 복사했습니다";
+        SetActionFeedback("설정을 복사했습니다");
         Changed?.Invoke();
     }
 
@@ -542,7 +600,7 @@ public sealed class WorldConstructionController : MonoBehaviour
     {
         _dragging = false;
         Entity target = BuildingToolWorld.TargetAt(_world.EntityManager, _pointer);
-        Status = "설정을 적용할 수 없습니다";
+        SetActionFeedback("설정을 적용할 수 없습니다", warning: true);
         if (!BuildingToolWorld.TryCapture(_world.EntityManager, target, out _))
         {
             Changed?.Invoke();
@@ -550,12 +608,15 @@ public sealed class WorldConstructionController : MonoBehaviour
         }
         if (_world.EntityManager.HasComponent<ConstructionSite>(target))
         {
-            Status = "설정 붙여넣기는 완공 건물만 지원합니다";
+            SetActionFeedback("설정 붙여넣기는 완공 건물만 지원합니다", warning: true);
             Changed?.Invoke();
             return;
         }
         Entity request = BuildingSettingsUtility.Submit(_world.EntityManager, target, _copiedSettings);
-        Status = request == Entity.Null ? "설정을 적용할 수 없습니다" : "설정 적용 요청 접수";
+        if (request != Entity.Null)
+        {
+            SetActionFeedback("설정 적용 요청 접수");
+        }
         Changed?.Invoke();
     }
 }

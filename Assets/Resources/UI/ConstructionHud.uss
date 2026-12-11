@@ -1,0 +1,89 @@
+.pm-ui .pm-build {
+    padding: 8px 12px;
+}
+
+.pm-build__mode {
+    color: var(--pm-text);
+    -unity-font-style: bold;
+    margin-bottom: 6px;
+}
+
+.pm-build__catalog {
+    flex-shrink: 0;
+}
+
+.pm-build__cards {
+    flex-direction: row;
+    padding-bottom: 3px;
+}
+
+.pm-ui .pm-build__card {
+    width: 166px;
+    height: 78px;
+    flex-shrink: 0;
+    position: relative;
+    margin-right: 5px;
+    padding: 7px 7px 40px;
+    -unity-text-align: upper-left;
+    white-space: normal;
+}
+
+.pm-ui .pm-build__card--icon {
+    padding-left: 35px;
+}
+
+.pm-build__icon {
+    position: absolute;
+    left: 7px;
+    top: 7px;
+    width: 23px;
+    height: 23px;
+}
+
+.pm-build__size,
+.pm-build__cost {
+    position: absolute;
+    left: 7px;
+    right: 7px;
+    font-size: 12px;
+    color: var(--pm-muted);
+}
+
+.pm-build__size {
+    top: 36px;
+}
+
+.pm-build__cost {
+    top: 51px;
+}
+
+.pm-button--accent .pm-build__size,
+.pm-button--accent .pm-build__cost {
+    color: var(--pm-ink);
+}
+
+.pm-build__actions {
+    margin-top: 3px;
+}
+
+.pm-build__feedback > .pm-text {
+    margin-top: 3px;
+    margin-right: 10px;
+}
+
+.pm-build__rejections {
+    color: var(--pm-warning);
+}
+
+.pm-build__rejection-list {
+    max-height: 80px;
+    flex-shrink: 0;
+}
+
+.pm-build__readout {
+    margin-top: 4px;
+    margin-right: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background-color: var(--pm-field);
+}

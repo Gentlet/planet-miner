@@ -61,6 +61,46 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void UiPlacementsPublishApprovalAndRejectionOnlyAfterEndCommand()
+    {
+        SetupBuildingConfig((TestBuildingIds.Storage, 1f, 4, true, null));
+        var candidate = new PlacementRequestCandidateElement(TestBuildingIds.Storage, new int2(1, 1), int2.zero);
+        Entity approved = CreatePlacementRequest(PlacementFlags.StrictAllOrNothing, candidate);
+        Entity rejected = CreatePlacementRequest(PlacementFlags.StrictAllOrNothing, candidate);
+        var messages = new System.Collections.Generic.Dictionary<Entity, WorldUiRequestFeedback>();
+        ulong token = WorldUiRequestFeedbackRelay.Register(_world, feedback => messages.Add(feedback.Request, feedback));
+        try
+        {
+            WorldUiRequestFeedbackRelay.Track(_entityManager, token, approved);
+            WorldUiRequestFeedbackRelay.Track(_entityManager, token, rejected);
+            var consumer = _world.GetOrCreateSystem<WorldUiRequestResultConsumptionSystem>();
+
+            _commandHandle.Update(_world.Unmanaged);
+            Simulation.UpdateAndComplete(consumer);
+            Assert.IsTrue(_entityManager.HasComponent<BuildingPlacementRequest>(approved));
+            Assert.IsEmpty(messages);
+
+            _endCommandEcb.Update();
+            Assert.IsFalse(_entityManager.HasBuffer<PlacementRequestCandidateElement>(approved));
+            Assert.IsFalse(_entityManager.HasComponent<BuildingPlacementRequest>(rejected));
+            Assert.AreEqual(1, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(approved).AcceptedCount);
+            Assert.AreEqual(0, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(rejected).AcceptedCount);
+
+            Simulation.UpdateAndComplete(consumer);
+            Assert.AreEqual("배치 1개를 승인했습니다.", messages[approved].Message);
+            StringAssert.StartsWith("배치 거절", messages[rejected].Message);
+            Assert.AreEqual(WorldUiRequestDispositionEnum.Accepted, messages[approved].Disposition);
+            Assert.AreEqual(WorldUiRequestDispositionEnum.Rejected, messages[rejected].Disposition);
+            Assert.IsFalse(_entityManager.Exists(approved));
+            Assert.IsFalse(_entityManager.Exists(rejected));
+        }
+        finally
+        {
+            WorldUiRequestFeedbackRelay.Unregister(token);
+        }
+    }
+
+    [Test]
     public void Test14_FootprintMismatch_RejectsWithoutClaimingLaterPlacement()
     {
         SetupBuildingConfig((TestBuildingIds.Storage, 1f, 4, true, null));

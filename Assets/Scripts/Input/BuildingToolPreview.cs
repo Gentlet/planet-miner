@@ -27,18 +27,21 @@ public sealed class BuildingToolPreview : MonoBehaviour
         }
         _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         _tunnelGuide = new WorldOverlayMesh(shader, "Underground placement", 1999);
-        _selection = CreateLine("Selection", true);
+        _selection = CreateLine("Construction range", true);
+        _selection.widthMultiplier = 0.082f;
         _tools.Changed += Refresh;
+        Refresh();
     }
 
     private LineRenderer CreateLine(string name, bool loop)
     {
-        var child = new GameObject(name) { hideFlags = HideFlags.DontSave };
+        var child = new GameObject(name) { hideFlags = HideFlags.DontSave, layer = 2 };
         child.transform.SetParent(transform, false);
         var line = child.AddComponent<LineRenderer>();
         line.sharedMaterial = _material;
         line.useWorldSpace = true;
         line.loop = loop;
+        line.enabled = false;
         line.widthMultiplier = 0.055f;
         line.sortingOrder = 2000;
         return line;
@@ -49,7 +52,10 @@ public sealed class BuildingToolPreview : MonoBehaviour
         while (_outlines.Count < _tools.Preview.Count)
         {
             _outlines.Add(CreateLine("Placement footprint", true));
-            _arrows.Add(CreateLine("Placement direction", false));
+            var arrow = CreateLine("Placement direction", false);
+            arrow.sortingOrder = 2001;
+            arrow.widthMultiplier = 0.075f;
+            _arrows.Add(arrow);
         }
         for (int i = 0; i < _outlines.Count; i++)
         {
@@ -82,11 +88,15 @@ public sealed class BuildingToolPreview : MonoBehaviour
             Vector3 along = new Vector3(direction.x, direction.y, 0);
             Vector3 side = new Vector3(-direction.y, direction.x, 0);
             Vector3 tip = center + along * 0.35f;
-            _arrows[i].positionCount = 5;
-            _arrows[i].SetPositions(new[] { center - along * 0.25f, tip,
-                tip - along * 0.2f + side * 0.15f, tip, tip - along * 0.2f - side * 0.15f });
-            _arrows[i].startColor = color;
-            _arrows[i].endColor = color;
+            var arrow = _arrows[i];
+            arrow.positionCount = 5;
+            arrow.SetPosition(0, center - along * 0.25f);
+            arrow.SetPosition(1, tip);
+            arrow.SetPosition(2, tip - along * 0.2f + side * 0.15f);
+            arrow.SetPosition(3, tip);
+            arrow.SetPosition(4, tip - along * 0.2f - side * 0.15f);
+            arrow.startColor = color;
+            arrow.endColor = color;
         }
         DrawTunnelGuide();
         _selection.enabled = _tools.HasSelectionRectangle;
@@ -108,7 +118,8 @@ public sealed class BuildingToolPreview : MonoBehaviour
         bool allowed = _tools.Preview.Count == 2 && _tools.Preview[0].Validation.IsValid && _tools.Preview[1].Validation.IsValid;
         var color = allowed ? _allowed : _blocked;
         _tunnelGuide.Begin();
-        _tunnelGuide.Outline(a - Vector2.one * 0.42f, a + Vector2.one * 0.42f, color, thickness: 0.06f);
+        _tunnelGuide.BorderedOutline(a - Vector2.one * 0.42f, a + Vector2.one * 0.42f, color,
+            new Color(0.12f, 0.16f, 0.16f, 0.96f), dashed: false, thickness: 0.06f);
         _tunnelGuide.Line(a, b, color, dashed: true, thickness: 0.08f);
         _tunnelGuide.Publish();
     }
@@ -116,10 +127,10 @@ public sealed class BuildingToolPreview : MonoBehaviour
     private static void Rectangle(LineRenderer line, int2 min, int2 max, Color color)
     {
         line.positionCount = 4;
-        line.SetPositions(new[] { new Vector3(min.x - 0.5f, min.y - 0.5f, -0.25f),
-            new Vector3(max.x + 0.5f, min.y - 0.5f, -0.25f),
-            new Vector3(max.x + 0.5f, max.y + 0.5f, -0.25f),
-            new Vector3(min.x - 0.5f, max.y + 0.5f, -0.25f) });
+        line.SetPosition(0, new Vector3(min.x - 0.5f, min.y - 0.5f, -0.25f));
+        line.SetPosition(1, new Vector3(max.x + 0.5f, min.y - 0.5f, -0.25f));
+        line.SetPosition(2, new Vector3(max.x + 0.5f, max.y + 0.5f, -0.25f));
+        line.SetPosition(3, new Vector3(min.x - 0.5f, max.y + 0.5f, -0.25f));
         line.startColor = color;
         line.endColor = color;
     }

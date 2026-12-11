@@ -2,15 +2,26 @@ using System;
 using System.Collections.Generic;
 using Unity.Entities;
 
+public enum WorldUiRequestDispositionEnum : byte
+{
+    Rejected,
+    Accepted,
+    Existing
+}
+
 /// <summary>소비한 요청의 값만 화면에 전달한다. ECS 결과나 작업 진행의 원본을 보관하지 않는다.</summary>
 public readonly struct WorldUiRequestFeedback
 {
     public readonly Entity Request;
     public readonly string Message;
-    public WorldUiRequestFeedback(Entity request, string message)
+    public readonly WorldUiRequestDispositionEnum Disposition;
+
+    public WorldUiRequestFeedback(Entity request, string message,
+        WorldUiRequestDispositionEnum disposition = WorldUiRequestDispositionEnum.Rejected)
     {
         Request = request;
         Message = message;
+        Disposition = disposition;
     }
 }
 

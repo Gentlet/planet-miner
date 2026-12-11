@@ -140,6 +140,59 @@ public class WorldInputPipelineTests
     }
 
     [Test]
+    public void DisablingTitleKeepsHudAndInputBlockedUntilBootstrapIsPublished()
+    {
+        var session = _cameraObject.AddComponent<GameSessionStartView>();
+        _panelSettings = Object.Instantiate(AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/UI Toolkit/PanelSettings.asset"));
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(GameSessionStartView).GetField("_panelSettings", fields).SetValue(session, _panelSettings);
+        typeof(GameSessionStartView).GetField("_input", fields).SetValue(session, _input);
+        Invoke(session, "BindWorld");
+        Invoke(session, "CreateMenu");
+        UIDocument hud = PlanetMinerUi.CreateDocument(_input, _panelSettings, "Startup test HUD", 0);
+        _uiObject = hud.gameObject;
+        VisualElement root = hud.rootVisualElement;
+        Invoke(session, "RefreshScreens");
+        Assert.AreEqual(DisplayStyle.None, root.style.display.value);
+
+        session.enabled = false;
+        Invoke(session, "OnDisable");
+        Assert.AreEqual(DisplayStyle.None, root.style.display.value);
+        Assert.IsFalse(root.enabledSelf);
+        using var gates = _world.EntityManager.CreateEntityQuery(typeof(GameSessionStartPending));
+        Assert.AreEqual(1, gates.CalculateEntityCount());
+
+        Vector2 pointer = _camera.pixelRect.center;
+        Vector3 initialPosition = _camera.transform.position;
+        float initialSize = _camera.orthographicSize;
+        QueueMouse(pointer, true, 1f);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W, Key.R));
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", 1f);
+        Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+        Assert.IsFalse(_input.CurrentFrame.Construction.Has(WorldConstructionCommandEnum.Rotate));
+        Assert.AreEqual(initialPosition, _camera.transform.position);
+        Assert.AreEqual(initialSize, _camera.orthographicSize);
+
+        Invoke(session, "ReleaseStartGate");
+        StepMouse(pointer, true);
+        Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+        Assert.AreEqual(DisplayStyle.None, root.style.display.value);
+
+        _world.EntityManager.CreateEntity(typeof(GameBootstrapState));
+        StepMouse(pointer, true);
+        Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+        Assert.AreEqual(StyleKeyword.Null, root.style.display.keyword);
+        Assert.IsTrue(root.enabledSelf);
+        StepMouse(pointer, true);
+        Assert.IsTrue(_input.CurrentFrame.HasWorldPosition);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Primary);
+        StepMouse(pointer, false);
+        StepMouse(pointer, true);
+        Assert.That(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+    }
+
+    [Test]
     public void PointerPipeline_PublishesFinalZoomCoordinatesAndCancelsWhenWorldEnds()
     {
         Vector2 pointer = _camera.WorldToScreenPoint(new Vector3(-0.51f, 0.49f, 0));
@@ -937,11 +990,13 @@ public class WorldInputPipelineTests
         try
         {
             var ui = (GameObject)typeof(BuildingToolbarView).GetField("_rootObject", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(toolbar);
-            Button button = ui.GetComponent<UIDocument>().rootVisualElement.Q<Button>();
-            Assert.IsNotNull(button);
             Assert.IsNotEmpty(tools.Catalog);
-            string displayName = tools.Catalog[0].Config.DisplayName.ToString();
-            StringAssert.EndsWith("  " + displayName, button.text);
+            var firstBuilding = tools.Catalog[0].Config;
+            string buttonName = $"building-{firstBuilding.BuildingId}";
+            Button button = ui.GetComponent<UIDocument>().rootVisualElement.Q<Button>(buttonName);
+            Assert.IsNotNull(button);
+            string displayName = firstBuilding.DisplayName.ToString();
+            StringAssert.EndsWith("  " + PlanetMinerUiNames.Building(displayName), button.text);
             ClickToolbarButton(button);
             Assert.AreEqual(displayName, tools.Status);
             Assert.AreEqual(BuildingToolModeEnum.Building, tools.Mode, "The fixture must actually invoke the live button callback.");
@@ -968,7 +1023,7 @@ public class WorldInputPipelineTests
 
             StringAssert.Contains(InputControlPath.ToHumanReadableString("<Keyboard>/t", omitDevice) + " 회전", status.text);
             StringAssert.Contains(InputControlPath.ToHumanReadableString("<Keyboard>/leftAlt", omitDevice) + "+우/좌클릭", status.text);
-            button = root.Q<Button>();
+            button = root.Q<Button>(buttonName);
             StringAssert.StartsWith(InputControlPath.ToHumanReadableString("<Keyboard>/f2", omitDevice) + "  ", button.text);
 
             tools.enabled = false;

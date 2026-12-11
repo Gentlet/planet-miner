@@ -13,7 +13,7 @@ using UnityEngine;
 /// StrictAllOrNothing은 요청 묶음 전체를 거부하고 부분 배치 정책은 승인 후보만 기록한다. 드론 작업/순번 생성은 담당하지 않는다.
 /// 요청 간 중재: Submit의 ReceiptSequence 순서로 처리하고 최종 승인 후보의 셀만 임시 공유한다. 기존 벨트 방향 변경도 첫 승인 우선이다.
 /// 수원: 같은 Command에서 선택한 수원 셀은 일반 배치 점유에서 제외한다. 취수기는 공개된 수원만 사용한다.
-/// 정리·가시화: 처리한 요청/후보는 EndCommand에서 삭제하고 생성 현장도 이때 실체화한다. 공간 점유 등록은 Synchronization까지 기다린다.
+/// 정리·가시화: EndCommand에서 요청/후보를 제거하고 현장과 UI 소유 요청 결과를 공개한다. 공간 점유 등록은 Synchronization에서 수행한다.
 /// </summary>
 [UpdateInGroup(typeof(CommandGroup))]
 public partial struct BuildingPlacementCommandSystem : ISystem
@@ -71,7 +71,7 @@ public partial struct BuildingPlacementCommandSystem : ISystem
             SimulationFailureUtility.Record(ref rejection, "[BuildingPlacementCommandSystem] Missing building configuration. Placement rejected.");
             foreach (var (_, entity) in SystemAPI.Query<RefRO<BuildingPlacementRequest>>().WithEntityAccess())
             {
-                rejection.DestroyEntity(entity);
+                FinishPlacement(ref rejection, state.EntityManager, entity, 0, 0);
             }
             return;
         }
@@ -138,14 +138,14 @@ public partial struct BuildingPlacementCommandSystem : ISystem
             {
                 // 접수 계약을 우회한 입력에는 Query/Entity 기반 임의 우선순위를 부여하지 않는다.
                 Debug.LogError("Building placement request rejected: missing or duplicate receipt sequence. Use BuildingPlacementRequestUtility.Submit.");
-                ecb.DestroyEntity(entity);
+                FinishPlacement(ref ecb, state.EntityManager, entity, 0, 0);
                 continue;
             }
 
             var candidateBuffer = state.EntityManager.GetBuffer<PlacementRequestCandidateElement>(entity, true);
             if (candidateBuffer.IsEmpty)
             {
-                ecb.DestroyEntity(entity);
+                FinishPlacement(ref ecb, state.EntityManager, entity, 0, 0);
                 continue;
             }
 
@@ -193,10 +193,21 @@ public partial struct BuildingPlacementCommandSystem : ISystem
                 defaultTick = currentTick;
             }
 
+            int acceptedCount = 0;
+            var rejection = PlacementValidationCode.Success;
             for (int i = 0; i < count; i++)
             {
                 var candidate = candidates[i];
                 var res = results[i];
+                if (res.IsValid)
+                {
+                    acceptedCount++;
+                }
+                else if (rejection == PlacementValidationCode.Success &&
+                         res.Code != PlacementValidationCode.BatchAllOrNothingRolledBack)
+                {
+                    rejection = res.Code;
+                }
                 ulong candidateTick = candidateBuffer[i].RequestTick > 0 ? candidateBuffer[i].RequestTick : defaultTick;
 
                 if (res.Code == PlacementValidationCode.BeltUpgradeAllowed)
@@ -243,8 +254,7 @@ public partial struct BuildingPlacementCommandSystem : ISystem
             results.Dispose();
             settingsRejections.Dispose();
 
-            // 요청 엔티티 소비 (Consume-on-Apply)
-            ecb.DestroyEntity(entity);
+            FinishPlacement(ref ecb, state.EntityManager, entity, acceptedCount, count, rejection);
         }
 
         if (configs.IsCreated)
@@ -257,6 +267,18 @@ public partial struct BuildingPlacementCommandSystem : ISystem
         }
 
         BuildingPlacementRequestUtility.AdvanceTick(state.EntityManager);
+    }
+
+    private static void FinishPlacement(ref EntityCommandBuffer ecb, EntityManager manager, Entity entity,
+        int acceptedCount, int candidateCount, PlacementValidationCode rejection = PlacementValidationCode.Success)
+    {
+        bool uiOwned = manager.HasComponent<WorldUiRequestOwner>(entity);
+        if (uiOwned)
+        {
+            ecb.RemoveComponent<PlacementRequestCandidateElement>(entity);
+        }
+        WorldUiBuildingCommandResult.Finish<BuildingPlacementRequest>(ref ecb, entity, uiOwned,
+            WorldUiBuildingCommandKindEnum.Placement, acceptedCount, candidateCount, rejection);
     }
 
     private static void RecordBeltDirection(ref EntityCommandBuffer ecb, EntityManager manager, Entity belt,

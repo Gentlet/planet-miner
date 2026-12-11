@@ -74,55 +74,26 @@ internal sealed class BuildingInfoItemCatalog
         ItemTypeEnum.Iron_Stick => "철 막대",
         ItemTypeEnum.Copper_Stick => "구리 막대",
         ItemTypeEnum.Drone => "드론",
-        _ => item.ToString().Replace('_', ' ')
+        ItemTypeEnum.None => "빈 칸",
+        _ => "품목 정보 준비 중"
     };
 }
 
 internal sealed class BuildingInfoItemTile : Button
 {
-    private static readonly Color EmptyBackground = new(0.09f, 0.13f, 0.18f);
-    private static readonly Color FilledBackground = new(0.16f, 0.22f, 0.27f);
-    private static readonly Color SelectedBackground = new(0.14f, 0.32f, 0.28f);
-    private static readonly Color SlotBorder = new(0.37f, 0.49f, 0.55f);
-    private static readonly Color SelectedBorder = new(0.42f, 0.90f, 0.74f);
     private readonly BuildingInfoItemCatalog _catalog;
     private readonly Image _icon;
     private readonly Label _value;
-    private bool _filled;
-    private bool _marked;
 
     public BuildingInfoItemTile(BuildingInfoItemCatalog catalog, Action action = null) : base(action)
     {
         _catalog = catalog;
-        style.width = 44;
-        style.height = 44;
-        style.paddingLeft = 2;
-        style.paddingRight = 2;
-        style.marginLeft = 0;
-        style.marginTop = 0;
-        style.marginRight = 4;
-        style.marginBottom = 4;
-        style.borderLeftWidth = 1;
-        style.borderRightWidth = 1;
-        style.borderTopWidth = 1;
-        style.borderBottomWidth = 1;
-        style.color = Color.white;
-        style.fontSize = 10;
-        style.whiteSpace = WhiteSpace.Normal;
-        _icon = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
-        _icon.style.position = Position.Absolute;
-        _icon.style.left = 4;
-        _icon.style.right = 4;
-        _icon.style.top = 3;
-        _icon.style.bottom = 3;
+        AddToClassList("pm-selection-tile");
+        EnableInClassList("pm-selection-tile--interactive", action != null);
+        _icon = new Image { name = "icon", pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
+        _icon.AddToClassList("pm-selection-tile__icon");
         Add(_icon);
-        _value = new Label { pickingMode = PickingMode.Ignore };
-        _value.style.position = Position.Absolute;
-        _value.style.right = 2;
-        _value.style.bottom = 1;
-        _value.style.fontSize = 11;
-        _value.style.color = Color.white;
-        _value.style.backgroundColor = new Color(0.03f, 0.05f, 0.07f, 0.94f);
+        _value = PlanetMinerUi.Text(string.Empty, "pm-selection-tile__value", "quantity");
         Add(_value);
     }
 
@@ -132,38 +103,29 @@ internal sealed class BuildingInfoItemTile : Button
         ShowTexture(_catalog.GetTexture(type), label, value, description, marked);
     }
 
-    public void ShowFluid(int fluidId, string label, string value = null)
+    public void ShowFluid(int fluidId, string label, string value = null, string description = null)
     {
-        ShowTexture(_catalog.GetFluidTexture(fluidId), label, value, label, false);
+        ShowTexture(_catalog.GetFluidTexture(fluidId), label, value, description ?? label, false);
     }
 
     private void ShowTexture(Texture2D texture, string label, string value, string description, bool marked)
     {
-        _filled = label != null || !string.IsNullOrEmpty(value);
-        _marked = marked;
+        EnableInClassList("pm-selection-tile--filled", label != null || !string.IsNullOrEmpty(value));
+        EnableInClassList("pm-selection-tile--reserved", marked);
         _icon.image = texture;
         text = texture == null ? label ?? string.Empty : string.Empty;
         tooltip = description ?? label ?? "빈 슬롯";
         _value.text = value;
-        _value.style.display = string.IsNullOrEmpty(value) ? DisplayStyle.None : DisplayStyle.Flex;
-        SetSelected(false);
+        PlanetMinerUi.Show(_value, !string.IsNullOrEmpty(value));
     }
 
-    public void SetSelected(bool selected)
-    {
-        style.backgroundColor = selected ? SelectedBackground : _filled ? FilledBackground : EmptyBackground;
-        Color border = selected || _marked ? SelectedBorder : SlotBorder;
-        style.borderLeftColor = border;
-        style.borderRightColor = border;
-        style.borderTopColor = border;
-        style.borderBottomColor = border;
-    }
+    public void SetSelected(bool selected) => EnableInClassList("pm-selection-tile--selected", selected);
 
     public static VisualElement NewGrid(string name)
     {
         var grid = new VisualElement { name = name };
-        grid.style.flexDirection = FlexDirection.Row;
-        grid.style.flexWrap = Wrap.Wrap;
+        grid.AddToClassList("pm-grid");
+        grid.AddToClassList("pm-selection-grid");
         return grid;
     }
 }

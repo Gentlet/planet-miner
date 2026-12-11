@@ -12,15 +12,17 @@ internal readonly struct BuildingInfoSlot
     public readonly int SourceIndex;
     public readonly bool CanActivateStored;
     public readonly int ReservedQuantity;
+    public readonly int MaximumStack;
 
     public BuildingInfoSlot(ItemTypeEnum type, int quantity, int sourceIndex = -1, bool canActivateStored = false,
-        int reservedQuantity = 0) : this()
+        int reservedQuantity = 0, int maximumStack = 0) : this()
     {
         Type = type;
         Quantity = quantity;
         SourceIndex = sourceIndex;
         CanActivateStored = canActivateStored;
         ReservedQuantity = reservedQuantity;
+        MaximumStack = maximumStack;
     }
 
     public BuildingInfoSlot(in FluidRecipeAmount fluid, string name) : this()
@@ -53,6 +55,7 @@ internal readonly struct BuildingInfoRecipeChoice
 
 public sealed partial class BuildingInfoController
 {
+    private readonly HashSet<FluidNetwork> _fluidNetworks = new();
     internal readonly List<BuildingInfoSlot> GeneralSlots = new();
     internal readonly List<BuildingInfoSlot> InputSlots = new();
     internal readonly List<BuildingInfoSlot> ProductSlots = new();
@@ -81,6 +84,7 @@ public sealed partial class BuildingInfoController
     {
         var items = manager.GetBuffer<StorageSlotElement>(entity, true);
         bool isStation = manager.HasComponent<DroneStation>(entity);
+        bool isGeneralStorage = manager.HasComponent<GeneralItemStorage>(entity);
         int nonFuel = StationStorageUtility.NonFuelSlotCount(manager, entity, items.Length);
         int dedicatedStart = nonFuel - StationStorageUtility.ReadDedicatedCount(manager, entity);
         var docks = isStation && manager.HasBuffer<DockedDroneElement>(entity)
@@ -97,9 +101,10 @@ public sealed partial class BuildingInfoController
             var item = items[index];
             int reserved = reservations.IsCreated && index >= dedicatedStart && index < nonFuel
                 ? DroneStationRelocationUtility.CountReservedDrones(reservations, index) : 0;
+            _itemStackLimits.TryGetValue(item.ItemType, out int maximumStack);
             var slot = new BuildingInfoSlot(item.ItemType, item.Quantity, index,
                 isStation && index >= dedicatedStart && index < nonFuel && item.ItemType == ItemTypeEnum.Drone && item.Quantity > 0,
-                reserved);
+                reserved, index < dedicatedStart && isGeneralStorage ? maximumStack : 0);
             if (index >= nonFuel)
             {
                 InputSlots.Add(slot);
@@ -110,7 +115,7 @@ public sealed partial class BuildingInfoController
             }
             else
             {
-                (HasGeneralStorage ? GeneralSlots : InputSlots).Add(slot);
+                (isGeneralStorage ? GeneralSlots : InputSlots).Add(slot);
             }
         }
     }
@@ -221,10 +226,36 @@ public sealed partial class BuildingInfoController
         }
     }
 
+    private static string ReadRecipeName(EntityManager manager, int recipeId)
+    {
+        if (recipeId == 0)
+        {
+            return "미선택";
+        }
+
+        using var registry = manager.CreateEntityQuery(typeof(RecipeRegistry), typeof(RecipeConfigElement), typeof(RecipeOutputElement));
+        if (registry.HasSingleton<RecipeRegistry>())
+        {
+            Entity owner = registry.GetSingletonEntity();
+            if (RecipeConfigLookupUtility.TryGetRecipe(manager.GetBuffer<RecipeConfigElement>(owner, true), recipeId, out var recipe))
+            {
+                if (recipe.TryGetPrimaryOutput(manager.GetBuffer<RecipeOutputElement>(owner, true), out var primary))
+                {
+                    return BuildingInfoItemCatalog.GetName(primary.ItemType);
+                }
+                if (recipe.FluidOutputs.Length > 0)
+                {
+                    return ReadFluidName(manager, recipe.FluidOutputs[0].FluidId);
+                }
+            }
+        }
+        return "레시피 정보 준비 중";
+    }
+
     private static string ReadFluidName(EntityManager manager, int fluidId)
     {
         return FluidConfigLoader.TryGetDefinition(manager, fluidId, out var definition)
-            ? definition.DisplayName.ToString() : fluidId.ToString();
+            ? definition.DisplayName.ToString() : "유체 정보 준비 중";
     }
 
     private void AppendFluidStatus(EntityManager manager, Entity building)
@@ -233,28 +264,94 @@ public sealed partial class BuildingInfoController
         {
             return;
         }
+        var config = manager.GetComponentData<FluidBuilding>(building).Config;
+        switch (config.Role)
+        {
+            case FluidBuildingRole.Pump:
+                if (manager.HasComponent<Direction>(building))
+                {
+                    var forward = manager.GetComponentData<Direction>(building).dir;
+                    _text.AppendLine($"펌프 입력  {DirectionName(Opposite(forward))} / 출력  {DirectionName(forward)}");
+                }
+                _text.AppendLine($"설정 최대 이송량  {config.MaximumTransferPerSecond:0.##} 유체 단위/초");
+                break;
+            case FluidBuildingRole.Tank:
+                _text.AppendLine($"탱크 자체 용량  {config.NetworkCapacity:0.##} 유체 단위");
+                break;
+            case FluidBuildingRole.WaterIntake:
+                _text.AppendLine($"{ReadFluidName(manager, config.ProducedFluidId)} 생산  {config.AmountPerCycle:0.##} 유체 단위/주기");
+                _text.AppendLine($"취수기 출력 보관 한도  {config.OutputCapacity:0.##} 유체 단위");
+                break;
+        }
         if (manager.HasBuffer<FluidInventoryElement>(building))
         {
             foreach (var row in manager.GetBuffer<FluidInventoryElement>(building, true))
             {
                 string direction = row.Mode == FluidInventoryMode.Input ? "입력" : "출력";
-                _text.AppendLine($"{direction} {ReadFluidName(manager, row.FluidId)} {row.Amount:0.##}");
+                _text.AppendLine($"{direction}  {ReadFluidName(manager, row.FluidId)} {row.Amount:0.##} 유체 단위");
             }
         }
-        using var configQuery = manager.CreateEntityQuery(typeof(FluidConfig));
-        if (configQuery.IsEmptyIgnoreFilter || !manager.HasComponent<FluidNetworkWorldState>(configQuery.GetSingletonEntity()))
+        using var configQuery = manager.CreateEntityQuery(typeof(FluidConfig), typeof(FluidNetworkWorldState));
+        if (configQuery.CalculateEntityCount() != 1)
         {
             return;
         }
         var state = manager.GetComponentObject<FluidNetworkWorldState>(configQuery.GetSingletonEntity());
         if (state.Topology.NetworkByBuilding.TryGetValue(building, out var network))
         {
-            string fluid = network.FluidId == 0 ? "빈 배관" : ReadFluidName(manager, network.FluidId);
-            _text.AppendLine($"{fluid} {network.Amount:0.##} / {network.Capacity:0.##}");
-            if (network.ExceedsSpan)
+            AppendFluidNetwork(manager, network, "연결 유체망", state.MaximumSpan);
+            return;
+        }
+        if (!state.ConnectionsByBuilding.TryGetValue(building, out var connections) || connections.Count == 0)
+        {
+            _text.AppendLine("연결 유체망 없음");
+            return;
+        }
+
+        if (config.Role == FluidBuildingRole.Pump)
+        {
+            AppendPumpNetworks(manager, state, connections);
+            return;
+        }
+
+        _fluidNetworks.Clear();
+        foreach (var connection in connections)
+        {
+            if (state.Topology.NetworkByBuilding.TryGetValue(connection.Storage, out var connected) && _fluidNetworks.Add(connected))
             {
-                _text.AppendLine($"배관망 범위 초과 / 최대 {state.MaximumSpan}칸");
+                AppendFluidNetwork(manager, connected, "연결 유체망", state.MaximumSpan);
             }
+        }
+    }
+
+    private void AppendPumpNetworks(EntityManager manager, FluidNetworkWorldState state, List<FluidBuildingConnection> connections)
+    {
+        FluidPumpConnectionUtility.TryGetEnds(connections, out var input, out var output);
+        state.Topology.NetworkByBuilding.TryGetValue(input.Storage, out var source);
+        state.Topology.NetworkByBuilding.TryGetValue(output.Storage, out var target);
+        if (source != null && ReferenceEquals(source, target))
+        {
+            AppendFluidNetwork(manager, source, "입력/출력 공통 유체망", state.MaximumSpan);
+            return;
+        }
+
+        AppendFluidNetwork(manager, source, "입력 유체망", state.MaximumSpan);
+        AppendFluidNetwork(manager, target, "출력 유체망", state.MaximumSpan);
+    }
+
+    private void AppendFluidNetwork(EntityManager manager, FluidNetwork network, string label, int maximumSpan)
+    {
+        if (network == null)
+        {
+            _text.AppendLine($"{label}  미연결");
+            return;
+        }
+
+        string fluid = network.FluidId == 0 ? "빈 배관" : ReadFluidName(manager, network.FluidId);
+        _text.AppendLine($"{label}  {fluid} / {network.Amount:0.##} / {network.Capacity:0.##} 유체 단위");
+        if (network.ExceedsSpan)
+        {
+            _text.AppendLine($"유체망 범위 초과 / 최대 {maximumSpan}칸");
         }
     }
 

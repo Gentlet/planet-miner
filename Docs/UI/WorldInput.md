@@ -4,12 +4,13 @@
 
 - 메인 장면 카메라의 `WorldInputController`는 Input Actions 복제본과 프레임을 소유한다. `CameraMovementController`가 WASD/방향키, Shift 가속과 포인터 기준 직교 줌을 반영한 뒤 월드 좌표/버튼을 후속 컨트롤러에 전달한다. 카메라 위치 제한은 없으며 수치 원본은 Inspector다.
 - UI Toolkit의 `blocking-ui`는 월드 포인터/휠을, 텍스트 포커스나 보이는 `modal-ui`는 카메라를 포함한 월드 입력 전체를 차단한다. UIDocument는 `WorldInputUiBlocker`를 수명에 맞춰 등록/해제한다.
+- 세션을 사용하는 카메라에서는 시작 뷰의 활성 여부와 관계없이 현재 World의 `GameBootstrapState`가 공개될 때까지 월드 입력 전체를 차단한다. 공개를 처음 관측한 프레임의 입력도 차단하고 다음 프레임부터 전달한다.
 - UI에서 시작한 누름, 앱 포커스 상실/화면 밖 이탈/World 교체/부재로 취소된 누름은 새 Press까지 시작할 수 없다. 월드 제스처가 UI로 들어가면 Cancelled를 한 번 전달한다. 같은 입력 갱신에서 UI가 닫히거나 포인터가 이동해도 실제 이벤트 이력의 차단을 보존한다.
 - `WorldInputEventScope`는 공유 Input System 이벤트 병합 설정의 임시 복제/복원을 소유한다. 1.20.1은 특정 `HideAndDontSave` 원본을 갈아끼울 때 파괴할 수 있어 setter 동안 `NotEditable`만 잠시 내려 원본 참조를 보존한다. 마지막 소유자 해제에서 복원하고 이미 파괴된 복제본은 다시 해제하지 않는다.
 
 ## 설정 적용
 
-- `GetSettings` / `GetRebindableBindings` / `TryApplySettings`가 카메라 수치와 Move/Sprint/건설 키의 전체 스냅샷을 조회하고 런타임에 적용한다. 안정된 ID로 Keyboard/Mouse 단일 버튼을 지정한다. null은 기본값, 빈 경로는 해제다. 설정 화면과 파일 저장은 후속 범위다.
+- `GetSettings` / `GetRebindableBindings` / `TryApplySettings`가 카메라 수치와 Move/Sprint/건설 키의 전체 스냅샷을 조회하고 런타임에 적용한다. 안정된 ID로 Keyboard/Mouse 단일 버튼을 지정한다. null은 기본값, 빈 경로는 해제다. 조작 설정은 줌 감도와 키의 초안을 검증 API로 적용한다. 저장을 선택한 조작 프로필은 로컬 PlayerPrefs에 보관하고 시작 메뉴 컴포넌트 최초 활성화에 같은 API로 다시 검증한다. 키 캡처는 모달에서 실행되고 버튼을 놓은 뒤 초안에 반영된다.
 - 후보 복제/Enable 이후 소유 Action과 준비 상태를 다시 확인한다. 잘못된 설정은 기존 수치/입력/제스처를 보존한다. 정상 교체는 진행 포인터를 취소하고 버튼 해제 후 새 Press를 받는다. 변경 값은 비활성/재활성화에도 유지한다.
 - `WorldConstructionPointerFilter`는 재바인딩한 Mouse 기여분의 수행/누름 이력을 적용한다. 일반 UI 위에서 순수 Keyboard 대체 조합은 허용한다. Held modifier, Mouse 이벤트가 없는 UI 덮임, 합성 Mouse press의 상태 공유도 실제 버튼 수명으로 판정한다. Action 교체/비활성 시 관찰을 해제한다.
 

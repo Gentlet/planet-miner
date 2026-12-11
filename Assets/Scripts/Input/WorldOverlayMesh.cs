@@ -65,6 +65,12 @@ internal sealed class WorldOverlayMesh
         Line(topLeft, min, color, dashed, thickness);
     }
 
+    public void BorderedOutline(Vector2 min, Vector2 max, Color color, Color border, bool dashed, float thickness)
+    {
+        Outline(min, max, border, dashed, thickness + 0.06f);
+        Outline(min, max, color, dashed, thickness);
+    }
+
     public void Line(Vector2 start, Vector2 end, Color color, bool dashed = false, float thickness = 0.06f)
     {
         Vector2 offset = end - start;

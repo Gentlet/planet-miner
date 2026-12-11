@@ -82,8 +82,10 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         Assert.AreEqual(Entity.Null, controller.StartViewed());
         Assert.AreEqual(0, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
         controller.ViewNode(14000002);
-        StringAssert.Contains("계획 총량", controller.Find(controller.ViewedId).Materials);
-        StringAssert.Contains("남은 재료/실제 소비량이 아닙니다", controller.Find(controller.ViewedId).Materials);
+        var materials = controller.Find(controller.ViewedId).Materials;
+        StringAssert.Contains("시작부터 완료까지 계획 총량", materials);
+        StringAssert.Contains("철 / 1개 / 10개", materials);
+        StringAssert.Contains("구리 / 1개 / 10개", materials);
         Entity own = controller.StartViewed();
         controller.SelectRoot(14000001);
         controller.ViewNode(14000004);
@@ -94,7 +96,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<WorldUiRequestResultConsumptionSystem>());
         Assert.IsFalse(_entityManager.Exists(own));
         Assert.IsTrue(_entityManager.Exists(other));
-        StringAssert.Contains("Selected", controller.Feedback);
+        Assert.AreEqual("연구를 시작했습니다.", controller.Feedback);
         Assert.AreEqual(14000002, controller.ActiveId);
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<ResearchSelectionRequest, ResearchSelectionResult>(_entityManager, other, out _));
         Assert.IsFalse(RequestResultUtility.TryConsumeResult<ResearchSelectionRequest, ResearchSelectionResult>(_entityManager, own, out _));
@@ -139,6 +141,9 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         Assert.AreEqual(layout, controller.LayoutVersion);
         Assert.AreSame(graph, typeof(SimulationOverviewView).GetField("_graph", PrivateInstance).GetValue(view));
         Assert.AreEqual(before, scroll.scrollOffset);
+        var panel = (VisualElement)typeof(SimulationOverviewView).GetField("_panel", PrivateInstance).GetValue(view);
+        Assert.AreEqual(controller.Find(14000004).Description, panel.Q<Label>("research-description").text);
+        Assert.IsFalse(panel.Q<Button>("start-research").enabledSelf);
         Assert.AreEqual(0, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
         controller.SelectRoot(14000002);
         Assert.Greater(controller.LayoutVersion, layout);
@@ -195,6 +200,9 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         }
         controller.Refresh();
         Assert.AreEqual(1, controller.Rows.Count);
+        Assert.AreEqual(DroneLogisticsTaskKindEnum.WorldItemRecovery, controller.Rows[0].Kind);
+        Assert.AreEqual("철 회수 지점 / 셀 (0, 0)", controller.Rows[0].Target);
+        Assert.IsTrue(controller.Rows[0].CanSelectTarget);
         Assert.IsTrue(controller.SelectTarget(root));
         Assert.AreEqual(item, selector.Selected);
         using var requests = _entityManager.CreateEntityQuery(typeof(DroneTaskRequest));
@@ -204,28 +212,78 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         _entityManager.DestroyEntity(item);
         Invoke(selector, "LateUpdate");
         Assert.AreEqual(Entity.Null, selector.Selected);
+        controller.Refresh();
+        Assert.IsFalse(controller.Rows[0].CanSelectTarget);
         Assert.IsFalse(_entityManager.Exists(item));
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemTypeEnum.Iron));
         Assert.AreEqual(DroneLogisticsTaskStateEnum.Open, _entityManager.GetComponentData<DroneLogisticsTask>(root).State);
     }
 
+    [Test]
+    public void FactoryInventory_UsesOnlyPhysicalGeneralStorageSlots()
+    {
+        Entity storage = Entities.CreateStorage(int2.zero, new int2(1), slotCount: 2);
+        var storageSlots = _entityManager.GetBuffer<StorageSlotElement>(storage);
+        storageSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 3);
+
+        Entity station = Entities.CreateStorage(new int2(3, 0), new int2(1), slotCount: 3);
+        _entityManager.SetComponentData(station, new BuildingIdentity(TestBuildingIds.DroneStation));
+        _entityManager.AddComponent<DroneStation>(station);
+        _entityManager.AddComponentData(station, new DroneStationStorage { DedicatedSlotCount = 1 });
+        _entityManager.AddComponentData(station, new FuelStorageSlots { Start = 2, Count = 1 });
+        var stationSlots = _entityManager.GetBuffer<StorageSlotElement>(station);
+        stationSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 7);
+        stationSlots[1] = new StorageSlotElement(ItemTypeEnum.Drone, 2);
+        stationSlots[2] = new StorageSlotElement(ItemTypeEnum.Coal, 4);
+
+        Entity input = Entities.CreateStorage(new int2(6, 0), new int2(1), slotCount: 1);
+        _entityManager.RemoveComponent<GeneralItemStorage>(input);
+        var inputSlots = _entityManager.GetBuffer<StorageSlotElement>(input);
+        inputSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 9);
+        Entity demolition = Entities.CreateStorage(new int2(9, 0), new int2(1), slotCount: 1);
+        _entityManager.AddComponent<PendingBuildingDemolition>(demolition);
+        var demolitionSlots = _entityManager.GetBuffer<StorageSlotElement>(demolition);
+        demolitionSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 11);
+
+        var totals = new Dictionary<ItemTypeEnum, long>();
+        FactoryInventoryView.ReadStoredItems(_entityManager, totals, out long usedSlots, out long totalSlots);
+        Assert.AreEqual(2, usedSlots);
+        Assert.AreEqual(3, totalSlots);
+        Assert.AreEqual(1, totals.Count);
+        Assert.AreEqual(10, totals[ItemTypeEnum.Iron]);
+    }
+
     [TestCase(TestBuildingIds.Miner, DirectionEnum.Up, 0f, 3.5f, 5.5f)]
     [TestCase(TestBuildingIds.Miner, DirectionEnum.Right, 0f, 3.5f, 5.5f)]
     [TestCase(TestBuildingIds.Miner, DirectionEnum.Up, 1.25f, 3.5f, 6f)]
-    [TestCase(TestBuildingIds.Miner, DirectionEnum.Right, 1.25f, 3.7f, 5.3f)]
+    [TestCase(TestBuildingIds.Miner, DirectionEnum.Right, 1.25f, 3.5f, 6f)]
     [TestCase(TestBuildingIds.Belt, DirectionEnum.Up, 0f, 3.5f, 5.5f)]
     [TestCase(TestBuildingIds.Belt, DirectionEnum.Right, 0f, 3.5f, 5.5f)]
+    [TestCase(TestBuildingIds.Belt, DirectionEnum.Right, 1.25f, 3.7f, 5.3f)]
     public void Ghost_UsesSpawnedPrefabPoseAndDoesNotFollowItsCameraOwner(
         int buildingId, DirectionEnum direction, float textureHeightToWidth, float expectedBottom, float expectedTop)
     {
         var origin = new int2(3, 4);
         var footprint = new int2(2, 2);
         Entities.SetBuildingFootprint(buildingId, footprint);
-        Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(GridPosition), typeof(BuildingFootprint), typeof(Direction));
-        _entityManager.SetComponentData(site, new ConstructionSite(targetBuildingId: buildingId));
-        _entityManager.SetComponentData(site, new GridPosition(origin));
-        _entityManager.SetComponentData(site, new BuildingFootprint(footprint));
-        _entityManager.SetComponentData(site, new Direction(direction));
+        using var configQuery = _entityManager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        var configs = _entityManager.GetBuffer<BuildingConfigElement>(configQuery.GetSingletonEntity(), true);
+        Assert.IsTrue(BuildingConfigLookupUtility.TryGetConfig(configs, buildingId, out var config));
+        var siteCommands = new EntityCommandBuffer(Allocator.TempJob);
+        try
+        {
+            BuildingLifecycleUtility.CreateConstructionSite(ref siteCommands, origin, config, direction,
+                new ConstructionSite(targetBuildingId: buildingId), new PlacementStamp(1, 0, 1), default);
+            siteCommands.Playback(_entityManager);
+        }
+        finally
+        {
+            siteCommands.Dispose();
+        }
+        using var sites = _entityManager.CreateEntityQuery(typeof(ConstructionSite));
+        Entity site = sites.GetSingletonEntity();
+        Assert.AreEqual(buildingId == TestBuildingIds.Belt, _entityManager.HasComponent<Direction>(site));
+
         Entity prefab = _entityManager.CreateEntity(typeof(Prefab), typeof(Unity.Transforms.LocalTransform), typeof(Unity.Rendering.MaterialMeshInfo));
         _entityManager.SetComponentData(prefab, Unity.Transforms.LocalTransform.Identity);
         Mesh mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");

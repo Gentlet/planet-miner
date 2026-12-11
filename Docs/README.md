@@ -23,7 +23,7 @@
 | 일반 건물 철거와 환급 | [철거](Drones/Demolition.md) |
 | 정거장 철거 준비, 슬롯 전량 확보와 이관 | [정거장 준비와 재배치](Drones/Demolition.md#정거장-준비와-재배치) |
 | 카메라, 월드 입력 차단, 건설 도구 | [월드 입력](UI/WorldInput.md) |
-| 건물 정보, 운반 버튼, 연구/작업 표시 | [월드 UI](UI/WorldPanels.md) |
+| 공통 UI 구성, 건물 정보, 운반 버튼, 연구/작업 표시 | [월드 UI](UI/WorldPanels.md) |
 | C# 명명과 코드 구조 | [스타일](Development/Style.md) |
 | 검수자 선택, 인계, 페이즈 예외 | [검수 절차](Development/CodeReviewWorkflow.md) |
 | 컴파일, 기존 테스트, 검증 근거 | [검증 방법](Development/Verification.md) |

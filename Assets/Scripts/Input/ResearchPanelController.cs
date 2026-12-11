@@ -1,19 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-/// <summary>트리 루트/상세 조회/실제 활성 연구를 분리한다. 화면 초안 외 상태는 Registry에서 다시 읽는다.</summary>
+/// <summary>표시 루트와 조회할 연구만 소유한다. 활성 연구와 진척은 Registry에서 읽는다.</summary>
 public sealed class ResearchPanelController : PeriodicWorldView
 {
+    private readonly Dictionary<int, ResearchUiNode> _nodesById = new();
     private World _world;
     private Entity _registry;
     private ulong _feedbackToken;
-    private string _definitionSignature;
-    public readonly List<ResearchUiNode> Nodes = new List<ResearchUiNode>();
-    public readonly List<ResearchUiNode> VisibleNodes = new List<ResearchUiNode>();
+    private Entity _latestRequest;
+    public readonly List<ResearchUiNode> Nodes = new();
+    public readonly List<ResearchUiNode> VisibleNodes = new();
     public int RootId { get; private set; }
     public int ViewedId { get; private set; }
     public int ActiveId { get; private set; }
@@ -21,6 +21,7 @@ public sealed class ResearchPanelController : PeriodicWorldView
     public string Feedback { get; private set; }
     public bool Ready { get; private set; }
     public int LayoutVersion { get; private set; }
+    internal bool RefreshPeriodically { get; set; } = true;
     public event Action Changed;
 
     private void OnEnable()
@@ -31,8 +32,19 @@ public sealed class ResearchPanelController : PeriodicWorldView
     private void OnDisable()
     {
         Disconnect();
-        Ready = false;
         Changed?.Invoke();
+    }
+
+    private new void LateUpdate()
+    {
+        if (RefreshPeriodically)
+        {
+            base.LateUpdate();
+        }
+        else if (_world != null && (!_world.IsCreated || !ReferenceEquals(_world, World.DefaultGameObjectInjectionWorld)))
+        {
+            Disconnect();
+        }
     }
 
     private void Disconnect()
@@ -40,12 +52,21 @@ public sealed class ResearchPanelController : PeriodicWorldView
         WorldUiRequestFeedbackRelay.Unregister(_feedbackToken);
         _feedbackToken = 0;
         _world = null;
+        ClearRegistry();
+    }
+
+    private void ClearRegistry()
+    {
+        WorldUiRequestFeedbackRelay.ClearPending(_feedbackToken);
         _registry = Entity.Null;
+        _latestRequest = Entity.Null;
         RootId = 0;
         ViewedId = 0;
         ActiveId = 0;
-        _definitionSignature = null;
+        ActiveText = string.Empty;
         Feedback = string.Empty;
+        Ready = false;
+        _nodesById.Clear();
         Nodes.Clear();
         VisibleNodes.Clear();
         LayoutVersion++;
@@ -60,251 +81,257 @@ public sealed class ResearchPanelController : PeriodicWorldView
             _world = current;
             _feedbackToken = WorldUiRequestFeedbackRelay.Register(_world, ReceiveFeedback);
         }
-        Ready = false;
-        Nodes.Clear();
-        VisibleNodes.Clear();
-        if (_world == null)
+
+        if (_world == null || !_world.IsCreated)
         {
+            if (_registry != Entity.Null)
+            {
+                Disconnect();
+            }
             Changed?.Invoke();
             return;
         }
-        if (!_world.IsCreated)
-        {
-            Changed?.Invoke();
-            return;
-        }
+
         var manager = _world.EntityManager;
-        using var query = manager.CreateEntityQuery(typeof(ResearchRegistry), typeof(ResearchState),
-            typeof(ResearchDefinitionElement), typeof(ResearchPrerequisiteElement), typeof(ResearchProgressElement),
-            typeof(ResearchIngredientElement), typeof(ResearchRewardElement));
-        if (query.CalculateEntityCount() != 1)
+        using var query = manager.CreateEntityQuery(
+            ComponentType.ReadOnly<ResearchRegistry>(), ComponentType.ReadOnly<ResearchState>(),
+            ComponentType.ReadOnly<ResearchDefinitionElement>(), ComponentType.ReadOnly<ResearchPrerequisiteElement>(),
+            ComponentType.ReadOnly<ResearchProgressElement>(), ComponentType.ReadOnly<ResearchIngredientElement>(),
+            ComponentType.ReadOnly<ResearchRewardElement>());
+        if (!query.HasSingleton<ResearchRegistry>())
         {
+            if (_registry != Entity.Null)
+            {
+                ClearRegistry();
+            }
             Changed?.Invoke();
             return;
         }
-        _registry = query.GetSingletonEntity();
-        ActiveId = manager.GetComponentData<ResearchState>(_registry).ActiveResearchId;
+
+        Entity registry = query.GetSingletonEntity();
+        if (registry != _registry)
+        {
+            ClearRegistry();
+            _registry = registry;
+            ReadDefinitions(manager);
+        }
+        ReadProgress(manager);
+        Changed?.Invoke();
+    }
+
+    private void ReadDefinitions(EntityManager manager)
+    {
+        // 설정 초기화가 World의 읽기 전용 정의를 게시하므로 같은 Registry의 주기 갱신은 진척만 읽는다.
         var definitions = manager.GetBuffer<ResearchDefinitionElement>(_registry, true);
         var prerequisites = manager.GetBuffer<ResearchPrerequisiteElement>(_registry, true);
-        var progress = manager.GetBuffer<ResearchProgressElement>(_registry, true);
         var ingredients = manager.GetBuffer<ResearchIngredientElement>(_registry, true);
         var rewards = manager.GetBuffer<ResearchRewardElement>(_registry, true);
-        using var buildingQuery = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
-        NativeArray<BuildingConfigElement> buildingConfigs = default;
-        if (buildingQuery.CalculateEntityCount() == 1)
-        {
-            buildingConfigs = manager.GetBuffer<BuildingConfigElement>(buildingQuery.GetSingletonEntity(), true).AsNativeArray();
-        }
-        var complete = new HashSet<int>();
-        foreach (var entry in progress)
-        {
-            if (entry.IsCompleted)
-            {
-                complete.Add(entry.ResearchId);
-            }
-        }
-        var signature = new StringBuilder();
+        using var buildings = manager.CreateEntityQuery(
+            ComponentType.ReadOnly<BuildingConfig>(), ComponentType.ReadOnly<BuildingConfigElement>());
+        var buildingConfigs = buildings.HasSingleton<BuildingConfig>()
+            ? manager.GetBuffer<BuildingConfigElement>(buildings.GetSingletonEntity(), true) : default;
+        using var recipes = manager.CreateEntityQuery(
+            ComponentType.ReadOnly<RecipeRegistry>(), ComponentType.ReadOnly<RecipeConfigElement>(),
+            ComponentType.ReadOnly<RecipeOutputElement>());
+        Entity recipeRegistry = recipes.HasSingleton<RecipeRegistry>() ? recipes.GetSingletonEntity() : Entity.Null;
+        var recipeConfigs = recipeRegistry != Entity.Null
+            ? manager.GetBuffer<RecipeConfigElement>(recipeRegistry, true) : default;
+        var recipeOutputs = recipeRegistry != Entity.Null
+            ? manager.GetBuffer<RecipeOutputElement>(recipeRegistry, true) : default;
+
         foreach (var definition in definitions)
         {
             var node = new ResearchUiNode
             {
-                Id = definition.StableId, Name = definition.DisplayName.ToString(),
-                Description = definition.Description.ToString(), RequiredProgress = definition.RequiredProgress
+                Id = definition.StableId,
+                Name = definition.DisplayName.ToString(),
+                Description = definition.Description.ToString(),
+                RequiredProgress = definition.RequiredProgress,
+                Materials = ReadMaterials(definition, ingredients),
+                Rewards = ReadRewards(manager, definition, rewards, buildingConfigs, recipeConfigs, recipeOutputs)
             };
-            node.Active = node.Id == ActiveId;
-            node.Completed = complete.Contains(node.Id);
-            node.Available = !node.Completed;
-            signature.Append(node.Id).Append(':');
             for (int i = 0; i < definition.PrerequisiteCount; i++)
             {
-                int parent = prerequisites[definition.PrerequisiteStart + i].ResearchId;
-                node.Parents.Add(parent);
-                node.Available &= complete.Contains(parent);
-                signature.Append(parent).Append(',');
+                node.Parents.Add(prerequisites[definition.PrerequisiteStart + i].ResearchId);
             }
-            signature.Append(';');
-            foreach (var entry in progress)
-            {
-                if (entry.ResearchId == definition.StableId)
-                {
-                    node.Progress = entry.Progress;
-                    break;
-                }
-            }
-            var materialText = new StringBuilder();
-            materialText.AppendLine("1주기 재료 / 처음부터 완료까지 계획 총량");
-            double plannedCycleCount = Math.Ceiling((double)definition.RequiredProgress / definition.ProgressPerCycle);
-            for (int i = 0; i < definition.IngredientCount; i++)
-            {
-                var ingredient = ingredients[definition.IngredientStart + i];
-                materialText.AppendLine(ingredient.ItemType + " " + ingredient.Amount + " / " +
-                    (plannedCycleCount * ingredient.Amount).ToString("G6"));
-            }
-            materialText.AppendLine("계획 총량은 남은 재료/실제 소비량이 아닙니다.");
-            node.Materials = materialText.ToString();
-            var rewardText = new StringBuilder();
-            for (int i = 0; i < definition.RewardCount; i++)
-            {
-                var reward = rewards[definition.RewardStart + i];
-                switch (reward.Type)
-                {
-                    case ResearchRewardTypeEnum.BuildingUnlock:
-                        string buildingName = reward.BuildingId.ToString();
-                        if (buildingConfigs.IsCreated &&
-                            BuildingConfigLookupUtility.TryGetConfig(buildingConfigs, reward.BuildingId, out var building))
-                        {
-                            buildingName = building.DisplayName.ToString();
-                        }
-                        rewardText.AppendLine("건물 해금: " + buildingName);
-                        break;
-                    case ResearchRewardTypeEnum.RecipeUnlock:
-                        rewardText.AppendLine("레시피 해금: " + reward.RecipeId);
-                        break;
-                    case ResearchRewardTypeEnum.StatModifier:
-                        rewardText.AppendLine(reward.StatKey + " +" + (reward.Bonus * 100f).ToString("G4") + "%");
-                        break;
-                }
-            }
-            node.Rewards = rewardText.ToString();
             Nodes.Add(node);
-        }
-        string nextSignature = signature.ToString();
-        if (_definitionSignature != nextSignature)
-        {
-            _definitionSignature = nextSignature;
-            LayoutVersion++;
-        }
-        if (Find(RootId) == null)
-        {
-            if (Nodes.Count > 0)
+            _nodesById.Add(node.Id, node);
+            if (RootId == 0 && node.Parents.Count == 0)
             {
-                RootId = Nodes[0].Id;
-                foreach (var node in Nodes)
-                {
-                    if (node.Parents.Count == 0)
-                    {
-                        RootId = node.Id;
-                        break;
-                    }
-                }
-                LayoutVersion++;
+                RootId = node.Id;
             }
         }
-        if (Find(ViewedId) == null)
-        {
-            ViewedId = ActiveId == 0 ? RootId : ActiveId;
-        }
+
+        int activeId = manager.GetComponentData<ResearchState>(_registry).ActiveResearchId;
+        ViewedId = Find(activeId) != null ? activeId : RootId;
         Ready = ResearchTreeLayoutUtility.TryArrange(Nodes, RootId, VisibleNodes);
-        using var buildings = manager.CreateEntityQuery(new EntityQueryDesc
-        {
-            All = new[] { ComponentType.ReadOnly<ResearchCycleState>() },
-            None = new[] { ComponentType.ReadOnly<PendingBuildingDemolition>() }
-        });
-        var active = Find(ActiveId);
-        ActiveText = active == null ? "활성 연구 없음" : "진행 연구: " + active.Name + " " + active.Progress.ToString("G6") + "/" + active.RequiredProgress.ToString("G6");
-        ActiveText += "\n작동 가능한 연구건물 " + buildings.CalculateEntityCount() + "개";
-        if (active != null)
-        {
-            ActiveText += "\n1주기 재료\n";
-            foreach (var definition in definitions)
-            {
-                if (definition.StableId != ActiveId)
-                {
-                    continue;
-                }
-                for (int i = 0; i < definition.IngredientCount; i++)
-                {
-                    var ingredient = ingredients[definition.IngredientStart + i];
-                    ActiveText += ingredient.ItemType + " " + ingredient.Amount + "\n";
-                }
-            }
-        }
-        Changed?.Invoke();
     }
 
-    public ResearchUiNode Find(int id)
+    private static string ReadMaterials(in ResearchDefinitionElement definition, DynamicBuffer<ResearchIngredientElement> ingredients)
     {
-        foreach (var node in Nodes)
+        if (definition.IngredientCount == 0)
         {
-            if (node.Id == id)
+            return "요구 재료 없음";
+        }
+
+        var text = new StringBuilder();
+        text.AppendLine("품목 / 1주기 수량 / 시작부터 완료까지 계획 총량");
+        double cycleCount = Math.Ceiling((double)definition.RequiredProgress / definition.ProgressPerCycle);
+        for (int i = 0; i < definition.IngredientCount; i++)
+        {
+            var ingredient = ingredients[definition.IngredientStart + i];
+            string name = BuildingInfoItemCatalog.GetName(ingredient.ItemType);
+            double total = cycleCount * ingredient.Amount;
+            text.AppendLine($"{name} / {ingredient.Amount:N0}개 / {total:N0}개");
+        }
+        return text.ToString().TrimEnd();
+    }
+
+    private static string ReadRewards(EntityManager manager, in ResearchDefinitionElement definition,
+        DynamicBuffer<ResearchRewardElement> rewards, DynamicBuffer<BuildingConfigElement> buildings,
+        DynamicBuffer<RecipeConfigElement> recipes, DynamicBuffer<RecipeOutputElement> outputs)
+    {
+        var text = new StringBuilder();
+        for (int i = 0; i < definition.RewardCount; i++)
+        {
+            var reward = rewards[definition.RewardStart + i];
+            switch (reward.Type)
             {
-                return node;
+                case ResearchRewardTypeEnum.BuildingUnlock:
+                    string buildingName = buildings.IsCreated &&
+                        BuildingConfigLookupUtility.TryGetConfig(buildings, reward.BuildingId, out var building)
+                        ? PlanetMinerUiNames.Building(building.DisplayName.ToString()) : $"건물 {reward.BuildingId}";
+                    text.AppendLine($"건물 해금 / {buildingName}");
+                    break;
+                case ResearchRewardTypeEnum.RecipeUnlock:
+                    text.AppendLine($"레시피 해금 / {ReadRecipeName(manager, recipes, outputs, reward.RecipeId)}");
+                    break;
+                case ResearchRewardTypeEnum.StatModifier:
+                    text.AppendLine($"{StatName(reward.StatKey)} {reward.Bonus:+0.#%;-0.#%;0%}");
+                    break;
             }
         }
-        return null;
+        return text.Length == 0 ? "보상 없음" : text.ToString().TrimEnd();
     }
+
+    private static string ReadRecipeName(EntityManager manager, DynamicBuffer<RecipeConfigElement> recipes,
+        DynamicBuffer<RecipeOutputElement> outputs, int id)
+    {
+        if (recipes.IsCreated && RecipeConfigLookupUtility.TryGetRecipe(recipes, id, out var recipe))
+        {
+            if (recipe.TryGetPrimaryOutput(outputs, out var item))
+            {
+                return BuildingInfoItemCatalog.GetName(item.ItemType);
+            }
+            if (recipe.FluidOutputs.Length > 0 &&
+                FluidConfigLoader.TryGetDefinition(manager, recipe.FluidOutputs[0].FluidId, out var fluid))
+            {
+                return fluid.DisplayName.ToString();
+            }
+        }
+        return $"레시피 {id}";
+    }
+
+    private static string StatName(ResearchStatKeyEnum key) => key switch
+    {
+        ResearchStatKeyEnum.MiningSpeed => "채굴 속도",
+        ResearchStatKeyEnum.CraftingSpeed => "제작 속도",
+        ResearchStatKeyEnum.BeltSpeed => "벨트 속도",
+        ResearchStatKeyEnum.ResearchSpeed => "연구 속도",
+        ResearchStatKeyEnum.UndergroundBeltSpeed => "지하벨트 속도",
+        _ => "능력치 보너스"
+    };
+
+    private void ReadProgress(EntityManager manager)
+    {
+        ActiveId = manager.GetComponentData<ResearchState>(_registry).ActiveResearchId;
+        foreach (var node in Nodes)
+        {
+            node.Progress = 0d;
+            node.Completed = false;
+            node.Active = node.Id == ActiveId;
+        }
+        foreach (var progress in manager.GetBuffer<ResearchProgressElement>(_registry, true))
+        {
+            if (_nodesById.TryGetValue(progress.ResearchId, out var node))
+            {
+                node.Progress = progress.Progress;
+                node.Completed = progress.IsCompleted;
+            }
+        }
+        foreach (var node in Nodes)
+        {
+            node.Available = !node.Completed;
+            foreach (int parentId in node.Parents)
+            {
+                node.Available &= Find(parentId)?.Completed == true;
+            }
+        }
+
+        var active = Find(ActiveId);
+        ActiveText = active == null
+            ? "활성 연구 없음"
+            : $"{active.Name} / 진척 {active.Progress:0.##} / {active.RequiredProgress:0.##}점";
+    }
+
+    public ResearchUiNode Find(int id) => _nodesById.TryGetValue(id, out var node) ? node : null;
 
     public void SelectRoot(int id)
     {
-        if (!isActiveAndEnabled)
+        if (!isActiveAndEnabled || Find(id) == null || RootId == id)
         {
             return;
         }
-        if (Find(id) == null)
-        {
-            return;
-        }
+
         RootId = id;
         ViewedId = id;
         LayoutVersion++;
-        ResearchTreeLayoutUtility.TryArrange(Nodes, RootId, VisibleNodes);
+        Ready = ResearchTreeLayoutUtility.TryArrange(Nodes, RootId, VisibleNodes);
         Changed?.Invoke();
     }
 
     public void ViewNode(int id)
     {
-        if (!isActiveAndEnabled)
+        if (!isActiveAndEnabled || Find(id) == null)
         {
             return;
         }
-        if (Find(id) == null)
-        {
-            return;
-        }
+
         ViewedId = id;
         Changed?.Invoke();
     }
 
     public Entity StartViewed()
     {
-        if (!isActiveAndEnabled || !Ready)
+        if (!isActiveAndEnabled || !Ready || _world == null || !_world.IsCreated ||
+            !ReferenceEquals(_world, World.DefaultGameObjectInjectionWorld))
         {
             return Entity.Null;
         }
-        if (_world == null)
-        {
-            return Entity.Null;
-        }
-        if (!_world.IsCreated)
-        {
-            return Entity.Null;
-        }
-        if (!ReferenceEquals(_world, World.DefaultGameObjectInjectionWorld))
-        {
-            return Entity.Null;
-        }
+
         var node = Find(ViewedId);
-        if (node == null)
+        if (node == null || !node.Available || node.Active)
         {
             return Entity.Null;
         }
-        if (!node.Available || node.Active)
-        {
-            return Entity.Null;
-        }
+
         Entity request = ResearchSelectionRequestUtility.Submit(_world.EntityManager, node.Id);
         WorldUiRequestFeedbackRelay.Track(_world.EntityManager, _feedbackToken, request);
-        Feedback = "연구 선택 요청 대기";
+        _latestRequest = request;
+        Feedback = "연구 시작 요청 대기 중";
         Changed?.Invoke();
         return request;
     }
 
     private void ReceiveFeedback(WorldUiRequestFeedback feedback)
     {
-        if (!isActiveAndEnabled)
+        if (!isActiveAndEnabled || feedback.Request != _latestRequest ||
+            !ReferenceEquals(_world, World.DefaultGameObjectInjectionWorld))
         {
             return;
         }
+
+        _latestRequest = Entity.Null;
         Feedback = feedback.Message;
         Refresh();
     }

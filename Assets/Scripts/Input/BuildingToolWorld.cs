@@ -3,6 +3,13 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
+internal enum BuildingToolRangeRequestKind : byte
+{
+    CancelSite,
+    Demolition,
+    Recovery
+}
+
 public readonly struct BuildingToolCatalogEntry
 {
     public readonly BuildingConfigElement Config;
@@ -359,21 +366,27 @@ public static class BuildingToolWorld
             SubmitRemoval(manager, target);
     }
 
-    private static void SubmitRemoval(EntityManager manager, Entity target)
+    private static void SubmitRemoval(EntityManager manager, Entity target,
+        System.Action<Entity, BuildingToolRangeRequestKind> onSubmitted = null)
     {
         if (manager.HasComponent<ConstructionSite>(target))
         {
             Entity request = manager.CreateEntity(typeof(CancelConstructionRequest));
             manager.SetComponentData(request, new CancelConstructionRequest(target));
+            onSubmitted?.Invoke(request, BuildingToolRangeRequestKind.CancelSite);
         }
         else
         {
             Entity request = DroneTaskRequestUtility.SubmitBuildingDemolition(manager, target);
-            manager.AddComponent<WorldUiRequestOwner>(request);
+            TrackDroneRequest(manager, request, BuildingToolRangeRequestKind.Demolition, onSubmitted);
         }
     }
 
-    public static void RequestBuildingRemoval(EntityManager manager, int2 first, int2 last)
+    public static void RequestBuildingRemoval(EntityManager manager, int2 first, int2 last) =>
+        RequestBuildingRemoval(manager, first, last, null);
+
+    internal static void RequestBuildingRemoval(EntityManager manager, int2 first, int2 last,
+        System.Action<Entity, BuildingToolRangeRequestKind> onSubmitted)
     {
         if (!TryReadDefinitions(manager, out var definitions)) return;
         var selected = Select(manager, first, last, definitions, forRemoval: true);
@@ -386,17 +399,33 @@ public static class BuildingToolWorld
                 var end = manager.GetComponentData<UndergroundEndpoint>(entity);
                 if (!end.IsEntrance) target = end.Partner;
             }
-            if (submitted.Add(target)) SubmitRemoval(manager, target);
+            if (submitted.Add(target)) SubmitRemoval(manager, target, onSubmitted);
         }
     }
 
-    public static void RequestRange(EntityManager manager, int2 first, int2 last)
+    public static void RequestRange(EntityManager manager, int2 first, int2 last) =>
+        RequestRange(manager, first, last, null);
+
+    internal static void RequestRange(EntityManager manager, int2 first, int2 last,
+        System.Action<Entity, BuildingToolRangeRequestKind> onSubmitted)
     {
-        RequestBuildingRemoval(manager, first, last);
+        RequestBuildingRemoval(manager, first, last, onSubmitted);
         foreach (Entity request in DroneTaskRequestUtility.SubmitRecoveryRange(manager, first, last))
         {
-            manager.AddComponent<WorldUiRequestOwner>(request);
+            TrackDroneRequest(manager, request, BuildingToolRangeRequestKind.Recovery, onSubmitted);
         }
+    }
+
+    private static void TrackDroneRequest(EntityManager manager, Entity request, BuildingToolRangeRequestKind kind,
+        System.Action<Entity, BuildingToolRangeRequestKind> onSubmitted)
+    {
+        if (onSubmitted == null)
+        {
+            manager.AddComponent<WorldUiRequestOwner>(request);
+            return;
+        }
+
+        onSubmitted(request, kind);
     }
 
     public static bool Preview(EntityManager manager, IReadOnlyList<PlacementRequestCandidateElement> candidates,

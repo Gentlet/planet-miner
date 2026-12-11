@@ -42,6 +42,11 @@ public readonly struct WorldTaskVisualRecord
 /// </summary>
 public sealed class WorldTaskVisualView : PeriodicWorldView
 {
+    private static readonly Color ConstructionOutline = new(0.47f, 0.76f, 1f, 0.94f);
+    private static readonly Color ConstructionGhost = new(0.28f, 0.66f, 0.93f, 0.32f);
+    private static readonly Color DemolitionMark = new(1f, 0.36f, 0.27f, 0.98f);
+    private static readonly Color RecoveryMark = new(1f, 0.81f, 0.40f, 0.98f);
+
     private sealed class GhostTemplate
     {
         public readonly List<Mesh> Meshes = new List<Mesh>();
@@ -76,8 +81,8 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
             ghostShader = shader;
         }
         _ghostMaterial = new Material(ghostShader) { hideFlags = HideFlags.HideAndDontSave };
-        _ghostMaterial.SetColor("_BaseColor", new Color(0.12f, 0.55f, 1f, 0.3f));
-        _ghostMaterial.color = new Color(0.12f, 0.55f, 1f, 0.3f);
+        _ghostMaterial.SetColor("_BaseColor", ConstructionGhost);
+        _ghostMaterial.color = ConstructionGhost;
         _ghostMaterial.SetFloat("_Surface", 1f);
         _ghostMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
         _ghostMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
@@ -207,6 +212,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
             line.useWorldSpace = true;
             line.startWidth = 0.065f;
             line.endWidth = 0.065f;
+            line.sortingOrder = 1620 + i;
             line.shadowCastingMode = ShadowCastingMode.Off;
             line.receiveShadows = false;
             visual.Lines.Add(line);
@@ -219,36 +225,8 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         int2 size = new BuildingFootprint(record.Footprint).GetEffectiveSize(record.Direction);
         var min = new Vector3(record.Position.x - 0.5f, record.Position.y - 0.5f, -0.3f);
         var max = new Vector3((float)((long)record.Position.x + size.x) - 0.5f, (float)((long)record.Position.y + size.y) - 0.5f, -0.3f);
-        Color color = record.Kind == WorldTaskVisualKindEnum.Construction ? new Color(0.2f, 0.65f, 1f, 0.8f) :
-            (record.Kind == WorldTaskVisualKindEnum.Demolition ? Color.red : Color.yellow);
-        var outline = visual.Lines[0];
-        outline.loop = true;
-        outline.positionCount = 4;
-        outline.SetPositions(new[] { min, new Vector3(max.x, min.y, min.z), max, new Vector3(min.x, max.y, min.z) });
-        foreach (var line in visual.Lines)
-        {
-            line.startColor = color;
-            line.endColor = color;
-        }
+        DrawMarker(visual, record.Kind, min, max);
         bool construction = record.Kind == WorldTaskVisualKindEnum.Construction;
-        visual.Lines[1].enabled = !construction;
-        visual.Lines[2].enabled = !construction;
-        if (!construction)
-        {
-            visual.Lines[1].positionCount = 2;
-            visual.Lines[2].positionCount = 2;
-            if (record.Kind == WorldTaskVisualKindEnum.Demolition)
-            {
-                visual.Lines[1].SetPositions(new[] { min, max });
-                visual.Lines[2].SetPositions(new[] { new Vector3(min.x, max.y, min.z), new Vector3(max.x, min.y, min.z) });
-            }
-            else
-            {
-                Vector3 center = (min + max) * 0.5f;
-                visual.Lines[1].SetPositions(new[] { new Vector3(min.x, center.y, min.z), new Vector3(max.x, center.y, min.z) });
-                visual.Lines[2].SetPositions(new[] { new Vector3(center.x, min.y, min.z), new Vector3(center.x, max.y, min.z) });
-            }
-        }
         var template = construction ? ReadTemplate(record.BuildingId) : null;
         if (!ReferenceEquals(template, visual.Template))
         {
@@ -303,6 +281,62 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
             target.rotation = matrix.rotation;
             target.localScale = matrix.lossyScale;
         }
+    }
+
+    private static void DrawMarker(Visual visual, WorldTaskVisualKindEnum kind, Vector3 min, Vector3 max)
+    {
+        var outline = visual.Lines[0];
+        var firstMark = visual.Lines[1];
+        var secondMark = visual.Lines[2];
+        outline.loop = true;
+        outline.positionCount = 4;
+        Vector3 center = (min + max) * 0.5f;
+        Color color = kind switch
+        {
+            WorldTaskVisualKindEnum.Demolition => DemolitionMark,
+            WorldTaskVisualKindEnum.Recovery => RecoveryMark,
+            _ => ConstructionOutline
+        };
+        foreach (var line in visual.Lines)
+        {
+            line.startColor = color;
+            line.endColor = color;
+        }
+
+        firstMark.enabled = kind != WorldTaskVisualKindEnum.Construction;
+        secondMark.enabled = firstMark.enabled;
+        if (kind == WorldTaskVisualKindEnum.Recovery)
+        {
+            outline.SetPosition(0, center + Vector3.up * 0.38f);
+            outline.SetPosition(1, center + Vector3.right * 0.38f);
+            outline.SetPosition(2, center + Vector3.down * 0.38f);
+            outline.SetPosition(3, center + Vector3.left * 0.38f);
+            DrawSegment(firstMark, center + Vector3.up * 0.18f, center + Vector3.down * 0.13f);
+            secondMark.positionCount = 3;
+            secondMark.SetPosition(0, center + new Vector3(-0.11f, -0.02f, 0));
+            secondMark.SetPosition(1, center + Vector3.down * 0.13f);
+            secondMark.SetPosition(2, center + new Vector3(0.11f, -0.02f, 0));
+            return;
+        }
+
+        outline.SetPosition(0, min);
+        outline.SetPosition(1, new Vector3(max.x, min.y, min.z));
+        outline.SetPosition(2, max);
+        outline.SetPosition(3, new Vector3(min.x, max.y, min.z));
+        if (kind == WorldTaskVisualKindEnum.Demolition)
+        {
+            Vector3 inset = new(0.13f, 0.13f, 0);
+            DrawSegment(firstMark, min + inset, max - inset);
+            DrawSegment(secondMark, new Vector3(min.x + inset.x, max.y - inset.y, min.z),
+                new Vector3(max.x - inset.x, min.y + inset.y, min.z));
+        }
+    }
+
+    private static void DrawSegment(LineRenderer line, Vector3 start, Vector3 end)
+    {
+        line.positionCount = 2;
+        line.SetPosition(0, start);
+        line.SetPosition(1, end);
     }
 
     private GhostTemplate ReadTemplate(int buildingId)

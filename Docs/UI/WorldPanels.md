@@ -1,4 +1,11 @@
-# 건물 정보, 영역 운반과 작업 표시
+# 플레이어 UI 구조와 데이터
+
+## 화면 구성
+
+- `PlanetMinerUi`는 저장된 장면의 Panel Settings로 UIDocument를 만들고 공통 스타일과 월드 입력 차단을 연결한다. 화면의 Panel, Section, Text와 Button을 같은 구성 요소로 만든다. 공통 색, 간격, 화면 가장자리 배치는 `Assets/Resources/UI/PlanetMiner.uss`에 있다.
+- 화면은 시작/세션, 하단 건설, 왼쪽 전역 개요, 오른쪽 선택 상세로 구성한다. 각 View는 동적 목록과 표시 순서를 구성한다. 표시값은 화면별 조회 코드가 읽고, 게임 상태 변경은 기존 요청 API에 접수한다.
+- 하단 건설 HUD의 실제 패널 좌표를 기준으로 양쪽 창의 하단 여백을 갱신한다. UI를 떼면 초기 여백을 복구한다. 세션을 사용하는 카메라의 인게임 문서는 현재 World의 `GameBootstrapState` 공개까지 숨긴다. 모달 중에는 기존 HUD의 상호작용을 막는다. [입력](WorldInput.md#입력-수명)
+- 공통 위젯에는 창과 무관한 표현 규칙을 둔다. 화면별 배치와 표시 항목은 해당 View 및 화면별 USS에서 바꾼다. 월드 공간의 배치, 공사, 철거, 전력, 드론과 유체 표식은 화면 패널과 별도 수명으로 그린다.
 
 ## 선택과 요청
 
@@ -10,7 +17,9 @@
 ## 결과와 화면 갱신
 
 - `WorldUiRequestOwner`가 UI 요청을 표시하고 `WorldUiRequestResultConsumptionSystem`이 Presentation에서 같은 World/세션/전체 요청 ID의 자기 공개 결과만 소비한다. Mono 비활성, 선택/World 교체와 원본 요청 수명은 분리한다. Relay의 등록 대기는 해당 UI 수명에서 정리하며 이전 World 결과가 새 화면을 수정하지 않는다.
-- `BuildingInfoController`, `ResearchPanelController`, `TaskOverviewController`, `WorldTaskVisualView`는 `PeriodicWorldView`의 인스턴스별 비배율 0.2초 LateUpdate를 공유한다. 비활성 중에는 멈추고 OnEnable/명시적 Refresh를 유지한다. HUD는 지정한 패널 설정과 각 UIDocument의 차단 수명을 사용한다. [입력](WorldInput.md)
+- UI 소유 배치와 현장 취소, 제작 레시피 및 입고 필터의 Command 결과는 기존 처리 결과를 `WorldUiBuildingCommandResult`로 같은 요청에 쓰고 EndCommand에서 요청 입력과 함께 교체한다. Presentation이 결과를 소비하고 요청을 제거한다. 배치 사전 검사와 접수는 최종 승인과 구분한다. 승인 뒤 공사 진행과 운송 작업의 상태는 각 원본에서 조회한다.
+- `BuildingInfoController`, `ResearchPanelController`, `TaskOverviewController`, `WorldTaskVisualView`는 `PeriodicWorldView`의 인스턴스별 비배율 0.2초 LateUpdate를 공유한다. 비활성 중에는 멈추고 OnEnable/명시적 Refresh를 유지한다. 연구와 작업은 보이는 페이지에서 주기적으로 읽고, 페이지에 진입하면 즉시 갱신한다. 닫힌 동안에는 World 교체 시 이전 바인딩을 정리한다. HUD는 지정한 패널 설정과 각 UIDocument의 차단 수명을 사용한다. [입력](WorldInput.md)
+- 왼쪽 개요는 연구, 전체 작업과 공장 재고를 제공한다. 전체 작업은 종류와 상태로 필터링한다. 공장 재고는 철거 대기 상태가 아닌 완공 건물의 일반 보관 슬롯을 집계한다. 전용 드론/연료 슬롯과 이동 중 화물은 합산 범위에서 제외한다.
 - 연구 트리는 각 선행 관계의 최대 깊이로 배치한다. 조회, 표시 루트 전환, 실제 시작을 구분한다. 상세 계획량은 필요 주기 수 × 1주기 요구량이며 실제 누적 소비량이 아니다. 새 `ResearchCycleResetResult` revision만 잠깐 표시하고 과거 초기화 이유를 진행도 0으로 추정하지 않는다.
 - 작업 UI는 root, 실제 진행, 확보량과 연결 수행자를 읽는다. 공사 예정 프리팹/윤곽, 철거 X, 회수 표식은 읽기 전용 Mesh/Line이다. 실제 Entity나 점유/예약/상태를 만들지 않는다. 지하 쌍 철거는 한 작업의 표시를 양 끝에 놓는다.
 - 전력 상세는 [전력 계약](../Systems/Power.md)의 EndPower 확정값을, 드론 상세/정거장 표시는 [정거장 계약](../Drones/Stations.md)의 활동/배터리/화물/수납/정박/충전 역할을 읽는다.

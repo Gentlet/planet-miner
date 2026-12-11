@@ -4,7 +4,7 @@ using Unity.Entities;
 using Unity.Scenes;
 using UnityEngine.LowLevel;
 
-/// <summary>복원과 검증을 마친 World를 공개한다. 공개 전에는 현재 게임 World와 PlayerLoop를 유지한다.</summary>
+/// <summary>시작 대기 중인 후보 World를 준비하고 검증 후 공개한다. 공개 전에는 현재 게임 World와 PlayerLoop를 유지한다.</summary>
 internal sealed class GameLoadWorldPreparation : IDisposable
 {
     private World _world;
@@ -50,10 +50,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
 
     public World RestoreAndActivate(GameWorldSnapshot snapshot, World previous)
     {
-        if (!ReferenceEquals(previous, World.DefaultGameObjectInjectionWorld))
-        {
-            throw new InvalidOperationException("현재 세션 또는 복원용 World가 준비되지 않았습니다.");
-        }
+        EnsureCurrentSession(previous);
         RestoreSnapshot(snapshot);
 
         // 복원된 원본과 큐가 이 두 일회성 초기화의 결과를 이미 제공한다.
@@ -61,7 +58,33 @@ internal sealed class GameLoadWorldPreparation : IDisposable
         var initialChunks = _world.GetExistingSystem<InitialChunkLoadBootstrapSystem>();
         _world.Unmanaged.ResolveSystemStateRef(initialChunks).Enabled = false;
         _world.EntityManager.DestroyEntity(_startGate);
+        return Activate(previous);
+    }
 
+    public World ActivateTitle(World previous, out Entity startGate)
+    {
+        EnsureCurrentSession(previous);
+        if (!IsReady || HasFailed)
+        {
+            throw new InvalidOperationException("시작 화면의 월드가 준비되지 않았습니다.");
+        }
+
+        World titleWorld = Activate(previous);
+        // 새 World를 공개한 뒤 시작 화면에 게이트 소유권을 넘긴다.
+        startGate = _startGate;
+        return titleWorld;
+    }
+
+    private void EnsureCurrentSession(World previous)
+    {
+        if (previous == null || !previous.IsCreated || !ReferenceEquals(previous, World.DefaultGameObjectInjectionWorld))
+        {
+            throw new InvalidOperationException("현재 세션 또는 후보 월드가 준비되지 않았습니다.");
+        }
+    }
+
+    private World Activate(World previous)
+    {
         var loop = PlayerLoop.GetCurrentPlayerLoop();
         ScriptBehaviourUpdateOrder.RemoveWorldFromPlayerLoop(previous, ref loop);
         ScriptBehaviourUpdateOrder.AppendWorldToPlayerLoop(_world, ref loop);

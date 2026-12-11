@@ -1,0 +1,134 @@
+.overview-navigation {
+    padding: 4px 7px;
+}
+
+.overview-panel {
+    width: 48%;
+    max-width: 720px;
+}
+
+.overview-page,
+.overview-grow {
+    flex-grow: 1;
+    min-height: 0;
+    min-width: 0;
+}
+
+.overview-summary {
+    margin-top: 6px;
+    margin-bottom: 8px;
+    padding: 9px 12px;
+    background-color: var(--pm-field);
+    border-left-width: 2px;
+    border-left-color: var(--pm-status);
+    border-radius: 3px;
+    -unity-font-style: bold;
+}
+
+.overview-roots {
+    padding-bottom: 6px;
+}
+
+#research-root-label {
+    margin-right: 6px;
+}
+
+.overview-graph-scroll {
+    height: 40%;
+    min-height: 112px;
+    flex-shrink: 1;
+    margin-bottom: 8px;
+    background-color: var(--pm-field);
+    border-width: 1px;
+    border-color: var(--pm-border);
+    border-radius: 4px;
+}
+
+.overview-research-graph {
+    --overview-research-edge: #7baea9;
+    flex-direction: row;
+    align-items: flex-start;
+    align-self: flex-start;
+    flex-shrink: 0;
+    padding: 10px;
+}
+
+.overview-research-column {
+    width: 172px;
+    flex-shrink: 0;
+    margin-right: 36px;
+}
+
+.pm-ui .overview-research-node {
+    height: 60px;
+    margin: 0 0 10px 0;
+    padding: 6px 8px;
+    flex-shrink: 0;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.pm-ui .overview-research-node--active {
+    background-color: #294a46;
+}
+
+.pm-ui .overview-selected {
+    background-color: #3d4540;
+    border-color: var(--pm-accent);
+}
+
+.overview-row-title {
+    -unity-font-style: bold;
+}
+
+#research-description {
+    margin-bottom: 1px;
+}
+
+#research-actions {
+    margin-top: 8px;
+}
+
+.overview-task-filter {
+    margin-top: 4px;
+    margin-bottom: 6px;
+    margin-right: 10px;
+    min-width: 165px;
+}
+
+.overview-task-filter .unity-base-field__label {
+    min-width: 34px;
+}
+
+.overview-task-row,
+.overview-item-row {
+    margin: 3px 4px 3px 0;
+    padding: 8px 10px;
+    background-color: var(--pm-field);
+    border-width: 1px;
+    border-color: var(--pm-border);
+    border-radius: 4px;
+}
+
+#task-row-header,
+#task-row-progress {
+    margin-bottom: 4px;
+}
+
+#task-target-open {
+    flex-shrink: 0;
+    margin-left: 8px;
+    margin-right: 0;
+}
+
+.overview-item-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.overview-item-icon {
+    width: 28px;
+    height: 28px;
+    margin-right: 8px;
+    flex-shrink: 0;
+}

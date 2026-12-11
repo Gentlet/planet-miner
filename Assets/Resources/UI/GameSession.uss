@@ -1,0 +1,141 @@
+.pm-session-modal {
+    width: 448px;
+    padding: 20px 24px;
+}
+
+.pm-session-modal > .pm-text {
+    margin-bottom: 8px;
+}
+
+.pm-session-title {
+    width: 480px;
+    border-top-width: 3px;
+    border-top-color: var(--pm-accent);
+    padding: 24px 28px;
+}
+
+.pm-session-title .pm-title {
+    font-size: 36px;
+    margin-bottom: 12px;
+}
+
+.pm-session-title #slot-details {
+    padding: 10px 12px;
+    background-color: var(--pm-field);
+    border-radius: 4px;
+}
+
+.pm-session-actions {
+    margin-top: 6px;
+    margin-bottom: 4px;
+}
+
+.pm-session-actions .pm-button {
+    flex-shrink: 0;
+}
+
+.pm-session-hud {
+    min-width: 150px;
+    max-width: 280px;
+    padding: 4px 10px;
+}
+
+.pm-session-hud .pm-session-actions {
+    justify-content: flex-end;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.pm-session-hud .pm-status {
+    margin-top: 4px;
+    margin-bottom: 4px;
+    -unity-text-align: upper-right;
+}
+
+.pm-session-input-shield {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pm-controls-settings {
+    width: 640px;
+}
+
+.pm-controls-form {
+    min-height: 0;
+    flex-shrink: 1;
+}
+
+.pm-controls-form > .pm-caption {
+    margin-top: 4px;
+    margin-bottom: 12px;
+}
+
+.pm-controls-form .unity-float-field {
+    align-items: center;
+    margin: 0;
+}
+
+.pm-controls-form .unity-float-field .unity-base-field__label {
+    min-width: 175px;
+}
+
+.pm-controls-bindings {
+    min-height: 96px;
+    height: 370px;
+    flex-shrink: 1;
+    background-color: var(--pm-field);
+    border-radius: 4px;
+}
+
+.pm-controls-binding-section {
+    margin: 8px 10px 0 10px;
+    padding: 0 0 8px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--pm-border);
+}
+
+.pm-controls-binding-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pm-controls-binding-row > .pm-controls-binding-label {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 6px;
+}
+
+.pm-controls-binding-row > .pm-controls-binding-change {
+    width: 122px;
+}
+
+.pm-controls-form #controls-settings-status {
+    margin-top: 6px;
+}
+
+.pm-controls-capture {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    padding: 18px;
+    background-color: var(--pm-panel);
+    justify-content: center;
+}
+
+.pm-controls-mouse-capture {
+    min-height: 72px;
+    margin-bottom: 6px;
+    padding: 8px;
+    justify-content: center;
+    align-items: center;
+    border-width: 1px;
+    border-color: var(--pm-accent);
+    border-radius: 4px;
+    background-color: var(--pm-field);
+}

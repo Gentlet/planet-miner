@@ -19,6 +19,7 @@ public partial struct ConstructionCancelCommandSystem : ISystem
             Materials = SystemAPI.GetBufferLookup<ConstructionMaterialRequirementElement>(true),
             Positions = SystemAPI.GetComponentLookup<GridPosition>(true),
             Prefabs = SystemAPI.GetBufferLookup<ItemPrefabElement>(true),
+            UiOwners = SystemAPI.GetComponentLookup<WorldUiRequestOwner>(true),
             PrefabDatabase = SystemAPI.TryGetSingletonEntity<ItemPrefabDatabase>(out var database) ? database : Entity.Null
         }.Schedule(state.Dependency);
         boundary.AddJobHandleForProducer(state.Dependency);
@@ -34,24 +35,32 @@ public partial struct CancelConstructionCommandJob : IJobEntity
     [ReadOnly] public BufferLookup<ConstructionMaterialRequirementElement> Materials;
     [ReadOnly] public ComponentLookup<GridPosition> Positions;
     [ReadOnly] public BufferLookup<ItemPrefabElement> Prefabs;
+    [ReadOnly] public ComponentLookup<WorldUiRequestOwner> UiOwners;
     public Entity PrefabDatabase;
 
     public void Execute(Entity requestEntity, in CancelConstructionRequest request)
     {
-        ECB.DestroyEntity(requestEntity);
-        Entity target = request.TargetSite;
+        bool applied = TryCancelRequest(request.TargetSite);
+        WorldUiBuildingCommandResult.Finish<CancelConstructionRequest>(ref ECB, requestEntity,
+            UiOwners.HasComponent(requestEntity), WorldUiBuildingCommandKindEnum.CancelConstruction, applied ? 1 : 0);
+    }
+
+    private bool TryCancelRequest(Entity target)
+    {
         if (Ends.TryGetComponent(target, out var end))
         {
             if (!Sites.HasComponent(target) || !Sites.HasComponent(end.Partner) ||
-                (Sites[target].Flags & ConstructionSiteFlags.Cancelled) != 0) return;
+                (Sites[target].Flags & ConstructionSiteFlags.Cancelled) != 0) return false;
             if (!CanReturn(target) || !CanReturn(end.Partner))
             {
                 SimulationFailureUtility.Record(ref ECB, "[ConstructionCancel] Invalid underground pair inventory.");
-                return;
+                return false;
             }
-            Cancel(end.Partner);
+            bool partnerCancelled = TryCancel(end.Partner);
+            bool targetCancelled = TryCancel(target);
+            return partnerCancelled && targetCancelled;
         }
-        Cancel(target);
+        return TryCancel(target);
     }
 
     private bool CanReturn(Entity target)
@@ -63,10 +72,10 @@ public partial struct CancelConstructionCommandJob : IJobEntity
         return true;
     }
 
-    private void Cancel(Entity target)
+    private bool TryCancel(Entity target)
     {
-        if (!Sites.TryGetComponent(target, out var site) || (site.Flags & ConstructionSiteFlags.Cancelled) != 0) return;
-        if (!Materials.TryGetBuffer(target, out var materials) || !Positions.TryGetComponent(target, out var position)) return;
+        if (!Sites.TryGetComponent(target, out var site) || (site.Flags & ConstructionSiteFlags.Cancelled) != 0) return false;
+        if (!Materials.TryGetBuffer(target, out var materials) || !Positions.TryGetComponent(target, out var position)) return false;
 
         using var returns = new NativeList<InventoryReturn>(Allocator.Temp);
         foreach (var material in materials)
@@ -77,11 +86,12 @@ public partial struct CancelConstructionCommandJob : IJobEntity
         if (!ItemLifecycleUtility.TryReturnInventory(ref ECB, Prefabs, PrefabDatabase, returns, position.Value,
             DroneRecoveryReasonEnum.ConstructionCancellation))
         {
-            return;
+            return false;
         }
 
         site.Flags |= ConstructionSiteFlags.Cancelled;
         Sites[target] = site;
         ECB.DestroyEntity(target);
+        return true;
     }
 }

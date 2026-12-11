@@ -28,6 +28,7 @@ public partial struct StorageFilterCommandSystem : ISystem
             Disabled = SystemAPI.GetComponentLookup<Disabled>(true),
             Prefabs = SystemAPI.GetComponentLookup<Prefab>(true),
             Demolition = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true),
+            UiOwners = SystemAPI.GetComponentLookup<WorldUiRequestOwner>(true),
             RegisteredItems = BuildingSettingsUtility.RegisteredItems(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true)),
             ECB = end.CreateCommandBuffer()
         }.Schedule(JobHandle.CombineDependencies(state.Dependency, ready));
@@ -46,6 +47,7 @@ internal struct ApplyStorageFiltersJob : Unity.Jobs.IJob
     [ReadOnly] public ComponentLookup<Disabled> Disabled;
     [ReadOnly] public ComponentLookup<Prefab> Prefabs;
     [ReadOnly] public ComponentLookup<PendingBuildingDemolition> Demolition;
+    [ReadOnly] public ComponentLookup<WorldUiRequestOwner> UiOwners;
     public FixedBitSet RegisteredItems;
     public EntityCommandBuffer ECB;
 
@@ -68,27 +70,26 @@ internal struct ApplyStorageFiltersJob : Unity.Jobs.IJob
         {
             var entry = ordered[i];
             var request = entry.Request;
-            ECB.DestroyEntity(entry.Entity);
             bool duplicate = (i > 0 && ordered[i - 1].Request.Sequence == request.Sequence) ||
                 (i + 1 < ordered.Length && ordered[i + 1].Request.Sequence == request.Sequence);
-            if (request.Sequence == 0 || duplicate)
-            {
-                continue;
-            }
-            if (!EditableFilters.HasComponent(request.Target) || !Filters.HasComponent(request.Target))
-            {
-                continue;
-            }
-            if (Disabled.HasComponent(request.Target) ||
-                Prefabs.HasComponent(request.Target) || Demolition.HasComponent(request.Target))
-            {
-                continue;
-            }
-            if (BuildingSettingsUtility.IsValidFilter(request.Filter, RegisteredItems))
-            {
-                Filters[request.Target] = request.Filter;
-            }
+            bool applied = request.Sequence != 0 && !duplicate && TryApply(request);
+            WorldUiBuildingCommandResult.Finish<ChangeStorageFilterRequest>(ref ECB, entry.Entity,
+                UiOwners.HasComponent(entry.Entity), WorldUiBuildingCommandKindEnum.ChangeStorageFilter, applied ? 1 : 0);
         }
         ordered.Dispose();
+    }
+
+    private bool TryApply(in ChangeStorageFilterRequest request)
+    {
+        var target = request.Target;
+        if (!EditableFilters.HasComponent(target) || !Filters.HasComponent(target) ||
+            Disabled.HasComponent(target) || Prefabs.HasComponent(target) || Demolition.HasComponent(target) ||
+            !BuildingSettingsUtility.IsValidFilter(request.Filter, RegisteredItems))
+        {
+            return false;
+        }
+
+        Filters[target] = request.Filter;
+        return true;
     }
 }

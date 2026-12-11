@@ -79,7 +79,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
     }
 
     [TestCase(true, "Warehouse")]
-    [TestCase(false, "건물 11001004")]
+    [TestCase(false, "건물")]
     public void InformationTitle_LooksUpTheExactBuildingId(bool knownBuildingId, string expectedTitle)
     {
         Entity target = Building(TestBuildingIds.Storage);
@@ -117,7 +117,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         var consumer = _world.GetOrCreateSystem<WorldUiRequestResultConsumptionSystem>();
         Simulation.UpdateAndComplete(consumer);
         Assert.IsFalse(_entityManager.Exists(request));
-        StringAssert.Contains("Rejected", controller.Feedback);
+        Assert.AreEqual("작업 요청을 처리할 수 없습니다.", controller.Feedback);
         controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemTypeEnum.Iron, 1);
         using (var query = _entityManager.CreateEntityQuery(typeof(WorldUiRequestOwner))) request = query.GetSingletonEntity();
         controller.enabled = false;
@@ -161,15 +161,54 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         if (typeof(BuildingInfoView).GetField("_panel", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(view) == null)
             Invoke(view, "OnEnable");
         var area = (UnityEngine.UIElements.DropdownField)typeof(BuildingInfoView).GetField("_area", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(view);
-        CollectionAssert.AreEqual(new[] { "Input", "Product" }, area.choices);
+        CollectionAssert.AreEqual(new[] { "투입 재고", "생산품 보관" }, area.choices);
         area.index = 1;
         var panel = (UnityEngine.UIElements.VisualElement)typeof(BuildingInfoView).GetField("_panel", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(view);
         Assert.IsFalse(UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Button>(panel, "import-items").enabledSelf);
         Assert.AreEqual(crafter, _selection.Selected);
         _selection.Clear();
-        Assert.AreEqual(UnityEngine.UIElements.DisplayStyle.None, panel.style.display.value);
+        Assert.IsTrue(panel.ClassListContains("pm-hidden"));
         Invoke(view, "OnDisable");
         Invoke(controller, "OnDisable");
+    }
+
+    [TestCase(false, "입고 필터를 적용했습니다.")]
+    [TestCase(true, "입고 필터를 적용할 수 없습니다.")]
+    public void InformationSettings_ReportsOnlyThePublishedCommandResult(bool demolitionBeforeCommand, string expectedFeedback)
+    {
+        Entity storage = Building(TestBuildingIds.Storage);
+        _entityManager.AddComponent<EditableStorageFilter>(storage);
+        _entityManager.AddComponentData(storage, new StorageFilter(StorageFilterMode.AllowAll));
+        SetItemStackLimits(2);
+        var controller = _object.AddComponent<BuildingInfoController>();
+        if (typeof(BuildingInfoController).GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller) == null)
+        {
+            Invoke(controller, "OnEnable");
+        }
+        _selection.SelectEntity(_world, storage);
+
+        controller.SubmitSettings(new PlannedBuildingSettings
+        {
+            HasStorageFilter = true,
+            Filter = new StorageFilter(StorageFilterMode.Whitelist)
+        });
+
+        Assert.AreEqual("입고 필터 변경 요청 처리 대기", controller.Feedback);
+        Assert.AreEqual(StorageFilterMode.AllowAll, controller.Filter.Mode);
+        if (demolitionBeforeCommand)
+        {
+            _entityManager.AddComponent<PendingBuildingDemolition>(storage);
+        }
+        var consumer = _world.GetOrCreateSystem<WorldUiRequestResultConsumptionSystem>();
+        var endCommand = _world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>();
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<StorageFilterCommandSystem>());
+        Simulation.UpdateAndComplete(consumer);
+        Assert.AreEqual("입고 필터 변경 요청 처리 대기", controller.Feedback);
+
+        endCommand.Update();
+        Simulation.UpdateAndComplete(consumer);
+        Assert.AreEqual(expectedFeedback, controller.Feedback);
+        Assert.AreEqual(demolitionBeforeCommand ? StorageFilterMode.AllowAll : StorageFilterMode.Whitelist, controller.Filter.Mode);
     }
 
     [Test]

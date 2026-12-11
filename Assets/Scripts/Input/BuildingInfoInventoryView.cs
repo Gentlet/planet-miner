@@ -11,34 +11,37 @@ internal sealed class BuildingInfoInventoryView
     private readonly Label _heading;
     private readonly Button _activateButton;
     private readonly string _title;
+    private readonly bool _showOccupancy;
     private IReadOnlyList<BuildingInfoSlot> _slots = Array.Empty<BuildingInfoSlot>();
     private int _selectedSlot = -1;
 
     public VisualElement Root { get; } = new();
 
     public BuildingInfoInventoryView(BuildingInfoItemCatalog catalog, string title, string gridName,
-        Action<int> activateStored = null)
+        Action<int> activateStored = null, bool showOccupancy = true)
     {
         _catalog = catalog;
         _activateStored = activateStored;
         _title = title;
-        Root.style.marginTop = 6;
-        _heading = new Label(title);
+        _showOccupancy = showOccupancy;
+        Root.name = gridName + "-section";
+        Root.AddToClassList("pm-selection-section");
+        _heading = PlanetMinerUi.Text(title, "pm-selection-section__title", gridName + "-heading");
         Root.Add(_heading);
         _grid = BuildingInfoItemTile.NewGrid(gridName);
         Root.Add(_grid);
         if (activateStored != null)
         {
-            _activateButton = new Button(Activate) { text = "1기 출고", name = gridName + "-activate" };
+            _activateButton = PlanetMinerUi.Button("1기 출고", Activate, "pm-button--accent", gridName + "-activate");
             Root.Add(_activateButton);
             UpdateActivateButton();
         }
     }
 
-    public void Render(IReadOnlyList<BuildingInfoSlot> slots)
+    public void Render(IReadOnlyList<BuildingInfoSlot> slots, string title = null)
     {
         _slots = slots;
-        Root.style.display = slots.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        PlanetMinerUi.Show(Root, slots.Count > 0);
         if (slots.Count == 0)
         {
             ResetSelection();
@@ -48,7 +51,8 @@ internal sealed class BuildingInfoInventoryView
         while (_tiles.Count < slots.Count)
         {
             int index = _tiles.Count;
-            var tile = new BuildingInfoItemTile(_catalog, () => Select(index)) { name = _grid.name + "-" + index };
+            Action select = _activateStored != null ? () => Select(index) : null;
+            var tile = new BuildingInfoItemTile(_catalog, select) { name = _grid.name + "-" + index };
             _grid.Add(tile);
             _tiles.Add(tile);
         }
@@ -58,7 +62,7 @@ internal sealed class BuildingInfoInventoryView
         {
             var tile = _tiles[index];
             bool visible = index < slots.Count;
-            tile.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            PlanetMinerUi.Show(tile, visible);
             if (!visible)
             {
                 continue;
@@ -66,11 +70,21 @@ internal sealed class BuildingInfoInventoryView
 
             var data = slots[index];
             bool hasReservation = data.ReservedQuantity > 0;
-            string description = hasReservation ? $"이관 예약 {data.ReservedQuantity}기" : null;
-            string value = data.Quantity > 0 ? data.Quantity.ToString() : hasReservation ? $"예약 {data.ReservedQuantity}" : null;
+            string description = data.Type == ItemTypeEnum.None && !hasReservation ? null : data.DisplayName;
+            string value = data.Quantity > 0 ? $"{data.Quantity:0.##}" : null;
+            if (data.MaximumStack > 0)
+            {
+                value = $"{data.Quantity:0}/{data.MaximumStack}";
+                description = $"{data.DisplayName}  {data.Quantity:0} / 최대 {data.MaximumStack}개";
+            }
+            if (hasReservation)
+            {
+                value = data.Quantity > 0 ? $"{data.Quantity:0}\n예약 {data.ReservedQuantity}" : $"예약 {data.ReservedQuantity}";
+                description = $"{data.DisplayName}  이전 예약 {data.ReservedQuantity}기";
+            }
             if (data.FluidId != 0)
             {
-                tile.ShowFluid(data.FluidId, data.FluidName, value);
+                tile.ShowFluid(data.FluidId, data.FluidName, value, $"{data.DisplayName}  {data.Quantity:0.##} 유체 단위");
             }
             else
             {
@@ -83,7 +97,8 @@ internal sealed class BuildingInfoInventoryView
                 occupied++;
             }
         }
-        _heading.text = $"{_title}  {occupied} / {slots.Count}칸";
+        title ??= _title;
+        _heading.text = _showOccupancy ? $"{title}  {occupied} / {slots.Count}칸" : title;
         UpdateActivateButton();
     }
 
@@ -128,7 +143,7 @@ internal sealed class BuildingInfoInventoryView
     {
         if (_activateButton != null)
         {
-            _activateButton.style.display = HasStoredSelection() ? DisplayStyle.Flex : DisplayStyle.None;
+            PlanetMinerUi.Show(_activateButton, HasStoredSelection());
         }
     }
 }

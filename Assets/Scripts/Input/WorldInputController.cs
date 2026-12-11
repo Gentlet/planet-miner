@@ -40,11 +40,37 @@ public sealed class WorldInputController : MonoBehaviour
     private float _pendingScrollY;
     // 게임 상태를 복제하지 않고 제스처가 속한 World의 수명만 구분한다.
     private World _pointerWorld;
+    private World _bootstrapQueryWorld;
+    private EntityQuery _bootstrapQuery;
+    private bool _gameplayStartupBlocked;
 
     public bool IsReady => _ownedActions != null && isActiveAndEnabled;
     public WorldInputFrame CurrentFrame { get; private set; }
     public uint SettingsRevision { get; private set; }
     public event Action<WorldInputFrame> FrameReady;
+    internal event Action GameplayStartupBlockChanged;
+
+    internal bool IsGameplayStartupBlocked()
+    {
+        // 시작 화면의 수명과 관계없이 세션을 사용하는 카메라는 공개된 초기화 결과를 기다린다.
+        if (!TryGetComponent<GameSessionStartView>(out _))
+        {
+            return false;
+        }
+
+        World world = World.DefaultGameObjectInjectionWorld;
+        if (!ReferenceEquals(_bootstrapQueryWorld, world))
+        {
+            ReleaseBootstrapQuery();
+            if (world != null && world.IsCreated)
+            {
+                _bootstrapQuery = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<GameBootstrapState>());
+                _bootstrapQueryWorld = world;
+            }
+        }
+
+        return _bootstrapQueryWorld == null || !_bootstrapQueryWorld.IsCreated || _bootstrapQuery.IsEmptyIgnoreFilter;
+    }
 
     public WorldInputSettings GetSettings()
     {
@@ -156,6 +182,21 @@ public sealed class WorldInputController : MonoBehaviour
         _ownedActions = null;
         _move = null;
         _speedBoost = null;
+    }
+
+    private void OnDestroy()
+    {
+        ReleaseBootstrapQuery();
+    }
+
+    private void ReleaseBootstrapQuery()
+    {
+        if (_bootstrapQueryWorld != null && _bootstrapQueryWorld.IsCreated)
+        {
+            _bootstrapQuery.Dispose();
+        }
+        _bootstrapQueryWorld = null;
+        _bootstrapQuery = default;
     }
 
     private void ObserveConstructionActions(InputActionMap map)
@@ -272,6 +313,13 @@ public sealed class WorldInputController : MonoBehaviour
         _pendingScrollY = 0f;
         _primaryBlockedThisFrame = false;
         _secondaryBlockedThisFrame = false;
+        bool wasStartupBlocked = _gameplayStartupBlocked;
+        _gameplayStartupBlocked = IsGameplayStartupBlocked();
+        if (wasStartupBlocked != _gameplayStartupBlocked)
+        {
+            GameplayStartupBlockChanged?.Invoke();
+        }
+
         if (!IsReady || !_hasFocus)
         {
             PublishCancellation();
@@ -300,7 +348,8 @@ public sealed class WorldInputController : MonoBehaviour
 
         Mouse mouse = Mouse.current;
         Vector2 pointer = mouse == null ? default : mouse.position.ReadValue();
-        WorldInputUiState ui = ReadUiState(pointer);
+        // 공개 프레임에 시작 화면에서 누른 조작이 World에 넘어가지 않게 한다.
+        WorldInputUiState ui = ReadUiState(pointer, _gameplayStartupBlocked || wasStartupBlocked);
         Vector2 movement = ui.BlocksAllInput ? Vector2.zero : _move.ReadValue<Vector2>();
         bool speedBoost = !ui.BlocksAllInput && _speedBoost.IsPressed();
         float scroll = 0f;
@@ -421,7 +470,7 @@ public sealed class WorldInputController : MonoBehaviour
         }
 
         // UI가 닫히거나 같은 입력 갱신에서 포인터가 이동하기 전에 버튼별 차단 이력을 보존한다.
-        bool blocked = ReadUiState(position).BlocksPointer || !_camera.pixelRect.Contains(position);
+        bool blocked = ReadUiState(position, IsGameplayStartupBlocked()).BlocksPointer || !_camera.pixelRect.Contains(position);
         // 휠은 UI에서 발생한 기여분을 제외하고 합산한다. 기본 World가 없어도 카메라는 조작할 수 있다.
         if (!blocked && mouse.scroll.ReadValueFromEvent(inputEvent, out Vector2 scroll))
         {
@@ -479,8 +528,13 @@ public sealed class WorldInputController : MonoBehaviour
         _uiBlockers.Remove(blocker);
     }
 
-    private WorldInputUiState ReadUiState(Vector2 pointer)
+    private WorldInputUiState ReadUiState(Vector2 pointer, bool startupBlocked)
     {
+        if (startupBlocked)
+        {
+            return new WorldInputUiState(blocksPointer: true, blocksAllInput: true);
+        }
+
         bool blocksPointer = false;
         bool blocksAll = false;
         foreach (WorldInputUiBlocker blocker in _uiBlockers)

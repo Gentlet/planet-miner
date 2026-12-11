@@ -1,13 +1,22 @@
+using System.Collections.Generic;
 using Unity.Entities;
 using UnityEngine;
 
-/// <summary>충돌로 차단된 배관 면을 표시한다.</summary>
+/// <summary>EndBuilding에 공개된 유체망과 충돌로 막힌 접속 면을 표시한다.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Camera))]
 public sealed class WorldFluidOverlayView : PeriodicWorldView
 {
-    private static readonly Color BlockedFace = new(1f, 0.34f, 0.23f, 0.95f);
+    private static readonly Color BlockedFace = new(1f, 0.43f, 0.32f, 0.98f);
+    private static readonly Color BlockedBacking = new(0.29f, 0.09f, 0.05f, 0.96f);
+    private static readonly Color NetworkFill = new(0.27f, 0.88f, 0.76f, 0.20f);
+    private static readonly Color NetworkEdge = new(0.49f, 0.94f, 0.83f, 0.92f);
+    private readonly HashSet<FluidNetwork> _highlighted = new();
+    private readonly Plane[] _frustum = new Plane[6];
     private WorldOverlayMesh _mesh;
+    private Camera _camera;
+    private WorldSelectionController _selection;
+    private WorldConstructionController _tools;
 
     private void OnEnable()
     {
@@ -17,12 +26,24 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
             enabled = false;
             return;
         }
+        _camera = GetComponent<Camera>();
+        _selection = GetComponent<WorldSelectionController>();
+        _tools = GetComponent<WorldConstructionController>();
         _mesh = new WorldOverlayMesh(shader, "Fluid overlay", 1490);
+        if (_selection != null)
+        {
+            _selection.Changed += Refresh;
+        }
         Refresh();
     }
 
     private void OnDisable()
     {
+        if (_selection != null)
+        {
+            _selection.Changed -= Refresh;
+        }
+        _highlighted.Clear();
         _mesh?.Dispose();
         _mesh = null;
     }
@@ -41,25 +62,113 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
         }
 
         var manager = world.EntityManager;
+        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidConfig>(),
+            ComponentType.ReadOnly<FluidNetworkWorldState>());
+        if (!query.TryGetSingletonEntity<FluidConfig>(out var config))
+        {
+            _mesh.Hide();
+            return;
+        }
+
+        var state = manager.GetComponentObject<FluidNetworkWorldState>(config);
+        GeometryUtility.CalculateFrustumPlanes(_camera, _frustum);
         _mesh.Begin();
-        DrawBlockedConnections(manager);
+        Entity selected = _selection != null && ReferenceEquals(_selection.SelectedWorld, world)
+            ? _selection.Selected : Entity.Null;
+        if (selected != Entity.Null && manager.Exists(selected) &&
+            (_tools == null || !_tools.isActiveAndEnabled || _tools.Mode == BuildingToolModeEnum.None))
+        {
+            DrawSelection(manager, state, selected);
+        }
+        DrawBlockedConnections(state);
         _mesh.Publish();
     }
 
-    private void DrawBlockedConnections(EntityManager manager)
+    private void DrawSelection(EntityManager manager, FluidNetworkWorldState state, Entity selected)
     {
-        using var query = manager.CreateEntityQuery(typeof(FluidConfig));
-        if (query.IsEmptyIgnoreFilter || !manager.HasComponent<FluidNetworkWorldState>(query.GetSingletonEntity()))
+        _highlighted.Clear();
+        if (state.Topology.NetworkByBuilding.TryGetValue(selected, out var network))
+        {
+            _highlighted.Add(network);
+        }
+        else if (state.ConnectionsByBuilding.TryGetValue(selected, out var connections))
+        {
+            foreach (var connection in connections)
+            {
+                if (state.Topology.NetworkByBuilding.TryGetValue(connection.Storage, out var connected))
+                {
+                    _highlighted.Add(connected);
+                }
+            }
+        }
+
+        if (_highlighted.Count == 0)
         {
             return;
         }
-        var state = manager.GetComponentObject<FluidNetworkWorldState>(query.GetSingletonEntity());
+        foreach (var highlighted in _highlighted)
+        {
+            foreach (var member in highlighted.Members)
+            {
+                WorldOverlayMesh.GetCellBounds(member.Origin.x, member.Origin.y,
+                    (long)member.Origin.x + member.Footprint.x - 1, (long)member.Origin.y + member.Footprint.y - 1,
+                    out var min, out var max);
+                if (WorldOverlayMesh.IsVisible(_frustum, min, max))
+                {
+                    Vector2 inset = Vector2.one * 0.08f;
+                    _mesh.Fill(min + inset, max - inset, NetworkFill);
+                    _mesh.Outline(min + inset, max - inset, NetworkEdge, thickness: member.Building == selected ? 0.095f : 0.05f);
+                }
+            }
+        }
+        foreach (var link in state.Topology.ConnectedFaces)
+        {
+            var first = state.Members[link.First];
+            if (state.Topology.NetworkByBuilding.TryGetValue(first.Building, out var connected) && _highlighted.Contains(connected))
+            {
+                DrawConnectedFace(manager, first, state.Members[link.Second], link);
+            }
+        }
+        _highlighted.Clear();
+    }
+
+    private void DrawConnectedFace(EntityManager manager, in FluidStorageMember first, in FluidStorageMember second,
+        in FluidStorageConnection link)
+    {
+        if (manager.HasComponent<UndergroundEndpoint>(first.Building) &&
+            manager.GetComponentData<UndergroundEndpoint>(first.Building).Partner == second.Building)
+        {
+            Vector2 start = new(first.Origin.x, first.Origin.y);
+            Vector2 end = new(second.Origin.x, second.Origin.y);
+            if (WorldOverlayMesh.IsVisible(_frustum, Vector2.Min(start, end), Vector2.Max(start, end)))
+            {
+                _mesh.Line(start, end, NetworkEdge, dashed: true, thickness: 0.07f);
+            }
+            return;
+        }
+
+        var step = link.FirstFace.ToInt2();
+        Vector2 cell = new(link.FirstCell.x, link.FirstCell.y);
+        Vector2 along = new(step.x, step.y);
+        if (WorldOverlayMesh.IsVisible(_frustum, cell - Vector2.one, cell + Vector2.one))
+        {
+            _mesh.Line(cell + along * 0.22f, cell + along * 0.78f, NetworkEdge, thickness: 0.075f);
+        }
+    }
+
+    private void DrawBlockedConnections(FluidNetworkWorldState state)
+    {
         foreach (var blocked in state.Topology.BlockedConnections)
         {
             var step = blocked.FirstFace.ToInt2();
             Vector2 center = new(blocked.FirstCell.x + step.x * 0.5f, blocked.FirstCell.y + step.y * 0.5f);
+            if (!WorldOverlayMesh.IsVisible(_frustum, center - Vector2.one, center + Vector2.one))
+            {
+                continue;
+            }
             Vector2 span = new(step.y * 0.4f, step.x * 0.4f);
-            _mesh.Line(center - span, center + span, BlockedFace, thickness: 0.12f);
+            _mesh.Line(center - span, center + span, BlockedBacking, thickness: 0.16f);
+            _mesh.Line(center - span, center + span, BlockedFace, thickness: 0.09f);
         }
     }
 }

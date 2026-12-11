@@ -36,6 +36,12 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     public string Title { get; private set; }
     public string Details { get; private set; }
     public string Feedback { get; private set; }
+    internal bool IsFeedbackError { get; private set; }
+    internal string SelectionState { get; private set; }
+    internal bool IsMainFacility { get; private set; }
+    internal bool ShowSelectionDetails { get; private set; }
+    internal bool IsDroneSelected { get; private set; }
+    internal readonly List<(string Name, string Title, string Text)> Sections = new();
     public bool HasCrafting { get; private set; }
     public bool HasEditableFilter { get; private set; }
     public bool HasGeneralStorage { get; private set; }
@@ -79,6 +85,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         _resetNoticeUntil = 0f;
         WorldUiRequestFeedbackRelay.ClearPending(_feedbackToken);
         Feedback = string.Empty;
+        IsFeedbackError = false;
         Refresh();
         SelectionChanged?.Invoke();
     }
@@ -98,6 +105,15 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         ProductSlots.Clear();
         DroneSlots.Clear();
         Recipes.Clear();
+        _itemStackLimits.Clear();
+        Sections.Clear();
+        SelectedRecipe = 0;
+        Filter = default;
+        SelectionState = string.Empty;
+        IsMainFacility = false;
+        ShowSelectionDetails = false;
+        IsDroneSelected = false;
+        CurrentRecipeName = string.Empty;
         HasPowerGridSection = false;
         GridDisplay = default;
         HasDroneStationTarget = false;
@@ -132,128 +148,75 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         HasGeneralStorage = DroneTransportEndpointUtility.IsArea(manager, entity, DroneTransportAreaEnum.GeneralStorage);
         HasInput = DroneTransportEndpointUtility.IsArea(manager, entity, DroneTransportAreaEnum.Input);
         HasProductOutput = DroneTransportEndpointUtility.IsArea(manager, entity, DroneTransportAreaEnum.Product);
-        BuildingConfigElement buildingConfig = default;
-        int buildingId = 0;
         bool site = manager.HasComponent<ConstructionSite>(entity);
-        if (site || manager.HasComponent<BuildingIdentity>(entity))
+        bool building = manager.HasComponent<BuildingIdentity>(entity);
+        IsDroneSelected = manager.HasComponent<DroneWorker>(entity);
+        ShowSelectionDetails = site || building || IsDroneSelected;
+        if (!ShowSelectionDetails)
         {
-            buildingId = site ? manager.GetComponentData<ConstructionSite>(entity).TargetBuildingId
-                : manager.GetComponentData<BuildingIdentity>(entity).BuildingId;
-            Title = site ? "공사 현장" : "건물 " + buildingId;
-            using var configs = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
-            if (configs.CalculateEntityCount() == 1 &&
-                BuildingConfigLookupUtility.TryGetConfig(manager.GetBuffer<BuildingConfigElement>(configs.GetSingletonEntity(), true),
-                    buildingId, out var config))
-            {
-                buildingConfig = config;
-                Title = config.DisplayName.ToString();
-            }
-        }
-        else
-        {
-            Title = manager.HasComponent<DroneWorker>(entity) ? "드론" :
-                (manager.HasComponent<ItemIdentity>(entity) ? manager.GetComponentData<ItemIdentity>(entity).Type.ToString() : "선택 대상");
+            Title = manager.HasComponent<ItemIdentity>(entity)
+                ? BuildingInfoItemCatalog.GetName(manager.GetComponentData<ItemIdentity>(entity).Type) : string.Empty;
+            Details = string.Empty;
+            Changed?.Invoke();
+            return;
         }
 
-        if (manager.HasComponent<GridPosition>(entity))
+        int buildingId = site ? manager.GetComponentData<ConstructionSite>(entity).TargetBuildingId :
+            building ? manager.GetComponentData<BuildingIdentity>(entity).BuildingId : 0;
+        TryReadBuildingConfig(manager, buildingId, out var buildingConfig);
+        Title = IsDroneSelected ? "드론" : ReadBuildingName(buildingConfig, site);
+        SelectionState = site ? "공사 현장" : string.Empty;
+        ReadCatalog(manager, buildingId);
+
+        if (site)
         {
-            var position = manager.GetComponentData<GridPosition>(entity).Value;
-            _text.AppendLine("위치 " + position.x + ", " + position.y);
+            ReadConstructionSite(manager, entity);
         }
-
-        if (manager.HasComponent<CrafterState>(entity))
+        IsMainFacility = buildingConfig.Placement.BootstrapOnly && !site;
+        if (IsMainFacility)
         {
-            var state = manager.GetComponentData<CrafterState>(entity);
-            SelectedRecipe = state.SelectedRecipeId;
-            CanEditRecipe = BuildingSettingsUtility.IsEditableCrafter(manager, entity);
-            CraftingProgress = state.Progress;
-            CraftingStatus = state.Status switch
-            {
-                CrafterStatusEnum.NoRecipe => "레시피 미선택",
-                CrafterStatusEnum.WaitingForInput => "재료 대기",
-                CrafterStatusEnum.WaitingForOutput => "출력 공간 대기",
-                CrafterStatusEnum.WaitingForByproductOutput => "기존 생산품 배출 대기",
-                _ => string.Empty
-            };
+            _text.AppendLine(buildingConfig.Placement.Indestructible ? "초기 주 시설 / 철거 불가" : "초기 주 시설");
+            CompleteSection("facility", "주 시설");
         }
-
-        if (manager.HasComponent<PlannedBuildingSettings>(entity))
+        if (HasCrafting)
         {
-            var planned = manager.GetComponentData<PlannedBuildingSettings>(entity);
-            if (planned.HasRecipe)
-            {
-                _text.AppendLine("완공 예정 레시피 " + planned.RecipeId);
-            }
-
-            if (planned.HasStorageFilter)
-            {
-                _text.AppendLine("완공 예정 필터 " + planned.Filter.Mode);
-            }
+            ReadCraftingStatus(manager, entity);
         }
-
-        ReadBelt(manager, entity);
+        if (manager.HasComponent<MinerState>(entity))
+        {
+            ReadMiningStatus(manager, entity);
+        }
         if (manager.HasComponent<ResearchCycleState>(entity))
         {
             ResearchStatusTextUtility.Append(manager, entity, _text);
             ReadResearchResetNotice(manager);
+            CompleteSection("lab", "연구");
         }
-        if (manager.HasComponent<DroneWorker>(entity))
+        if (IsDroneSelected)
         {
             ReadDrone(manager, entity);
+            CompleteSection("drone", "드론 활동");
         }
-        if (manager.HasComponent<MinerState>(entity))
-        {
-            var state = manager.GetComponentData<MinerState>(entity);
-            MiningProgress = state.Progress;
-        }
+        ReadBelt(manager, entity);
+        CompleteSection("belt", "벨트");
+        AppendUndergroundStatus(manager, entity);
+        CompleteSection("underground", "지하 운송");
+        AppendFluidStatus(manager, entity);
+        CompleteSection("fluid", "유체");
 
-        if (manager.HasComponent<PowerDemand>(entity))
-        {
-            bool prepared = manager.IsComponentEnabled<PowerDemand>(entity);
-            _text.AppendLine(prepared ? "전력 요청 " + manager.GetComponentData<PowerDemand>(entity).RequestedEnergy.ToString("F2") : "전력 요청 미준비");
-        }
-
-        if (manager.HasComponent<PowerSupplyResult>(entity))
-        {
-            var supply = manager.GetComponentData<PowerSupplyResult>(entity);
-            _text.AppendLine("배정 에너지 " + supply.AllocatedEnergy.ToString("F2") + " / 공급 " + (supply.SupplyRatio * 100f).ToString("F0") + "%");
-        }
-
-        if (manager.HasComponent<PowerGeneratorSupplyPlan>(entity))
-        {
-            bool prepared = manager.IsComponentEnabled<PowerGeneratorSupplyPlan>(entity);
-            var plan = manager.GetComponentData<PowerGeneratorSupplyPlan>(entity);
-            _text.AppendLine(prepared ? "발전 가용 " + plan.AvailableEnergy.ToString("F2") + " / 사용 " + plan.AllocatedEnergy.ToString("F2") : "발전 계획 미준비");
-        }
-
-        if (manager.HasComponent<FuelEnergyState>(entity))
-        {
-            FuelProgress = manager.GetComponentData<FuelEnergyState>(entity);
-        }
-
+        ReadPowerStatus(manager, entity, buildingConfig);
         if (manager.HasComponent<StorageFilter>(entity))
         {
             Filter = manager.GetComponentData<StorageFilter>(entity);
         }
-
         ReadInventorySlots(manager, entity);
-        AppendUndergroundStatus(manager, entity);
-        AppendFluidStatus(manager, entity);
         ReadTasks(manager, entity);
-        ReadCatalog(manager, buildingId);
-        HasPowerGridSection = manager.HasComponent<PowerPole>(entity);
-        if (HasPowerGridSection)
-        {
-            GridDisplay = BuildingInfoPowerGrid.Read(_world, entity);
-        }
-        if (manager.HasBuffer<ConstructionMaterialRequirementElement>(entity))
-        {
-            foreach (var material in manager.GetBuffer<ConstructionMaterialRequirementElement>(entity, true))
-            {
-                _text.AppendLine(material.ItemType + " " + material.DeliveredQuantity + "/" + material.RequiredQuantity + " (예약 " + material.ReservedQuantity + ")");
-            }
-        }
 
+        _text.Clear();
+        foreach (var section in Sections)
+        {
+            _text.AppendLine(section.Text);
+        }
         Details = _text.ToString();
         Changed?.Invoke();
     }
@@ -280,116 +243,6 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         }
     }
 
-    private void AppendUndergroundStatus(EntityManager manager, Entity entity)
-    {
-        if (!manager.HasComponent<UndergroundEndpoint>(entity)) return;
-        var end = manager.GetComponentData<UndergroundEndpoint>(entity);
-        int2 other = manager.GetComponentData<GridPosition>(end.Partner).Value;
-        var segment = new UndergroundSegment(manager.GetComponentData<GridPosition>(entity).Value, other);
-        long gap = segment.Distance - 1;
-        string role = end.Transport.Kind == UndergroundTransportKind.Pipe ? "지하파이프" : (end.IsEntrance ? "지하벨트 입구" : "지하벨트 출구");
-        _text.AppendLine($"{role} / 연결 ({other.x}, {other.y}) / 사이 {gap}칸");
-        if (gap > end.Transport.MaximumGap)
-            _text.AppendLine($"지하 운송 정지 / 최대 거리 {end.Transport.MaximumGap}칸");
-        if (end.Transport.Kind == UndergroundTransportKind.Belt && !manager.HasComponent<ConstructionSite>(entity))
-        {
-            Entity entrance = end.IsEntrance ? entity : end.Partner;
-            _text.AppendLine($"터널 기본 속도 {end.Transport.Speed:0.##}칸/초 / 운송품 {manager.GetBuffer<UndergroundBeltCargo>(entrance, true).Length}개");
-        }
-    }
-
-    private void ReadDrone(EntityManager manager, Entity drone)
-    {
-        HasDroneStationTarget = TryGetDroneStation(manager, drone, out _, out bool docked);
-        IsSelectedDroneDocked = docked;
-
-        if (manager.HasComponent<DroneBatteryState>(drone))
-        {
-            using var maximum = manager.CreateEntityQuery(typeof(DroneBatteryConfig));
-            float current = manager.GetComponentData<DroneBatteryState>(drone).CurrentCharge;
-            string capacity = maximum.CalculateEntityCount() == 1
-                ? manager.GetComponentData<DroneBatteryConfig>(maximum.GetSingletonEntity()).MaximumCharge.ToString("F2") : "미준비";
-            _text.AppendLine("배터리 " + current.ToString("F2") + "/" + capacity);
-        }
-        if (manager.HasComponent<DroneActivityState>(drone))
-        {
-            _text.AppendLine("활동 " + manager.GetComponentData<DroneActivityState>(drone).Activity);
-        }
-        if (manager.HasComponent<DroneMovementDecision>(drone))
-        {
-            var movement = manager.GetComponentData<DroneMovementDecision>(drone);
-            _text.AppendLine(movement.Ready ? "이동 목적 " + movement.Purpose + " / 목표 " + movement.Target : "이동 판단 준비 중");
-        }
-        if (manager.HasComponent<DroneDocked>(drone))
-        {
-            _text.AppendLine("정박 " + manager.GetComponentData<DroneDocked>(drone).Station);
-        }
-        if (manager.HasComponent<DroneWorkerAssignment>(drone))
-        {
-            Entity assignment = manager.GetComponentData<DroneWorkerAssignment>(drone).Assignment;
-            if (manager.HasComponent<DroneTaskAssignment>(assignment))
-            {
-                var work = manager.GetComponentData<DroneTaskAssignment>(assignment);
-                _text.AppendLine("작업 " + work.Task + " / " + work.State + " / " + work.ItemType + " " + work.AssignedQuantity);
-            }
-            else
-            {
-                _text.AppendLine("배정 작업 없음");
-            }
-        }
-        if (manager.HasComponent<DroneCargoState>(drone))
-        {
-            _text.AppendLine("실제 적재 " + manager.GetComponentData<DroneCargoState>(drone).Quantity + "개");
-        }
-    }
-
-    private void ReadBelt(EntityManager manager, Entity entity)
-    {
-        if (!manager.HasComponent<BeltComponent>(entity))
-        {
-            return;
-        }
-
-        if (!manager.HasComponent<UndergroundEndpoint>(entity))
-            _text.AppendLine("기본 벨트 속도 " + manager.GetComponentData<BeltComponent>(entity).Speed.ToString("F2"));
-        using var query = manager.CreateEntityQuery(typeof(ItemSpatialIndex), typeof(ItemSpatialIndexFence));
-        if (query.CalculateEntityCount() != 1)
-        {
-            return;
-        }
-
-        Entity indexOwner = query.GetSingletonEntity();
-        // ECS 필드 의존성과 별개인 공유 Native 맵의 마지막 Writer만 완료한 뒤 동기적으로 읽는다.
-        manager.GetComponentData<ItemSpatialIndexFence>(indexOwner).State.GetReaderDependency().Complete();
-        var index = manager.GetComponentData<ItemSpatialIndex>(indexOwner);
-        var position = manager.GetComponentData<GridPosition>(entity).Value;
-        if (!index.TryGetFirstItem(position, out Entity item, out var iterator))
-        {
-            return;
-        }
-
-        do
-        {
-            if (!manager.Exists(item))
-            {
-                continue;
-            }
-
-            if (!manager.HasComponent<ItemIdentity>(item))
-            {
-                continue;
-            }
-
-            if (DroneSchedulingUtility.HasDestroy(manager, item))
-            {
-                continue;
-            }
-
-            _text.AppendLine("벨트 셀 아이템 " + manager.GetComponentData<ItemIdentity>(item).Type);
-        }
-        while (index.TryGetNextItem(out item, ref iterator));
-    }
-
     private void ReadTasks(EntityManager manager, Entity entity)
     {
         Entity demolition = Entity.Null;
@@ -411,11 +264,11 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             var status = manager.GetComponentData<DroneDemolitionProgress>(demolition);
             string text = task.State == DroneLogisticsTaskStateEnum.ExecutionConfirmed ? "철거 확정" :
                 status.AwaitingRelocation ? "정거장 드론 이전 중" :
-                status.AwaitingSpace && status.RemainingStock > 0 ? $"창고 공간 부족 · 재고 {status.RemainingStock}개 남음" :
+                status.AwaitingSpace && status.RemainingStock > 0 ? $"창고 공간 부족 / 재고 {status.RemainingStock}개 남음" :
                 status.AwaitingSpace ? "창고 공간 부족" :
                 status.RemainingStock > 0 ? $"재고 {status.RemainingStock}개 남음" :
                 status.RequiredWorkers == 0 ? "재고 확인 중" :
-                status.AssignedWorkers == 0 ? $"운반 가능한 드론 대기 · {status.RequiredWorkers}기 필요" :
+                status.AssignedWorkers == 0 ? $"운반 가능한 드론 대기 / {status.RequiredWorkers}기 필요" :
                 $"환급 드론 {status.ArrivedWorkers}/{status.AssignedWorkers}기 도착";
             if (task.State == DroneLogisticsTaskStateEnum.Open || task.State == DroneLogisticsTaskStateEnum.ExecutionConfirmed)
                 Tasks.Add(new BuildingInfoTaskRow(demolition, text, task.State == DroneLogisticsTaskStateEnum.Open));
@@ -433,7 +286,17 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
 
             var goal = manager.GetComponentData<DroneTransportRequirement>(root);
             var progress = manager.GetComponentData<DroneTransportProgress>(root);
-            Tasks.Add(new BuildingInfoTaskRow(root, task.Kind + " / " + task.Area + " / " + task.ItemType + " " + progress.DeliveredQuantity + "/" + goal.Quantity + " (확보 " + progress.ReservedQuantity + ") " + task.State));
+            string caption = $"{TaskKindName(task.Kind)} / {TransportAreaName(task.Area)} / {BuildingInfoItemCatalog.GetName(task.ItemType)}";
+            string status = task.State switch
+            {
+                DroneLogisticsTaskStateEnum.Open => "진행 중",
+                DroneLogisticsTaskStateEnum.Closed => "종료",
+                DroneLogisticsTaskStateEnum.Cancelled => "취소됨",
+                DroneLogisticsTaskStateEnum.ExecutionConfirmed => "실행 확정",
+                _ => "상태 확인 중"
+            };
+            bool canCancel = task.State != DroneLogisticsTaskStateEnum.Cancelled;
+            Tasks.Add(new BuildingInfoTaskRow(root, $"{caption}\n인계 {progress.DeliveredQuantity} / {goal.Quantity}개 / {status}", canCancel));
         }
     }
 
@@ -448,6 +311,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
                     if (item.ItemType != ItemTypeEnum.None && item.MaxStack > 0)
                     {
                         ItemTypes.Add(item.ItemType);
+                        _itemStackLimits[item.ItemType] = item.MaxStack;
                     }
                 }
             }
@@ -464,9 +328,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         }
 
         Entity request = DroneTaskRequestUtility.SubmitTransport(_world.EntityManager, kind, _selection.Selected, type, quantity, area);
-        WorldUiRequestFeedbackRelay.Track(_world.EntityManager, _feedbackToken, request);
-        Feedback = "요청 접수 대기";
-        Changed?.Invoke();
+        TrackRequest(request, "운반 요청");
     }
 
     public void CancelTask(Entity task)
@@ -477,9 +339,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         }
 
         Entity request = DroneTaskRequestUtility.SubmitCancel(_world.EntityManager, task);
-        WorldUiRequestFeedbackRelay.Track(_world.EntityManager, _feedbackToken, request);
-        Feedback = "요청 접수 대기";
-        Changed?.Invoke();
+        TrackRequest(request, "취소 요청");
     }
 
     internal void ActivateStoredDrone(int sourceSlotIndex)
@@ -513,9 +373,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     private void SubmitStationRequest(Entity drone, Entity station, DroneStationOperation operation, int sourceSlotIndex = -1)
     {
         Entity request = DroneStationRequestUtility.Submit(_world.EntityManager, drone, station, operation, sourceSlotIndex);
-        WorldUiRequestFeedbackRelay.Track(_world.EntityManager, _feedbackToken, request);
-        Feedback = "요청 접수 대기";
-        Changed?.Invoke();
+        TrackRequest(request, "드론 요청");
     }
 
     public void SubmitSettings(in PlannedBuildingSettings settings)
@@ -525,7 +383,19 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             return;
         }
 
-        BuildingSettingsUtility.Submit(_world.EntityManager, _selection.Selected, settings);
+        Entity request = BuildingSettingsUtility.Submit(_world.EntityManager, _selection.Selected, settings);
+        TrackRequest(request, settings.HasRecipe ? "레시피 변경 요청" : "입고 필터 변경 요청");
+    }
+
+    private void TrackRequest(Entity request, string label)
+    {
+        IsFeedbackError = request == Entity.Null;
+        if (!IsFeedbackError)
+        {
+            WorldUiRequestFeedbackRelay.Track(_world.EntityManager, _feedbackToken, request);
+        }
+        Feedback = IsFeedbackError ? $"현재 상태에서 {label}을 제출할 수 없습니다." : $"{label} 처리 대기";
+        Changed?.Invoke();
     }
 
     private bool CanSubmit()
@@ -578,6 +448,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         }
 
         Feedback = result.Message;
-        Changed?.Invoke();
+        IsFeedbackError = result.Disposition == WorldUiRequestDispositionEnum.Rejected;
+        Refresh();
     }
 }

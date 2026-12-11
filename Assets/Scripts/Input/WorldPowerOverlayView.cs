@@ -10,15 +10,15 @@ using UnityEngine;
 [RequireComponent(typeof(Camera), typeof(WorldConstructionController), typeof(WorldSelectionController))]
 public sealed class WorldPowerOverlayView : PeriodicWorldView
 {
-    private static readonly Color CoverageFill = new(0.18f, 0.55f, 1f, 0.10f);
-    private static readonly Color CoverageEdge = new(0.24f, 0.65f, 1f, 0.36f);
-    private static readonly Color FocusedFill = new(0.18f, 0.55f, 1f, 0.20f);
-    private static readonly Color FocusedEdge = new(0.42f, 0.77f, 1f, 0.9f);
-    private static readonly Color ConnectionRange = new(1f, 0.69f, 0.28f, 0.86f);
-    private static readonly Color Connected = new(0.48f, 1f, 0.78f, 0.95f);
-    private static readonly Color GenerationLink = new(1f, 0.82f, 0.43f, 0.98f);
-    private static readonly Color OverlapFill = new(0.48f, 1f, 0.78f, 0.32f);
-    private static readonly Color Disconnected = new(1f, 0.47f, 0.38f, 0.90f);
+    private static readonly Color CoverageFill = new(0.25f, 0.55f, 0.83f, 0.06f);
+    private static readonly Color CoverageEdge = new(0.41f, 0.64f, 0.84f, 0.52f);
+    private static readonly Color FocusedFill = new(0.27f, 0.61f, 0.93f, 0.16f);
+    private static readonly Color FocusedEdge = new(0.55f, 0.78f, 1f, 0.96f);
+    private static readonly Color ConnectionRange = new(0.98f, 0.79f, 0.40f, 0.92f);
+    private static readonly Color Connected = new(0.68f, 0.87f, 1f, 0.97f);
+    private static readonly Color GenerationLink = new(0.99f, 0.86f, 0.53f, 0.98f);
+    private static readonly Color OverlapFill = new(0.49f, 0.79f, 1f, 0.30f);
+    private static readonly Color Disconnected = new(1f, 0.51f, 0.39f, 0.95f);
 
     // 전력망의 원본은 ECS에 있다. 이 읽기 사본은 다음 표시 갱신까지만 사용한다.
     private struct Pole
@@ -477,7 +477,8 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
     private void DrawConnectionRange(int2 position, int range)
     {
         GetRangeBounds(position, range, out var min, out var max);
-        _mesh.Outline(min, max, ConnectionRange, dashed: true);
+        _mesh.BorderedOutline(min, max, ConnectionRange, new Color(0.20f, 0.15f, 0.07f, 0.94f),
+            dashed: true, thickness: 0.065f);
     }
 
     private static Vector2 Cell(int2 cell) => new(cell.x, cell.y);

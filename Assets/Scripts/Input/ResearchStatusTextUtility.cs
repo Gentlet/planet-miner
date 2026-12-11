@@ -18,6 +18,11 @@ public static class ResearchStatusTextUtility
         if (active == 0)
         {
             text.AppendLine("활성 연구 없음");
+            int recoveryCount = ResearchRecoveryUtility.Count(manager, building, ItemTypeEnum.None);
+            if (recoveryCount > 0)
+            {
+                text.AppendLine($"회수 대기  {recoveryCount}개");
+            }
             return;
         }
         foreach (var definition in manager.GetBuffer<ResearchDefinitionElement>(registry, true))
@@ -26,42 +31,34 @@ public static class ResearchStatusTextUtility
             {
                 continue;
             }
-            text.AppendLine("전역 연구: " + definition.DisplayName);
+            text.AppendLine("전역 연구  " + definition.DisplayName);
             var cycle = manager.GetComponentData<ResearchCycleState>(building);
             bool cycleMatchesActiveResearch = cycle.ResearchId == active;
             float elapsed = cycleMatchesActiveResearch ? cycle.ElapsedTime : 0f;
-            text.AppendLine("로컬 1주기 " + elapsed.ToString("F2") + "/" + definition.CycleDuration.ToString("F2"));
+            text.AppendLine($"이 시설의 주기 진행  {elapsed:0.##} / {definition.CycleDuration:0.##}초");
             bool materialsReady = true;
             var ingredients = manager.GetBuffer<ResearchIngredientElement>(registry, true);
             DynamicBuffer<StorageSlotElement> storedItems = default;
             for (int i = 0; i < definition.IngredientCount; i++)
             {
                 var ingredient = ingredients[definition.IngredientStart + i];
-                int count = 0;
-                if (!storedItems.IsCreated)
+                if (!storedItems.IsCreated && manager.HasBuffer<StorageSlotElement>(building))
                 {
                     storedItems = manager.GetBuffer<StorageSlotElement>(building, true);
                 }
-                count = InventorySlotUtility.Count(storedItems, ingredient.ItemType);
+                int count = storedItems.IsCreated ? InventorySlotUtility.Count(storedItems, ingredient.ItemType) : 0;
                 materialsReady &= count >= ingredient.Amount;
-                text.AppendLine("1주기 " + ingredient.ItemType + " " + count + "/" + ingredient.Amount);
+                text.AppendLine($"{BuildingInfoItemCatalog.GetName(ingredient.ItemType)}  보유 {count} / 주기당 {ingredient.Amount}개");
             }
             int recovery = ResearchRecoveryUtility.Count(manager, building, ItemTypeEnum.None);
-            text.AppendLine("회수 대기 " + recovery + "개");
+            text.AppendLine($"회수 대기  {recovery}개");
             float ratio = manager.HasComponent<PowerSupplyResult>(building) ? manager.GetComponentData<PowerSupplyResult>(building).SupplyRatio : 0f;
             bool demolitionPending = manager.HasComponent<PendingBuildingDemolition>(building);
             string status = ReadStatus(demolitionPending, cycleMatchesActiveResearch, ratio, recovery, materialsReady);
-            text.AppendLine("상태: " + status);
-            if (manager.HasComponent<ResearchWorkPreparation>(building))
-            {
-                var prepared = manager.GetComponentData<ResearchWorkPreparation>(building);
-                if (manager.IsComponentEnabled<ResearchWorkPreparation>(building) && prepared.DefinitionIndex >= 0)
-                {
-                    text.AppendLine("연구 속도 " + prepared.Speed.ToString("F2") + " / 공급 반영 " + (prepared.Speed * ratio).ToString("F2"));
-                }
-            }
+            text.AppendLine(status);
             return;
         }
+        text.AppendLine("연구 설정 준비 중");
     }
 
     private static string ReadStatus(bool demolitionPending, bool cycleMatchesActiveResearch, float supplyRatio, int recoveryCount, bool materialsReady)
