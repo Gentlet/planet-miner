@@ -138,14 +138,16 @@
     width: 14px;
 }
 
+.pm-ui .unity-scroller__low-button,
+.pm-ui .unity-scroller__high-button,
 .pm-ui .unity-scroller .unity-button {
     min-height: 0;
     min-width: 0;
     margin: 0;
     padding: 0;
     border-radius: 0;
-    background-color: var(--pm-raised);
-    -unity-background-image-tint-color: var(--pm-muted);
+    background-color: var(--pm-field);
+    -unity-background-image-tint-color: #8faeb1;
 }
 
 .pm-ui .unity-scroller .unity-base-slider__tracker,
@@ -180,6 +182,8 @@
 }
 
 .pm-ui .unity-base-popup-field__arrow,
+.pm-ui .unity-scroller__low-button,
+.pm-ui .unity-scroller__high-button,
 .pm-ui .unity-scroller .unity-button {
     -unity-background-image-tint-color: #9fb4b5;
 }
