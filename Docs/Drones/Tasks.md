@@ -25,6 +25,6 @@
 ## 취소와 종료
 
 - `DroneTaskRequestDecisionUtility`의 취소는 Open 또는 비종료 배정이 남은 Closed root를 받는다. 이미 취소 예정/Cancelled, 활성 배정 없는 Closed, 활성 배정 없이 목표를 달성한 일반 운반, 철거 하위 작업은 거부한다. 이미 취소한 root는 화물 복구 revision이 새로 생겨도 재취소하지 않는다. [철거의 추가 조건](Demolition.md)
-- 승인한 `CancelAssignment`는 해당 작업의 미수행 이동/픽업/납품/배정과 자동 출고보다 우선한다. 이미 접수한 외부 행동은 Lifecycle에서 Rejected로 게시한다. 미사용량만 반환하고 기존 목표/완료량, 현장과 실제 화물/배터리를 보존한다. 빈 배정은 닫고 적재품은 Retargeting으로 보낸다. 공급 root 취소와 현장 취소는 각각 접수한다.
+- 승인한 `CancelAssignment`는 해당 작업의 미수행 이동/픽업/납품/배정과 자동 출고보다 우선한다. 이미 접수한 외부 행동은 Lifecycle에서 Rejected로 게시한다. 미사용량만 반환하고 기존 목표/완료량, 현장과 실제 화물/배터리를 보존한다. 빈 배정은 닫고 적재품은 Retargeting으로 보낸다. 공급 root 취소와 현장 취소는 각각 접수한다. 전체 작업에서 특정 자재 공급을 중단해도 현장과 도착분은 유지된다. 현장 상세의 공급 재개는 해당 현장과 품목의 공개 차단 및 미도착 요구를 다시 확인하고 명시 생성 요청을 접수한다. 차단 해제는 Lifecycle 결과가 공개된 뒤에 표시한다.
 - Lifecycle은 Cancelled와 같은 키 자동 생성 차단, 요청 소비/결과를 EndSimulation에 공개한다. 실제 경로/대상 실패 정산에는 사용자 생성 차단을 만들지 않는다. 성공한 명시 생성 기록이 차단을 풀며 대상이 소멸하면 회수한다. 일반 완료는 Decision 의도를 Lifecycle이 최신 수량으로 확인해 Closed로 만들고, 배정/행동/미정산 참조가 끝난 뒤에만 삭제한다.
 - `DroneTaskExecutionSystem`은 전달된 생성/경로 의도에 대해 대상 생존/중복/스냅샷을 확인하고 기록한다. Lifecycle은 적용/성공량/참조 종료를 정산한다. 이전 화물 예약이 0으로 정산된 기록 제거와 새 복구 배정은 같은 EndSimulation을 사용한다. [실물 인계](FlightAndTransfer.md)

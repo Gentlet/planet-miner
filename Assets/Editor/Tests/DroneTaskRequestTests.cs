@@ -173,9 +173,18 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         _game.Update();
         _game.Update();
         Assert.AreEqual(0, TaskCount());
-        Entity recreate = Create(site);
+        Assert.IsTrue(ConstructionSupplyUi.TryFindBlockedSite(_entityManager, out var stoppedSite));
+        Assert.AreEqual(site, stoppedSite);
+        Assert.IsTrue(ConstructionSupplyUi.IsBlocked(_entityManager, site, ItemTypeEnum.Iron));
+        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemTypeEnum.Copper));
+        Entity recreate = ConstructionSupplyUi.RequestResume(_entityManager, site, ItemTypeEnum.Iron);
+        Assert.AreNotEqual(Entity.Null, recreate);
+        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemTypeEnum.Iron));
+        Assert.IsTrue(ConstructionSupplyUi.IsBlocked(_entityManager, site, ItemTypeEnum.Iron));
         _game.Update();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Created, Result(recreate).Status);
+        Assert.IsFalse(ConstructionSupplyUi.TryFindBlockedSite(_entityManager, out _));
+        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemTypeEnum.Iron));
         Assert.AreEqual(1, TaskCount());
         Assert.AreEqual(0, _entityManager.GetBuffer<DroneTaskGenerationBlockElement>(_candidates).Length);
     }

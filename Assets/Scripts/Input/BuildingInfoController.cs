@@ -63,6 +63,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     internal bool CanCancelConstruction { get; private set; }
     internal float? ConstructionProgress { get; private set; }
     internal readonly List<BuildingInfoSlot> ConstructionMaterials = new();
+    internal readonly List<ItemTypeEnum> StoppedSupplies = new();
     internal readonly List<BuildingInfoSlot> CraftingRequirements = new();
     internal readonly List<(string Name, string Status, double Amount, double Capacity)> FluidNetworks = new();
     internal readonly List<(DirectionEnum Side, bool Input)> RoutingPorts = new();
@@ -117,6 +118,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         ProductSlots.Clear();
         DroneSlots.Clear();
         ConstructionMaterials.Clear();
+        StoppedSupplies.Clear();
         CraftingRequirements.Clear();
         FluidNetworks.Clear();
         RoutingPorts.Clear();
@@ -378,9 +380,29 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         TrackRequest(request, "운반 요청");
     }
 
+    internal bool IsSupplyResumePending(ItemTypeEnum item) =>
+        CanSubmit() && ConstructionSupplyUi.IsResumePending(_world.EntityManager, _selection.Selected, item);
+
+    internal void ResumeSupply(ItemTypeEnum item)
+    {
+        if (!CanSubmit() || !CanChangeConstructionSite(_world.EntityManager, _selection.Selected))
+        {
+            return;
+        }
+
+        Entity request = ConstructionSupplyUi.RequestResume(_world.EntityManager, _selection.Selected, item);
+        if (request == Entity.Null)
+        {
+            Refresh();
+            return;
+        }
+
+        TrackRequest(request, $"{BuildingInfoItemCatalog.GetName(item)} 공급 재개 요청");
+    }
+
     internal void CancelConstruction()
     {
-        if (!CanSubmit() || !CanSendConstructionCancel(_world.EntityManager, _selection.Selected))
+        if (!CanSubmit() || !CanChangeConstructionSite(_world.EntityManager, _selection.Selected))
         {
             return;
         }
@@ -393,7 +415,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         TrackRequest(request, "공사 취소 요청");
     }
 
-    private bool CanSendConstructionCancel(EntityManager manager, Entity site) => IsConstructionCancellable(manager, site) &&
+    private bool CanChangeConstructionSite(EntityManager manager, Entity site) => IsConstructionCancellable(manager, site) &&
         (!manager.HasComponent<CancelConstructionRequest>(_constructionCancelRequest) ||
          manager.GetComponentData<CancelConstructionRequest>(_constructionCancelRequest).TargetSite != site);
 

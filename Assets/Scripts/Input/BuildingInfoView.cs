@@ -57,6 +57,8 @@ public sealed class BuildingInfoView : MonoBehaviour
     private BuildingInfoInventoryView _craftingRequirements;
     private BuildingInfoInventoryView _constructionMaterials;
     private Button _cancelConstruction;
+    private VisualElement _resumeSupplies;
+    private readonly Dictionary<ItemTypeEnum, Button> _resumeButtons = new();
     private Button _openResearch;
     private Label _stationCharging;
     private VisualElement _droneActions;
@@ -306,7 +308,9 @@ public sealed class BuildingInfoView : MonoBehaviour
         _stationCharging = PlanetMinerUi.Text(string.Empty, "pm-selection__text", "station-charging");
         _details.Add(_stationCharging);
         _details.Add(_constructionMaterials.Root);
-        _cancelConstruction = PlanetMinerUi.Button("공사 취소", _controller.CancelConstruction, name: "cancel-construction");
+        _resumeSupplies = new VisualElement { name = "resume-supplies" };
+        _details.Add(_resumeSupplies);
+        _cancelConstruction = PlanetMinerUi.Button("공사 취소", _controller.CancelConstruction, "pm-button--danger", "cancel-construction");
         _details.Add(_cancelConstruction);
         _details.Add(_craftingRequirements.Root);
         _fuelSummary = PlanetMinerUi.Text(string.Empty, "pm-selection__badge", "fuel-generation-summary");
@@ -658,6 +662,7 @@ public sealed class BuildingInfoView : MonoBehaviour
         PlanetMinerUi.Show(_productSlots.Root, _controller.ProductSlots.Count > 0 &&
             (!_controller.ProductSlots.TrueForAll(slot => slot.Quantity <= 0) || _controller.MiningProgress.HasValue || _controller.HasCrafting));
         PlanetMinerUi.Show(_openResearch, _controller.IsResearchFacility && !_controller.HasActiveResearch);
+        RenderSupplyActions();
         PlanetMinerUi.Show(_cancelConstruction, _controller.CanCancelConstruction);
         RenderFuel();
         RenderFluid();
@@ -679,6 +684,38 @@ public sealed class BuildingInfoView : MonoBehaviour
         if (_panel != null)
         {
             UpdateSiteMarker();
+        }
+    }
+
+    private void RenderSupplyActions()
+    {
+        bool visible = _controller.CanCancelConstruction && _controller.StoppedSupplies.Count > 0;
+        PlanetMinerUi.Show(_resumeSupplies, visible);
+        if (!visible)
+        {
+            return;
+        }
+
+        foreach (var item in _controller.StoppedSupplies)
+        {
+            if (!_resumeButtons.ContainsKey(item))
+            {
+                var button = PlanetMinerUi.Button(string.Empty, () => _controller.ResumeSupply(item),
+                    "pm-button--accent", $"resume-supply-{item}");
+                _resumeButtons.Add(item, button);
+                _resumeSupplies.Add(button);
+            }
+        }
+        foreach (var pair in _resumeButtons)
+        {
+            bool stopped = _controller.StoppedSupplies.Contains(pair.Key);
+            PlanetMinerUi.Show(pair.Value, stopped);
+            if (stopped)
+            {
+                bool pending = _controller.IsSupplyResumePending(pair.Key);
+                pair.Value.SetEnabled(!pending);
+                pair.Value.text = BuildingInfoItemCatalog.GetName(pair.Key) + (pending ? " 공급 재개 요청 중" : " 공급 재개");
+            }
         }
     }
 
@@ -867,6 +904,7 @@ public sealed class BuildingInfoView : MonoBehaviour
 
         _document = null;
         _panel = null;
+        _resumeButtons.Clear();
         _factSections.Clear();
         _taskRows.Clear();
         _areas.Clear();

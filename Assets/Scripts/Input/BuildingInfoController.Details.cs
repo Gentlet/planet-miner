@@ -66,39 +66,46 @@ public sealed partial class BuildingInfoController
     private void ReadConstructionSite(EntityManager manager, Entity site)
     {
         var state = manager.GetComponentData<ConstructionSite>(site);
-        CanCancelConstruction = CanSendConstructionCancel(manager, site);
+        CanCancelConstruction = CanChangeConstructionSite(manager, site);
         if (manager.HasBuffer<ConstructionMaterialRequirementElement>(site))
         {
             long required = 0;
             long delivered = 0;
-            bool waitingForSupply = false;
+            bool cancelled = (state.Flags & ConstructionSiteFlags.Cancelled) != 0;
+            bool waitingForClearance = (state.Flags & ConstructionSiteFlags.AwaitingItemClearance) != 0;
+            if (cancelled)
+            {
+                _text.AppendLine("취소 처리 중");
+            }
+            else if (waitingForClearance)
+            {
+                _text.AppendLine("바닥 아이템 회수 대기");
+            }
             foreach (var material in manager.GetBuffer<ConstructionMaterialRequirementElement>(site, true))
             {
                 required += material.RequiredQuantity;
                 delivered += Math.Min(material.DeliveredQuantity, material.RequiredQuantity);
-                waitingForSupply |= material.RemainingToReserve > 0;
+                if (!cancelled && !material.IsSatisfied)
+                {
+                    string name = BuildingInfoItemCatalog.GetName(material.ItemType);
+                    if (ConstructionSupplyUi.IsBlocked(manager, site, material.ItemType))
+                    {
+                        StoppedSupplies.Add(material.ItemType);
+                        _text.AppendLine($"{name} 공급 중단됨");
+                    }
+                    else if (!waitingForClearance)
+                    {
+                        _text.AppendLine(material.ReservedQuantity > 0
+                            ? $"{name} 공급 예약 {material.ReservedQuantity}개"
+                            : $"{name} 드론 배정 대기");
+                    }
+                }
                 ConstructionMaterials.Add(new BuildingInfoSlot(material.ItemType, material.DeliveredQuantity,
                     reservedQuantity: material.ReservedQuantity, requiredQuantity: material.RequiredQuantity));
             }
 
             ConstructionProgress = required > 0 ? (float)((double)delivered / required) : null;
-            if ((state.Flags & ConstructionSiteFlags.Cancelled) != 0)
-            {
-                _text.AppendLine("취소 처리 중");
-            }
-            else if ((state.Flags & ConstructionSiteFlags.AwaitingItemClearance) != 0)
-            {
-                _text.AppendLine("바닥 아이템 회수 대기");
-            }
-            else if (waitingForSupply)
-            {
-                _text.AppendLine("자재 공급 대기");
-            }
-            else if (delivered < required)
-            {
-                _text.AppendLine("드론 자재 인계 대기");
-            }
-            else
+            if (!cancelled && !waitingForClearance && delivered >= required)
             {
                 _text.AppendLine("완공 처리 대기");
             }
