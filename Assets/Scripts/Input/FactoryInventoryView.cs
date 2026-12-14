@@ -14,7 +14,7 @@ internal sealed class FactoryInventoryView
         public readonly BuildingInfoItemTile Icon;
         public readonly Label Name = PlanetMinerUi.Text(string.Empty, name: "inventory-item-name");
         public readonly Label Quantity = PlanetMinerUi.Text(string.Empty, "pm-status", "inventory-item-quantity");
-        public readonly Label Disclosure = PlanetMinerUi.Text(string.Empty, "pm-caption");
+        public readonly Label Disclosure = PlanetMinerUi.Text(string.Empty, "overview-item-disclosure", "inventory-location-disclosure");
         public readonly Button Toggle;
 
         public ItemRow(BuildingInfoItemCatalog catalog, ItemTypeEnum type, Action onToggle)
@@ -25,7 +25,7 @@ internal sealed class FactoryInventoryView
             Icon.AddToClassList("overview-item-tile");
             Icon.Show(type, null);
             PlanetMinerUi.Show(Icon, catalog.GetTexture(type) != null);
-            Name.AddToClassList("overview-grow");
+            Name.AddToClassList("overview-inventory-name");
             Name.text = BuildingInfoItemCatalog.GetName(type);
             Toggle.Add(Icon);
             Toggle.Add(Name);
@@ -64,8 +64,12 @@ internal sealed class FactoryInventoryView
     private readonly Label _capacity;
     private readonly Label _feedback;
     private readonly VisualElement _locationsPanel;
+    private readonly Label _locationsTitle;
+    private readonly ScrollView _locationContents;
     private readonly VisualElement _filters;
     private readonly TextField _search;
+    private readonly Button _clearSearch;
+    private readonly Button _resetSearch;
     private readonly DropdownField _sort;
     private readonly ScrollView _contents;
 
@@ -75,9 +79,12 @@ internal sealed class FactoryInventoryView
         _selection = selection;
         _capacity = PlanetMinerUi.Text(string.Empty, "pm-status", "inventory-capacity");
         _capacity.AddToClassList("overview-summary");
-        var scope = PlanetMinerUi.Text("완공 건물의 일반 보관 합계입니다. 투입칸과 생산품칸, 드론/연료 전용 칸, 이동 중 화물은 제외합니다.",
-            "pm-caption", "inventory-scope");
-        scope.AddToClassList("overview-inventory-scope");
+        const string scopeText = "완공 건물의 일반 보관만 집계합니다. 투입칸, 생산품칸, 드론/연료 전용 칸과 이동 중 화물은 제외합니다.";
+        var scope = PlanetMinerUi.Text(scopeText, "pm-caption", "inventory-scope");
+        var scopeHelp = PlanetMinerUi.Button("집계 도움말", () =>
+            PlanetMinerUi.Show(scope, scope.ClassListContains("pm-hidden")), name: "inventory-scope-help");
+        PlanetMinerUi.AttachTooltip(scopeHelp, () => scopeText);
+        PlanetMinerUi.Show(scope, false);
         _filters = new VisualElement { name = "inventory-filters" };
         _filters.AddToClassList("pm-wrap");
         _search = new TextField("품목명") { name = "inventory-search" };
@@ -85,7 +92,10 @@ internal sealed class FactoryInventoryView
         _search.RegisterValueChangedCallback(_ => Refresh());
         _sort = new DropdownField(new List<string> { "품목명순", "적은 수량순", "많은 수량순" }, 0) { name = "inventory-sort" };
         _sort.RegisterValueChangedCallback(_ => Refresh());
+        _clearSearch = PlanetMinerUi.Button("지우기", ClearSearch, name: "inventory-clear-search");
+        _resetSearch = PlanetMinerUi.Button("검색 초기화", ClearSearch, name: "inventory-reset-search");
         _filters.Add(_search);
+        _filters.Add(_clearSearch);
         _filters.Add(_sort);
         _empty = PlanetMinerUi.Text(string.Empty, "pm-caption", "inventory-empty");
         _feedback = PlanetMinerUi.Text(string.Empty, "pm-warning", "inventory-feedback");
@@ -93,13 +103,23 @@ internal sealed class FactoryInventoryView
         _contents.AddToClassList("overview-inventory-list");
         _locationsPanel = new VisualElement { name = "inventory-locations", pickingMode = PickingMode.Ignore };
         _locationsPanel.AddToClassList("overview-location-list");
-        _locationsPanel.Add(PlanetMinerUi.Text("보관 위치", "pm-caption"));
-        page.Add(_capacity);
+        _locationsTitle = PlanetMinerUi.Text(string.Empty, "pm-section__title", "inventory-location-title");
+        _locationContents = new ScrollView { name = "inventory-location-list" };
+        _locationContents.AddToClassList("overview-inventory-location-scroll");
+        _locationsPanel.Add(_locationsTitle);
+        _locationsPanel.Add(_locationContents);
+        var summary = new VisualElement { name = "inventory-summary", pickingMode = PickingMode.Ignore };
+        summary.AddToClassList("pm-wrap");
+        summary.Add(_capacity);
+        summary.Add(scopeHelp);
+        page.Add(summary);
         page.Add(scope);
         page.Add(_filters);
         page.Add(_empty);
+        page.Add(_resetSearch);
         page.Add(_feedback);
         page.Add(_contents);
+        page.Add(_locationsPanel);
     }
 
     public void Refresh()
@@ -120,7 +140,7 @@ internal sealed class FactoryInventoryView
         }
 
         ReadStoredItems(world.EntityManager, _totals, out long usedSlots, out long totalSlots, _expanded, _locations);
-        Render($"일반 보관 {usedSlots:N0} / {totalSlots:N0}칸 사용",
+        Render($"일반 보관만 집계 / {usedSlots:N0} / {totalSlots:N0}칸 사용",
             totalSlots == 0 ? "일반 보관 칸이 없습니다." : "일반 보관 중인 품목이 없습니다.");
     }
 
@@ -187,7 +207,9 @@ internal sealed class FactoryInventoryView
     {
         _capacity.text = capacity;
         PlanetMinerUi.Show(_capacity, capacity != null);
-        PlanetMinerUi.Show(_filters, _totals.Count > 0 || !string.IsNullOrEmpty(_search.value));
+        bool hasSearch = !string.IsNullOrEmpty(_search.value);
+        PlanetMinerUi.Show(_filters, _totals.Count > 0 || hasSearch);
+        _clearSearch.SetEnabled(hasSearch);
         PlanetMinerUi.Show(_feedback, !string.IsNullOrEmpty(_feedback.text));
         _types.Clear();
         string query = _search.value?.Trim();
@@ -201,12 +223,14 @@ internal sealed class FactoryInventoryView
         _types.Sort(CompareItems);
         _empty.text = _totals.Count == 0 ? emptyMessage : "검색에 맞는 품목이 없습니다.";
         PlanetMinerUi.Show(_empty, _types.Count == 0);
+        PlanetMinerUi.Show(_resetSearch, _types.Count == 0 && hasSearch);
         PlanetMinerUi.Show(_contents, _types.Count > 0);
         foreach (var pair in _rows)
         {
             PlanetMinerUi.Show(pair.Value.Root, _types.Contains(pair.Key));
         }
-        PlanetMinerUi.Show(_locationsPanel, _types.Contains(_expanded));
+        bool hasLocations = _types.Contains(_expanded) && _locations.Count > 0;
+        PlanetMinerUi.Show(_locationsPanel, hasLocations);
         VisualElement previous = null;
         foreach (ItemTypeEnum type in _types)
         {
@@ -228,19 +252,16 @@ internal sealed class FactoryInventoryView
             previous = row.Root;
             bool expanded = _expanded == type;
             row.Quantity.text = $"{_totals[type]:N0}개";
-            row.Disclosure.text = expanded ? "접기" : "위치";
+            row.Disclosure.text = expanded ? "보관 위치 ▴" : "보관 위치 ▾";
             row.Toggle.EnableInClassList("overview-selected", expanded);
-            if (expanded)
-            {
-                if (_locationsPanel.parent != row.Root)
-                {
-                    row.Root.Add(_locationsPanel);
-                }
-                RenderLocations(_world.EntityManager);
-            }
         }
-        int expandedRows = _types.Contains(_expanded) ? _locations.Count : 0;
-        _contents.style.height = Mathf.Min(460, _types.Count * 46 + (expandedRows > 0 ? 32 + expandedRows * 44 : 0));
+        _contents.style.height = Mathf.Min(hasLocations ? 230 : 460, _types.Count * 46);
+        if (hasLocations)
+        {
+            _locationsTitle.text = $"{BuildingInfoItemCatalog.GetName(_expanded)} / 보관 위치";
+            _locationContents.style.height = Mathf.Min(132, _locations.Count * 44);
+            RenderLocations(_world.EntityManager);
+        }
     }
 
     private int CompareItems(ItemTypeEnum left, ItemTypeEnum right)
@@ -258,19 +279,26 @@ internal sealed class FactoryInventoryView
     private void ToggleItem(ItemTypeEnum type)
     {
         _expanded = _expanded == type ? ItemTypeEnum.None : type;
-        if (_expanded == ItemTypeEnum.None)
-        {
-            _locationsPanel.RemoveFromHierarchy();
-        }
+        _locationContents.scrollOffset = Vector2.zero;
         _feedback.text = string.Empty;
         Refresh();
+    }
+
+    private void ClearSearch()
+    {
+        _search.value = string.Empty;
+        _search.Focus();
     }
 
     private void RenderLocations(EntityManager manager)
     {
         _orderedLocations.Clear();
         _orderedLocations.AddRange(_locations.Keys);
-        _orderedLocations.Sort((left, right) => _locations[right].CompareTo(_locations[left]));
+        _orderedLocations.Sort((left, right) =>
+        {
+            int quantityOrder = _locations[right].CompareTo(_locations[left]);
+            return quantityOrder != 0 ? quantityOrder : left.Index.CompareTo(right.Index);
+        });
         using var buildings = manager.CreateEntityQuery(
             ComponentType.ReadOnly<BuildingConfig>(), ComponentType.ReadOnly<BuildingConfigElement>());
         var configs = buildings.HasSingleton<BuildingConfig>()
@@ -279,7 +307,7 @@ internal sealed class FactoryInventoryView
         {
             var row = new LocationRow(MoveToLocation);
             _locationRows.Add(row);
-            _locationsPanel.Add(row.Root);
+            _locationContents.Add(row.Root);
         }
         for (int index = 0; index < _locationRows.Count; index++)
         {
@@ -306,9 +334,13 @@ internal sealed class FactoryInventoryView
     {
         World world = _world;
         ItemTypeEnum type = _expanded;
-        if (!IsLocationCurrent(world, store, type) || _selection == null || !_selection.SelectEntity(world, store))
+        if (!IsLocationCurrent(world, store, type))
         {
             ShowFeedback("이 위치에서 품목을 찾을 수 없습니다.");
+            return;
+        }
+        if (_selection == null || !_selection.SelectEntity(world, store))
+        {
             return;
         }
         ShowFeedback(string.Empty);

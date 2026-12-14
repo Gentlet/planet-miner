@@ -8,11 +8,35 @@ using UnityEngine;
 /// <summary>표시 루트와 조회할 연구만 소유한다. 활성 연구와 진척은 Registry에서 읽는다.</summary>
 public sealed class ResearchPanelController : PeriodicWorldView
 {
+    internal readonly struct ChangeImpact
+    {
+        public readonly World World;
+        public readonly Entity Registry;
+        public readonly int FromId;
+        public readonly int ToId;
+        public readonly int FacilityCount;
+
+        public ChangeImpact(World world, Entity registry, int fromId, int toId, int facilityCount)
+        {
+            World = world;
+            Registry = registry;
+            FromId = fromId;
+            ToId = toId;
+            FacilityCount = facilityCount;
+        }
+
+        public bool Matches(in ChangeImpact current) => ReferenceEquals(World, current.World) && Registry == current.Registry &&
+            FromId == current.FromId && ToId == current.ToId && FacilityCount == current.FacilityCount;
+    }
+
     private readonly Dictionary<int, ResearchUiNode> _nodesById = new();
+    private readonly Dictionary<int, int> _buildingRewards = new();
     private World _world;
     private Entity _registry;
     private ulong _feedbackToken;
     private Entity _latestRequest;
+    private string _announcement;
+    private double _announcementUntil;
     public readonly List<ResearchUiNode> Nodes = new();
     public readonly List<ResearchUiNode> VisibleNodes = new();
     public int RootId { get; private set; }
@@ -20,6 +44,11 @@ public sealed class ResearchPanelController : PeriodicWorldView
     public int ActiveId { get; private set; }
     public string ActiveText { get; private set; }
     internal string FacilityText { get; private set; }
+    internal int FacilityCount { get; private set; }
+    internal string FacilityAdvice { get; private set; }
+    internal int FeedbackResearchId { get; private set; }
+    internal WorldUiRequestDispositionEnum FeedbackDisposition { get; private set; }
+    internal string Announcement => Time.unscaledTimeAsDouble < _announcementUntil ? _announcement : null;
     internal bool HasPendingSelection => _latestRequest != Entity.Null;
     public string Feedback { get; private set; }
     public bool Ready { get; private set; }
@@ -68,9 +97,16 @@ public sealed class ResearchPanelController : PeriodicWorldView
         ActiveId = 0;
         ActiveText = string.Empty;
         FacilityText = string.Empty;
+        FacilityCount = 0;
+        FacilityAdvice = null;
         Feedback = string.Empty;
+        FeedbackResearchId = 0;
+        FeedbackDisposition = default;
+        _announcement = null;
+        _announcementUntil = 0;
         Ready = false;
         _nodesById.Clear();
+        _buildingRewards.Clear();
         Nodes.Clear();
         VisibleNodes.Clear();
         LayoutVersion++;
@@ -149,7 +185,8 @@ public sealed class ResearchPanelController : PeriodicWorldView
             {
                 Id = definition.StableId,
                 Name = definition.DisplayName.ToString(),
-                Description = definition.Description.ToString(),
+                Description = definition.Description.ToString().Replace("철봉과 구리봉",
+                    $"{BuildingInfoItemCatalog.GetName(ItemTypeEnum.Iron_Stick)}와 {BuildingInfoItemCatalog.GetName(ItemTypeEnum.Copper_Stick)}"),
                 RequiredProgress = definition.RequiredProgress,
                 Rewards = ReadRewards(manager, definition, rewards, buildingConfigs, recipeConfigs, recipeOutputs)
             };
@@ -162,6 +199,14 @@ public sealed class ResearchPanelController : PeriodicWorldView
             for (int i = 0; i < definition.PrerequisiteCount; i++)
             {
                 node.Parents.Add(prerequisites[definition.PrerequisiteStart + i].ResearchId);
+            }
+            for (int i = 0; i < definition.RewardCount; i++)
+            {
+                var reward = rewards[definition.RewardStart + i];
+                if (reward.Type == ResearchRewardTypeEnum.BuildingUnlock)
+                {
+                    _buildingRewards.TryAdd(reward.BuildingId, node.Id);
+                }
             }
             Nodes.Add(node);
             _nodesById.Add(node.Id, node);
@@ -256,11 +301,11 @@ public sealed class ResearchPanelController : PeriodicWorldView
         var active = Find(ActiveId);
         ActiveText = active == null
             ? "활성 연구 없음"
-            : $"전역 연구 {active.Name} / {active.Progress:0.##} / {active.RequiredProgress:0.##}점";
+            : $"연구 중 / {active.Name}";
         FacilityText = ReadFacilityStatus(manager, active);
     }
 
-    private static string ReadFacilityStatus(EntityManager manager, ResearchUiNode active)
+    private string ReadFacilityStatus(EntityManager manager, ResearchUiNode active)
     {
         using var facilities = manager.CreateEntityQuery(new EntityQueryDesc
         {
@@ -268,10 +313,12 @@ public sealed class ResearchPanelController : PeriodicWorldView
             None = new[] { ComponentType.ReadOnly<ConstructionSite>(), ComponentType.ReadOnly<PendingBuildingDemolition>() }
         });
         using var buildings = facilities.ToEntityArray(Allocator.Temp);
-        int cycling = 0;
+        FacilityCount = buildings.Length;
+        int progressing = 0;
         int waitingForRecovery = 0;
         int waitingForMaterials = 0;
         int waitingForPower = 0;
+        var shortages = new Dictionary<ItemTypeEnum, long>();
         foreach (Entity building in buildings)
         {
             bool recovering = ResearchRecoveryUtility.Count(manager, building, ItemTypeEnum.None) > 0;
@@ -286,10 +333,16 @@ public sealed class ResearchPanelController : PeriodicWorldView
             var cycle = manager.GetComponentData<ResearchCycleState>(building);
             if (cycle.ResearchId == active.Id)
             {
-                cycling++;
-                if (HasUnpoweredDemand(manager, building))
+                if (TryReadPowerSupply(manager, building, out bool hasPowerDuringCycle))
                 {
-                    waitingForPower++;
+                    if (hasPowerDuringCycle)
+                    {
+                        progressing++;
+                    }
+                    else
+                    {
+                        waitingForPower++;
+                    }
                 }
                 continue;
             }
@@ -304,27 +357,50 @@ public sealed class ResearchPanelController : PeriodicWorldView
             bool materialsReady = true;
             foreach (var material in active.Materials)
             {
-                materialsReady &= InventorySlotUtility.Count(stored, material.Type) >= material.PerCycle;
+                int missing = material.PerCycle - InventorySlotUtility.Count(stored, material.Type);
+                if (missing > 0)
+                {
+                    materialsReady = false;
+                    shortages.TryGetValue(material.Type, out long quantity);
+                    shortages[material.Type] = quantity + missing;
+                }
             }
             if (!materialsReady)
             {
                 waitingForMaterials++;
             }
-            else if (HasUnpoweredDemand(manager, building))
+            else if (TryReadPowerSupply(manager, building, out bool hasPowerToBegin) && !hasPowerToBegin)
             {
                 waitingForPower++;
             }
         }
         var status = new StringBuilder($"연구 시설 {buildings.Length:N0}곳");
-        if (active != null) status.Append($" / 주기 착수 {cycling:N0}곳");
+        if (active != null) status.Append($" / 진행 중 {progressing:N0}곳");
         if (waitingForMaterials > 0) status.Append($" / 재료 대기 {waitingForMaterials:N0}곳");
         if (waitingForPower > 0) status.Append($" / 전력 대기 {waitingForPower:N0}곳");
         if (waitingForRecovery > 0) status.Append($" / 회수 대기 {waitingForRecovery:N0}곳");
+        var advice = new List<string>();
+        if (waitingForMaterials > 0)
+        {
+            var needed = new List<string>();
+            foreach (var material in active.Materials)
+            {
+                if (shortages.TryGetValue(material.Type, out long missing))
+                {
+                    needed.Add($"{BuildingInfoItemCatalog.GetName(material.Type)} {missing:N0}개");
+                }
+            }
+            advice.Add($"부족한 재료 {string.Join(", ", needed)} / 시설의 운반에서 반입하세요.");
+        }
+        if (waitingForPower > 0) advice.Add("전력망 연결과 발전량을 확인하세요.");
+        if (waitingForRecovery > 0) advice.Add("시설에 남은 재료를 회수할 드론과 보관 공간을 확보하세요.");
+        FacilityAdvice = advice.Count == 0 ? null : string.Join("\n", advice);
         return status.ToString();
     }
 
-    private static bool HasUnpoweredDemand(EntityManager manager, Entity building)
+    private static bool TryReadPowerSupply(EntityManager manager, Entity building, out bool powered)
     {
+        powered = false;
         if (!manager.HasComponent<PowerDemand>(building) || !manager.IsComponentEnabled<PowerDemand>(building) ||
             !manager.HasComponent<PowerSupplyResult>(building))
         {
@@ -332,10 +408,55 @@ public sealed class ResearchPanelController : PeriodicWorldView
         }
         var demand = manager.GetComponentData<PowerDemand>(building);
         var supply = manager.GetComponentData<PowerSupplyResult>(building);
-        return demand.RequestedEnergy > 0f && (supply.AllocatedEnergy <= 0f || supply.SupplyRatio <= 0f);
+        powered = supply.AllocatedEnergy > 0f && supply.SupplyRatio > 0f;
+        return demand.RequestedEnergy > 0f;
     }
 
     public ResearchUiNode Find(int id) => _nodesById.TryGetValue(id, out var node) ? node : null;
+
+    internal int FindBuildingResearch(int buildingId)
+    {
+        if (!HasCurrentRegistry())
+        {
+            return 0;
+        }
+        var configs = ReadBuildingConfigs();
+        if (configs.IsCreated && BuildingConfigLookupUtility.TryGetConfig(configs, buildingId, out var building) &&
+            building.RequiredResearch != 0 && Find(building.RequiredResearch) != null)
+        {
+            return building.RequiredResearch;
+        }
+        return _buildingRewards.TryGetValue(buildingId, out int research) ? research : 0;
+    }
+
+    internal int FindResearchFacilityToBuild()
+    {
+        if (!HasCurrentRegistry())
+        {
+            return 0;
+        }
+        var configs = ReadBuildingConfigs();
+        if (!configs.IsCreated)
+        {
+            return 0;
+        }
+        foreach (var building in configs)
+        {
+            if (building.Research.IsPresent && building.IsUnlocked && !building.Placement.BootstrapOnly)
+            {
+                return building.BuildingId;
+            }
+        }
+        return 0;
+    }
+
+    private DynamicBuffer<BuildingConfigElement> ReadBuildingConfigs()
+    {
+        var manager = _world.EntityManager;
+        using var buildings = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        return buildings.HasSingleton<BuildingConfig>()
+            ? manager.GetBuffer<BuildingConfigElement>(buildings.GetSingletonEntity(), true) : default;
+    }
 
     public void SelectRoot(int id)
     {
@@ -351,7 +472,7 @@ public sealed class ResearchPanelController : PeriodicWorldView
             : ResearchTreeLayoutUtility.TryArrange(Nodes, RootId, VisibleNodes);
         if (!VisibleNodes.Exists(node => node.Id == ViewedId))
         {
-            ViewedId = id;
+            SetViewedNode(id);
         }
         Changed?.Invoke();
     }
@@ -363,34 +484,93 @@ public sealed class ResearchPanelController : PeriodicWorldView
             return;
         }
 
-        ViewedId = id;
+        SetViewedNode(id);
         Changed?.Invoke();
     }
 
-    public Entity StartViewed()
+    private void SetViewedNode(int id)
     {
-        if (!isActiveAndEnabled || !Ready || HasPendingSelection || _world == null || !_world.IsCreated ||
-            !ReferenceEquals(_world, World.DefaultGameObjectInjectionWorld) ||
-            !_world.EntityManager.HasComponent<ResearchRegistry>(_registry))
+        // 요청 중인 연구 ID는 결과가 도착할 때까지 보존한다.
+        if (id != ViewedId && !HasPendingSelection)
         {
-            return Entity.Null;
+            Feedback = string.Empty;
+            FeedbackResearchId = 0;
         }
+        ViewedId = id;
+    }
 
+    private bool HasCurrentRegistry() => isActiveAndEnabled && Ready && _world != null && _world.IsCreated &&
+        ReferenceEquals(_world, World.DefaultGameObjectInjectionWorld) &&
+        _world.EntityManager.HasComponent<ResearchState>(_registry);
+
+    internal bool TryReadChangeImpact(out ChangeImpact impact)
+    {
+        impact = default;
+        if (!HasCurrentRegistry() || HasPendingSelection)
+        {
+            return false;
+        }
         var node = Find(ViewedId);
         if (node == null || !node.Available || node.Active)
         {
-            return Entity.Null;
+            return false;
         }
-
         var manager = _world.EntityManager;
         if (manager.GetComponentData<ResearchState>(_registry).ActiveResearchId != ActiveId)
         {
             Refresh();
+            return false;
+        }
+        int count = 0;
+        var active = Find(ActiveId);
+        if (active != null && active.Materials.Count > 0)
+        {
+            // 셀 안에 보관 중인 재료와 달리 시작한 주기의 묶음은 Execution이 이미 소비했다.
+            using var query = manager.CreateEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<ResearchCycleState>() },
+                Options = EntityQueryOptions.IncludeDisabledEntities
+            });
+            using var cycles = query.ToComponentDataArray<ResearchCycleState>(Allocator.Temp);
+            foreach (var cycle in cycles)
+            {
+                if (cycle.ResearchId == ActiveId) count++;
+            }
+        }
+        impact = new ChangeImpact(_world, _registry, ActiveId, node.Id, count);
+        return true;
+    }
+
+    internal string DescribeChangeImpact(in ChangeImpact impact)
+    {
+        if (impact.FacilityCount == 0)
+        {
+            return "초기화로 잃을 재료가 없습니다. 완료한 주기의 연구 진행도는 유지됩니다.";
+        }
+        var amounts = new List<string>();
+        foreach (var material in Find(impact.FromId).Materials)
+        {
+            amounts.Add($"{BuildingInfoItemCatalog.GetName(material.Type)} {(long)material.PerCycle * impact.FacilityCount:N0}개");
+        }
+        return $"시설 {impact.FacilityCount:N0}곳의 연구 주기가 초기화됩니다. 이미 사용한 {string.Join(", ", amounts)}는 돌려받을 수 없습니다. 완료한 주기의 연구 진행도는 유지됩니다.";
+    }
+
+    public Entity StartViewed() => StartViewed(null);
+
+    internal Entity StartViewed(ChangeImpact? confirmed)
+    {
+        if (!TryReadChangeImpact(out var impact) ||
+            (confirmed.HasValue && !confirmed.Value.Matches(impact)) ||
+            (impact.FacilityCount > 0 && !confirmed.HasValue))
+        {
             return Entity.Null;
         }
-        Entity request = ResearchSelectionRequestUtility.Submit(manager, node.Id);
+        var manager = _world.EntityManager;
+        Entity request = ResearchSelectionRequestUtility.Submit(manager, impact.ToId);
         WorldUiRequestFeedbackRelay.Track(manager, _feedbackToken, request);
         _latestRequest = request;
+        FeedbackResearchId = impact.ToId;
+        FeedbackDisposition = default;
         Feedback = "연구 시작 요청 대기 중";
         Changed?.Invoke();
         return request;
@@ -406,6 +586,12 @@ public sealed class ResearchPanelController : PeriodicWorldView
 
         _latestRequest = Entity.Null;
         Feedback = feedback.Message;
+        FeedbackDisposition = feedback.Disposition;
+        if (feedback.Disposition == WorldUiRequestDispositionEnum.Accepted && Find(FeedbackResearchId) is ResearchUiNode node)
+        {
+            _announcement = $"{node.Name} 연구 시작";
+            _announcementUntil = Time.unscaledTimeAsDouble + 4d;
+        }
         Refresh();
     }
 }

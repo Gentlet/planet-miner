@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -19,6 +18,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         private readonly CustomStyleProperty<Color> _edgeColor = new("--overview-research-edge");
         private readonly List<(Button Source, Button Destination)> _edges = new();
         private Color _strokeColor;
+        private Button _selected;
 
         public ResearchConnections()
         {
@@ -34,8 +34,16 @@ public sealed class SimulationOverviewView : PeriodicWorldView
             _edges.Add((source, destination));
         }
 
+        public void Select(Button selected)
+        {
+            if (_selected == selected) return;
+            _selected = selected;
+            MarkDirtyRepaint();
+        }
+
         public void ClearGraph()
         {
+            _selected = null;
             _edges.Clear();
             Clear();
             MarkDirtyRepaint();
@@ -53,10 +61,18 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         private void Draw(MeshGenerationContext context)
         {
             var painter = context.painter2D;
-            painter.lineWidth = 2f;
-            painter.strokeColor = _strokeColor;
-            foreach (var (source, destination) in _edges)
+            DrawEdges(painter, false);
+            DrawEdges(painter, true);
+        }
+
+        private void DrawEdges(Painter2D painter, bool highlighted)
+        {
+            painter.lineWidth = highlighted ? 3f : 1.5f;
+            painter.strokeColor = highlighted ? _strokeColor : new Color(_strokeColor.r, _strokeColor.g, _strokeColor.b, 0.3f);
+            for (int index = 0; index < _edges.Count; index++)
             {
+                var (source, destination) = _edges[index];
+                if ((destination == _selected) != highlighted) continue;
                 if (!(source.layout.width > 0f) || !(destination.layout.width > 0f))
                 {
                     continue;
@@ -64,7 +80,8 @@ public sealed class SimulationOverviewView : PeriodicWorldView
 
                 var start = source.ChangeCoordinatesTo(this, new Vector2(source.layout.width, source.layout.height * 0.5f));
                 var end = destination.ChangeCoordinatesTo(this, new Vector2(0f, destination.layout.height * 0.5f));
-                float middle = (start.x + end.x) * 0.5f;
+                float fraction = Mathf.Lerp(0.2f, 0.8f, (index + 1f) / (_edges.Count + 1f));
+                float middle = Mathf.Lerp(start.x, end.x, fraction);
                 painter.BeginPath();
                 painter.MoveTo(start);
                 painter.LineTo(new Vector2(middle, start.y));
@@ -93,7 +110,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
 
         public void Bind(ResearchUiNode node, bool selected, int outsidePrerequisites)
         {
-            _state.text = node.Completed ? "✓ 완료" : node.Active ? "▶ 활성 연구" : node.Available ? "＋ 시작 가능" : "— 잠김";
+            _state.text = node.Completed ? "✓ 완료" : node.Active ? "▶ 연구 중" : node.Available ? "＋ 시작 가능" : "— 잠김";
             _state.EnableInClassList("pm-status", node.Completed || node.Active);
             _outsidePrerequisites.text = outsidePrerequisites > 0 ? $"다른 분야 선행 연구 {outsidePrerequisites}개" : string.Empty;
             PlanetMinerUi.Show(_outsidePrerequisites, outsidePrerequisites > 0);
@@ -125,8 +142,8 @@ public sealed class SimulationOverviewView : PeriodicWorldView
             _title.AddToClassList("overview-grow");
             _state = PlanetMinerUi.Text(string.Empty, "pm-caption", "task-row-state");
             header.Add(_title);
-            header.Add(_state);
             Add(header);
+            Add(_state);
 
             _progress = PlanetMinerUi.Text(string.Empty, "pm-caption", "task-row-progress");
             Add(_progress);
@@ -155,6 +172,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
             _progress.text = row.Progress;
             PlanetMinerUi.Show(_progress, !string.IsNullOrEmpty(row.Progress));
             _target.text = row.Target;
+            _cancel.text = row.CancelLabel;
             _open.text = row.Kind == DroneLogisticsTaskKindEnum.WorldItemRecovery ? "회수 위치 보기" : "대상 보기";
             PlanetMinerUi.Show(_open, row.CanSelectTarget);
             PlanetMinerUi.Show(_cancel, row.CanCancel);
@@ -167,6 +185,8 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     private ResearchPanelController _research;
     private TaskOverviewController _tasks;
     private GameObject _rootObject;
+    private VisualElement _documentRoot;
+    private VisualElement _navigation;
     private VisualElement _dock;
     private VisualElement _panel;
     private OverviewTargetFocus _focus;
@@ -185,27 +205,47 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     private VisualElement _researchBody;
     private Label _active;
     private Label _researchFacilities;
+    private Label _researchAnnouncement;
+    private Label _researchAdvice;
     private Label _selectionHint;
     private Label _researchName;
     private Label _researchProgress;
     private Label _description;
-    private Label _prerequisites;
+    private VisualElement _prerequisites;
+    private Foldout _researchDescription;
+    private int _renderedPrerequisiteNode;
+    private readonly List<(ResearchUiNode Node, Button Button)> _prerequisiteButtons = new();
     private VisualElement _materials;
     private ResearchUiNode _renderedMaterials;
     private Label _rewards;
     private Label _feedback;
     private Label _researchActionHint;
     private Button _start;
+    private Button _buildResearchFacility;
+    private Button _showSelectionDetails;
+    private VisualElement _hiddenSelectionDock;
+    private StyleEnum<DisplayStyle> _previousSelectionDisplay;
+    private bool _exclusiveResearch;
     private ListView _taskList;
     private Label _noTasks;
     private Label _taskFeedback;
+    private Button _acknowledgeTaskFeedback;
+    private Button _showBlockedSite;
     private VisualElement _taskFilters;
+    private VisualElement _confirmDialog;
+    private Label _confirmTitle;
+    private Label _confirmDescription;
+    private Button _confirmAccept;
+    private Button _confirmBack;
+    private Action _confirmAction;
+    private Button _returnFocus;
     private int _taskKindIndex;
     private int _taskStateIndex;
     private int _layoutVersion = -1;
     private int _page;
     private readonly Dictionary<int, ResearchNodeView> _nodeViews = new();
     private readonly List<TaskOverviewController.Row> _filteredTasks = new();
+    private readonly List<TaskOverviewController.Row> _nextTasks = new();
     private readonly DroneLogisticsTaskKindEnum[] _taskKinds =
     {
         DroneLogisticsTaskKindEnum.None,
@@ -230,6 +270,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         var document = PlanetMinerUi.CreateDocument(this, _panelSettings, "Simulation Overview", 15);
         _rootObject = document.gameObject;
         var root = document.rootVisualElement;
+        _documentRoot = root;
         var itemStyles = Resources.Load<StyleSheet>("UI/BuildingSelection");
         if (itemStyles != null)
         {
@@ -243,6 +284,8 @@ public sealed class SimulationOverviewView : PeriodicWorldView
 
         BuildNavigation(root);
         PlanetMinerUi.RegisterBackHandler(this, root, PlanetMinerBackStage.Overview, TryHandleBack);
+        PlanetMinerUi.RegisterBackHandler(this, root, PlanetMinerBackStage.Modal, TryCloseConfirmation);
+        PlanetMinerUi.RegisterBackHandler(this, root, PlanetMinerBackStage.Editor, TryCloseExclusiveResearch);
         _dock = Element("pm-dock-left", "overview-dock");
         _dock.AddToClassList("overview-dock");
         root.Add(_dock);
@@ -250,11 +293,12 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _panel = PlanetMinerUi.Panel(name: "simulation-overview");
         _panel.AddToClassList("overview-panel");
         _dock.Add(_panel);
-        _dock.RegisterCallback<GeometryChangedEvent>(evt =>
-            _researchBody?.EnableInClassList("overview-research-body--stacked", evt.newRect.width < 680f));
+        _dock.RegisterCallback<GeometryChangedEvent>(_ => UpdateResearchLayout());
+        root.RegisterCallback<GeometryChangedEvent>(_ => UpdateResearchLayout());
         BuildPanelHeader();
         BuildResearch();
         BuildTasks();
+        BuildConfirmation(root);
         _inventoryPage = Element("overview-page", "inventory-page");
         _focus = new OverviewTargetFocus(root, GetComponent<Camera>(), GetComponent<CameraMovementController>());
         _inventory = new FactoryInventoryView(_inventoryPage, _focus, GetComponent<WorldSelectionController>());
@@ -269,6 +313,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     private void BuildNavigation(VisualElement root)
     {
         var navigation = PlanetMinerUi.Panel("pm-dock-top-left", "world-navigation");
+        _navigation = navigation;
         navigation.AddToClassList("pm-row");
         navigation.AddToClassList("overview-navigation");
         _researchNavigation = PlanetMinerUi.Button("연구", () => ShowPage(ResearchPage), name: "open-research");
@@ -287,6 +332,9 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _panelTitle = PlanetMinerUi.Text(string.Empty, "pm-title", "overview-title");
         _panelTitle.AddToClassList("overview-grow");
         header.Add(_panelTitle);
+        _showSelectionDetails = PlanetMinerUi.Button("선택 상세 보기", () => TryCloseExclusiveResearch(), name: "research-show-selection");
+        PlanetMinerUi.Show(_showSelectionDetails, false);
+        header.Add(_showSelectionDetails);
         header.Add(PlanetMinerUi.Button("닫기", () => TryHandleBack(), name: "close-overview"));
         _panel.Add(header);
     }
@@ -298,8 +346,10 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         var summary = Element("overview-summary", "research-summary");
         _active = PlanetMinerUi.Text(string.Empty, "pm-status", "research-active");
         _researchFacilities = PlanetMinerUi.Text(string.Empty, "pm-caption", "research-facilities");
+        _researchAnnouncement = PlanetMinerUi.Text(string.Empty, "pm-status", "research-announcement");
         summary.Add(_active);
         summary.Add(_researchFacilities);
+        summary.Add(_researchAnnouncement);
         _researchPage.Add(summary);
 
         _roots = Element("pm-wrap", "research-roots");
@@ -324,9 +374,11 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _researchActionHint = PlanetMinerUi.Text(string.Empty, "pm-caption", "research-start-hint");
         actions.Add(_researchActionHint);
         var actionRow = Element("pm-wrap", "research-start-row");
-        _start = PlanetMinerUi.Button("연구 시작", () => _research.StartViewed(), "pm-button--accent", "start-research");
+        _start = PlanetMinerUi.Button("연구 시작", RequestResearchStart, "pm-button--accent", "start-research");
+        _buildResearchFacility = PlanetMinerUi.Button("연구 시설 건설", SelectResearchFacility, name: "build-research-facility");
         _feedback = PlanetMinerUi.Text(string.Empty, "pm-caption", "research-feedback");
         actionRow.Add(_start);
+        actionRow.Add(_buildResearchFacility);
         actionRow.Add(_feedback);
         actions.Add(actionRow);
         detail.Add(actions);
@@ -341,19 +393,20 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _description = PlanetMinerUi.Text(string.Empty, name: "research-description");
         _researchDetails.Add(_researchName);
         _researchDetails.Add(_researchProgress);
-        _researchDetails.Add(_description);
-
-        var prerequisites = PlanetMinerUi.Section(_researchDetails, "선행 연구");
-        _prerequisites = PlanetMinerUi.Text(string.Empty, "pm-caption", "research-prerequisites");
-        prerequisites.Add(_prerequisites);
-
         var materials = PlanetMinerUi.Section(_researchDetails, "요구 재료");
         _materials = Element("overview-materials", "research-materials");
         materials.Add(_materials);
 
-        var rewards = PlanetMinerUi.Section(_researchDetails, "완료 보상");
+        var rewards = PlanetMinerUi.Section(_researchDetails, "완료 효과");
         _rewards = PlanetMinerUi.Text(string.Empty, name: "research-rewards");
         rewards.Add(_rewards);
+        _researchAdvice = PlanetMinerUi.Text(string.Empty, "pm-caption", "research-facility-advice");
+        _researchDetails.Add(_researchAdvice);
+        _prerequisites = Element("pm-section", "research-prerequisites");
+        _researchDetails.Add(_prerequisites);
+        _researchDescription = new Foldout { name = "research-description-foldout", text = "연구 설명", value = true };
+        _researchDescription.Add(_description);
+        _researchDetails.Add(_researchDescription);
     }
 
     private void BuildTasks()
@@ -365,7 +418,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         {
             kinds.Add(TaskOverviewController.KindName(_taskKinds[i]));
         }
-        var states = new List<string> { "진행 / 대기", "종료 / 취소", "모든 상태" };
+        var states = new List<string> { "진행 / 대기 / 정산", "종료 / 취소", "모든 상태" };
 
         var kindFilter = TaskFilter("종류", "task-kind", kinds);
         kindFilter.RegisterValueChangedCallback(_ =>
@@ -388,14 +441,18 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _noTasks = PlanetMinerUi.Text(string.Empty, "pm-caption", "task-list-empty");
         _noTasks.AddToClassList("overview-empty-card");
         _taskPage.Add(_noTasks);
+        _showBlockedSite = PlanetMinerUi.Button("중단된 현장 보기", ShowBlockedSite, name: "task-blocked-site-open");
+        _taskPage.Add(_showBlockedSite);
         _taskFeedback = PlanetMinerUi.Text(string.Empty, "pm-caption", "task-feedback");
         _taskPage.Add(_taskFeedback);
+        _acknowledgeTaskFeedback = PlanetMinerUi.Button("결과 확인", _tasks.AcknowledgeNotices, name: "acknowledge-task-feedback");
+        _taskPage.Add(_acknowledgeTaskFeedback);
 
         _taskList = new ListView
         {
             name = "task-list",
             itemsSource = _filteredTasks,
-            makeItem = () => new TaskRowView(SelectTaskTarget, row => _tasks.Cancel(row.World, row.Task)),
+            makeItem = () => new TaskRowView(SelectTaskTarget, RequestTaskCancellation),
             bindItem = BindTaskRow,
             selectionType = SelectionType.None,
             virtualizationMethod = CollectionVirtualizationMethod.DynamicHeight,
@@ -404,6 +461,85 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _taskList.AddToClassList("overview-task-list");
         _taskPage.Add(_taskList);
         _panel.Add(_taskPage);
+    }
+
+    private void BuildConfirmation(VisualElement root)
+    {
+        _confirmDialog = Element("pm-modal-backdrop", "overview-confirmation");
+        _confirmDialog.pickingMode = PickingMode.Position;
+        _confirmDialog.AddToClassList(WorldInputUiBlocker.ModalUiClass);
+        var panel = PlanetMinerUi.Panel("pm-modal", "overview-confirmation-panel");
+        panel.AddToClassList("overview-confirmation-panel");
+        _confirmTitle = PlanetMinerUi.Text(string.Empty, "pm-title", "overview-confirmation-title");
+        _confirmDescription = PlanetMinerUi.Text(string.Empty, name: "overview-confirmation-description");
+        var buttons = Element("pm-wrap", "overview-confirmation-actions");
+        _confirmBack = PlanetMinerUi.Button("돌아가기", () => TryCloseConfirmation(), name: "overview-confirmation-back");
+        _confirmAccept = PlanetMinerUi.Button(string.Empty, AcceptConfirmation, "pm-button--danger", "overview-confirmation-accept");
+        buttons.Add(_confirmBack);
+        buttons.Add(_confirmAccept);
+        panel.Add(_confirmTitle);
+        panel.Add(_confirmDescription);
+        panel.Add(buttons);
+        _confirmDialog.Add(panel);
+        root.Add(_confirmDialog);
+        PlanetMinerUi.Show(_confirmDialog, false);
+    }
+
+    private void OpenConfirmation(string title, string summary, string acceptText, Action action)
+    {
+        _returnFocus = _documentRoot.focusController?.focusedElement as Button;
+        _confirmTitle.text = title;
+        _confirmDescription.text = summary;
+        _confirmAccept.text = acceptText;
+        _confirmAction = action;
+        _dock.SetEnabled(false);
+        _navigation.SetEnabled(false);
+        _confirmDialog.BringToFront();
+        PlanetMinerUi.Show(_confirmDialog, true);
+        _confirmBack.schedule.Execute(() => { if (_confirmAction != null) _confirmBack.Focus(); });
+    }
+
+    private void AcceptConfirmation()
+    {
+        Action action = _confirmAction;
+        if (TryCloseConfirmation()) action?.Invoke();
+    }
+
+    private bool TryCloseConfirmation()
+    {
+        if (_confirmAction == null) return false;
+        _confirmAction = null;
+        PlanetMinerUi.Show(_confirmDialog, false);
+        _dock.SetEnabled(true);
+        _navigation.SetEnabled(true);
+        _returnFocus?.Focus();
+        _returnFocus = null;
+        return true;
+    }
+
+    private void RequestTaskCancellation(TaskOverviewController.Row row)
+    {
+        if (row.Kind != DroneLogisticsTaskKindEnum.ConstructionSupply)
+        {
+            _tasks.Cancel(row.World, row.Task, row.Target);
+            return;
+        }
+        OpenConfirmation($"{row.Target} / {row.CancelLabel}",
+            "공사 현장과 이미 도착한 자재는 유지됩니다. 이 품목만 공급을 중단하며, 현장 상세에서 다시 시작할 수 있습니다.",
+            row.CancelLabel, () => _tasks.Cancel(row.World, row.Task, row.Target));
+    }
+
+    private void ShowBlockedSite()
+    {
+        World world = _tasks.ObservedWorld;
+        Entity site = _tasks.BlockedSite;
+        if (!_tasks.TrySelectBlockedSite(world, site))
+        {
+            _tasks.Refresh();
+            return;
+        }
+        _focus.Show(world, site, () => _tasks.IsBlockedSiteCurrent(world, site),
+            message => _tasks.ReportUnavailable(world, Entity.Null, message));
     }
 
     private static DropdownField TaskFilter(string label, string name, List<string> choices)
@@ -426,7 +562,10 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     {
         if (!_tasks.TrySelectTarget(row.World, row.Task, row.TargetEntity, out Entity target))
         {
-            _tasks.ReportUnavailable(row.World, row.Task, "대상이 사라져 위치를 볼 수 없습니다.");
+            if (target == Entity.Null)
+            {
+                _tasks.ReportUnavailable(row.World, row.Task, "대상이 사라져 위치를 볼 수 없습니다.");
+            }
             return;
         }
         _focus.Show(row.World, target, () => _tasks.IsTargetCurrent(row.World, row.Task, target),
@@ -454,6 +593,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
 
         if (_page != page)
         {
+            TryCloseConfirmation();
             _focus?.Clear();
             _page = page;
         }
@@ -468,6 +608,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         PlanetMinerUi.Show(_researchPage, research);
         PlanetMinerUi.Show(_taskPage, tasks);
         PlanetMinerUi.Show(_inventoryPage, inventory);
+        UpdateResearchLayout();
         _researchNavigation.EnableInClassList("overview-selected", research);
         _taskNavigation.EnableInClassList("overview-selected", tasks);
         _inventoryNavigation.EnableInClassList("overview-selected", inventory);
@@ -489,12 +630,122 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         }
     }
 
+    private void UpdateResearchLayout()
+    {
+        if (_documentRoot == null || _researchBody == null)
+        {
+            return;
+        }
+        bool research = _page == ResearchPage;
+        float rootWidth = _documentRoot.contentRect.width;
+        _exclusiveResearch = research && rootWidth > 0f && rootWidth < 1600f;
+        _dock.EnableInClassList("overview-dock--exclusive", _exclusiveResearch);
+        float dockWidth = _dock.layout.width;
+        bool stacked = dockWidth > 0f && dockWidth < 580f;
+        _researchBody.EnableInClassList("overview-research-body--stacked", stacked);
+        bool compact = _dock.layout.height > 0f && _dock.layout.height < 590f;
+        if (_researchPage.ClassListContains("overview-research-compact") != compact)
+        {
+            _researchPage.EnableInClassList("overview-research-compact", compact);
+            _researchDescription.SetValueWithoutNotify(!compact);
+        }
+        var selectionDock = _exclusiveResearch ? _documentRoot.panel?.visualTree.Q("selection-dock") : null;
+        if (_hiddenSelectionDock != selectionDock)
+        {
+            RestoreSelectionDock();
+            if (selectionDock != null)
+            {
+                _hiddenSelectionDock = selectionDock;
+                _previousSelectionDisplay = selectionDock.style.display;
+                selectionDock.style.display = DisplayStyle.None;
+            }
+        }
+        bool hasSelection = TryGetComponent(out WorldSelectionController selection) && selection.Selected != Entity.Null;
+        PlanetMinerUi.Show(_showSelectionDetails, _exclusiveResearch && hasSelection);
+    }
+
+    private void RestoreSelectionDock()
+    {
+        if (_hiddenSelectionDock == null) return;
+        _hiddenSelectionDock.style.display = _previousSelectionDisplay;
+        _hiddenSelectionDock = null;
+    }
+
+    internal bool TryCloseExclusiveResearch() => _exclusiveResearch && TryHandleBack();
+
     public override void Refresh()
     {
         if (_page == InventoryPage)
         {
             _inventory?.Refresh();
         }
+    }
+
+    public void ShowBuildingResearch(int buildingId)
+    {
+        if (!isActiveAndEnabled || _panel == null) return;
+        ShowPage(ResearchPage);
+        int id = _research.FindBuildingResearch(buildingId);
+        if (id != 0) NavigateResearchNode(id);
+    }
+
+    private void NavigateResearchNode(int id)
+    {
+        if (!_nodeViews.ContainsKey(id)) _research.SelectRoot(0);
+        _research.ViewNode(id);
+        if (_nodeViews.TryGetValue(id, out var view))
+        {
+            _graphScroll.schedule.Execute(() =>
+            {
+                if (_page == ResearchPage && _research.ViewedId == id && view.Button.panel != null)
+                {
+                    _graphScroll.ScrollTo(view.Button);
+                    view.Button.Focus();
+                }
+            });
+        }
+    }
+
+    private void SelectResearchFacility()
+    {
+        int building = _research.FindResearchFacilityToBuild();
+        if (building == 0 || !TryGetComponent(out WorldConstructionController tools)) return;
+        if (tools.Mode != BuildingToolModeEnum.Building || tools.SelectedBuildingId != building)
+        {
+            tools.SelectBuilding(building);
+        }
+        if (tools.Mode == BuildingToolModeEnum.Building && tools.SelectedBuildingId == building) ShowPage(NoPage);
+    }
+
+    private void RequestResearchStart()
+    {
+        if (!_research.TryReadChangeImpact(out var impact)) return;
+        if (impact.FacilityCount == 0)
+        {
+            _research.StartViewed();
+            return;
+        }
+        ConfirmResearchChange(impact);
+    }
+
+    private void ConfirmResearchChange(ResearchPanelController.ChangeImpact impact, int? previousFacilityCount = null)
+    {
+        string name = _research.Find(impact.ToId).Name;
+        string description = _research.DescribeChangeImpact(impact);
+        if (previousFacilityCount.HasValue)
+        {
+            description = $"확인하는 동안 재료를 사용한 연구 시설이 {previousFacilityCount.Value:N0}곳에서 {impact.FacilityCount:N0}곳으로 바뀌었습니다. 변경 내용을 다시 확인하세요.\n\n{description}";
+        }
+        OpenConfirmation($"{name} 연구로 변경", description, "연구 변경", () =>
+        {
+            if (!_research.TryReadChangeImpact(out var current) || current.ToId != impact.ToId ||
+                current.FromId != impact.FromId || !ReferenceEquals(current.World, impact.World) || current.Registry != impact.Registry)
+            {
+                return;
+            }
+            if (impact.Matches(current)) _research.StartViewed(impact);
+            else ConfirmResearchChange(current, impact.FacilityCount);
+        });
     }
 
     private void RenderResearch()
@@ -505,10 +756,15 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         }
 
         _active.text = _research.Ready ? _research.ActiveText : "연구 설정 준비 중";
+        UpdateResearchLayout();
         _researchFacilities.text = _research.FacilityText;
+        _researchAnnouncement.text = _research.Announcement;
+        PlanetMinerUi.Show(_researchAnnouncement, !string.IsNullOrEmpty(_researchAnnouncement.text));
         PlanetMinerUi.Show(_researchFacilities, _research.Ready);
         _feedback.text = _research.Feedback;
-        PlanetMinerUi.Show(_feedback, !string.IsNullOrEmpty(_research.Feedback));
+        PlanetMinerUi.Show(_feedback, _research.ViewedId == _research.FeedbackResearchId &&
+            (_research.HasPendingSelection || _research.FeedbackDisposition == WorldUiRequestDispositionEnum.Rejected) &&
+            !string.IsNullOrEmpty(_research.Feedback));
         PlanetMinerUi.Show(_roots, _research.Ready);
         PlanetMinerUi.Show(_graphScroll, _research.Ready);
         if (_layoutVersion != _research.LayoutVersion)
@@ -529,6 +785,8 @@ public sealed class SimulationOverviewView : PeriodicWorldView
             }
             pair.Value.Bind(node, pair.Key == _research.ViewedId, outsidePrerequisites);
         }
+        _graph.Select(_nodeViews.TryGetValue(_research.ViewedId, out var viewedNode) ? viewedNode.Button : null);
+        PlanetMinerUi.Show(_active, viewedNode == null || _research.ViewedId != _research.ActiveId);
         RenderResearchDetails(_research.Ready ? _research.Find(_research.ViewedId) : null);
     }
 
@@ -536,10 +794,12 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     {
         PlanetMinerUi.Show(_selectionHint, _research.Ready && selected == null);
         PlanetMinerUi.Show(_researchDetails, selected != null);
-        PlanetMinerUi.Show(_start, _research.Ready);
-        _start.SetEnabled(selected != null && selected.Available && !selected.Active && !_research.HasPendingSelection);
-        _start.text = selected != null && selected.Available && !selected.Active && _research.ActiveId != 0
-            ? "이 연구로 변경" : "연구 시작";
+        bool canStart = selected != null && selected.Available && !selected.Active;
+        PlanetMinerUi.Show(_start, canStart);
+        _start.SetEnabled(canStart && !_research.HasPendingSelection);
+        _start.text = canStart && _research.ActiveId != 0 ? "이 연구로 변경" : "연구 시작";
+        PlanetMinerUi.Show(_buildResearchFacility, _research.Ready && _research.FacilityCount == 0 &&
+            _research.FindResearchFacilityToBuild() != 0 && GetComponent<WorldConstructionController>() != null);
         _researchActionHint.text = ResearchActionHint(selected);
         PlanetMinerUi.Show(_researchActionHint, !string.IsNullOrEmpty(_researchActionHint.text));
         if (selected == null)
@@ -548,32 +808,62 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         }
 
         _researchName.text = selected.Name;
-        _researchProgress.text = $"전역 진척 {selected.Progress:0.##} / {selected.RequiredProgress:0.##}점";
+        bool compact = _researchPage.ClassListContains("overview-research-compact");
+        string progress = $"연구 진행도 {selected.Progress:0.##} / {selected.RequiredProgress:0.##}점";
+        _researchProgress.text = compact ? $"{progress}   /   {selected.Rewards.Replace("\n", " / ")}" : progress;
+        PlanetMinerUi.Show(_rewards.parent, !compact);
         _description.text = selected.Description;
         RenderMaterials(selected);
         _rewards.text = selected.Rewards;
-        var prerequisites = new StringBuilder();
-        foreach (int id in selected.Parents)
+        _researchAdvice.text = _research.FacilityAdvice;
+        PlanetMinerUi.Show(_researchAdvice, selected.Active && !string.IsNullOrEmpty(_researchAdvice.text));
+        RenderPrerequisites(selected);
+    }
+
+    private void RenderPrerequisites(ResearchUiNode selected)
+    {
+        if (_renderedPrerequisiteNode != selected.Id)
         {
-            var parent = _research.Find(id);
-            if (parent != null)
+            _renderedPrerequisiteNode = selected.Id;
+            _prerequisites.Clear();
+            _prerequisiteButtons.Clear();
+            _prerequisites.Add(PlanetMinerUi.Text("선행 연구", "pm-section__title"));
+            foreach (int id in selected.Parents)
             {
-                string scope = _nodeViews.ContainsKey(id) ? string.Empty : " / 다른 분야";
-                prerequisites.AppendLine($"{parent.Name} / {(parent.Completed ? "완료" : "미완료")}{scope}");
+                var parent = _research.Find(id);
+                if (parent == null) continue;
+                var button = PlanetMinerUi.Button(string.Empty, () => NavigateResearchNode(id),
+                    name: $"research-prerequisite-{id}");
+                _prerequisiteButtons.Add((parent, button));
+                _prerequisites.Add(button);
             }
+            _researchDetails.scrollOffset = Vector2.zero;
         }
-        _prerequisites.text = prerequisites.Length == 0 ? "선행 연구 없음" : prerequisites.ToString().TrimEnd();
+        bool compact = _researchPage.ClassListContains("overview-research-compact");
+        bool visible = false;
+        foreach (var (parent, button) in _prerequisiteButtons)
+        {
+            string scope = _nodeViews.ContainsKey(parent.Id) ? string.Empty : " / 다른 분야";
+            button.text = $"{parent.Name} / {(parent.Completed ? "완료" : "미완료")}{scope}";
+            bool show = !compact || !parent.Completed;
+            PlanetMinerUi.Show(button, show);
+            visible |= show;
+        }
+        PlanetMinerUi.Show(_prerequisites, visible);
     }
 
     private string ResearchActionHint(ResearchUiNode selected)
     {
         if (!_research.Ready) return string.Empty;
         if (selected == null) return "시작할 연구를 선택하세요.";
-        if (_research.HasPendingSelection) return string.Empty;
         if (selected.Completed) return "이미 완료한 연구입니다.";
-        if (selected.Active) return "현재 활성 연구입니다.";
+        if (_research.FacilityCount == 0 && (selected.Available || selected.Active))
+        {
+            return "연구 시설을 지으면 진행됩니다.";
+        }
+        if (selected.Active || _research.HasPendingSelection) return string.Empty;
         if (!selected.Available) return "선행 연구를 먼저 완료하세요.";
-        return _research.ActiveId != 0 ? "변경하면 전역 진척은 유지되고 시설별 주기는 초기화됩니다. 이미 사용한 재료는 반환되지 않습니다." : string.Empty;
+        return string.Empty;
     }
 
     private void RenderMaterials(ResearchUiNode selected)
@@ -589,7 +879,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
             _materials.Add(PlanetMinerUi.Text("요구 재료 없음", "pm-caption"));
             return;
         }
-        _materials.Add(MaterialRow("품목", "1주기 필요", "처음부터 계획 총량", "research-material-heading"));
+        _materials.Add(MaterialRow("품목", "주기당 필요", "처음부터 완료까지 총량", "research-material-heading"));
         foreach (var material in selected.Materials)
         {
             _materials.Add(MaterialRow(BuildingInfoItemCatalog.GetName(material.Type), $"{material.PerCycle:N0}개",
@@ -609,6 +899,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     private void RebuildGraph()
     {
         _layoutVersion = _research.LayoutVersion;
+        _renderedPrerequisiteNode = 0;
         bool restoreTabFocus = _roots.focusController?.focusedElement is VisualElement focused && _roots.Contains(focused);
         _roots.Clear();
         _graph.ClearGraph();
@@ -681,32 +972,50 @@ public sealed class SimulationOverviewView : PeriodicWorldView
             return;
         }
 
-        _filteredTasks.Clear();
+        _nextTasks.Clear();
         foreach (var row in _tasks.Rows)
         {
             bool matchesState = _taskStateIndex == 2 || (_taskStateIndex == 0 ? row.IsOngoing : !row.IsOngoing);
             if ((_taskKindIndex == 0 || row.Kind == _taskKinds[_taskKindIndex]) && matchesState)
             {
-                _filteredTasks.Add(row);
+                _nextTasks.Add(row);
             }
+        }
+        bool changed = _nextTasks.Count != _filteredTasks.Count;
+        for (int i = 0; !changed && i < _nextTasks.Count; i++)
+        {
+            changed = !_nextTasks[i].HasSamePresentation(_filteredTasks[i]);
+        }
+        if (changed)
+        {
+            _filteredTasks.Clear();
+            _filteredTasks.AddRange(_nextTasks);
+            _taskList.RefreshItems();
         }
         bool empty = _filteredTasks.Count == 0;
         bool hasTasks = _tasks.Rows.Count > 0;
-        _noTasks.text = !_tasks.HasWorld ? "작업 월드 준비 중" :
-            hasTasks ? "현재 필터에 해당하는 작업이 없습니다." : "등록된 작업이 없습니다. 건설로 공사를 시작하면 자재 운반이 여기에 표시됩니다.";
+        bool blocked = _tasks.BlockedSite != Entity.Null;
+        _noTasks.text = !_tasks.HasWorld ? "작업 월드 준비 중"
+            : blocked ? "자재 공급이 중단된 공사 현장이 있습니다."
+            : hasTasks ? "현재 필터에 해당하는 작업이 없습니다."
+            : _tasks.HasHadWork ? "현재 등록된 작업이 없습니다."
+            : "건설을 시작하면 공사 자재 운반이 여기에 표시됩니다.";
         _taskFeedback.text = _tasks.LastMessage;
-        PlanetMinerUi.Show(_taskFeedback, !string.IsNullOrEmpty(_tasks.LastMessage) &&
-            !_filteredTasks.Exists(row => row.Feedback == _tasks.LastMessage));
+        PlanetMinerUi.Show(_taskFeedback, !string.IsNullOrEmpty(_tasks.LastMessage));
+        PlanetMinerUi.Show(_acknowledgeTaskFeedback, _tasks.HasUnacknowledgedNotice);
+        PlanetMinerUi.Show(_showBlockedSite, blocked);
         PlanetMinerUi.Show(_taskFilters, hasTasks);
-        PlanetMinerUi.Show(_noTasks, empty);
-        _taskList.RefreshItems();
-        _taskList.style.height = Mathf.Min(555f, _filteredTasks.Count * 128f);
+        PlanetMinerUi.Show(_noTasks, blocked || empty);
+        _taskList.style.height = Mathf.Min(555f, _filteredTasks.Count * 145f);
         PlanetMinerUi.Show(_taskList, !empty);
     }
 
     private void OnDisable()
     {
         _page = NoPage;
+        TryCloseConfirmation();
+        RestoreSelectionDock();
+        _documentRoot = null;
         if (_research != null)
         {
             _research.Changed -= RenderResearch;
@@ -737,7 +1046,9 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _inventoryPage = null;
         _inventory = null;
         _nodeViews.Clear();
+        _prerequisiteButtons.Clear();
         _filteredTasks.Clear();
+        _nextTasks.Clear();
     }
 
     private static VisualElement Element(string className, string name)

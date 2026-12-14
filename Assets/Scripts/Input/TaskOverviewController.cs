@@ -25,6 +25,8 @@ public sealed class TaskOverviewController : PeriodicWorldView
         public readonly string Feedback;
         public readonly bool CanSelectTarget;
         public readonly bool CanCancel;
+        public string CancelLabel => Kind == DroneLogisticsTaskKindEnum.ConstructionSupply
+            ? $"{BuildingInfoItemCatalog.GetName(Item)} 공급 중단" : "작업 취소";
 
         public Row(World world, Entity entity, in DroneLogisticsTask task, Entity group, bool settling,
             string progress, string target, string status, string feedback, bool selectable, bool canCancel)
@@ -48,6 +50,12 @@ public sealed class TaskOverviewController : PeriodicWorldView
 
         public bool IsOngoing => Settling || State == DroneLogisticsTaskStateEnum.Open ||
             State == DroneLogisticsTaskStateEnum.ExecutionConfirmed;
+
+        public bool HasSamePresentation(in Row other) =>
+            ReferenceEquals(World, other.World) && Task == other.Task && Group == other.Group && TargetEntity == other.TargetEntity &&
+            Kind == other.Kind && Item == other.Item && Settling == other.Settling &&
+            Progress == other.Progress && Target == other.Target && Status == other.Status && Feedback == other.Feedback &&
+            CanSelectTarget == other.CanSelectTarget && CanCancel == other.CanCancel;
     }
 
     private struct AssignmentSummary
@@ -57,9 +65,40 @@ public sealed class TaskOverviewController : PeriodicWorldView
         public int RecoveringCargo;
     }
 
+    private readonly struct Cancellation
+    {
+        public readonly Entity Request;
+        public readonly string Target;
+        public readonly string Action;
+        public readonly bool IsSupply;
+
+        public Cancellation(Entity request, string target, string action, bool isSupply)
+        {
+            Request = request;
+            Target = target;
+            Action = action;
+            IsSupply = isSupply;
+        }
+    }
+
+    private readonly struct Notice
+    {
+        public readonly string Text;
+        public readonly double ExpiresAt;
+        public bool NeedsAcknowledgement => double.IsPositiveInfinity(ExpiresAt);
+
+        public Notice(string text, bool accepted)
+        {
+            Text = text;
+            ExpiresAt = accepted ? Time.unscaledTimeAsDouble + 4d : double.PositiveInfinity;
+        }
+    }
+
     private readonly Dictionary<Entity, AssignmentSummary> _assignments = new();
     private readonly Dictionary<Entity, ulong> _groupSequences = new();
-    private readonly Dictionary<Entity, Entity> _pendingCancellations = new();
+    private readonly Dictionary<Entity, Cancellation> _pendingCancellations = new();
+    private readonly Dictionary<Entity, string> _demolitionTargets = new();
+    private readonly List<Notice> _notices = new();
     private readonly Dictionary<Entity, string> _feedback = new();
     private readonly List<Entity> _expiredFeedback = new();
     private ulong _feedbackToken;
@@ -68,6 +107,10 @@ public sealed class TaskOverviewController : PeriodicWorldView
     internal readonly List<Row> Rows = new();
     internal bool RefreshPeriodically { get; set; } = true;
     internal bool HasWorld => _world != null && _world.IsCreated;
+    internal bool HasHadWork { get; private set; }
+    internal Entity BlockedSite { get; private set; }
+    internal World ObservedWorld => _world;
+    internal bool HasUnacknowledgedNotice => _notices.Exists(notice => notice.NeedsAcknowledgement);
     public event Action Changed;
 
     private void OnEnable()
@@ -116,15 +159,31 @@ public sealed class TaskOverviewController : PeriodicWorldView
         _world = world;
         _feedbackToken = WorldUiRequestFeedbackRelay.Register(world, ReceiveCancellation);
         _pendingCancellations.Clear();
+        _demolitionTargets.Clear();
+        _notices.Clear();
         _feedback.Clear();
         LastMessage = null;
+        HasHadWork = false;
+        BlockedSite = Entity.Null;
         Rows.Clear();
     }
 
     private void ReadRows(EntityManager manager)
     {
         using var tasks = manager.CreateEntityQuery(ComponentType.ReadOnly<DroneLogisticsTask>());
-        RemoveExpiredFeedback(manager);
+        RemoveMissingRows(manager, _feedback);
+        RemoveMissingRows(manager, _demolitionTargets);
+        _notices.RemoveAll(notice => Time.unscaledTimeAsDouble >= notice.ExpiresAt);
+        LastMessage = string.Join("\n", _notices.ConvertAll(notice => notice.Text));
+        ConstructionSupplyUi.TryFindBlockedSite(manager, out Entity blockedSite);
+        BlockedSite = blockedSite;
+        if (!HasHadWork)
+        {
+            using var sequence = manager.CreateEntityQuery(ComponentType.ReadOnly<DroneTaskSequence>());
+            using var sites = manager.CreateEntityQuery(ComponentType.ReadOnly<ConstructionSite>());
+            HasHadWork = !tasks.IsEmpty || !sites.IsEmpty ||
+                (sequence.TryGetSingleton(out DroneTaskSequence published) && published.NextValue > 1);
+        }
         if (tasks.IsEmpty)
         {
             return;
@@ -169,20 +228,26 @@ public sealed class TaskOverviewController : PeriodicWorldView
             }
             bool settling = summary.ActiveCount > 0 &&
                 (task.State == DroneLogisticsTaskStateEnum.Closed || task.State == DroneLogisticsTaskStateEnum.Cancelled);
-            string target = ReadTarget(manager, root, task, configs, out bool selectable);
+            var demolitionResult = ReadDemolitionResult(manager, root, task);
+            string target = ReadTarget(manager, root, task, configs, demolitionResult, out bool selectable);
             _feedback.TryGetValue(root, out string feedback);
             bool pending = _pendingCancellations.ContainsKey(root);
-            Rows.Add(new Row(_world, root, task, group, settling, ReadProgress(manager, root, task), target,
-                ReadStatus(manager, root, task, summary, settling), pending ? "취소 요청 대기 중" : feedback,
+            string progress = settling
+                ? (demolitionResult == BuildingDemolitionResultStatus.Completed ? "철거 완료 / 환급품을 옮기고 있습니다."
+                    : task.State == DroneLogisticsTaskStateEnum.Cancelled ? "취소 후 화물을 정리하고 있습니다." : "남은 화물을 정리하고 있습니다.")
+                : ReadProgress(manager, root, task);
+            Rows.Add(new Row(_world, root, task, group, settling, progress, target,
+                ReadStatus(manager, root, task, summary, settling, demolitionResult),
+                pending ? (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply ? "공급 중단 요청 대기 중" : "취소 요청 대기 중") : feedback,
                 selectable, !pending && CanCancelPublishedTask(manager, root, task, summary.ActiveCount > 0)));
         }
         Rows.Sort(CompareRows);
     }
 
-    private void RemoveExpiredFeedback(EntityManager manager)
+    private void RemoveMissingRows(EntityManager manager, Dictionary<Entity, string> rows)
     {
         _expiredFeedback.Clear();
-        foreach (var entry in _feedback)
+        foreach (var entry in rows)
         {
             if (!manager.HasComponent<DroneLogisticsTask>(entry.Key))
             {
@@ -191,7 +256,7 @@ public sealed class TaskOverviewController : PeriodicWorldView
         }
         foreach (Entity task in _expiredFeedback)
         {
-            _feedback.Remove(task);
+            rows.Remove(task);
         }
     }
 
@@ -213,11 +278,34 @@ public sealed class TaskOverviewController : PeriodicWorldView
     }
 
     private static string ReadStatus(EntityManager manager, Entity root, in DroneLogisticsTask task,
-        in AssignmentSummary assignments, bool settling)
+        in AssignmentSummary assignments, bool settling, BuildingDemolitionResultStatus? demolitionResult)
     {
         if (settling)
         {
-            return task.State == DroneLogisticsTaskStateEnum.Cancelled ? "취소됨 / 화물 복구 또는 정산 중" : "작업 종료 / 화물 인계 또는 정산 중";
+            return "정산 중";
+        }
+        if (demolitionResult == BuildingDemolitionResultStatus.Completed)
+        {
+            return task.Target == root ? "환급품 인계 대기" : "철거 완료";
+        }
+        if (demolitionResult == BuildingDemolitionResultStatus.Failed)
+        {
+            return "철거 실패";
+        }
+        if (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply &&
+            TryReadMaterial(manager, task, out var material))
+        {
+            if (material.DeliveredQuantity >= material.RequiredQuantity) return "도착";
+            if (ConstructionSupplyUi.IsBlocked(manager, task.Target, task.ItemType)) return "공급 중단됨";
+            if (task.State == DroneLogisticsTaskStateEnum.Open)
+            {
+                if (manager.HasComponent<ConstructionSite>(task.Target) &&
+                    (manager.GetComponentData<ConstructionSite>(task.Target).Flags & ConstructionSiteFlags.AwaitingItemClearance) != 0)
+                {
+                    return "바닥 아이템 회수 대기";
+                }
+                return material.ReservedQuantity > 0 ? $"공급 예약 {material.ReservedQuantity:N0}개" : "드론 배정 대기";
+            }
         }
         if (task.State != DroneLogisticsTaskStateEnum.Open)
         {
@@ -257,18 +345,35 @@ public sealed class TaskOverviewController : PeriodicWorldView
         return $"드론 배정 {assignments.ActiveCount:N0}기";
     }
 
+    private static BuildingDemolitionResultStatus? ReadDemolitionResult(EntityManager manager, Entity root, in DroneLogisticsTask task)
+    {
+        return task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition && manager.HasComponent<BuildingDemolitionResult>(root)
+            ? manager.GetComponentData<BuildingDemolitionResult>(root).Status : null;
+    }
+
+    private static bool TryReadMaterial(EntityManager manager, in DroneLogisticsTask task, out ConstructionMaterialRequirementElement material)
+    {
+        if (manager.HasBuffer<ConstructionMaterialRequirementElement>(task.Target))
+        {
+            foreach (var entry in manager.GetBuffer<ConstructionMaterialRequirementElement>(task.Target, true))
+            {
+                if (entry.ItemType == task.ItemType)
+                {
+                    material = entry;
+                    return true;
+                }
+            }
+        }
+        material = default;
+        return false;
+    }
+
     private static string ReadProgress(EntityManager manager, Entity root, in DroneLogisticsTask task)
     {
         if (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply &&
-            manager.HasBuffer<ConstructionMaterialRequirementElement>(task.Target))
+            TryReadMaterial(manager, task, out var material))
         {
-            foreach (var material in manager.GetBuffer<ConstructionMaterialRequirementElement>(task.Target, true))
-            {
-                if (material.ItemType == task.ItemType)
-                {
-                    return $"현장 도착 {material.DeliveredQuantity:N0} / {material.RequiredQuantity:N0}개";
-                }
-            }
+            return $"현장 도착 {material.DeliveredQuantity:N0} / {material.RequiredQuantity:N0}개";
         }
 
         if (manager.HasComponent<DroneTransportRequirement>(root) && manager.HasComponent<DroneTransportProgress>(root))
@@ -288,11 +393,21 @@ public sealed class TaskOverviewController : PeriodicWorldView
         return task.DemolitionRoot == Entity.Null ? string.Empty : "철거 전 회수";
     }
 
-    private static string ReadTarget(EntityManager manager, Entity root, in DroneLogisticsTask task,
-        DynamicBuffer<BuildingConfigElement> buildings, out bool selectable)
+    private string ReadTarget(EntityManager manager, Entity root, in DroneLogisticsTask task,
+        DynamicBuffer<BuildingConfigElement> buildings, BuildingDemolitionResultStatus? demolitionResult, out bool selectable)
     {
         Entity target = task.Target;
         selectable = CanViewTarget(manager, root, task);
+        if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition && (target == root ||
+            !DroneSchedulingUtility.IsActiveEntity(manager, target)))
+        {
+            if (_demolitionTargets.TryGetValue(root, out string previous))
+            {
+                return demolitionResult.HasValue ? previous : $"{previous} / 대상 확인 중";
+            }
+            return demolitionResult == BuildingDemolitionResultStatus.Completed
+                ? WithPosition(manager, root, "철거 위치") : "대상 확인 중";
+        }
         if (!DroneSchedulingUtility.IsActiveEntity(manager, target))
         {
             return "대상이 사라졌습니다.";
@@ -313,21 +428,27 @@ public sealed class TaskOverviewController : PeriodicWorldView
             var item = manager.GetComponentData<ItemIdentity>(target);
             name = $"{BuildingInfoItemCatalog.GetName(item.Type)} 회수 지점";
         }
-        else if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition && target == root)
-        {
-            name = "철거 위치";
-        }
         else
         {
             return "대상 없음";
         }
 
-        if (!selectable)
+        string label = WithPosition(manager, target, name);
+        if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
         {
-            return $"{name} / 현재 위치를 볼 수 없습니다.";
+            _demolitionTargets[root] = label;
+        }
+        return label;
+    }
+
+    private static string WithPosition(EntityManager manager, Entity target, string label)
+    {
+        if (!manager.HasComponent<GridPosition>(target))
+        {
+            return label;
         }
         var cell = manager.GetComponentData<GridPosition>(target).Value;
-        return $"{name} / 셀 ({cell.x}, {cell.y})";
+        return $"{label} ({cell.x}, {cell.y})";
     }
 
     private static string BuildingName(DynamicBuffer<BuildingConfigElement> buildings, int id)
@@ -374,6 +495,25 @@ public sealed class TaskOverviewController : PeriodicWorldView
 
     internal bool IsTargetCurrent(World world, Entity task, Entity target) => TryReadCurrentTarget(world, task, target, out _);
 
+    internal bool TrySelectBlockedSite(World world, Entity site)
+    {
+        return IsBlockedSiteCurrent(world, site) && _selection != null && _selection.SelectEntity(world, site);
+    }
+
+    internal bool IsBlockedSiteCurrent(World world, Entity site)
+    {
+        if (!CanUseWorld(world) || !world.EntityManager.HasBuffer<ConstructionMaterialRequirementElement>(site))
+        {
+            return false;
+        }
+        var manager = world.EntityManager;
+        foreach (var material in manager.GetBuffer<ConstructionMaterialRequirementElement>(site, true))
+        {
+            if (ConstructionSupplyUi.IsBlocked(manager, site, material.ItemType)) return true;
+        }
+        return false;
+    }
+
     private bool TryReadCurrentTarget(World world, Entity task, Entity expectedTarget, out Entity target)
     {
         target = Entity.Null;
@@ -405,12 +545,12 @@ public sealed class TaskOverviewController : PeriodicWorldView
         }
         else if (CanUseWorld(world))
         {
-            LastMessage = message;
+            _notices.Add(new Notice(message, false));
         }
         Refresh();
     }
 
-    internal Entity Cancel(World world, Entity task)
+    internal Entity Cancel(World world, Entity task, string visibleTarget = null)
     {
         if (!CanUseWorld(world) || _pendingCancellations.ContainsKey(task))
         {
@@ -420,18 +560,25 @@ public sealed class TaskOverviewController : PeriodicWorldView
         using var candidates = manager.CreateEntityQuery(ComponentType.ReadOnly<DroneTaskGenerationDecisionElement>());
         using var assignmentQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<DroneTaskAssignment>());
         using var assignments = assignmentQuery.ToEntityArray(Allocator.Temp);
-        if (candidates.CalculateEntityCount() != 1 ||
-            !manager.HasComponent<DroneLogisticsTask>(task) ||
-            !HasCancellationData(manager, task, manager.GetComponentData<DroneLogisticsTask>(task)) ||
+        bool exists = manager.HasComponent<DroneLogisticsTask>(task);
+        var published = exists ? manager.GetComponentData<DroneLogisticsTask>(task) : default;
+        var row = Rows.Find(current => current.Task == task);
+        string target = visibleTarget ?? row.Target;
+        if (candidates.CalculateEntityCount() != 1 || !exists || !HasCancellationData(manager, task, published) ||
             DroneTaskRequestDecisionUtility.ValidateCancellation(manager, candidates.GetSingletonEntity(), task, assignments) != DroneTaskRequestStatusEnum.Cancelled)
         {
-            ReportUnavailable(world, task, "현재 상태에서 취소할 수 없습니다.");
+            string failure = row.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply
+                ? $"현재 상태에서 {row.CancelLabel} 요청을 접수할 수 없습니다." : "현재 상태에서 취소할 수 없습니다.";
+            _notices.Add(new Notice(WithTarget(target, failure), false));
+            Refresh();
             return Entity.Null;
         }
         Entity request = DroneTaskRequestUtility.SubmitCancel(manager, task);
         WorldUiRequestFeedbackRelay.Track(manager, _feedbackToken, request);
-        _pendingCancellations.Add(task, request);
-        LastMessage = null;
+        bool supply = published.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply;
+        string action = supply ? $"{BuildingInfoItemCatalog.GetName(published.ItemType)} 공급 중단" :
+            $"{KindName(published.Kind)} 취소";
+        _pendingCancellations.Add(task, new Cancellation(request, target, action, supply));
         Refresh();
         return request;
     }
@@ -470,16 +617,28 @@ public sealed class TaskOverviewController : PeriodicWorldView
         }
         foreach (var pending in _pendingCancellations)
         {
-            if (pending.Value != feedback.Request)
+            if (pending.Value.Request != feedback.Request)
             {
                 continue;
             }
             _pendingCancellations.Remove(pending.Key);
-            _feedback[pending.Key] = feedback.Message;
-            LastMessage = feedback.Message;
+            var cancellation = pending.Value;
+            bool accepted = feedback.Disposition == WorldUiRequestDispositionEnum.Accepted;
+            string result = accepted
+                ? cancellation.IsSupply ? cancellation.Action : $"{cancellation.Action} 완료"
+                : $"{cancellation.Action} / {feedback.Message}";
+            _notices.Add(new Notice(WithTarget(cancellation.Target, result), accepted));
             Refresh();
             return;
         }
+    }
+
+    private static string WithTarget(string target, string message) => string.IsNullOrEmpty(target) ? message : $"{target} / {message}";
+
+    internal void AcknowledgeNotices()
+    {
+        _notices.RemoveAll(notice => notice.NeedsAcknowledgement);
+        Refresh();
     }
 
     internal string LastMessage { get; private set; }
