@@ -74,6 +74,7 @@ public sealed class GameSaveSlot
 
     // 쓰기 작업이 ConfirmOverwrite로 완료된 뒤 그 작업이 검증한 파일의 정보를 표시한다.
     internal GameWorldReadResult PendingOverwriteDetails => _pendingOverwriteDetails;
+    internal GameWorldReadResult LastPublishedSave { get; private set; }
 
     internal Task<GameSaveStatusEnum> WriteAsync(GameWorldSnapshot snapshot) =>
         AccessOnWorkerAsync(() => Publish(snapshot, DateTimeOffset.UtcNow));
@@ -142,6 +143,9 @@ public sealed class GameSaveSlot
             _trustedPrimary = pending.Identity;
             _pendingOverwriteIdentity = null;
             _pendingOverwriteDetails = default;
+            // 성공을 관측한 화면은 다시 읽지 않고 게시한 파일의 시각과 식별자를 사용한다.
+            LastPublishedSave = new GameWorldReadResult(GameSaveStatusEnum.Success,
+                savedAt: pending.SavedAtUtc, identity: pending.Identity);
             return GameSaveStatusEnum.Success;
         }
         catch (Exception error) when (TryFileStatus(error, out var status))

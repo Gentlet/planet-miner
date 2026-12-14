@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEditor;
 using Unity.Entities;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -68,7 +70,8 @@ public sealed class GameSessionStartViewTests
         {
             World.DefaultGameObjectInjectionWorld = world;
             viewType.GetMethod("BindWorld", members).Invoke(view, null);
-            viewType.GetField("_slot", members).SetValue(view, new GameSaveSlot(directory));
+            var slot = new GameSaveSlot(directory);
+            viewType.GetField("_slot", members).SetValue(view, slot);
             viewType.GetField("_panelSettings", members).SetValue(view, panel);
             viewType.GetField("_input", members).SetValue(view, owner.GetComponent<WorldInputController>());
             viewType.GetMethod("CreateMenu", members).Invoke(view, null);
@@ -82,6 +85,7 @@ public sealed class GameSessionStartViewTests
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.IsFalse(continueButton.enabledSelf);
             Assert.IsTrue(refresh.enabledSelf);
+            Assert.IsTrue(root.Q<Button>("new-game").ClassListContains("pm-button--accent"));
 
             Directory.CreateDirectory(saves);
             using (var file = new FileStream(slotPath, FileMode.CreateNew, FileAccess.ReadWrite))
@@ -100,13 +104,35 @@ public sealed class GameSessionStartViewTests
             typeof(Clickable).GetMethod("SimulateSingleClick", members | BindingFlags.Public)
                 .Invoke(refresh.clickable, new object[] { null, 0 });
             Assert.IsFalse(refresh.enabledSelf);
+            Assert.That(root.Q<Label>("return-warning").text, Does.Contain("확인하고 있습니다"));
             var refreshed = ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
             Assert.AreEqual(GameSaveStatusEnum.Success, refreshed.Status);
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.IsTrue(continueButton.enabledSelf);
             Assert.IsTrue(refresh.enabledSelf);
             Assert.That(root.Q<Label>("slot-badge").text, Is.EqualTo("이어하기 가능"));
-            Assert.That(root.Q<Label>("slot-details").text, Does.Contain("저장 형식"));
+            Assert.That(root.Q<Label>("slot-details").text, Does.Contain("마지막 저장"));
+            Assert.That(root.Q<Label>("slot-details").text, Does.Not.Contain("저장 형식"));
+            Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("저장 형식"));
+            Assert.IsTrue(continueButton.ClassListContains("pm-button--accent"));
+            Assert.IsFalse(root.Q<Button>("new-game").ClassListContains("pm-button--accent"));
+            Assert.That(root.Q<Label>("return-warning").text, Does.Contain("이번 게임의 진행이 모두"));
+            viewType.GetField("_sessionCheckpointIdentity", members).SetValue(view, refreshed.Identity);
+            viewType.GetMethod("Update", members).Invoke(view, null);
+            Assert.That(root.Q<Label>("return-warning").text, Does.Contain("마지막 저장 이후"));
+
+            Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(refreshed.Snapshot).GetAwaiter().GetResult());
+            Assert.IsNull(slot.LastPublishedSave.Identity);
+            Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteConfirmedAsync(refreshed.Snapshot).GetAwaiter().GetResult());
+            GameWorldReadResult published = slot.ReadWorldAsync().GetAwaiter().GetResult();
+            Assert.AreEqual(published.Identity, slot.LastPublishedSave.Identity);
+            Assert.AreEqual(published.SavedAtUtc, slot.LastPublishedSave.SavedAtUtc);
+            viewType.GetField("_writeTask", members).SetValue(view, Task.FromResult(GameSaveStatusEnum.Success));
+            viewType.GetMethod("Update", members).Invoke(view, null);
+            Assert.That(root.Q<Label>("pause-last-save").text,
+                Does.Contain(published.SavedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")));
+            ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
+            viewType.GetMethod("Update", members).Invoke(view, null);
 
             File.WriteAllBytes(slotPath, new byte[] { 1, 2, 3 });
             viewType.GetMethod("RefreshSlot", members).Invoke(view, null);
@@ -114,7 +140,8 @@ public sealed class GameSessionStartViewTests
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.IsFalse(continueButton.enabledSelf);
             Assert.That(root.Q<Label>("slot-badge").text, Is.EqualTo("손상됨"));
-            Assert.That(root.Q<Label>("slot-details").text, Does.Not.Contain("저장 형식"));
+            Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("확인할 수 없습니다"));
+            Assert.That(root.Q<Label>("return-warning").text, Does.Contain("이번 게임의 진행이 모두"));
         }
         finally
         {
@@ -126,6 +153,8 @@ public sealed class GameSessionStartViewTests
             if (Directory.Exists(saves))
             {
                 File.Delete(slotPath);
+                File.Delete(slotPath + ".lock");
+                File.Delete(slotPath + ".tmp");
                 Directory.Delete(saves);
                 Directory.Delete(directory);
             }
@@ -165,6 +194,107 @@ public sealed class GameSessionStartViewTests
             World.DefaultGameObjectInjectionWorld = previous;
             UnityEngine.Object.DestroyImmediate(owner);
         }
+    }
+
+    [Test]
+    public void WriteFailureAfterFatalPreservesAnEarlierCaptureFailure()
+    {
+        var owner = new GameObject("Fatal save view");
+        owner.SetActive(false);
+        var view = owner.AddComponent<GameSessionStartView>();
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        System.Type viewType = typeof(GameSessionStartView);
+        FieldInfo writeTask = viewType.GetField("_writeTask", members);
+        FieldInfo fatalFailure = viewType.GetField("_fatalSaveFailure", members);
+        MethodInfo completeWrite = viewType.GetMethod("CompleteWrite", members);
+        try
+        {
+            viewType.GetField("_fatalMessage", members).SetValue(view, "fatal");
+            writeTask.SetValue(view, Task.FromResult(GameSaveStatusEnum.IoError));
+            completeWrite.Invoke(view, null);
+            Assert.That(fatalFailure.GetValue(view), Does.Contain("파일 접근"));
+
+            fatalFailure.SetValue(view, "캡처를 중단했습니다.");
+            writeTask.SetValue(view, Task.FromResult(GameSaveStatusEnum.Incompatible));
+            completeWrite.Invoke(view, null);
+            Assert.That(fatalFailure.GetValue(view), Is.EqualTo("캡처를 중단했습니다."));
+        }
+        finally
+        {
+            Object.DestroyImmediate(owner);
+        }
+    }
+
+    [Test]
+    public void OppositeMovementDraftRequiresExplicitConfirmation()
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        System.Type fixtureType = System.Type.GetType(
+            "UnityEngine.InputSystem.InputTestFixture, Unity.InputSystem.TestFramework", true);
+        object fixture = System.Activator.CreateInstance(fixtureType);
+        fixtureType.GetMethod("Setup").Invoke(fixture, null);
+        var owner = new GameObject("Settings conflict");
+        owner.SetActive(false);
+        owner.AddComponent<Camera>().orthographic = true;
+        var input = owner.AddComponent<WorldInputController>();
+        var bindings = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
+        typeof(WorldInputController).GetField("_inputActions", members).SetValue(input, bindings);
+        var window = ScriptableObject.CreateInstance<SettingsTestWindow>();
+        WorldInputSettingsView view = null;
+        try
+        {
+            owner.SetActive(true);
+            if (!input.IsReady)
+            {
+                typeof(WorldInputController).GetMethod("OnEnable", members).Invoke(input, null);
+            }
+            // 실제 패널에 연결되어야 Slider가 변경 이벤트를 발행한다.
+            window.Show();
+            VisualElement root = window.rootVisualElement;
+            view = new WorldInputSettingsView(root, input, () => { });
+            view.Open(null);
+            WorldInputBindingDescriptor up = input.GetRebindableBindings().First(binding =>
+                binding.ActionName == "Player/Move" && binding.Name == "up");
+            uint revision = input.SettingsRevision;
+
+            Submit(root.Q<Button>("change-" + up.BindingId));
+            typeof(WorldInputSettingsView).GetMethod("EndCapture", members).Invoke(view, new object[] { "<Keyboard>/s" });
+            Assert.That(root.Q<Label>("controls-conflicts").text, Does.Contain("위 / 아래 이동"));
+            root.Q<Slider>("ui-text-scale").value = 1.35f;
+            Label preview = root.Q<Label>("ui-scale-preview");
+            Assert.That(preview.style.fontSize.value.value, Is.EqualTo(14f * 1.35f).Within(0.01f));
+
+            Submit(root.Q<Button>("apply-controls"));
+            Assert.IsFalse(root.Q("controls-confirm-conflicts").ClassListContains("pm-hidden"));
+            Assert.AreEqual(revision, input.SettingsRevision);
+            Submit(root.Q<Button>("accept-conflicting-controls"));
+            Assert.AreEqual(revision + 1, input.SettingsRevision);
+            Assert.That(preview.style.fontSize.value.value, Is.EqualTo(14f).Within(0.01f));
+            Assert.That(input.GetSettings().BindingOverrides.Single(entry => entry.BindingId == up.BindingId).OverridePath,
+                Is.EqualTo("<Keyboard>/s"));
+        }
+        finally
+        {
+            view?.Close();
+            window.Close();
+            if (input.IsReady)
+            {
+                typeof(WorldInputController).GetMethod("OnDisable", members).Invoke(input, null);
+            }
+            Object.DestroyImmediate(owner);
+            fixtureType.GetMethod("TearDown").Invoke(fixture, null);
+        }
+    }
+
+    public sealed class SettingsTestWindow : EditorWindow
+    {
+    }
+
+    private static void Submit(Button button)
+    {
+        typeof(Clickable).GetMethod("SimulateSingleClick",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .Invoke(button.clickable, new object[] { null, 0 });
     }
 
     [Test]

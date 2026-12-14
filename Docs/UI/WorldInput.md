@@ -12,7 +12,7 @@
 
 ## 설정 적용
 
-- `GetSettings` / `GetRebindableBindings` / `TryApplySettings`가 카메라 수치와 Move/Sprint/건설 키의 전체 스냅샷을 조회하고 런타임에 적용한다. 안정된 ID로 Keyboard/Mouse 단일 버튼을 지정한다. null은 기본값, 빈 경로는 해제다. 조작 설정은 줌 감도와 키의 초안을 검증 API로 적용한다. 저장을 선택한 조작 프로필은 로컬 PlayerPrefs에 보관하고 시작 메뉴 컴포넌트 최초 활성화에 같은 API로 다시 검증한다. 키 캡처는 모달에서 실행되고 버튼을 놓은 뒤 초안에 반영된다.
+- `GetSettings` / `GetRebindableBindings` / `TryApplySettings`가 카메라 수치와 Move/Sprint/건설 키의 전체 스냅샷을 조회하고 런타임에 적용한다. 안정된 ID로 Keyboard/Mouse 단일 버튼을 지정한다. null은 기본값, 빈 경로는 해제다. 조작 설정은 줌 감도, UI 크기와 키의 초안을 검증한 뒤 적용한다. 반대 방향 이동 키가 같으면 적용과 저장 전에 중복을 확인한다. 편집을 마칠 때는 이번 실행만 적용하거나 저장하고 닫을 수 있다. 저장을 선택한 조작 프로필은 로컬 PlayerPrefs에 보관하고 시작 메뉴 컴포넌트 최초 활성화에 같은 API로 다시 검증한다. 이전 프로필에서는 제거된 철거 단축키의 바인딩만 제외한다. 키 캡처는 모달에서 실행되고 버튼을 놓은 뒤 초안에 반영된다.
 - 후보 복제/Enable 이후 소유 Action과 준비 상태를 다시 확인한다. 잘못된 설정은 기존 수치/입력/제스처를 보존한다. 정상 교체는 진행 포인터를 취소하고 버튼 해제 후 새 Press를 받는다. 변경 값은 비활성/재활성화에도 유지한다.
 - `WorldConstructionPointerFilter`는 재바인딩한 Mouse 기여분의 수행/누름 이력을 적용한다. 일반 UI 위에서 순수 Keyboard 대체 조합은 허용한다. Held modifier, Mouse 이벤트가 없는 UI 덮임, 합성 Mouse press의 상태 공유도 실제 버튼 수명으로 판정한다. Action 교체/비활성 시 관찰을 해제한다.
 

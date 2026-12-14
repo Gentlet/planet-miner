@@ -539,6 +539,29 @@ public class WorldInputPipelineTests
     }
 
     [Test]
+    public void SavedSettings_IgnoreOnlyTheRetiredDemolitionBinding()
+    {
+        var settings = _input.GetSettings();
+        settings.Camera.ZoomSpeed = 2f;
+        settings.BindingOverrides = new[]
+        {
+            new WorldInputBindingOverride
+            {
+                BindingId = "ecb2b1b5-0009-4cfb-bccc-b139a489dcf4",
+                OverridePath = "<Keyboard>/backspace"
+            },
+            Override("Construction/Rotate", "<Keyboard>/r", "<Keyboard>/t")
+        };
+
+        Assert.IsTrue(WorldInputSettingsPreferences.TryApplySavedSettings(_input, settings, out string error), error);
+        Assert.AreEqual(2f, _input.GetSettings().Camera.ZoomSpeed);
+        Assert.AreEqual(1, _input.GetSettings().BindingOverrides.Length);
+        Assert.AreEqual("<Keyboard>/t", Binding("Construction/Rotate", "<Keyboard>/r").EffectivePath);
+        settings.BindingOverrides[0].BindingId = System.Guid.Empty.ToString();
+        Assert.IsFalse(WorldInputSettingsPreferences.TryApplySavedSettings(_input, settings, out _));
+    }
+
+    [Test]
     public void ConstructionKeys_ArePublishedFromActionsAndCanBeRebound()
     {
         InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Delete));

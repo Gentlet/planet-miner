@@ -12,6 +12,10 @@ internal sealed class WorldInputSettingsView
     private const string CancelAction = "Construction/Cancel";
     private const string CopyAction = "Construction/Copy";
     private const string SettingsModifierAction = "Construction/SettingsModifier";
+    private const string MoveAction = "Player/Move";
+
+    private enum SettingsPrompt { None, Close, Reset, Conflicts }
+    private enum ApplyIntent { None, Apply, Save, ApplyAndClose, SaveAndClose }
 
     private readonly WorldInputController _input;
     private readonly Action _close;
@@ -19,34 +23,50 @@ internal sealed class WorldInputSettingsView
     private readonly Slider _zoomSlider;
     private readonly FloatField _zoomSpeed;
     private readonly Slider _textScale;
+    private readonly Label _scalePercent;
+    private readonly Label _scalePreview;
     private readonly ScrollView _bindingList;
+    private readonly Label _bindingGroup;
     private readonly Button _applyButton;
     private readonly Button _saveButton;
     private readonly Button _resetButton;
     private readonly Button _closeButton;
     private readonly Label _status;
+    private readonly Label _closeStatus;
     private readonly Label _conflictStatus;
+    private readonly VisualElement _conflictFeedback;
+    private readonly Button _firstConflictButton;
+    private readonly Button _secondConflictButton;
     private readonly VisualElement _captureBackdrop;
     private readonly VisualElement _mouseCaptureArea;
     private readonly Button _captureCancelButton;
     private readonly Button _assignEscapeButton;
+    private readonly Button _assignTabButton;
     private readonly Button _resetBindingButton;
     private readonly Label _captureStatus;
     private readonly Label _captureCurrentKey;
     private readonly VisualElement _confirmBackdrop;
+    private readonly VisualElement _resetBackdrop;
+    private readonly VisualElement _duplicateBackdrop;
     private readonly Button _keepEditingButton;
-    private readonly Button _applyAndCloseButton;
+    private readonly Button _cancelResetButton;
+    private readonly Button _editDuplicateButton;
+    private readonly Label _duplicateWarning;
     private readonly Dictionary<string, string> _draftOverrides = new();
     private readonly Dictionary<string, Button> _bindingButtons = new();
+    private (WorldInputBindingDescriptor First, WorldInputBindingDescriptor Second, string Path) _shownConflict;
+    private int _opposingConflicts;
     private WorldInputBindingDescriptor[] _bindings = Array.Empty<WorldInputBindingDescriptor>();
     private WorldInputSettings _applied;
-    private float _appliedTextScale;
+    private float _appliedTextScale = WorldInputSettingsPreferences.DefaultTextScale;
     private WorldInputBindingDescriptor? _capturing;
     private ButtonControl _capturedButton;
     private string _capturedPath;
     private bool _captureEscapePressed;
     private int _captureDismissedFrame = -1;
-    private bool _confirmingClose;
+    private SettingsPrompt _prompt;
+    private ApplyIntent _pendingApply;
+    private bool _preferencesSaveFailed;
 
     public bool IsOpen { get; private set; }
 
@@ -64,18 +84,18 @@ internal sealed class WorldInputSettingsView
         Button constructionGroup = PlanetMinerUi.Button("건설", () => ScrollToGroup("controls-construction"), name: "controls-construction-group");
         navigation.Add(cameraGroup);
         navigation.Add(constructionGroup);
-        _resetButton = PlanetMinerUi.Button("전체 기본값", ResetDraft, name: "reset-controls");
-        navigation.Add(_resetButton);
+        _resetButton = PlanetMinerUi.Button("전체 기본값", RequestReset, name: "reset-controls");
 
         var zoomRow = new VisualElement { name = "zoom-row" };
         zoomRow.AddToClassList("pm-controls-zoom-row");
         panel.Add(zoomRow);
         _zoomSlider = new Slider("줌 감도", 0.1f, 4f) { name = "zoom-slider" };
         _zoomSpeed = new FloatField { name = "zoom-sensitivity", isDelayed = true };
+        _zoomSpeed.AddToClassList("pm-controls-value");
         _zoomSpeed.tooltip = "마우스 휠 한 칸당 줌 변화량";
         zoomRow.Add(_zoomSlider);
         zoomRow.Add(_zoomSpeed);
-        zoomRow.Add(PlanetMinerUi.Text($"기본 {CameraMovementSettings.Default.ZoomSpeed:0.##}", "pm-caption"));
+        zoomRow.Add(PlanetMinerUi.Text($"기본 {CameraMovementSettings.Default.ZoomSpeed:0.##}", "pm-controls-default"));
         _zoomSlider.RegisterValueChangedCallback(evt =>
         {
             _zoomSpeed.SetValueWithoutNotify(evt.newValue);
@@ -87,15 +107,46 @@ internal sealed class WorldInputSettingsView
             SetStatus(null);
         });
 
-        _textScale = new Slider("글자 크기", WorldInputSettingsPreferences.MinTextScale,
-            WorldInputSettingsPreferences.MaxTextScale) { name = "ui-text-scale", showInputField = true };
-        _textScale.RegisterValueChangedCallback(_ => SetStatus(null));
-        panel.Add(_textScale);
+        var scaleRow = new VisualElement { name = "ui-scale-row" };
+        scaleRow.AddToClassList("pm-controls-zoom-row");
+        panel.Add(scaleRow);
+        _textScale = new Slider("UI 크기", WorldInputSettingsPreferences.MinTextScale,
+            WorldInputSettingsPreferences.MaxTextScale) { name = "ui-text-scale" };
+        _scalePercent = PlanetMinerUi.Text(string.Empty, "pm-controls-value", "ui-scale-percent");
+        _scalePreview = PlanetMinerUi.Text("미리보기", "pm-controls-scale-preview", "ui-scale-preview");
+        scaleRow.Add(_textScale);
+        scaleRow.Add(_scalePercent);
+        scaleRow.Add(PlanetMinerUi.Text("기본 100%", "pm-controls-default"));
+        scaleRow.Add(_scalePreview);
+        zoomRow.Add(new VisualElement { pickingMode = PickingMode.Ignore, name = "zoom-preview-spacer" });
+        _textScale.RegisterValueChangedCallback(evt =>
+        {
+            UpdateScalePreview(evt.newValue);
+            SetStatus(null);
+        });
+
+        var bindingHeader = new VisualElement { name = "controls-binding-header" };
+        bindingHeader.AddToClassList("pm-controls-binding-header");
+        panel.Add(bindingHeader);
+        VisualElement heading = AddBindingRow(bindingHeader, string.Empty);
+        _bindingGroup = heading.Q<Label>();
+        _bindingGroup.AddToClassList("pm-section__title");
+        heading.Add(PlanetMinerUi.Text("기본 키", "pm-controls-column"));
+        heading.Add(PlanetMinerUi.Text("보조 키", "pm-controls-column"));
+
         _bindingList = new ScrollView { name = "controls-bindings" };
         _bindingList.AddToClassList("pm-controls-bindings");
+        _bindingList.verticalScroller.valueChanged += _ => UpdateBindingGroup();
         panel.Add(_bindingList);
-        _conflictStatus = PlanetMinerUi.Text("함께 작동할 수 있는 동작에 같은 키가 있습니다.", "pm-warning", "controls-conflicts");
-        panel.Add(_conflictStatus);
+        _conflictFeedback = new VisualElement { name = "controls-conflict-feedback" };
+        _conflictFeedback.AddToClassList("pm-wrap");
+        panel.Add(_conflictFeedback);
+        _conflictStatus = PlanetMinerUi.Text(string.Empty, "pm-warning", "controls-conflicts");
+        _firstConflictButton = PlanetMinerUi.Button(string.Empty, () => FocusBinding(_shownConflict.First.BindingId), name: "controls-conflict-first");
+        _secondConflictButton = PlanetMinerUi.Button(string.Empty, () => FocusBinding(_shownConflict.Second.BindingId), name: "controls-conflict-second");
+        _conflictFeedback.Add(_conflictStatus);
+        _conflictFeedback.Add(_firstConflictButton);
+        _conflictFeedback.Add(_secondConflictButton);
         _status = PlanetMinerUi.Text(string.Empty, "pm-status", "controls-settings-status");
         panel.Add(_status);
 
@@ -104,40 +155,65 @@ internal sealed class WorldInputSettingsView
         actions.AddToClassList("pm-wrap");
         actions.AddToClassList("pm-session-actions");
         panel.Add(actions);
-        _applyButton = PlanetMinerUi.Button("적용", () => Apply(false), name: "apply-controls");
-        _saveButton = PlanetMinerUi.Button("설정 저장", () => Apply(true), "pm-button--accent", "save-controls");
+        _applyButton = PlanetMinerUi.Button("적용", () => RequestApply(ApplyIntent.Apply), name: "apply-controls");
+        _saveButton = PlanetMinerUi.Button("설정 저장", () => RequestApply(ApplyIntent.Save), "pm-button--accent", "save-controls");
         _closeButton = PlanetMinerUi.Button("닫기", RequestClose, name: "close-controls");
         actions.Add(_applyButton);
         actions.Add(_saveButton);
         actions.Add(_closeButton);
+        var resetArea = new VisualElement { name = "controls-reset-area" };
+        resetArea.AddToClassList("pm-controls-reset-area");
+        resetArea.Add(_resetButton);
+        panel.Add(resetArea);
 
         VisualElement capture = GameSessionStartView.AddModal(root, "binding-capture", "바꿀 키를 누르세요", out _captureBackdrop);
         capture.AddToClassList("pm-controls-capture");
         capture.RegisterCallback<NavigationSubmitEvent>(OnCaptureNavigationSubmit, TrickleDown.TrickleDown);
-        capture.RegisterCallback<NavigationMoveEvent>(evt => evt.StopImmediatePropagation(), TrickleDown.TrickleDown);
+        capture.RegisterCallback<NavigationMoveEvent>(OnCaptureNavigationMove, TrickleDown.TrickleDown);
         _captureStatus = PlanetMinerUi.Text(string.Empty, "pm-section__title", "binding-capture-status");
         _captureCurrentKey = PlanetMinerUi.Text(string.Empty, "pm-caption", "binding-capture-current");
         capture.Add(_captureStatus);
         capture.Add(_captureCurrentKey);
         _mouseCaptureArea = new VisualElement { name = "mouse-capture-area", focusable = true };
         _mouseCaptureArea.AddToClassList("pm-controls-mouse-capture");
-        _mouseCaptureArea.Add(PlanetMinerUi.Text("마우스 키는 이 영역에서 누르세요."));
+        _mouseCaptureArea.Add(PlanetMinerUi.Text("마우스 버튼은 이 영역에서 누르세요."));
         capture.Add(_mouseCaptureArea);
-        capture.Add(PlanetMinerUi.Text("Esc로 취소할 수 있습니다.", "pm-caption"));
+        capture.Add(PlanetMinerUi.Text("Esc는 취소입니다. 입력 영역에서는 Enter와 Space를 지정하고, Tab으로 버튼에 이동한 뒤 Enter나 Space로 실행합니다.", "pm-caption"));
         _captureCancelButton = PlanetMinerUi.Button("취소", () => EndCapture(), "pm-session-safe-action", "cancel-binding-capture");
         _assignEscapeButton = PlanetMinerUi.Button("Esc를 건설 취소 키로 지정", () => EndCapture(EscapePath), name: "assign-escape");
+        _assignTabButton = PlanetMinerUi.Button("Tab 지정", () => EndCapture("<Keyboard>/tab"), name: "assign-tab");
         _resetBindingButton = PlanetMinerUi.Button("이 키만 기본값", () => EndCapture(_capturing?.DefaultPath), name: "reset-binding");
         capture.Add(_captureCancelButton);
         capture.Add(_resetBindingButton);
+        capture.Add(_assignTabButton);
         capture.Add(_assignEscapeButton);
 
-        VisualElement confirm = GameSessionStartView.AddModal(root, "controls-confirm-close", "조작 설정 변경을 적용할까요?", out _confirmBackdrop);
-        confirm.Add(PlanetMinerUi.Text("적용하면 이번 실행에 반영됩니다. 버리면 마지막으로 적용한 설정으로 돌아갑니다."));
+        VisualElement confirm = GameSessionStartView.AddModal(root, "controls-confirm-close", "조작 설정 변경", out _confirmBackdrop);
+        confirm.Add(PlanetMinerUi.Text("저장하면 다음 실행에도 유지합니다. 버리면 마지막으로 적용한 설정으로 돌아갑니다."));
+        _closeStatus = PlanetMinerUi.Text(string.Empty, "pm-warning", "controls-close-status");
+        confirm.Add(_closeStatus);
         _keepEditingButton = PlanetMinerUi.Button("계속 편집", KeepEditing, "pm-session-safe-action", "keep-editing-controls");
-        _applyAndCloseButton = PlanetMinerUi.Button("적용하고 닫기", ApplyAndClose, name: "apply-close-controls");
         confirm.Add(_keepEditingButton);
-        confirm.Add(_applyAndCloseButton);
+        confirm.Add(PlanetMinerUi.Button("저장하고 닫기", () => RequestApply(ApplyIntent.SaveAndClose), name: "save-close-controls"));
+        confirm.Add(PlanetMinerUi.Button("이번 실행만 적용", () => RequestApply(ApplyIntent.ApplyAndClose), name: "apply-close-controls"));
         confirm.Add(PlanetMinerUi.Button("변경 버리기", _close, "pm-session-danger", "discard-controls"));
+
+        VisualElement reset = GameSessionStartView.AddModal(root, "controls-confirm-reset", "전체 기본값으로 되돌릴까요?", out _resetBackdrop);
+        reset.Add(PlanetMinerUi.Text("지금 편집 중인 값이 사라집니다. 취소하면 편집값을 유지합니다."));
+        _cancelResetButton = PlanetMinerUi.Button("취소", KeepEditing, "pm-session-safe-action", "cancel-reset-controls");
+        reset.Add(_cancelResetButton);
+        reset.Add(PlanetMinerUi.Button("기본값으로 되돌리기", ResetDraft, "pm-session-danger", "confirm-reset-controls"));
+
+        VisualElement duplicate = GameSessionStartView.AddModal(root, "controls-confirm-conflicts", "이동 키가 겹칩니다", out _duplicateBackdrop);
+        _duplicateWarning = PlanetMinerUi.Text(string.Empty, "pm-warning", "controls-duplicate-warning");
+        duplicate.Add(_duplicateWarning);
+        _editDuplicateButton = PlanetMinerUi.Button("키 다시 편집", () =>
+        {
+            KeepEditing();
+            FocusBinding(_shownConflict.First.BindingId);
+        }, "pm-session-safe-action", "edit-conflicting-controls");
+        duplicate.Add(_editDuplicateButton);
+        duplicate.Add(PlanetMinerUi.Button("중복 키 적용", ConfirmConflicts, name: "accept-conflicting-controls"));
         Close();
     }
 
@@ -154,7 +230,8 @@ internal sealed class WorldInputSettingsView
             }
         }
         SetZoom(_applied.Camera.ZoomSpeed);
-        _textScale.SetValueWithoutNotify(_appliedTextScale);
+        SetScale(_appliedTextScale);
+        _preferencesSaveFailed = false;
         bool ready = _input.IsReady;
         _bindings = ready ? _input.GetRebindableBindings() : Array.Empty<WorldInputBindingDescriptor>();
         _zoomSlider.SetEnabled(ready);
@@ -169,13 +246,15 @@ internal sealed class WorldInputSettingsView
         {
             CreateBindingRows();
         }
+        _bindingList.scrollOffset = Vector2.zero;
+        UpdateBindingGroup();
         UpdateBindingPresentation();
         SetStatus(ready ? loadStatus : "월드 입력 설정을 사용할 수 없습니다.", !ready);
         IsOpen = true;
         RefreshLayers();
         _closeButton.schedule.Execute(() =>
         {
-            if (IsOpen && !_confirmingClose && !_capturing.HasValue)
+            if (IsOpen && _prompt == SettingsPrompt.None && !_capturing.HasValue)
             {
                 _closeButton.Focus();
             }
@@ -185,7 +264,8 @@ internal sealed class WorldInputSettingsView
     public void Close()
     {
         IsOpen = false;
-        _confirmingClose = false;
+        _prompt = SettingsPrompt.None;
+        _pendingApply = ApplyIntent.None;
         EndCapture();
         RefreshLayers();
     }
@@ -204,7 +284,7 @@ internal sealed class WorldInputSettingsView
         {
             EndCapture();
         }
-        else if (_confirmingClose)
+        else if (_prompt != SettingsPrompt.None)
         {
             KeepEditing();
         }
@@ -243,42 +323,75 @@ internal sealed class WorldInputSettingsView
 
     private void RequestClose()
     {
-        if (!IsOpen || _capturing.HasValue || _confirmingClose)
+        if (!IsOpen || _capturing.HasValue || _prompt != SettingsPrompt.None)
         {
             return;
         }
-        if (!HasChanges())
+        if (!HasChanges() && !_preferencesSaveFailed)
         {
             _close();
             return;
         }
 
-        _confirmingClose = true;
-        RefreshLayers();
-        _keepEditingButton.schedule.Execute(() =>
-        {
-            if (_confirmingClose)
-            {
-                _keepEditingButton.Focus();
-            }
-        });
+        ShowPrompt(SettingsPrompt.Close, _keepEditingButton);
     }
 
     private void KeepEditing()
     {
-        _confirmingClose = false;
-        RefreshLayers();
-        _closeButton.Focus();
+        Button target = _prompt == SettingsPrompt.Reset ? _resetButton : _closeButton;
+        _pendingApply = ApplyIntent.None;
+        ShowPrompt(SettingsPrompt.None, target);
     }
 
-    private void ApplyAndClose()
+    private void ShowPrompt(SettingsPrompt prompt, Button focus)
     {
-        if (Apply(false))
+        _prompt = prompt;
+        RefreshLayers();
+        focus.schedule.Execute(() =>
+        {
+            if (IsOpen && _prompt == prompt)
+            {
+                focus.Focus();
+            }
+        });
+    }
+
+    private void RequestApply(ApplyIntent intent)
+    {
+        if (_opposingConflicts > 0)
+        {
+            _pendingApply = intent;
+            _duplicateWarning.text = _opposingConflicts == 1 ? DescribeConflict(_shownConflict, opposing: true) :
+                $"{DescribeConflict(_shownConflict, opposing: true)} 상반된 중복 배치가 {_opposingConflicts}개 있습니다.";
+            ShowPrompt(SettingsPrompt.Conflicts, _editDuplicateButton);
+            return;
+        }
+        ApplyRequestedSettings(intent);
+    }
+
+    private void ConfirmConflicts()
+    {
+        ApplyIntent intent = _pendingApply;
+        _pendingApply = ApplyIntent.None;
+        if (intent != ApplyIntent.None)
+        {
+            ApplyRequestedSettings(intent);
+        }
+    }
+
+    private void ApplyRequestedSettings(ApplyIntent intent)
+    {
+        bool close = intent is ApplyIntent.ApplyAndClose or ApplyIntent.SaveAndClose;
+        bool save = intent is ApplyIntent.Save or ApplyIntent.SaveAndClose;
+        if (Apply(save) && close)
         {
             _close();
             return;
         }
-        KeepEditing();
+        if (close || _prompt == SettingsPrompt.Conflicts)
+        {
+            ShowPrompt(close ? SettingsPrompt.Close : SettingsPrompt.None, close ? _keepEditingButton : _applyButton);
+        }
     }
 
     private bool HasChanges()
@@ -331,6 +444,7 @@ internal sealed class WorldInputSettingsView
         _applied = _input.GetSettings();
         _appliedTextScale = _textScale.value;
         PlanetMinerUi.SetTextScale(_input, _appliedTextScale);
+        UpdateScalePreview(_appliedTextScale);
         if (!save)
         {
             SetStatus("이번 실행에 조작 설정을 적용했습니다.");
@@ -338,18 +452,30 @@ internal sealed class WorldInputSettingsView
         }
 
         bool saved = WorldInputSettingsPreferences.TrySave(_applied, _appliedTextScale);
+        _preferencesSaveFailed = !saved;
         SetStatus(saved ? "다음 실행에도 조작 설정을 유지합니다."
             : "이번 실행에 적용했습니다. 로컬 저장에 실패했습니다.", !saved);
-        return true;
+        return saved;
+    }
+
+    private void RequestReset()
+    {
+        if (HasChanges())
+        {
+            ShowPrompt(SettingsPrompt.Reset, _cancelResetButton);
+            return;
+        }
+        ResetDraft();
     }
 
     private void ResetDraft()
     {
         _draftOverrides.Clear();
         SetZoom(CameraMovementSettings.Default.ZoomSpeed);
-        _textScale.SetValueWithoutNotify(WorldInputSettingsPreferences.DefaultTextScale);
+        SetScale(WorldInputSettingsPreferences.DefaultTextScale);
         UpdateBindingPresentation();
         SetStatus("기본값을 편집 중입니다. 적용하거나 저장할 수 있습니다.");
+        ShowPrompt(SettingsPrompt.None, _resetButton);
     }
 
     private void SetZoom(float value)
@@ -368,13 +494,58 @@ internal sealed class WorldInputSettingsView
         }
     }
 
+    private void SetScale(float value)
+    {
+        _textScale.SetValueWithoutNotify(value);
+        UpdateScalePreview(value);
+    }
+
+    private void UpdateScalePreview(float value)
+    {
+        _scalePercent.text = $"{Mathf.RoundToInt(value * 100f)}%";
+        float previewScale = value / _appliedTextScale;
+        _scalePreview.style.fontSize = 14f * previewScale;
+        _scalePreview.style.minHeight = 22f * previewScale;
+    }
+
     private void ScrollToGroup(string groupName)
     {
         VisualElement group = _bindingList.Q(groupName);
-        if (group != null)
+        Button first = group?.Q<Button>();
+        if (first != null)
         {
-            _bindingList.ScrollTo(group);
+            float top = _bindingList.contentContainer.WorldToLocal(group.worldBound.position).y;
+            if (float.IsFinite(top))
+            {
+                _bindingList.scrollOffset = new Vector2(0f, top);
+                UpdateBindingGroup();
+            }
+            first.Focus();
         }
+    }
+
+    private void UpdateBindingGroup()
+    {
+        VisualElement construction = _bindingList.Q("controls-construction");
+        float top = construction == null ? float.PositiveInfinity :
+            _bindingList.contentContainer.WorldToLocal(construction.worldBound.position).y;
+        _bindingGroup.text = _bindingList.scrollOffset.y + 0.5f >= top ? "건설" : "카메라";
+    }
+
+    private void FocusBinding(string bindingId)
+    {
+        if (bindingId == null || !_bindingButtons.TryGetValue(bindingId, out Button button))
+        {
+            return;
+        }
+        button.schedule.Execute(() =>
+        {
+            if (IsOpen && _prompt == SettingsPrompt.None)
+            {
+                _bindingList.ScrollTo(button);
+                button.Focus();
+            }
+        });
     }
 
     private void CreateBindingRows()
@@ -390,12 +561,10 @@ internal sealed class WorldInputSettingsView
             {
                 first = false;
                 camera = cameraAction;
-                section = PlanetMinerUi.Section(_bindingList.contentContainer, camera ? "카메라" : "건설");
+                section = new VisualElement();
                 section.name = camera ? "controls-camera" : "controls-construction";
                 section.AddToClassList("pm-controls-binding-section");
-                var heading = AddBindingRow(section, string.Empty);
-                heading.Add(PlanetMinerUi.Text("기본 키", "pm-controls-column"));
-                heading.Add(PlanetMinerUi.Text("보조 키", "pm-controls-column"));
+                _bindingList.Add(section);
             }
             var key = (binding.ActionName, binding.Name);
             if (!rows.TryGetValue(key, out VisualElement row))
@@ -408,6 +577,13 @@ internal sealed class WorldInputSettingsView
                 "pm-controls-binding-change", "change-" + binding.BindingId);
             row.Add(change);
             _bindingButtons.Add(binding.BindingId, change);
+        }
+        foreach (VisualElement row in rows.Values)
+        {
+            if (row.childCount == 2)
+            {
+                row.Add(PlanetMinerUi.Text("—", "pm-controls-column"));
+            }
         }
     }
 
@@ -422,39 +598,75 @@ internal sealed class WorldInputSettingsView
 
     private void UpdateBindingPresentation()
     {
-        bool hasConflict = false;
-        foreach (var binding in _bindings)
+        _shownConflict = default;
+        _opposingConflicts = 0;
+        for (int i = 0; i < _bindings.Length; i++)
         {
+            var binding = _bindings[i];
             Button button = _bindingButtons[binding.BindingId];
             string path = DraftPath(binding);
-            string conflict = FindConflict(binding, path);
             button.text = FormatPath(path);
-            button.tooltip = conflict == null ? $"기본값 {FormatPath(binding.DefaultPath)}" : $"중복 키 / {conflict}";
-            button.EnableInClassList("pm-controls-conflict", conflict != null);
-            hasConflict |= conflict != null;
+            button.tooltip = $"기본값 {FormatPath(binding.DefaultPath)}";
+            button.EnableInClassList("pm-controls-conflict", false);
         }
-        PlanetMinerUi.Show(_conflictStatus, hasConflict);
-    }
-
-    private string FindConflict(in WorldInputBindingDescriptor binding, string path)
-    {
-        if (string.IsNullOrEmpty(path) || IsHeldModifier(binding))
+        for (int i = 0; i < _bindings.Length; i++)
         {
-            return null;
-        }
-        foreach (var other in _bindings)
-        {
-            if (IsHeldModifier(other) || (binding.ActionName == other.ActionName && binding.Name == other.Name))
+            var first = _bindings[i];
+            string path = DraftPath(first);
+            if (string.IsNullOrEmpty(path) || IsHeldModifier(first))
             {
                 continue;
             }
-            if (string.Equals(path, DraftPath(other), StringComparison.OrdinalIgnoreCase))
+            for (int j = i + 1; j < _bindings.Length; j++)
             {
-                return BindingTitle(other);
+                var second = _bindings[j];
+                if (IsHeldModifier(second) || (first.ActionName == second.ActionName && first.Name == second.Name) ||
+                    !string.Equals(path, DraftPath(second), StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                bool opposing = first.ActionName == MoveAction && second.ActionName == MoveAction &&
+                    AreOpposingDirections(first.Name, second.Name);
+                if (_shownConflict.Path == null || (opposing && _opposingConflicts == 0))
+                {
+                    _shownConflict = (first, second, path);
+                }
+                if (opposing)
+                {
+                    _opposingConflicts++;
+                }
+                MarkConflict(first, second);
+                MarkConflict(second, first);
             }
         }
-        return null;
+        bool hasConflict = _shownConflict.Path != null;
+        PlanetMinerUi.Show(_conflictFeedback, hasConflict);
+        if (hasConflict)
+        {
+            _conflictStatus.text = DescribeConflict(_shownConflict, _opposingConflicts > 0);
+            _firstConflictButton.text = CaptureTitle(_shownConflict.First);
+            _secondConflictButton.text = CaptureTitle(_shownConflict.Second);
+        }
     }
+
+    private void MarkConflict(in WorldInputBindingDescriptor binding, in WorldInputBindingDescriptor other)
+    {
+        Button button = _bindingButtons[binding.BindingId];
+        button.tooltip = $"중복 키 / {CaptureTitle(other)}";
+        button.EnableInClassList("pm-controls-conflict", true);
+    }
+
+    private static string DescribeConflict(
+        (WorldInputBindingDescriptor First, WorldInputBindingDescriptor Second, string Path) conflict, bool opposing)
+    {
+        string path = FormatPath(conflict.Path);
+        return opposing
+            ? $"{PartTitle(conflict.First.Name)} / {PartTitle(conflict.Second.Name)} 이동에 {path} 키가 중복됩니다."
+            : $"{CaptureTitle(conflict.First)} / {CaptureTitle(conflict.Second)}에 {path} 키가 중복됩니다.";
+    }
+
+    private static bool AreOpposingDirections(string first, string second) =>
+        (first, second) is ("up", "down") or ("down", "up") or ("left", "right") or ("right", "left");
 
     private static bool IsHeldModifier(in WorldInputBindingDescriptor binding) =>
         binding.ActionName == SettingsModifierAction || (binding.ActionName == CopyAction && binding.Name == "Modifier");
@@ -464,7 +676,7 @@ internal sealed class WorldInputSettingsView
 
     private void StartCapture(WorldInputBindingDescriptor binding)
     {
-        if (!IsOpen || _capturing.HasValue || _confirmingClose)
+        if (!IsOpen || _capturing.HasValue || _prompt != SettingsPrompt.None)
         {
             return;
         }
@@ -474,11 +686,11 @@ internal sealed class WorldInputSettingsView
         _captureCurrentKey.text = $"현재 {FormatPath(DraftPath(binding))} / 기본 {FormatPath(binding.DefaultPath)}";
         PlanetMinerUi.Show(_assignEscapeButton, binding.ActionName == CancelAction);
         RefreshLayers();
-        _captureCancelButton.schedule.Execute(() =>
+        _mouseCaptureArea.schedule.Execute(() =>
         {
             if (_capturing?.BindingId == binding.BindingId)
             {
-                _captureCancelButton.Focus();
+                _mouseCaptureArea.Focus();
             }
         });
         InputSystem.onEvent += OnBindingEvent;
@@ -515,7 +727,7 @@ internal sealed class WorldInputSettingsView
         Button button = _bindingButtons[binding.BindingId];
         button.schedule.Execute(() =>
         {
-            if (IsOpen && !_capturing.HasValue && !_confirmingClose)
+            if (IsOpen && !_capturing.HasValue && _prompt == SettingsPrompt.None)
             {
                 button.Focus();
             }
@@ -524,9 +736,11 @@ internal sealed class WorldInputSettingsView
 
     private void RefreshLayers()
     {
-        PlanetMinerUi.Show(_backdrop, IsOpen && !_capturing.HasValue && !_confirmingClose);
+        PlanetMinerUi.Show(_backdrop, IsOpen && !_capturing.HasValue && _prompt == SettingsPrompt.None);
         PlanetMinerUi.Show(_captureBackdrop, IsOpen && _capturing.HasValue);
-        PlanetMinerUi.Show(_confirmBackdrop, IsOpen && _confirmingClose);
+        PlanetMinerUi.Show(_confirmBackdrop, IsOpen && _prompt == SettingsPrompt.Close);
+        PlanetMinerUi.Show(_resetBackdrop, IsOpen && _prompt == SettingsPrompt.Reset);
+        PlanetMinerUi.Show(_duplicateBackdrop, IsOpen && _prompt == SettingsPrompt.Conflicts);
     }
 
     private void OnBindingEvent(InputEventPtr inputEvent, InputDevice device)
@@ -536,10 +750,8 @@ internal sealed class WorldInputSettingsView
         {
             return;
         }
-        if (device is Keyboard keyboard && !keyboard.escapeKey.isPressed &&
-            keyboard.escapeKey.ReadValueFromEvent(inputEvent, out float escapeValue) && escapeValue >= 0.5f)
+        if (device is Keyboard keyboard && HandleCaptureNavigationKey(inputEvent, keyboard))
         {
-            _captureEscapePressed = true;
             return;
         }
         if (_captureEscapePressed || _capturedButton != null || (device is Mouse mouse && !IsInMouseCaptureArea(mouse, inputEvent)))
@@ -549,8 +761,8 @@ internal sealed class WorldInputSettingsView
         bool actionFocused = _captureBackdrop.focusController?.focusedElement is Button;
         foreach (InputControl control in inputEvent.EnumerateChangedControls(device, 0.5f))
         {
-            if (control is KeyControl key && key.keyCode != Key.Escape &&
-                (!actionFocused || (key.keyCode != Key.Tab && key.keyCode != Key.Enter &&
+            if (control is KeyControl key && key.keyCode != Key.Escape && key.keyCode != Key.Tab &&
+                (!actionFocused || (key.keyCode != Key.Enter &&
                     key.keyCode != Key.NumpadEnter && key.keyCode != Key.Space)))
             {
                 _capturedButton = key;
@@ -568,10 +780,42 @@ internal sealed class WorldInputSettingsView
         }
     }
 
+    private bool HandleCaptureNavigationKey(InputEventPtr inputEvent, Keyboard keyboard)
+    {
+        if (IsNewPress(inputEvent, keyboard.escapeKey))
+        {
+            _captureEscapePressed = true;
+            return true;
+        }
+        if (!IsNewPress(inputEvent, keyboard.tabKey))
+        {
+            return false;
+        }
+
+        // Shift+Tab은 탐색으로 사용한다. 먼저 눌린 Shift를 단독 지정 후보에서 뺀다.
+        if (_capturedButton == keyboard.leftShiftKey || _capturedButton == keyboard.rightShiftKey)
+        {
+            _capturedButton = null;
+            _capturedPath = null;
+        }
+        return true;
+    }
+
+    private static bool IsNewPress(InputEventPtr inputEvent, KeyControl key) =>
+        !key.isPressed && key.ReadValueFromEvent(inputEvent, out float value) && value >= 0.5f;
+
+    private static void OnCaptureNavigationMove(NavigationMoveEvent evt)
+    {
+        if (evt.direction is not (NavigationMoveEvent.Direction.Next or NavigationMoveEvent.Direction.Previous))
+        {
+            evt.StopImmediatePropagation();
+        }
+    }
+
     private void OnCaptureNavigationSubmit(NavigationSubmitEvent evt)
     {
         if (_capturedButton != null || (evt.target != _assignEscapeButton &&
-            evt.target != _captureCancelButton && evt.target != _resetBindingButton))
+            evt.target != _captureCancelButton && evt.target != _resetBindingButton && evt.target != _assignTabButton))
         {
             evt.StopImmediatePropagation();
         }
@@ -597,6 +841,8 @@ internal sealed class WorldInputSettingsView
         _status.text = message ?? string.Empty;
         _status.EnableInClassList("pm-warning", error);
         PlanetMinerUi.Show(_status, !string.IsNullOrEmpty(message));
+        _closeStatus.text = error ? _status.text : string.Empty;
+        PlanetMinerUi.Show(_closeStatus, !string.IsNullOrEmpty(_closeStatus.text));
     }
 
     private static string FormatPath(string path) => path?.ToLowerInvariant() switch
@@ -622,7 +868,7 @@ internal sealed class WorldInputSettingsView
     private static string BindingTitle(in WorldInputBindingDescriptor binding)
     {
         string part = PartTitle(binding.Name);
-        if (binding.ActionName == "Player/Move")
+        if (binding.ActionName == MoveAction)
         {
             return part;
         }
@@ -630,7 +876,7 @@ internal sealed class WorldInputSettingsView
         return part == null ? action : $"{action} / {part}";
     }
 
-    private static string CaptureTitle(in WorldInputBindingDescriptor binding) => binding.ActionName == "Player/Move"
+    private static string CaptureTitle(in WorldInputBindingDescriptor binding) => binding.ActionName == MoveAction
         ? $"카메라 이동 / {PartTitle(binding.Name)}"
         : BindingTitle(binding);
 
