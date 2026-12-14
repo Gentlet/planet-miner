@@ -156,6 +156,7 @@ public sealed partial class BuildingInfoController
         var state = manager.GetComponentData<CrafterState>(building);
         SelectedRecipe = state.SelectedRecipeId;
         CurrentRecipeName = ReadRecipeName(manager, SelectedRecipe);
+        SelectedRecipeUsesFluid = RecipeUsesFluid(manager, SelectedRecipe);
         CanEditRecipe = BuildingSettingsUtility.IsEditableCrafter(manager, building);
         bool demolition = manager.HasComponent<PendingBuildingDemolition>(building);
         CraftingProgress = state.IsCraftingActive && !demolition ? state.Progress : null;
@@ -344,6 +345,7 @@ public sealed partial class BuildingInfoController
         }
         if (!grid.IsConnected)
         {
+            FuelTone = BuildingInfoTone.Warning;
             return "전력망 미연결";
         }
         if (!grid.HasConfiguration || !manager.HasComponent<PowerGeneratorSupplyPlan>(entity) ||
@@ -353,6 +355,7 @@ public sealed partial class BuildingInfoController
         }
         var plan = manager.GetComponentData<PowerGeneratorSupplyPlan>(entity);
         float current = plan.AllocatedEnergy / grid.SampleDuration;
+        FuelTone = current > 0f ? BuildingInfoTone.Normal : BuildingInfoTone.Neutral;
         string state = grid.RequestedEnergy <= 0d ? "전력망 수요 없음" : plan.AllocatedEnergy > 0f ? "발전 중" :
             plan.AvailableEnergy <= 0f && FuelProgress.Value.RemainingEnergy <= 0f ? "가용 연료 에너지 없음" : "발전 배정 없음";
         return $"실제 발전 {current:0.##} 에너지/초 / {state}";
@@ -380,11 +383,13 @@ public sealed partial class BuildingInfoController
         if (!BuildingInfoPowerGrid.IsConnectedToGrid(manager, entity))
         {
             WorkPowerStatus = "전력망 미연결";
+            WorkPowerTone = BuildingInfoTone.Warning;
             return;
         }
         if (ReadPowerRatio(manager, entity) is float ratio)
         {
             WorkPowerStatus = ratio <= 0f ? "전력 공급 대기" : ratio < 1f ? $"전력 부족 / 공급 {ratio:P0}" : "전력 공급 정상";
+            WorkPowerTone = ratio < 1f ? BuildingInfoTone.Warning : BuildingInfoTone.Normal;
         }
     }
 
@@ -431,7 +436,9 @@ public sealed partial class BuildingInfoController
         if (hasBelt)
         {
             var belt = manager.GetComponentData<BeltComponent>(entity);
-            _text.AppendLine($"기본 속도  {belt.Speed:0.##}칸/초");
+            string direction = manager.HasComponent<Direction>(entity) ?
+                $" / {DirectionName(manager.GetComponentData<Direction>(entity).dir)}으로 이송" : string.Empty;
+            _text.AppendLine($"기본 속도 {belt.Speed:0.##}칸/초{direction}");
         }
         ReadBeltDirections(manager, entity);
         using var query = manager.CreateEntityQuery(typeof(ItemSpatialIndex), typeof(ItemSpatialIndexFence));
@@ -520,10 +527,6 @@ public sealed partial class BuildingInfoController
             _text.AppendLine($"입력 3방향 / 출력 1방향 / 정면 {DirectionName(forward)}");
             AppendRoutingBelt(manager, "사용한 출력 벨트", merger.OutputBelt, position, hasPosition);
         }
-        else if (manager.HasComponent<Direction>(entity))
-        {
-            _text.AppendLine($"이송 방향  {DirectionName(manager.GetComponentData<Direction>(entity).dir)}");
-        }
     }
 
     private void AppendRoutingBelt(EntityManager manager, string label, Entity belt, int2 router, bool hasPosition)
@@ -606,6 +609,12 @@ public sealed partial class BuildingInfoController
         }
 
         DroneStationName = DescribeBuilding(manager, station);
+        DroneStationActionName = "정거장";
+        if (manager.HasComponent<BuildingIdentity>(station) && TryReadBuildingConfig(manager,
+            manager.GetComponentData<BuildingIdentity>(station).BuildingId, out var definition))
+        {
+            DroneStationActionName = ReadBuildingName(definition);
+        }
         if (manager.HasComponent<DroneStationRelocation>(drone))
         {
             DroneStationActionReason = "정거장 이전 중입니다.";
@@ -744,6 +753,35 @@ public sealed partial class BuildingInfoController
         }
         reason = "반입할 수 있는 공간이 없습니다.";
         return DroneTransportEndpointUtility.DestinationSpace(manager, task, target, owner, int.MaxValue);
+    }
+
+    internal string ReadTransportEmptyReason(DroneLogisticsTaskKindEnum kind, DroneTransportAreaEnum area)
+    {
+        if (kind == DroneLogisticsTaskKindEnum.StorageExport)
+        {
+            return "반출할 재고가 없습니다. 입고나 생산이 끝난 뒤 다시 확인하세요.";
+        }
+        if (!CanSubmit())
+        {
+            return "선택한 시설을 확인하세요.";
+        }
+        var manager = _world.EntityManager;
+        Entity target = _selection.Selected;
+        if (manager.HasComponent<PreparingStationDemolition>(target))
+        {
+            return "정거장이 철거를 준비 중입니다.";
+        }
+        if (area == DroneTransportAreaEnum.GeneralStorage && HasEditableFilter && ItemTypes.Count > 0 &&
+            ItemTypes.TrueForAll(item => !Filter.IsItemAllowed(item)))
+        {
+            return "입고 필터가 모든 품목을 차단합니다. 입고 필터를 수정하세요.";
+        }
+        if (area == DroneTransportAreaEnum.Input && IsResearchFacility)
+        {
+            return HasActiveResearch ? "현재 연구에서 받는 품목이 없습니다. 회수 대기와 연구 재료를 확인하세요." : "연구를 먼저 선택하세요.";
+        }
+        return area == DroneTransportAreaEnum.Input && HasCrafting && SelectedRecipe == 0 ? "레시피를 먼저 선택하세요." :
+            "이 영역은 현재 반입할 품목을 받지 않습니다. 다른 영역을 선택하세요.";
     }
 
     internal static string TransportAreaName(DroneTransportAreaEnum area) => area switch

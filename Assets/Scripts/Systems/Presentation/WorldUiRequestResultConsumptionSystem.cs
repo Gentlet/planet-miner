@@ -24,6 +24,7 @@ public partial struct WorldUiRequestResultConsumptionSystem : ISystem
             ulong token = manager.GetComponentData<WorldUiRequestOwner>(request).FeedbackToken;
             string message;
             WorldUiRequestDispositionEnum disposition;
+            Entity relatedTask = Entity.Null;
             if (manager.HasComponent<DroneTaskRequestResult>(request))
             {
                 if (!RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(manager, request, out var result))
@@ -37,6 +38,10 @@ public partial struct WorldUiRequestResultConsumptionSystem : ISystem
                     DroneTaskRequestStatusEnum.Existing => WorldUiRequestDispositionEnum.Existing,
                     _ => WorldUiRequestDispositionEnum.Rejected
                 };
+                if (result.Status == DroneTaskRequestStatusEnum.Created || result.Status == DroneTaskRequestStatusEnum.Existing)
+                {
+                    relatedTask = result.Task;
+                }
                 message = result.Status switch
                 {
                     DroneTaskRequestStatusEnum.Created => "작업을 등록했습니다.",
@@ -113,7 +118,7 @@ public partial struct WorldUiRequestResultConsumptionSystem : ISystem
             // TryConsumeResult는 요청을 파괴한다. 식별과 값만 전달하며 UI가 요청을 다시 조회하지 않는다.
             if (token != 0)
             {
-                WorldUiRequestFeedbackRelay.Deliver(manager, token, new WorldUiRequestFeedback(request, message, disposition));
+                WorldUiRequestFeedbackRelay.Deliver(manager, token, new WorldUiRequestFeedback(request, message, disposition, relatedTask));
             }
         }
     }

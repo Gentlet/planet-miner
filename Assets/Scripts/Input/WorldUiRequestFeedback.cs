@@ -15,13 +15,15 @@ public readonly struct WorldUiRequestFeedback
     public readonly Entity Request;
     public readonly string Message;
     public readonly WorldUiRequestDispositionEnum Disposition;
+    public readonly Entity RelatedTask;
 
     public WorldUiRequestFeedback(Entity request, string message,
-        WorldUiRequestDispositionEnum disposition = WorldUiRequestDispositionEnum.Rejected)
+        WorldUiRequestDispositionEnum disposition = WorldUiRequestDispositionEnum.Rejected, Entity relatedTask = default)
     {
         Request = request;
         Message = message;
         Disposition = disposition;
+        RelatedTask = relatedTask;
     }
 }
 

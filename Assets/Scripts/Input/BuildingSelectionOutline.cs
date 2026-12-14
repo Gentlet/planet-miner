@@ -11,6 +11,7 @@ internal sealed class BuildingSelectionOutline : IDisposable
     private const float Depth = -0.38f;
     private const float CellOffset = 0.07f;
     private const float DroneRadius = 0.48f;
+    private const float MinimumDroneRadiusPixels = 16f;
     private readonly Vector3[] _corners = new Vector3[4];
     private readonly Vector3[] _ring = new Vector3[24];
     private readonly Vector3[] _arrow = new Vector3[5];
@@ -19,10 +20,11 @@ internal sealed class BuildingSelectionOutline : IDisposable
     private static readonly Color SiteColor = new(1f, 0.64f, 0.32f);
     private static readonly Color OutputColor = new(0.53f, 0.94f, 0.84f);
     private LineRenderer _line;
+    private LineRenderer _droneBackdrop;
     private Material _material;
     public Vector3? SiteLabelAnchor { get; private set; }
 
-    public void Render(World world, Entity entity, IReadOnlyList<(DirectionEnum Side, bool Input)> ports = null)
+    public void Render(World world, Entity entity, IReadOnlyList<(DirectionEnum Side, bool Input)> ports = null, Camera camera = null)
     {
         SiteLabelAnchor = null;
         if (!ReferenceEquals(world, World.DefaultGameObjectInjectionWorld) || world == null || !world.IsCreated)
@@ -39,6 +41,10 @@ internal sealed class BuildingSelectionOutline : IDisposable
         }
 
         HideRouting();
+        if (_droneBackdrop != null)
+        {
+            _droneBackdrop.enabled = false;
+        }
         if (manager.HasComponent<BuildingFootprint>(entity) && manager.HasComponent<GridPosition>(entity))
         {
             var origin = manager.GetComponentData<GridPosition>(entity).Value;
@@ -60,13 +66,7 @@ internal sealed class BuildingSelectionOutline : IDisposable
         }
         else if (manager.HasComponent<DroneWorker>(entity) && manager.HasComponent<LocalTransform>(entity))
         {
-            var position = manager.GetComponentData<LocalTransform>(entity).Position;
-            for (int i = 0; i < _ring.Length; i++)
-            {
-                float angle = 2f * Mathf.PI * i / _ring.Length;
-                _ring[i] = new Vector3(position.x + DroneRadius * Mathf.Cos(angle), position.y + DroneRadius * Mathf.Sin(angle), Depth);
-            }
-            Draw(_ring, SelectionColor);
+            DrawDrone(manager.GetComponentData<LocalTransform>(entity).Position, camera);
         }
         else if (manager.HasComponent<ItemIdentity>(entity) &&
             DroneSchedulingUtility.IsWorldItem(manager, entity, manager.GetComponentData<ItemIdentity>(entity).Type))
@@ -92,7 +92,49 @@ internal sealed class BuildingSelectionOutline : IDisposable
         Draw(_corners, color);
     }
 
-    private void Draw(Vector3[] positions, Color color)
+    private void DrawDrone(float3 position, Camera camera)
+    {
+        var center = new Vector3(position.x, position.y, Depth);
+        float pixelsPerUnit = 0f;
+        if (camera != null)
+        {
+            Vector3 from = camera.WorldToScreenPoint(center);
+            if (from.z > 0f)
+            {
+                Vector3 to = camera.WorldToScreenPoint(center + Vector3.right);
+                pixelsPerUnit = Vector2.Distance(from, to);
+            }
+        }
+        float radius = pixelsPerUnit > 0f ? Mathf.Max(DroneRadius, MinimumDroneRadiusPixels / pixelsPerUnit) : DroneRadius;
+        float width = pixelsPerUnit > 0f ? Mathf.Max(0.055f, 1.7f / pixelsPerUnit) : 0.055f;
+        for (int index = 0; index < _ring.Length; index++)
+        {
+            float angle = 2f * Mathf.PI * index / _ring.Length;
+            _ring[index] = center + new Vector3(radius * Mathf.Cos(angle), radius * Mathf.Sin(angle), 0f);
+        }
+        Draw(_ring, SelectionColor, width);
+        if (_line == null)
+        {
+            return;
+        }
+        if (_droneBackdrop == null)
+        {
+            var root = new GameObject("Drone selection contrast") { hideFlags = HideFlags.HideAndDontSave, layer = 2 };
+            root.transform.SetParent(_line.transform, false);
+            _droneBackdrop = root.AddComponent<LineRenderer>();
+            _droneBackdrop.sharedMaterial = _material;
+            _droneBackdrop.loop = true;
+            _droneBackdrop.useWorldSpace = true;
+            _droneBackdrop.sortingOrder = _line.sortingOrder - 1;
+            _droneBackdrop.startColor = _droneBackdrop.endColor = new Color(0.07f, 0.10f, 0.12f);
+            _droneBackdrop.positionCount = _ring.Length;
+        }
+        _droneBackdrop.startWidth = _droneBackdrop.endWidth = width * 2.4f;
+        _droneBackdrop.SetPositions(_ring);
+        _droneBackdrop.enabled = true;
+    }
+
+    private void Draw(Vector3[] positions, Color color, float width = 0.055f)
     {
         if (_line == null)
         {
@@ -107,11 +149,11 @@ internal sealed class BuildingSelectionOutline : IDisposable
             _line.sharedMaterial = _material;
             _line.loop = true;
             _line.useWorldSpace = true;
-            _line.startWidth = _line.endWidth = 0.055f;
             _line.sortingOrder = 2;
         }
 
         _line.positionCount = positions.Length;
+        _line.startWidth = _line.endWidth = width;
         _line.SetPositions(positions);
         _line.startColor = _line.endColor = color;
         _line.enabled = true;
@@ -173,6 +215,10 @@ internal sealed class BuildingSelectionOutline : IDisposable
     {
         SiteLabelAnchor = null;
         HideRouting();
+        if (_droneBackdrop != null)
+        {
+            _droneBackdrop.enabled = false;
+        }
         if (_line != null)
         {
             _line.enabled = false;

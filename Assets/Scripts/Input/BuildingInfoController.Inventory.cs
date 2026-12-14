@@ -74,6 +74,7 @@ public sealed partial class BuildingInfoController
     internal bool IsSelectedDroneDocked { get; private set; }
     internal string StationChargingSummary { get; private set; }
     internal string DroneStationName { get; private set; }
+    internal string DroneStationActionName { get; private set; }
     internal string DroneStationActionReason { get; private set; }
     internal string DroneStoreReason { get; private set; }
     internal (float Current, float Maximum)? DroneBattery { get; private set; }
@@ -242,6 +243,18 @@ public sealed partial class BuildingInfoController
         }
     }
 
+    private static bool RecipeUsesFluid(EntityManager manager, int recipeId)
+    {
+        if (recipeId <= 0)
+        {
+            return false;
+        }
+        using var recipes = manager.CreateEntityQuery(typeof(RecipeRegistry), typeof(RecipeConfigElement));
+        return recipes.HasSingleton<RecipeRegistry>() &&
+            RecipeConfigLookupUtility.TryGetRecipe(manager.GetBuffer<RecipeConfigElement>(recipes.GetSingletonEntity(), true), recipeId, out var recipe) &&
+            (recipe.FluidIngredients.Length > 0 || recipe.FluidOutputs.Length > 0);
+    }
+
     private static string ReadRecipeName(EntityManager manager, int recipeId)
     {
         if (recipeId == 0)
@@ -316,12 +329,12 @@ public sealed partial class BuildingInfoController
         var state = manager.GetComponentObject<FluidNetworkWorldState>(configQuery.GetSingletonEntity());
         if (state.Topology.NetworkByBuilding.TryGetValue(building, out var network))
         {
-            AppendFluidNetwork(manager, network, "연결 유체망", state.MaximumSpan);
+            AppendFluidNetwork(manager, network, "유체망", state.MaximumSpan);
             return;
         }
         if (!state.ConnectionsByBuilding.TryGetValue(building, out var connections) || connections.Count == 0)
         {
-            AppendFluidNetwork(manager, null, "연결 유체망", state.MaximumSpan);
+            AppendFluidNetwork(manager, null, "유체망", state.MaximumSpan);
             return;
         }
 
@@ -336,7 +349,7 @@ public sealed partial class BuildingInfoController
         {
             if (state.Topology.NetworkByBuilding.TryGetValue(connection.Storage, out var connected) && _fluidNetworks.Add(connected))
             {
-                AppendFluidNetwork(manager, connected, "연결 유체망", state.MaximumSpan);
+                AppendFluidNetwork(manager, connected, "유체망", state.MaximumSpan);
             }
         }
     }
@@ -365,7 +378,7 @@ public sealed partial class BuildingInfoController
         }
 
         string fluid = network.FluidId == 0 ? "비어 있음" : ReadFluidName(manager, network.FluidId);
-        string status = network.ExceedsSpan ? $"연결 / {fluid} / 범위 초과 (최대 {maximumSpan}칸)" : $"연결 / {fluid}";
+        string status = network.ExceedsSpan ? $"연결됨 / {fluid} / 범위 초과 (최대 {maximumSpan}칸)" : $"연결됨 / {fluid}";
         FluidNetworks.Add((label, status, network.Amount, network.Capacity));
     }
 

@@ -77,17 +77,12 @@ internal struct BuildingInfoPowerGrid
                 continue;
             }
 
-            string name = participantDetails == null ? null : PlanetMinerUiNames.Building(config.DisplayName.ToString());
-            if (name != null && manager.HasComponent<GridPosition>(entity))
-            {
-                int2 position = manager.GetComponentData<GridPosition>(entity).Value;
-                name += $" ({position.x}, {position.y})";
-            }
+            float generationLimit = 0f;
+            float consumptionLimit = 0f;
             if (manager.HasComponent<PowerGenerator>(entity))
             {
-                float maximum = config.Power.Generation.MaximumGeneration;
-                summary.MaximumGeneration += maximum;
-                participantDetails?.Add($"{name} / 생산 최대 {maximum:0.##} 에너지/초");
+                generationLimit = config.Power.Generation.MaximumGeneration;
+                summary.MaximumGeneration += generationLimit;
                 if (summary.HasPowerSample && manager.HasComponent<PowerGeneratorSupplyPlan>(entity) &&
                     manager.IsComponentEnabled<PowerGeneratorSupplyPlan>(entity))
                 {
@@ -108,9 +103,8 @@ internal struct BuildingInfoPowerGrid
                         }
                     }
                 }
-                float maximum = math.max(config.Power.Work.MaximumConsumption, chargingLimit);
-                summary.MaximumConsumption += maximum;
-                participantDetails?.Add($"{name} / 소비 최대 {maximum:0.##} 에너지/초");
+                consumptionLimit = math.max(config.Power.Work.MaximumConsumption, chargingLimit);
+                summary.MaximumConsumption += consumptionLimit;
                 if (summary.HasPowerSample && manager.HasComponent<PowerDemand>(entity) &&
                     manager.IsComponentEnabled<PowerDemand>(entity) && manager.HasComponent<PowerSupplyResult>(entity))
                 {
@@ -118,6 +112,18 @@ internal struct BuildingInfoPowerGrid
                     summary.RequestedEnergy += manager.GetComponentData<PowerDemand>(entity).RequestedEnergy;
                     summary.AllocatedEnergy += supply.AllocatedEnergy;
                 }
+            }
+            if (participantDetails != null && (generationLimit > 0f || consumptionLimit > 0f))
+            {
+                string name = PlanetMinerUiNames.Building(config.DisplayName.ToString());
+                if (manager.HasComponent<GridPosition>(entity))
+                {
+                    int2 position = manager.GetComponentData<GridPosition>(entity).Value;
+                    name += $" ({position.x}, {position.y})";
+                }
+                string production = generationLimit > 0f ? $" / 생산 {generationLimit:0.##}" : string.Empty;
+                string consumption = consumptionLimit > 0f ? $" / 소비 {consumptionLimit:0.##}" : string.Empty;
+                participantDetails.Add($"{name}{production}{consumption} 에너지/초");
             }
         }
         if (summary.HasPowerSample)

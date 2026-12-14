@@ -20,6 +20,7 @@ internal sealed class BuildingInfoInventoryView
     private bool _emptyExpanded;
 
     public VisualElement Root { get; } = new();
+    public VisualElement Header { get; } = new();
 
     public BuildingInfoInventoryView(BuildingInfoItemCatalog catalog, string title, string gridName,
         Action<int> activateStored = null, bool showOccupancy = true, bool collapseEmpty = false)
@@ -30,14 +31,16 @@ internal sealed class BuildingInfoInventoryView
         _showOccupancy = showOccupancy;
         Root.name = gridName + "-section";
         Root.AddToClassList("pm-selection-section");
+        Header.AddToClassList("pm-selection-inventory-heading");
         _heading = PlanetMinerUi.Text(title, "pm-selection-section__title", gridName + "-heading");
-        Root.Add(_heading);
+        Header.Add(_heading);
+        Root.Add(Header);
         _grid = BuildingInfoItemTile.NewGrid(gridName);
         Root.Add(_grid);
         if (collapseEmpty)
         {
             _showEmpty = PlanetMinerUi.Button("빈 칸 표시", ToggleEmpty, name: gridName + "-show-empty");
-            Root.Add(_showEmpty);
+            Header.Add(_showEmpty);
         }
         if (activateStored != null)
         {
@@ -89,6 +92,7 @@ internal sealed class BuildingInfoInventoryView
                 empty++;
             }
             PlanetMinerUi.Show(tile, _showEmpty == null || _emptyExpanded || !unused);
+            tile.EnableInClassList("pm-selection-tile--empty", unused && _showEmpty != null);
             string description = data.Type == ItemTypeEnum.None ? null : $"{data.DisplayName} / {data.Quantity:0}개";
             string value = data.Quantity > 0 ? $"{data.Quantity:0.##}" : null;
             if (data.MaximumStack > 0)
@@ -185,6 +189,7 @@ internal sealed class BuildingInfoInventoryView
         {
             bool canActivate = HasStoredSelection();
             _activateButton.SetEnabled(canActivate);
+            _activateButton.EnableInClassList("pm-button--accent", canActivate);
             bool hasCandidate = false;
             foreach (var slot in _slots)
             {

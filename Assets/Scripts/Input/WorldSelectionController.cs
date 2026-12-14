@@ -20,12 +20,21 @@ public sealed class WorldSelectionController : MonoBehaviour
     private bool _wasWorldItem;
     public World SelectedWorld => _world;
     public Entity Selected { get; private set; }
+    internal Func<World, Entity, bool> CanChangeSelection { get; set; }
 
     public event Action Changed;
     private void OnDisable()
     {
         Clear();
         _world = null;
+    }
+
+    internal void RequestClear()
+    {
+        if (Selected != Entity.Null && CanChangeSelection?.Invoke(_world, Entity.Null) != false)
+        {
+            Clear();
+        }
     }
 
     public void Clear()
@@ -44,20 +53,14 @@ public sealed class WorldSelectionController : MonoBehaviour
             return;
         }
 
-        _world = World.DefaultGameObjectInjectionWorld;
-        if (_world == null)
+        World world = World.DefaultGameObjectInjectionWorld;
+        if (world == null || !world.IsCreated)
         {
+            _world = world;
             Clear();
             return;
         }
-
-        if (!_world.IsCreated)
-        {
-            Clear();
-            return;
-        }
-
-        var manager = _world.EntityManager;
+        var manager = world.EntityManager;
         Entity selected = Entity.Null;
         float distance = _droneSelectionRadius * _droneSelectionRadius;
         using (var query = manager.CreateEntityQuery(typeof(DroneWorker), typeof(LocalTransform)))
@@ -105,7 +108,7 @@ public sealed class WorldSelectionController : MonoBehaviour
             }
         }
 
-        Select(manager, selected);
+        CommitExternalSelection(world, manager, selected);
     }
 
     public bool SelectEntity(World world, Entity entity)
@@ -138,6 +141,15 @@ public sealed class WorldSelectionController : MonoBehaviour
         }
         if (manager.HasComponent<ConstructionSite>(entity) &&
             (manager.GetComponentData<ConstructionSite>(entity).Flags & ConstructionSiteFlags.Cancelled) != 0)
+        {
+            return false;
+        }
+        return CommitExternalSelection(world, manager, entity);
+    }
+
+    private bool CommitExternalSelection(World world, EntityManager manager, Entity entity)
+    {
+        if (ReferenceEquals(_world, world) && CanChangeSelection?.Invoke(world, entity) == false)
         {
             return false;
         }

@@ -61,7 +61,7 @@ public sealed class WorldInteractionController : MonoBehaviour
 
         if (frame.Construction.Has(WorldConstructionCommandEnum.Cancel))
         {
-            _selection.Clear();
+            _selection.RequestClear();
         }
     }
 }
