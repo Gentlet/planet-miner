@@ -1,5 +1,5 @@
 .pm-ui {
-    --pm-panel: rgba(23, 32, 35, 0.98);
+    --pm-panel: #172023;
     --pm-field: #192124;
     --pm-raised: #303e42;
     --pm-border: #4d6268;

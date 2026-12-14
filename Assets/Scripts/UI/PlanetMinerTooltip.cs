@@ -10,6 +10,7 @@ internal sealed class PlanetMinerTooltip
     private readonly Label _label;
     private VisualElement _source;
     private Func<string> _text;
+    private Rect _sourceBounds;
     private IVisualElementScheduledItem _scheduled;
     private IVisualElementScheduledItem _visibilityCheck;
 
@@ -70,6 +71,7 @@ internal sealed class PlanetMinerTooltip
     {
         Hide();
         _source = source;
+        _sourceBounds = source.worldBound;
         _text = text;
         _scheduled = _root.schedule.Execute(Display).StartingIn(320);
     }
@@ -121,12 +123,17 @@ internal sealed class PlanetMinerTooltip
     private bool SourceIsVisible()
     {
         if (_source == null || _source.panel == null || _source.panel != _root.panel ||
-            !_source.enabledInHierarchy)
+            !_source.enabledInHierarchy || _source.worldBound != _sourceBounds)
         {
             return false;
         }
         for (VisualElement element = _source; element != null; element = element.parent)
         {
+            // 스크롤이 끝나도 포커스가 유지된 항목은 뷰포트 밖에서 툴팁을 띄울 수 있다.
+            if (element is ScrollView scroll && !scroll.contentViewport.worldBound.Overlaps(_sourceBounds))
+            {
+                return false;
+            }
             if (element.resolvedStyle.display == DisplayStyle.None || element.resolvedStyle.visibility != Visibility.Visible)
             {
                 return false;
