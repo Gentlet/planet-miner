@@ -50,7 +50,19 @@ internal partial class ResourceTilePresentationSystem : SystemBase
             var prefabs = EntityManager.GetBuffer<ResourcePrefabElement>(
                 SystemAPI.GetSingletonEntity<ResourcePrefabDatabase>(), true);
             var configs = SystemAPI.GetSingletonBuffer<ResourceGenerationConfigElement>(true);
-            PrepareMaterials(prefabs, configs);
+            // 첫 조회는 메인 스레드에서 프리팹의 렌더러와 연결을 직접 읽는다.
+            EntityManager.CompleteDependencyBeforeRO<MaterialMeshInfo>();
+            EntityManager.CompleteDependencyBeforeRO<LinkedEntityGroup>();
+            try
+            {
+                PrepareMaterials(prefabs, configs);
+            }
+            catch
+            {
+                // 부분 등록을 되돌려 다음 갱신에서 전체 재질 준비를 다시 시도한다.
+                ReleaseMaterials();
+                throw;
+            }
         }
         if (_tileMaterials.IsEmpty)
         {
@@ -169,7 +181,16 @@ internal partial class ResourceTilePresentationSystem : SystemBase
             material.SetTextureOffset("_BaseMap", uv.position);
             material.SetTextureScale("_MainTex", uv.size);
             material.SetTextureOffset("_MainTex", uv.position);
-            var id = _graphics.RegisterMaterial(material);
+            BatchMaterialID id;
+            try
+            {
+                id = _graphics.RegisterMaterial(material);
+            }
+            catch
+            {
+                UnityObjectLifecycleUtility.DestroyOwned(material);
+                throw;
+            }
             _ownedMaterials.Add((material, id));
             _materialSelections.Add((int)id.value);
         }
@@ -178,6 +199,11 @@ internal partial class ResourceTilePresentationSystem : SystemBase
     protected override void OnDestroy()
     {
         Dependency.Complete();
+        ReleaseMaterials();
+    }
+
+    private void ReleaseMaterials()
+    {
         if (_tileMaterials.IsCreated)
         {
             _tileMaterials.Dispose();
@@ -191,6 +217,7 @@ internal partial class ResourceTilePresentationSystem : SystemBase
             _graphics.UnregisterMaterial(id);
             UnityObjectLifecycleUtility.DestroyOwned(material);
         }
+        _ownedMaterials.Clear();
     }
 }
 
