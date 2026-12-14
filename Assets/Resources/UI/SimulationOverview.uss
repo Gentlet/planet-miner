@@ -102,6 +102,10 @@
     margin-top: 4px;
 }
 
+.overview-research-compact #research-material-section > .pm-section__title {
+    display: none;
+}
+
 .overview-research-compact #research-selection-name {
     margin-bottom: 1px;
 }

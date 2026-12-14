@@ -394,6 +394,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _researchDetails.Add(_researchName);
         _researchDetails.Add(_researchProgress);
         var materials = PlanetMinerUi.Section(_researchDetails, "요구 재료");
+        materials.name = "research-material-section";
         _materials = Element("overview-materials", "research-materials");
         materials.Add(_materials);
 
@@ -807,10 +808,10 @@ public sealed class SimulationOverviewView : PeriodicWorldView
             return;
         }
 
-        _researchName.text = selected.Name;
         bool compact = _researchPage.ClassListContains("overview-research-compact");
         string progress = $"연구 진행도 {selected.Progress:0.##} / {selected.RequiredProgress:0.##}점";
-        _researchProgress.text = compact ? $"{progress}   /   {selected.Rewards.Replace("\n", " / ")}" : progress;
+        _researchName.text = compact ? $"{selected.Name}    {progress}" : selected.Name;
+        _researchProgress.text = compact ? selected.Rewards.Replace("\r", string.Empty).Replace("\n", "  /  ") : progress;
         PlanetMinerUi.Show(_rewards.parent, !compact);
         _description.text = selected.Description;
         RenderMaterials(selected);
