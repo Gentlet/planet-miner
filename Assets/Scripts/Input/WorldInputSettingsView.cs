@@ -529,7 +529,8 @@ internal sealed class WorldInputSettingsView
         VisualElement construction = _bindingList.Q("controls-construction");
         float top = construction == null ? float.PositiveInfinity :
             _bindingList.contentContainer.WorldToLocal(construction.worldBound.position).y;
-        _bindingGroup.text = _bindingList.scrollOffset.y + 0.5f >= top ? "건설" : "카메라";
+        // 레이아웃 전 두 그룹의 시작 좌표는 모두 0이다.
+        _bindingGroup.text = top > 0f && _bindingList.scrollOffset.y + 0.5f >= top ? "건설" : "카메라";
     }
 
     private void FocusBinding(string bindingId)
@@ -565,6 +566,10 @@ internal sealed class WorldInputSettingsView
                 section.name = camera ? "controls-camera" : "controls-construction";
                 section.AddToClassList("pm-controls-binding-section");
                 _bindingList.Add(section);
+                if (!camera)
+                {
+                    section.RegisterCallback<GeometryChangedEvent>(_ => UpdateBindingGroup());
+                }
             }
             var key = (binding.ActionName, binding.Name);
             if (!rows.TryGetValue(key, out VisualElement row))
