@@ -73,6 +73,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
     private World _world;
     private Material _lineMaterial;
     private Material _ghostMaterial;
+    private WorldOverlayMesh _siteOutlines;
     private MaterialPropertyBlock _ghostProperties;
     private readonly List<Visual> _pool = new List<Visual>();
     private readonly Dictionary<int, GhostTemplate> _templates = new();
@@ -82,6 +83,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
     private void OnEnable()
     {
         Shader shader = Shader.Find("Sprites/Default");
+        _siteOutlines = new WorldOverlayMesh(shader, "Construction site boundaries", 1619);
         _lineMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         Shader ghostShader = Shader.Find("Universal Render Pipeline/Unlit");
         if (ghostShader == null)
@@ -216,6 +218,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
             return;
         }
         ReadRecords(_world.EntityManager, _records);
+        _siteOutlines.Begin();
         while (_pool.Count < _records.Count)
         {
             _pool.Add(CreateVisual());
@@ -228,6 +231,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
                 UpdateVisual(_pool[i], _records[i]);
             }
         }
+        _siteOutlines.Publish();
     }
 
     private Visual CreateVisual()
@@ -257,6 +261,8 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         var max = new Vector3((float)((long)record.Position.x + size.x) - 0.5f, (float)((long)record.Position.y + size.y) - 0.5f, -0.3f);
         DrawMarker(visual, record, min, max);
         bool construction = record.Kind == WorldTaskVisualKindEnum.Construction;
+        if (construction)
+            _siteOutlines.Outline(min, max, ConstructionOutline, dashed: true, thickness: 0.065f);
         var template = construction ? ReadTemplate(record.BuildingId) : null;
         if (!ReferenceEquals(template, visual.Template))
         {
@@ -326,6 +332,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
         var outline = visual.Lines[0];
         var firstMark = visual.Lines[1];
         var secondMark = visual.Lines[2];
+        outline.enabled = kind != WorldTaskVisualKindEnum.Construction;
         outline.loop = true;
         outline.positionCount = 4;
         Vector3 center = (min + max) * 0.5f;
@@ -496,6 +503,7 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
 
     private void HideAll()
     {
+        _siteOutlines?.Hide();
         _records.Clear();
         foreach (var visual in _pool)
         {
@@ -516,6 +524,8 @@ public sealed class WorldTaskVisualView : PeriodicWorldView
     private void OnDisable()
     {
         ClearVisuals();
+        _siteOutlines?.Dispose();
+        _siteOutlines = null;
         _templates.Clear();
         _world = null;
         _ghostProperties = null;

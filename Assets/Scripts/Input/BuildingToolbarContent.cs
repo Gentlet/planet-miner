@@ -33,6 +33,7 @@ internal sealed class BuildingToolbarContent
     private readonly Dictionary<int, List<BuildingConstructionMaterialElement>> _materials = new();
     private readonly SortedDictionary<ItemTypeEnum, long> _total = new();
     private readonly Dictionary<ItemTypeEnum, long> _stored = new();
+    private readonly Dictionary<int, string> _researchNames = new();
     private bool _materialsPublished;
     private bool _stockPublished;
 
@@ -120,13 +121,22 @@ internal sealed class BuildingToolbarContent
     public void ReadMaterials(World world)
     {
         _materials.Clear();
+        _researchNames.Clear();
         _materialsPublished = false;
         if (!BuildingToolWorld.IsAvailable(world))
         {
             return;
         }
 
-        using var config = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<BuildingConfig>(),
+        var manager = world.EntityManager;
+        using var research = manager.CreateEntityQuery(ComponentType.ReadOnly<ResearchRegistry>(),
+            ComponentType.ReadOnly<ResearchDefinitionElement>());
+        if (research.TryGetSingletonBuffer<ResearchDefinitionElement>(out var definitions, true))
+        {
+            foreach (var definition in definitions)
+                _researchNames[definition.StableId] = definition.DisplayName.ToString();
+        }
+        using var config = manager.CreateEntityQuery(ComponentType.ReadOnly<BuildingConfig>(),
             ComponentType.ReadOnly<BuildingConstructionMaterialElement>());
         if (!config.TryGetSingletonBuffer<BuildingConstructionMaterialElement>(out var materials, true))
         {
@@ -144,6 +154,9 @@ internal sealed class BuildingToolbarContent
         }
         _materialsPublished = true;
     }
+
+    public string DescribeResearchLock(int researchId) => _researchNames.TryGetValue(researchId, out string name)
+        ? "잠김 / " + name : "잠김 / 연구 열기";
 
     public string DescribeCost(int buildingId)
     {
@@ -191,26 +204,31 @@ internal sealed class BuildingToolbarContent
             return "필요 자재 없음";
         }
 
-        var text = new StringBuilder();
+        var required = new StringBuilder();
+        var owned = new StringBuilder();
         foreach (var entry in _total)
         {
-            if (text.Length > 0)
-            {
-                text.Append(" / ");
-            }
-            text.Append(BuildingInfoItemCatalog.GetName(entry.Key)).Append(' ');
+            if (required.Length > 0) required.Append(" / ");
+            string item = BuildingInfoItemCatalog.GetName(entry.Key);
+            required.Append(item).Append(' ').Append(entry.Value.ToString("N0")).Append("개 필요");
             if (_stockPublished)
             {
+                if (owned.Length > 0) owned.Append(" / ");
                 _stored.TryGetValue(entry.Key, out long stored);
-                text.Append(stored.ToString("N0")).Append(" / ");
+                bool shortage = stored < entry.Value;
+                if (shortage) owned.Append("<color=#ffad93>");
+                if (_total.Count > 1) owned.Append(item).Append(' ');
+                owned.Append("보유 ").Append(stored.ToString("N0"));
+                if (shortage) owned.Append("</color>");
             }
-            text.Append(entry.Value.ToString("N0")).Append('개');
         }
-        return text.ToString();
+        if (owned.Length > 0) required.AppendLine().Append(owned);
+        return required.ToString();
     }
 
     public static string DescribeRejection(PlacementValidationCode code) => code switch
     {
+        PlacementValidationCode.BlockedByBuilding => "기존 건물과 겹침",
         PlacementValidationCode.InvalidFootprint => "점유 크기 오류",
         PlacementValidationCode.BlockedByConstructionSite => "공사 현장 또는 다른 후보 점유",
         PlacementValidationCode.BatchAllOrNothingRolledBack => "다른 후보가 막혀 묶음 배치 불가",

@@ -8,10 +8,9 @@ using UnityEngine;
 [RequireComponent(typeof(Camera))]
 public sealed class WorldFluidOverlayView : PeriodicWorldView
 {
-    private static readonly Color BlockedFace = new(1f, 0.43f, 0.32f, 0.98f);
+    internal static readonly Color BlockedFace = new(1f, 0.43f, 0.32f, 0.98f);
     private static readonly Color BlockedBacking = new(0.29f, 0.09f, 0.05f, 0.96f);
-    private static readonly Color NetworkFill = new(0.66f, 0.52f, 0.92f, 0.045f);
-    private static readonly Color NetworkEdge = new(0.81f, 0.70f, 1f, 0.94f);
+    internal static readonly Color NetworkEdge = new(0.81f, 0.70f, 1f, 0.94f);
     private readonly HashSet<FluidNetwork> _highlighted = new();
     private readonly Plane[] _frustum = new Plane[6];
     private WorldOverlayMesh _mesh;
@@ -19,7 +18,7 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
     private WorldSelectionController _selection;
     private WorldConstructionController _tools;
     internal string Annotation { get; private set; } = string.Empty;
-    internal int2 AnnotationCell { get; private set; }
+    internal Entity AnnotationTarget { get; private set; }
 
     private void OnEnable()
     {
@@ -123,15 +122,14 @@ public sealed class WorldFluidOverlayView : PeriodicWorldView
                 if (WorldOverlayMesh.IsVisible(_frustum, min, max))
                 {
                     Vector2 inset = Vector2.one * 0.08f;
-                    _mesh.Fill(min + inset, max - inset, NetworkFill);
                     _mesh.Outline(min + inset, max - inset, NetworkEdge, thickness: member.Building == selected ? 0.095f : 0.05f);
                 }
             }
         }
         if (manager.HasComponent<GridPosition>(selected))
         {
-            AnnotationCell = manager.GetComponentData<GridPosition>(selected).Value;
-            Annotation = BuildingToolbarContent.GetBuildingName(manager, selected) + $" / 유체망 저장 부위 {count:N0}곳";
+            AnnotationTarget = selected;
+            Annotation = $"유체망 저장 설비 {count:N0}곳";
         }
         foreach (var link in state.Topology.ConnectedFaces)
         {

@@ -25,6 +25,7 @@ public sealed class WorldConstructionController : MonoBehaviour
     private readonly BuildingToolRequestFeedback _requestFeedback = new();
     private readonly List<BuildingToolRangeTarget> _rangeTargets = new();
     private readonly List<BuildingToolRangeTarget> _confirmedRange = new();
+    private readonly List<BuildingToolRangeTarget> _recentExclusions = new();
     private int2 _rangeEnd;
     private bool _hasRangeSnapshot;
     private float _rangeReadAt;
@@ -56,6 +57,11 @@ public sealed class WorldConstructionController : MonoBehaviour
     internal BuildingToolRequestFeedback RequestFeedback => _requestFeedback;
     internal IReadOnlyList<BuildingToolRangeTarget> RangeTargets => HasRangeConfirmation ? _confirmedRange : _rangeTargets;
     internal bool HasRangeConfirmation { get; private set; }
+    internal bool IsAdjustingRange { get; private set; }
+    internal bool WillConfirmRange => NeedsRangeConfirmation(RangeTargets);
+    internal IReadOnlyList<BuildingToolRangeTarget> RangeExclusions =>
+        HasSelectionRectangle ? RangeTargets : _recentExclusions;
+    internal string HighlightedRangeExclusion { get; private set; }
     internal BuildingToolPreviewItem? HighlightedRejection { get; private set; }
     public int CatalogVersion { get; private set; }
     public bool CanRotate => Mode == BuildingToolModeEnum.Blueprint ||
@@ -65,10 +71,10 @@ public sealed class WorldConstructionController : MonoBehaviour
     internal string PipeFluidSelection { get; private set; } = string.Empty;
     public IReadOnlyList<BuildingToolCatalogEntry> Catalog => _catalog;
     public IReadOnlyList<BuildingToolPreviewItem> Preview => _preview;
-    public bool HasSelectionRectangle => HasRangeConfirmation ||
+    public bool HasSelectionRectangle => HasRangeConfirmation || IsAdjustingRange ||
         _dragging && Mode is BuildingToolModeEnum.None or BuildingToolModeEnum.CopyRange or BuildingToolModeEnum.DemolitionRange;
     public int2 SelectionFirst => _start;
-    public int2 SelectionLast => HasRangeConfirmation ? _rangeEnd : _pointer;
+    public int2 SelectionLast => HasRangeConfirmation || IsAdjustingRange ? _rangeEnd : _pointer;
     public event Action Changed;
 
     private void OnEnable()
@@ -264,7 +270,10 @@ public sealed class WorldConstructionController : MonoBehaviour
             }
             // UI/포커스 취소는 제스처만 버린다. 선택/복사본은 World 교체나 비활성화 때 정리한다.
             _dragging = false;
-            ClearRangeSelection();
+            if (!IsAdjustingRange)
+            {
+                ClearRangeSelection(clearReview: false);
+            }
             _preview.Clear();
             PreviewIssue = string.Empty;
             ResetPipeFluidSelection();
@@ -401,7 +410,10 @@ public sealed class WorldConstructionController : MonoBehaviour
         }
         if (pressed && usesSecondary == (Mode == BuildingToolModeEnum.None) && !HasRangeConfirmation)
         {
-            _start = _pointer;
+            _start = IsAdjustingRange ? OppositeRangeCorner(_start, _rangeEnd, _pointer) : _pointer;
+            IsAdjustingRange = false;
+            _recentExclusions.Clear();
+            HighlightedRangeExclusion = null;
             _dragging = true;
             _hasRangeSnapshot = false;
             if (released && !held)
@@ -436,7 +448,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         PreviewIssue = string.Empty;
         _pipeFluidOptions.Clear();
         PipeFluidSelection = string.Empty;
-        if (Mode == BuildingToolModeEnum.DemolitionRange && !HasRangeConfirmation)
+        if (Mode == BuildingToolModeEnum.DemolitionRange && !HasRangeConfirmation && !IsAdjustingRange)
         {
             if (!_dragging)
             {
@@ -576,7 +588,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         else if (Mode == BuildingToolModeEnum.DemolitionRange)
         {
             ReadRangeTargets();
-            if (NeedsRangeConfirmation())
+            if (WillConfirmRange)
             {
                 _confirmedRange.Clear();
                 _confirmedRange.AddRange(_rangeTargets);
@@ -619,10 +631,10 @@ public sealed class WorldConstructionController : MonoBehaviour
         BuildingToolWorld.ReadRangeTargets(_world.EntityManager, _start, _rangeEnd, _rangeTargets);
     }
 
-    private bool NeedsRangeConfirmation()
+    private static bool NeedsRangeConfirmation(IReadOnlyList<BuildingToolRangeTarget> targets)
     {
         int removal = 0;
-        foreach (var target in _rangeTargets)
+        foreach (var target in targets)
         {
             if (target.Kind is BuildingToolRangeRequestKind.Excluded or BuildingToolRangeRequestKind.Recovery)
                 continue;
@@ -653,7 +665,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         if (same)
         {
             SubmitRange();
-            ClearRangeSelection();
+            ClearRangeSelection(clearReview: false);
         }
         else
         {
@@ -673,17 +685,51 @@ public sealed class WorldConstructionController : MonoBehaviour
         Changed?.Invoke();
     }
 
-    private void ClearRangeSelection()
+    internal void AdjustRange()
+    {
+        if (!HasRangeConfirmation) return;
+        HasRangeConfirmation = false;
+        IsAdjustingRange = true;
+        _rangeTargets.Clear();
+        _rangeTargets.AddRange(_confirmedRange);
+        _confirmedRange.Clear();
+        HighlightedRangeExclusion = null;
+        ActionFeedback = string.Empty;
+        HasActionWarning = false;
+        Changed?.Invoke();
+    }
+
+    private static int2 OppositeRangeCorner(int2 first, int2 last, int2 point)
+    {
+        int2 min = math.min(first, last);
+        int2 max = math.max(first, last);
+        return new int2(2L * point.x < (long)min.x + max.x ? max.x : min.x,
+            2L * point.y < (long)min.y + max.y ? max.y : min.y);
+    }
+
+    private void ClearRangeSelection(bool clearReview = true)
     {
         HasRangeConfirmation = false;
+        IsAdjustingRange = false;
         _hasRangeSnapshot = false;
         _rangeTargets.Clear();
         _confirmedRange.Clear();
+        if (clearReview)
+        {
+            _recentExclusions.Clear();
+            HighlightedRangeExclusion = null;
+        }
     }
 
     private void SubmitRange()
     {
         _requestFeedback.BeginRange();
+        _recentExclusions.Clear();
+        foreach (var target in _rangeTargets)
+        {
+            if (target.Kind == BuildingToolRangeRequestKind.Excluded)
+                _recentExclusions.Add(target);
+        }
         ActionFeedback = string.Empty;
         HasActionWarning = false;
         if (!BuildingToolWorld.SubmitRangeTargets(_world.EntityManager, _rangeTargets, _requestFeedback.TrackRange))
@@ -695,6 +741,12 @@ public sealed class WorldConstructionController : MonoBehaviour
     internal void HighlightRejection(BuildingToolPreviewItem? item)
     {
         HighlightedRejection = item;
+        Changed?.Invoke();
+    }
+
+    internal void HighlightRangeExclusion(string reason)
+    {
+        HighlightedRangeExclusion = HighlightedRangeExclusion == reason ? null : reason;
         Changed?.Invoke();
     }
 

@@ -10,14 +10,11 @@ using UnityEngine;
 [RequireComponent(typeof(Camera), typeof(WorldConstructionController), typeof(WorldSelectionController))]
 public sealed class WorldPowerOverlayView : PeriodicWorldView
 {
-    private static readonly Color CoverageFill = new(0.25f, 0.55f, 0.83f, 0.025f);
     private static readonly Color CoverageEdge = new(0.41f, 0.64f, 0.84f, 0.52f);
-    private static readonly Color FocusedFill = new(0.27f, 0.61f, 0.93f, 0.045f);
-    private static readonly Color FocusedEdge = new(0.55f, 0.78f, 1f, 0.96f);
-    private static readonly Color ConnectionRange = new(0.98f, 0.79f, 0.40f, 0.92f);
-    private static readonly Color Connected = new(0.68f, 0.87f, 1f, 0.97f);
+    internal static readonly Color FocusedEdge = new(0.55f, 0.78f, 1f, 0.96f);
+    internal static readonly Color ConnectionRange = new(0.98f, 0.79f, 0.40f, 0.92f);
+    internal static readonly Color Connected = new(0.68f, 0.87f, 1f, 0.97f);
     private static readonly Color GenerationLink = new(0.99f, 0.86f, 0.53f, 0.98f);
-    private static readonly Color OverlapFill = new(0.49f, 0.79f, 1f, 0.10f);
     private static readonly Color Disconnected = new(1f, 0.51f, 0.39f, 0.95f);
 
     // 전력망의 원본은 ECS에 있다. 이 읽기 사본은 다음 표시 갱신까지만 사용한다.
@@ -45,7 +42,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
 
     public string Status { get; private set; } = string.Empty;
     internal string Annotation { get; private set; } = string.Empty;
-    internal int2 AnnotationCell { get; private set; }
+    internal Entity AnnotationTarget { get; private set; }
     public event Action StatusChanged;
 
     private void OnEnable()
@@ -330,7 +327,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
             return false;
         }
         GetRangeBounds(pole.Position, pole.Power.SupplyRange, out var supplyMin, out var supplyMax);
-        _mesh.Fill(Vector2.Max(min, supplyMin), Vector2.Min(max, supplyMax), OverlapFill);
+        _mesh.Outline(Vector2.Max(min, supplyMin), Vector2.Min(max, supplyMax), FocusedEdge);
         _mesh.Line((min + max) * 0.5f, Cell(pole.Position), Connected, dashed: true);
         return true;
     }
@@ -388,7 +385,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         var direction = BuildingFootprintUtility.GetFootprintDirection(manager, selected);
         GetFootprintBounds(origin, footprint.GetEffectiveSize(direction), out var min, out var max);
         _mesh.Line((min + max) * 0.5f, Cell(pole.Position), Connected);
-        AnnotateSelection(manager, selected, "전력 연결 1곳");
+        AnnotateSelection(manager, selected, "연결 전선 1개");
         SetStatus("전력망 연결");
     }
 
@@ -433,7 +430,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         }
         long supplyWidth = 2L * selected.Power.SupplyRange + 1;
         long connectionWidth = 2L * selected.Power.ConnectionRange + 1;
-        AnnotateSelection(manager, entity, $"전력선 {links:N0}곳");
+        AnnotateSelection(manager, entity, $"연결 전선 {links:N0}개");
         SetStatus($"공급 {supplyWidth}×{supplyWidth}칸 / 연결 {connectionWidth}×{connectionWidth}칸");
     }
 
@@ -469,8 +466,8 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
     private void AnnotateSelection(EntityManager manager, Entity selected, string status)
     {
         if (!manager.HasComponent<GridPosition>(selected)) return;
-        AnnotationCell = manager.GetComponentData<GridPosition>(selected).Value;
-        Annotation = BuildingToolbarContent.GetBuildingName(manager, selected) + " / " + status;
+        AnnotationTarget = selected;
+        Annotation = status;
     }
 
     private void DrawExistingRanges(Entity focus, Entity grid)
@@ -491,7 +488,6 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         {
             return;
         }
-        _mesh.Fill(min, max, focused ? FocusedFill : CoverageFill);
         _mesh.Outline(min, max, focused ? FocusedEdge : CoverageEdge);
     }
 

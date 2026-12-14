@@ -92,6 +92,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         }
 
         _catalogVersion = -1;
+        _highlightedBuildingId = 0;
         Refresh();
         RefreshOverlays();
     }
@@ -101,26 +102,36 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         var bar = PlanetMinerUi.Panel("pm-build", "construction-hud");
         bar.AddToClassList("pm-dock-bottom");
         root.Add(bar);
+        _bar = bar;
         PlanetMinerDocking.RegisterBottom(bar);
 
         _status = PlanetMinerUi.Text(string.Empty, "pm-build__mode", "construction-mode");
         AddCatalogHeader(bar);
 
+        _catalogBody = new VisualElement { name = "construction-catalog-body" };
+        bar.Add(_catalogBody);
+        _catalogBody.Add(_categoryRow);
         var catalog = _catalogScroll = new ScrollView(ScrollViewMode.Horizontal) { name = "unlocked-buildings" };
         catalog.AddToClassList("pm-build__catalog");
         catalog.horizontalScrollerVisibility = ScrollerVisibility.Auto;
-        bar.Add(catalog);
+        _catalogBody.Add(catalog);
         _buttons = new VisualElement { name = "building-candidates" };
         _buttons.AddToClassList("pm-build__cards");
         catalog.Add(_buttons);
 
+        _controls = PlanetMinerUi.Panel("pm-build__controls", "construction-extra-controls");
+        bar.Add(_controls);
+        var controlsRow = new VisualElement { name = "construction-control-row" };
+        controlsRow.AddToClassList("pm-wrap");
+        _controls.Add(controlsRow);
         _actions = new VisualElement { name = "construction-actions", pickingMode = PickingMode.Ignore };
         _actions.AddToClassList("pm-wrap");
         _actions.AddToClassList("pm-build__actions");
-        bar.Add(_actions);
+        controlsRow.Add(_actions);
 
         _preview = PlanetMinerUi.Text(string.Empty, name: "placement-validation");
         _batchCost = PlanetMinerUi.Text(string.Empty, "pm-caption", "placement-materials");
+        _batchCost.enableRichText = true;
         _operation = PlanetMinerUi.Text(string.Empty, "pm-status", "construction-feedback");
         _placementFeedback = PlanetMinerUi.Text(string.Empty, "pm-status", "placement-command-feedback");
         _settingsFeedback = PlanetMinerUi.Text(string.Empty, "pm-status", "settings-command-feedback");
@@ -143,16 +154,27 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         _rejections.RegisterValueChangedCallback(evt =>
         {
             if (evt.newValue) BuildRejectionRows();
-            else _tools.HighlightRejection(null);
+            else
+            {
+                _tools.HighlightRejection(null);
+                SetText(_currentRejection, string.Empty);
+            }
         });
+        _rejections.Add(PlanetMinerUi.Text("× 원인 / 점선 함께 보류", "pm-caption"));
         var rejectionList = _rejectionList = new ScrollView(ScrollViewMode.Vertical) { name = "placement-rejection-list" };
         rejectionList.AddToClassList("pm-build__rejection-list");
+        rejectionList.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
         _rejections.Add(rejectionList);
-        bar.Add(_rejections);
+        _currentRejection = PlanetMinerUi.Text(string.Empty, "pm-warning", "placement-rejection-current");
+        _rejections.Add(_currentRejection);
+        _popoverStack = new VisualElement { name = "construction-popovers", pickingMode = PickingMode.Ignore };
+        _popoverStack.AddToClassList("pm-build__popovers");
+        _popoverStack.Add(_rejections);
+        bar.Add(_popoverStack);
 
         var worldFeedback = new VisualElement { name = "construction-world-feedback" };
         worldFeedback.AddToClassList("pm-wrap");
-        bar.Add(worldFeedback);
+        controlsRow.Add(worldFeedback);
         BuildPointerAndRangeLayout(root, worldFeedback);
     }
 
@@ -170,6 +192,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
             string cost = _content.DescribeCost(card.Key);
             if (card.Value.Cost.text != cost) card.Value.Cost.text = cost;
         }
+        ReadTagOccluders();
         RefreshPointer(_input.CurrentFrame);
         RefreshSelectedResource();
     }
@@ -204,7 +227,6 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         _cards.Clear();
         _buttons.Clear();
         _actions.Clear();
-        _highlightedBuildingId = 0;
         _content.ReadMaterials(world);
         _content.RefreshStock(world);
 
@@ -218,7 +240,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
             var button = PlanetMinerUi.Button(string.Empty, () =>
             {
                 if (config.IsUnlocked) _tools.SelectBuilding(buildingId);
-                else GetComponent<SimulationOverviewView>()?.ShowPage(1);
+                else GetComponent<SimulationOverviewView>()?.ShowBuildingResearch(buildingId);
             },
                 "pm-build__card", "building-" + buildingId);
             var texture = _content.GetTexture(buildingId);
@@ -227,29 +249,30 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
                 var image = new Image { name = "building-icon", image = texture, scaleMode = ScaleMode.ScaleToFit,
                     pickingMode = PickingMode.Ignore };
                 image.AddToClassList("pm-build__icon");
-                button.AddToClassList("pm-build__card--icon");
                 button.Add(image);
             }
             button.Add(PlanetMinerUi.Text(displayName, "pm-build__card-name", "building-name"));
             if (shortcut.Length > 0)
                 button.Add(PlanetMinerUi.Text(shortcut, "pm-build__shortcut", "building-shortcut"));
-            var size = PlanetMinerUi.Text(config.IsUnlocked ? DescribeFootprint(config.Footprint) : "잠김 / 연구 열기",
+            var size = PlanetMinerUi.Text(config.IsUnlocked ? DescribeFootprint(config.Footprint) : _content.DescribeResearchLock(config.RequiredResearch),
                 "pm-build__size", "building-footprint");
             button.EnableInClassList("pm-build__card--locked", !config.IsUnlocked);
             var cost = PlanetMinerUi.Text(_content.DescribeCost(buildingId), "pm-build__cost", "building-materials");
+            cost.enableRichText = true;
             button.Add(size);
             button.Add(cost);
             _buttons.Add(button);
             var card = new CatalogCard { Button = button, Footprint = config.Footprint, Size = size,
                 DisplayName = displayName, Cost = cost, Category = BuildingToolbarContent.GetCategory(config) };
             button.RegisterCallback<FocusInEvent>(_ => ScrollToCard(card));
+            PlanetMinerUi.AttachTooltip(button, () => "보유 수량은 공장의 일반 보관 재고입니다.");
             _cards.Add(buildingId, card);
         }
         SelectCategory(_category);
 
-        _copy = AddAction(Key(bindings, "Copy") + "  범위 복사", _tools.BeginCopyRange, "copy-area");
+        _copy = AddAction("복사 " + Key(bindings, "Copy"), _tools.BeginCopyRange, "copy-area");
         _range = AddAction("범위 작업", _tools.BeginDemolitionRange, "work-area");
-        AddAction(Key(bindings, "Cancel") + "  해제", _tools.CancelTool, "cancel-tool");
+        _cancelTool.text = "취소 " + Key(bindings, "Cancel");
     }
 
     private Button AddAction(string text, Action click, string name)
@@ -285,19 +308,26 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         _copy.EnableInClassList("pm-button--accent", _tools.Mode is BuildingToolModeEnum.CopyRange or BuildingToolModeEnum.Blueprint);
         _range.EnableInClassList("pm-button--accent", _tools.Mode == BuildingToolModeEnum.DemolitionRange);
 
+        string active = _tools.Mode switch
+        {
+            BuildingToolModeEnum.Building => (current?.DisplayName ?? "설비") + " 배치 중",
+            BuildingToolModeEnum.CopyRange => "복사 범위 선택 중",
+            BuildingToolModeEnum.Blueprint => "복사한 배치 적용 중",
+            BuildingToolModeEnum.DemolitionRange => "범위 작업 중",
+            _ when _tools.HasSelectionRectangle => "놓으면 철거 요청",
+            _ => "건설"
+        };
+        SetText(_activeTool, active);
+        _cancelTool.SetEnabled(_tools.Mode != BuildingToolModeEnum.None);
         string mode = _tools.Mode switch
         {
             BuildingToolModeEnum.Building when _tools.HasTunnelTool => _tools.IsChoosingTunnelExit ? "② 출구 클릭" : "① 입구 클릭",
             BuildingToolModeEnum.Building => "좌클릭 배치 / 드래그 직선",
-            BuildingToolModeEnum.CopyRange => "범위 복사 / 좌클릭 드래그",
-            BuildingToolModeEnum.Blueprint => "복사한 배치 / 좌클릭",
-            BuildingToolModeEnum.DemolitionRange => "현장 취소 / 철거 / 바닥 회수: 좌클릭 드래그",
-            _ => $"건설 후보 선택 / {_settingsModifierKey}+우클릭 설정 복사 / {_settingsModifierKey}+좌클릭 붙여넣기"
+            BuildingToolModeEnum.CopyRange => "좌클릭 드래그",
+            BuildingToolModeEnum.Blueprint => "좌클릭 배치",
+            BuildingToolModeEnum.DemolitionRange => _tools.IsAdjustingRange ? "바꿀 모서리에서 좌클릭 드래그" : "좌클릭 드래그",
+            _ => $"우클릭 드래그 철거 / {_settingsModifierKey}+우클릭 설정 복사 / {_settingsModifierKey}+좌클릭 붙여넣기"
         };
-        if (current != null)
-        {
-            mode += " / " + current.DisplayName;
-        }
 
         string hint = _tools.Mode != BuildingToolModeEnum.None ? " / 우클릭 해제" : string.Empty;
         if (_tools.CanSelectPipeFluid)
@@ -313,7 +343,8 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
             hint += " / 첫 연결 " + _tools.PipeFluidSelection;
         }
 
-        SetText(_status, mode + hint);
+        _status.text = mode + hint;
+        PlanetMinerUi.Show(_status, !_catalogCollapsed);
     }
 
     private void RefreshPreview()
@@ -383,9 +414,9 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         _previewMode = _tools.Mode;
         _previewBuildingId = _tools.SelectedBuildingId;
         SetText(_preview, DescribePointerCandidate(text));
-        SetText(_batchCost, preview.Count > 1 ? "후보 자재 합계 / " + _content.DescribeBatchCost(preview) :
+        SetText(_batchCost, preview.Count > 1 ? "후보 자재 합계\n" + _content.DescribeBatchCost(preview) :
             _tools.Mode == BuildingToolModeEnum.Blueprint && preview.Count == 1
-                ? "후보 자재 / " + _content.DescribeBatchCost(preview) : string.Empty);
+                ? "후보 자재\n" + _content.DescribeBatchCost(preview) : string.Empty);
         if (rejected > 0)
         {
             CaptureRejectionRows(preview, rejected);
@@ -400,17 +431,13 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
             return "지하 연결 / 입구 선택";
         }
 
-        string instruction = $"같은 행 또는 열 / 최대 {_tools.TunnelMaximumGap}칸";
-        if (!_tools.HasTunnelPreview)
-        {
-            return instruction;
-        }
+        if (!_tools.HasTunnelPreview) return string.Empty;
         var segment = new UndergroundSegment(_tools.TunnelStart, _tools.TunnelEnd);
-        if (!segment.IsStraight) return instruction;
+        if (!segment.IsStraight) return string.Empty;
 
         long gap = segment.Distance - 1;
-        string description = $"{DirectionName(segment.Direction)} / 사이 {gap:N0}칸";
-        return gap <= _tools.TunnelMaximumGap ? description + $" / 남은 거리 {_tools.TunnelMaximumGap - gap:N0}칸" : description;
+        return gap <= _tools.TunnelMaximumGap
+            ? $"{DirectionName(segment.Direction)} / 남은 거리 {_tools.TunnelMaximumGap - gap:N0}칸" : string.Empty;
     }
 
     private void RefreshOperation()
@@ -444,7 +471,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         _settingsFeedback.EnableInClassList("pm-warning", feedback.SettingsRejected);
         SetText(_settingsFeedback, feedback.SettingsMessage.Length > 0 ? $"{feedback.SettingsTarget} / {feedback.SettingsMessage}" : string.Empty);
         PlanetMinerUi.Show(_openWork, GetComponent<SimulationOverviewView>() != null &&
-            (feedback.Demolition.Submitted > 0 || feedback.Recovery.Submitted > 0));
+            (feedback.Demolition.Accepted + feedback.Demolition.Existing + feedback.Recovery.Accepted + feedback.Recovery.Existing > 0));
         RefreshRange();
     }
 
@@ -473,7 +500,8 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
 
     private static string DescribeFootprint(int2 footprint) => $"{footprint.x} × {footprint.y}칸";
 
-    private static string JoinStatus(string text, string part) => text.Length == 0 ? part : text + " / " + part;
+    private static string JoinStatus(string text, string part) =>
+        text.Length == 0 ? part : part.Length == 0 ? text : text + " / " + part;
 
     private static void SetText(Label label, string text)
     {

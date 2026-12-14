@@ -71,6 +71,8 @@ public sealed class BuildingToolPreview : MonoBehaviour
             }
             var item = _tools.Preview[i];
             var candidate = item.Candidate;
+            if (_tools.HasTunnelPreview)
+                continue;
             int2 size = BuildingFootprintUtility.GetEffectiveSize(candidate.FootprintSize, candidate.Direction);
             // 거부된 후보도 목록에 남으므로 끝 셀을 long으로 계산하고 int 범위를 벗어나면 표시하지 않는다.
             if (!BuildingToolGeometry.TryPosition((long)candidate.OriginPosition.x + size.x - 1,
@@ -129,6 +131,7 @@ public sealed class BuildingToolPreview : MonoBehaviour
             if (_tools.Mode == BuildingToolModeEnum.DemolitionRange)
                 DrawRangeTargets();
         }
+        DrawHighlightedExclusions();
         _markers.Publish();
     }
 
@@ -141,11 +144,14 @@ public sealed class BuildingToolPreview : MonoBehaviour
         var b = new Vector2(end.x, end.y);
         bool allowed = _tools.Preview.Count == 2 && _tools.Preview[0].Validation.IsValid && _tools.Preview[1].Validation.IsValid;
         var color = allowed ? _allowed : _blocked;
-        _markers.BorderedOutline(a - Vector2.one * 0.42f, a + Vector2.one * 0.42f, color,
+        _markers.BorderedOutline(a - Vector2.one * 0.42f, a + Vector2.one * 0.42f, CancelSite,
             new Color(0.12f, 0.16f, 0.16f, 0.96f), dashed: false, thickness: 0.06f);
+        if (start.Equals(end)) return;
+
         var segment = new UndergroundSegment(start, end);
         if (segment.IsStraight)
-            _markers.Line(a, b, color, dashed: !allowed, thickness: 0.045f);
+            _markers.Line(a, b, allowed ? _allowed : CancelSite, dashed: !allowed, thickness: 0.045f);
+        _markers.Outline(b - Vector2.one * 0.42f, b + Vector2.one * 0.42f, color, thickness: 0.065f);
         if (!allowed)
             DrawCross(b - Vector2.one * 0.43f, b + Vector2.one * 0.43f, _blocked);
     }
@@ -193,6 +199,20 @@ public sealed class BuildingToolPreview : MonoBehaviour
                     _markers.Outline(min + Vector2.one * 0.11f, max - Vector2.one * 0.11f, Excluded, dashed: true);
                     break;
             }
+        }
+    }
+
+    private void DrawHighlightedExclusions()
+    {
+        string reason = _tools.HighlightedRangeExclusion;
+        if (reason == null) return;
+        foreach (var target in _tools.RangeExclusions)
+        {
+            if (target.Kind != BuildingToolRangeRequestKind.Excluded || target.Exclusion != reason) continue;
+            int2 position = target.Position;
+            WorldOverlayMesh.GetCellBounds(position.x, position.y, (long)position.x + target.Size.x - 1,
+                (long)position.y + target.Size.y - 1, out var min, out var max);
+            _markers.BorderedOutline(min, max, Color.white, CancelSite, dashed: false, thickness: 0.1f);
         }
     }
 

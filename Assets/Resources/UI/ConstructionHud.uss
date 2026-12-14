@@ -1,13 +1,31 @@
 .pm-ui .pm-build {
-    padding: 8px 12px;
+    right: auto;
+    max-width: 96%;
+    padding: 6px 10px;
 }
 
 .pm-build__mode {
-    color: var(--pm-text);
-    -unity-font-style: bold;
-    margin-bottom: 6px;
+    color: var(--pm-muted);
+    font-size: 12px;
+    margin-left: 6px;
+    margin-right: 5px;
     flex-grow: 1;
     flex-shrink: 1;
+    white-space: normal;
+}
+
+.pm-build__active {
+    color: var(--pm-text);
+    -unity-font-style: bold;
+    flex-grow: 0;
+    flex-shrink: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-build--folded .pm-build__active {
+    flex-grow: 1;
 }
 
 .pm-build__header {
@@ -16,11 +34,8 @@
 }
 
 .pm-build__categories {
-    margin-bottom: 3px;
-}
-
-.pm-build__categories > .pm-caption {
-    margin-left: 10px;
+    margin-top: 2px;
+    margin-bottom: 2px;
 }
 
 .pm-ui .pm-build__compact {
@@ -30,6 +45,8 @@
 
 .pm-build__catalog {
     flex-shrink: 0;
+    align-self: flex-start;
+    max-width: 100%;
 }
 
 .pm-build__cards {
@@ -38,12 +55,12 @@
 }
 
 .pm-ui .pm-build__card {
-    width: 191px;
-    height: 74px;
+    width: 218px;
+    min-height: 82px;
     flex-shrink: 0;
     position: relative;
     margin-right: 5px;
-    padding: 7px;
+    padding: 5px 7px;
     -unity-text-align: upper-left;
     white-space: normal;
 }
@@ -52,17 +69,23 @@
     background-color: var(--pm-field);
 }
 
+.pm-ui .pm-build__card.pm-button--accent {
+    background-color: #294545;
+    border-color: var(--pm-accent);
+    color: var(--pm-text);
+}
+
 .pm-build__icon {
     position: absolute;
     left: 7px;
     top: 8px;
-    width: 29px;
-    height: 29px;
+    width: 37px;
+    height: 37px;
 }
 
 .pm-build__card-name {
     position: absolute;
-    left: 42px;
+    left: 50px;
     right: 25px;
     top: 7px;
     -unity-font-style: bold;
@@ -78,46 +101,55 @@
     color: var(--pm-text);
 }
 
-.pm-build__size,
-.pm-build__cost {
+.pm-build__size {
     position: absolute;
-    left: 7px;
+    left: 50px;
     right: 7px;
     font-size: 12px;
     color: var(--pm-muted);
-}
-
-.pm-build__size {
-    left: 42px;
-    top: 25px;
+    top: 26px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .pm-build__cost {
-    top: 43px;
+    margin-top: 41px;
+    font-size: 12px;
     color: var(--pm-text);
     white-space: normal;
-    -unity-font-style: bold;
 }
 
-.pm-button--accent .pm-build__card-name,
-.pm-button--accent .pm-build__size,
-.pm-button--accent .pm-build__cost {
-    color: var(--pm-ink);
+.pm-ui .pm-build__controls {
+    border-width: 0;
+    padding: 0;
+    background-color: rgba(0, 0, 0, 0);
 }
 
-.pm-build__actions {
-    margin-top: 3px;
+.pm-ui .pm-build--folded .pm-build__controls {
+    width: 100%;
+    padding: 6px;
+    border-width: 1px;
+    background-color: var(--pm-field);
 }
 
-.pm-build__feedback > .pm-text {
+.pm-build__feedback > .pm-text,
+.pm-build__range-summary {
     margin-top: 3px;
     margin-right: 10px;
+    flex-shrink: 1;
+    white-space: normal;
 }
 
-.pm-build__rejections {
+.pm-build__popovers {
     position: absolute;
     bottom: 100%;
     left: 0;
+    right: 0;
+    align-items: flex-start;
+}
+
+.pm-build__rejections {
     min-width: 190px;
     max-width: 440px;
     margin-bottom: 4px;
@@ -127,13 +159,16 @@
 }
 
 .pm-build__rejection-list {
-    max-height: 104px;
+    max-height: 112px;
     flex-shrink: 0;
 }
 
 .pm-ui .pm-build__rejection-button {
     -unity-text-align: middle-left;
-    min-height: 23px;
+    height: 28px;
+    min-height: 28px;
+    margin: 0;
+    flex-shrink: 0;
 }
 
 .pm-build__tag {
@@ -149,13 +184,59 @@
 .pm-build__drone-tag { color: #a9f0dd; }
 .pm-build__fluid-tag { color: #ddd0ff; }
 
+.pm-build__selection-tag {
+    align-items: stretch;
+    -unity-text-align: middle-center;
+}
+
+.pm-build__selection-tag .pm-text {
+    white-space: nowrap;
+    margin: 0;
+    -unity-text-align: middle-center;
+}
+
+.pm-build__selection-name {
+    -unity-font-style: bold;
+}
+
 .pm-build__layer {
-    margin-right: 8px;
-    margin-top: 2px;
-    margin-bottom: 2px;
+    flex-direction: row;
+    align-items: center;
+    margin-right: 5px;
 }
 
 .pm-build__layer .unity-label { min-width: 0; }
+
+.pm-ui .pm-build__legend-button {
+    width: 24px;
+    min-height: 18px;
+    padding: 2px;
+}
+
+.pm-build__legend-row {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 8px;
+}
+
+.pm-build__swatch {
+    width: 18px;
+    flex-shrink: 0;
+    margin-right: 3px;
+}
+
+.pm-build__legend-button .pm-build__swatch { margin-right: 0; }
+
+.pm-build__swatch-line {
+    flex-direction: row;
+    height: 2px;
+    margin-bottom: 1px;
+}
+
+.pm-build__swatch-dash {
+    flex-grow: 1;
+    margin-right: 1px;
+}
 
 .pm-build__confirmation {
     position: absolute;
@@ -169,7 +250,7 @@
 }
 
 .pm-ui .pm-build__confirmation-panel {
-    width: 480px;
+    width: 540px;
     max-width: 92%;
     padding: 16px;
 }
@@ -178,4 +259,9 @@
 .pm-build__confirmation-panel .pm-warning {
     margin-top: 6px;
     white-space: normal;
+}
+
+.pm-build__confirmation-effects {
+    max-height: 146px;
+    flex-shrink: 0;
 }
