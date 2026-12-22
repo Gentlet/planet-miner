@@ -68,6 +68,36 @@ public readonly struct BuildingToolPreviewItem
 /// <summary>입력/표시용 읽기와 공개 요청 접수만 담당한다. UI는 점유나 소유권 원본을 쓰지 않는다.</summary>
 public static class BuildingToolWorld
 {
+    // 드론은 유효한 배치만, 전력은 전력 관련 건물의 무효 배치까지 전달한다. 표시 순서와 변경 여부는 여기서 관리한다.
+    internal static bool CapturePlacements(IReadOnlyList<BuildingToolPreviewItem> preview,
+        List<BuildingToolPreviewItem> placements, System.Predicate<BuildingToolPreviewItem> include)
+    {
+        int count = 0;
+        bool changed = false;
+        for (int i = 0; i < preview.Count; i++)
+        {
+            var item = preview[i];
+            if (!include(item)) continue;
+            if (count == placements.Count)
+            {
+                placements.Add(item);
+                changed = true;
+            }
+            else if (!placements[count].MatchesPlacement(item))
+            {
+                placements[count] = item;
+                changed = true;
+            }
+            count++;
+        }
+        if (count < placements.Count)
+        {
+            placements.RemoveRange(count, placements.Count - count);
+            changed = true;
+        }
+        return changed;
+    }
+
     internal static void ReadAdjacentPipeFluids(EntityManager manager,
         List<PlacementRequestCandidateElement> candidates, SortedSet<int> options)
     {

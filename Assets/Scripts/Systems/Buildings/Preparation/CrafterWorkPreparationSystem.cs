@@ -7,9 +7,16 @@ using Unity.Entities;
 public partial struct CrafterWorkPreparationSystem : ISystem
 {
     private EntityQuery _workQuery;
-    public void OnCreate(ref SystemState state) {
-        _workQuery = SystemAPI.QueryBuilder().WithAllRW<CrafterWorkPreparation>().WithAll<CrafterState>().WithAll<StorageSlotElement>().WithAll<ProductSlotElement>().WithAll<ProductResult>().WithOptions(EntityQueryOptions.IgnoreComponentEnabledState).Build();
- }
+
+    public void OnCreate(ref SystemState state)
+    {
+        _workQuery = SystemAPI.QueryBuilder()
+            .WithAllRW<CrafterWorkPreparation>()
+            .WithAll<CrafterState, StorageSlotElement, ProductSlotElement, ProductResult>()
+            .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState)
+            .Build();
+    }
+
     public void OnUpdate(ref SystemState state)
     {
         state.Dependency = new ResetCrafterWorkPreparationJob().ScheduleParallel(state.Dependency);
@@ -27,7 +34,6 @@ public partial struct CrafterWorkPreparationSystem : ISystem
             Ingredients = SystemAPI.GetBufferLookup<RecipeIngredientElement>(true),
             FluidInventories = SystemAPI.GetBufferLookup<FluidInventoryElement>(true),
             FluidResults = SystemAPI.GetComponentLookup<FluidProductionResult>(true),
-
             Demolition = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true)
         }.ScheduleParallel(_workQuery, state.Dependency);
     }
@@ -100,23 +106,17 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
         {
             return;
         }
-        if (Registry == Entity.Null)
+        // 설정이 없으면 준비 자체가 불가하다. 정상적인 재료 부족은 준비가 끝난 상태로 남긴다.
+        if (Registry == Entity.Null ||
+            !registryRead.Recipes.TryRead(Recipes, Registry, out var recipes) ||
+            !registryRead.Ingredients.TryRead(Ingredients, Registry, out var ingredients))
         {
             prepared.ValueRW = false;
             return;
         }
-        if (!registryRead.Recipes.TryRead(Recipes, Registry, out var recipes) || !registryRead.Ingredients.TryRead(Ingredients, Registry, out var ingredients))
-        {
-            prepared.ValueRW = false;
-            return;
-        }
-        if (results.Length > 0 || (FluidResults.TryGetComponent(entity, out var fluidResult) && fluidResult.Amounts.Length > 0) ||
-            !RecipeConfigLookupUtility.TryGetRecipe(recipes,
-                state.SelectedRecipeId, out var recipe))
-        {
-            return;
-        }
-        if (!recipe.IsUnlocked)
+        if (RecipeConfigLookupUtility.HasPendingOutput(entity, results, FluidResults) ||
+            !RecipeConfigLookupUtility.TryGetRecipe(recipes, state.SelectedRecipeId, out var recipe) ||
+            !recipe.IsUnlocked)
         {
             return;
         }
@@ -125,13 +125,8 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
             preparation.CanAdvance = state.Progress < 1f;
             return;
         }
-        preparation.CanStartCraft = RecipeConfigLookupUtility.HasRequiredIngredients(
-            recipe, ingredients, stored);
-        if (preparation.CanStartCraft && recipe.FluidIngredients.Length > 0)
-        {
-            preparation.CanStartCraft = FluidInventories.TryGetBuffer(entity, out var inventory) &&
-                FluidInventoryUtility.HasIngredients(inventory, recipe.FluidIngredients);
-        }
+        preparation.CanStartCraft = RecipeConfigLookupUtility.HasCraftInputs(
+            entity, recipe, ingredients, stored, FluidInventories, out _);
         preparation.CanAdvance = preparation.CanStartCraft;
     }
 }

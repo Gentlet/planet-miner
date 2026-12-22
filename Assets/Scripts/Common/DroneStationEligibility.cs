@@ -36,15 +36,8 @@ internal struct DroneStationEligibility
     [ReadOnly] public ComponentLookup<DroneWorkerAssignment> Assignments;
     [ReadOnly] public ComponentLookup<DroneCargoState> Cargo;
     [ReadOnly] public ComponentLookup<DroneDocked> Docks;
-    [ReadOnly] public ComponentLookup<DroneStationStorage> Dedicated;
     [ReadOnly] public ComponentLookup<DroneMovementState> Movements;
-    private int NonFuelSlotCount(Entity station)
-    {
-        return FuelSlots.TryGetComponent(station, out var fuel) ? fuel.Start : Storages[station].SlotCount;
-    }
-
-    [ReadOnly] public ComponentLookup<Storage> Storages;
-    [ReadOnly] public ComponentLookup<FuelStorageSlots> FuelSlots;
+    public DroneStationSlotLookup Slots;
     [ReadOnly] public ComponentLookup<GridPosition> Positions;
     [ReadOnly] public ComponentLookup<LocalTransform> Transforms;
     [ReadOnly] public ComponentLookup<BuildingFootprint> Footprints;
@@ -53,7 +46,6 @@ internal struct DroneStationEligibility
     [ReadOnly] public ComponentLookup<PreparingStationDemolition> Preparing;
     [ReadOnly] public ComponentLookup<DroneStationRelocation> Relocations;
     [ReadOnly] public BufferLookup<DroneStationRelocationMemberElement> Members;
-    [ReadOnly] public BufferLookup<DroneStationReservedSlotElement> Reserved;
 
     public static void CreateMasks(ref SystemState state, out EntityQueryMask station, out EntityQueryMask worker)
     {
@@ -81,10 +73,14 @@ internal struct DroneStationEligibility
             Assignments = state.GetComponentLookup<DroneWorkerAssignment>(true),
             Cargo = state.GetComponentLookup<DroneCargoState>(true),
             Docks = state.GetComponentLookup<DroneDocked>(true),
-            Dedicated = state.GetComponentLookup<DroneStationStorage>(true),
             Movements = state.GetComponentLookup<DroneMovementState>(true),
-            Storages = state.GetComponentLookup<Storage>(true),
-            FuelSlots = state.GetComponentLookup<FuelStorageSlots>(true),
+            Slots = new DroneStationSlotLookup
+            {
+                Storages = state.GetComponentLookup<Storage>(true),
+                Dedicated = state.GetComponentLookup<DroneStationStorage>(true),
+                FuelSlots = state.GetComponentLookup<FuelStorageSlots>(true),
+                Reserved = state.GetBufferLookup<DroneStationReservedSlotElement>(true)
+            },
             Positions = state.GetComponentLookup<GridPosition>(true),
             Transforms = state.GetComponentLookup<LocalTransform>(true),
             Footprints = state.GetComponentLookup<BuildingFootprint>(true),
@@ -92,8 +88,7 @@ internal struct DroneStationEligibility
             Docked = state.GetBufferLookup<DockedDroneElement>(true),
             Preparing = state.GetComponentLookup<PreparingStationDemolition>(true),
             Relocations = state.GetComponentLookup<DroneStationRelocation>(true),
-            Members = state.GetBufferLookup<DroneStationRelocationMemberElement>(true),
-            Reserved = state.GetBufferLookup<DroneStationReservedSlotElement>(true)
+            Members = state.GetBufferLookup<DroneStationRelocationMemberElement>(true)
         };
     }
 
@@ -106,10 +101,11 @@ internal struct DroneStationEligibility
         Assignments.Update(ref state);
         Cargo.Update(ref state);
         Docks.Update(ref state);
-        Dedicated.Update(ref state);
         Movements.Update(ref state);
-        Storages.Update(ref state);
-        FuelSlots.Update(ref state);
+        Slots.Storages.Update(ref state);
+        Slots.Dedicated.Update(ref state);
+        Slots.FuelSlots.Update(ref state);
+        Slots.Reserved.Update(ref state);
         Positions.Update(ref state);
         Transforms.Update(ref state);
         Footprints.Update(ref state);
@@ -118,7 +114,6 @@ internal struct DroneStationEligibility
         Preparing.Update(ref state);
         Relocations.Update(ref state);
         Members.Update(ref state);
-        Reserved.Update(ref state);
     }
 
     public DroneStationRequestStatus Validate(in DroneStationRequest request, float maximum, bool automatic = false,
@@ -130,8 +125,8 @@ internal struct DroneStationEligibility
             !StationRoles.HasComponent(station)) return DroneStationRequestStatus.Rejected;
         if (request.Operation == DroneStationOperation.ActivateStored)
         {
-            if (!StationStorageUtility.IsDroneStorageSlot(request.SourceSlotIndex, NonFuelSlotCount(station),
-                Dedicated[station].DedicatedSlotCount)) return DroneStationRequestStatus.Rejected;
+            if (!StationStorageUtility.IsDroneStorageSlot(request.SourceSlotIndex, Slots.NonFuelSlotCount(station),
+                Slots.Dedicated[station].DedicatedSlotCount)) return DroneStationRequestStatus.Rejected;
             if (relocationRequest)
             {
                 if (!Preparing.TryGetComponent(station, out var preparation) || !preparation.Started ||
@@ -140,7 +135,7 @@ internal struct DroneStationEligibility
                     (uint)request.RelocationMemberIndex >= (uint)roster.Length) return DroneStationRequestStatus.Rejected;
                 var member = roster[request.RelocationMemberIndex];
                 if (member.Finished || member.Drone != Entity.Null || member.SourceSlotIndex != request.SourceSlotIndex ||
-                    DroneStationRelocationUtility.ReservedSlot(Reserved, member.Destination, request.RelocationTask,
+                    DroneStationRelocationUtility.ReservedSlot(Slots.Reserved, member.Destination, request.RelocationTask,
                         request.RelocationMemberIndex) != member.SlotIndex) return DroneStationRequestStatus.Rejected;
             }
             else if (Preparing.HasComponent(station)) return DroneStationRequestStatus.Busy;
@@ -168,7 +163,7 @@ internal struct DroneStationEligibility
                 return DroneStationRequestStatus.Rejected;
             if (request.Operation != DroneStationOperation.Activate && station == relocation.Destination)
             {
-                reservedSlot = DroneStationRelocationUtility.ReservedSlot(Reserved, station, request.RelocationTask, request.RelocationMemberIndex);
+                reservedSlot = DroneStationRelocationUtility.ReservedSlot(Slots.Reserved, station, request.RelocationTask, request.RelocationMemberIndex);
                 hasReadReservedSlot = true;
                 if (reservedSlot != relocation.SlotIndex)
                 {
@@ -177,7 +172,7 @@ internal struct DroneStationEligibility
             }
         }
         bool hasDock = Docks.TryGetComponent(drone, out var dock);
-        bool hasReadWorkerCargo = false;
+        bool hasReadAssignment = false;
         DroneWorkerAssignment workerAssignment = default;
         if (Preparing.HasComponent(station))
         {
@@ -187,7 +182,7 @@ internal struct DroneStationEligibility
             {
                 if (!hasReadReservedSlot)
                 {
-                    reservedSlot = DroneStationRelocationUtility.ReservedSlot(Reserved, station, request.RelocationTask, request.RelocationMemberIndex);
+                    reservedSlot = DroneStationRelocationUtility.ReservedSlot(Slots.Reserved, station, request.RelocationTask, request.RelocationMemberIndex);
                 }
                 promisedArrival = reservedSlot >= 0;
             }
@@ -200,7 +195,7 @@ internal struct DroneStationEligibility
                 {
                     return DroneStationRequestStatus.Rejected;
                 }
-                hasReadWorkerCargo = true;
+                hasReadAssignment = true;
                 if (!promisedArrival && !relocating && request.Operation == DroneStationOperation.Activate &&
                     workerAssignment.Assignment == Entity.Null && Cargo[drone].Quantity == 0)
                 {
@@ -249,7 +244,7 @@ internal struct DroneStationEligibility
         {
             return DroneStationRequestStatus.Busy;
         }
-        Entity assignment = hasReadWorkerCargo ? workerAssignment.Assignment : Assignments[drone].Assignment;
+        Entity assignment = hasReadAssignment ? workerAssignment.Assignment : Assignments[drone].Assignment;
         if (assignment != Entity.Null)
         {
             return DroneStationRequestStatus.Busy;

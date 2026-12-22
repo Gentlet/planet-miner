@@ -15,23 +15,11 @@ using Unity.Mathematics;
 [BurstCompile]
 public partial struct MergerDecisionSystem : ISystem
 {
-    private ComponentLookup<BeltMovementState> _beltMovementStateLookup;
-    private ComponentLookup<DestroyItemRequest> _destroyRequestLookup;
-    private ComponentLookup<Direction> _directionLookup;
-    private ComponentLookup<PlacementStamp> _placementStampLookup;
-    private ComponentLookup<PendingBuildingDemolition> _pendingBuildingDemolitionLookup;
-
     private EntityQuery _mergerQuery;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
     {
-        _beltMovementStateLookup = state.GetComponentLookup<BeltMovementState>(true);
-        _destroyRequestLookup = state.GetComponentLookup<DestroyItemRequest>(true);
-        _directionLookup = state.GetComponentLookup<Direction>(true);
-        _placementStampLookup = state.GetComponentLookup<PlacementStamp>(true);
-        _pendingBuildingDemolitionLookup = state.GetComponentLookup<PendingBuildingDemolition>(true);
-
         _mergerQuery = SystemAPI.QueryBuilder()
             .WithAllRW<RoutingTransferDecision>()
             .WithAll<MergerRoutingState, GridPosition>()
@@ -56,26 +44,22 @@ public partial struct MergerDecisionSystem : ISystem
         var itemIndex = SystemAPI.GetSingleton<ItemSpatialIndex>();
         ref var itemFence = ref SystemAPI.GetSingletonRW<ItemSpatialIndexFence>().ValueRW;
 
-        _beltMovementStateLookup.Update(ref state);
-        _destroyRequestLookup.Update(ref state);
-        _directionLookup.Update(ref state);
-        _placementStampLookup.Update(ref state);
-        _pendingBuildingDemolitionLookup.Update(ref state);
-
         var decisionJob = new MergerDecisionJob
         {
-            BeltMap = beltIndex.Map,
+            RoutingBelts = new RuntimeRoutingBeltCells
+            {
+                Belts = beltIndex.Map,
+                Directions = SystemAPI.GetComponentLookup<Direction>(true),
+                PlacementStamps = SystemAPI.GetComponentLookup<PlacementStamp>(true),
+                PendingDemolitions = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true)
+            },
             ItemMap = itemIndex.Map,
-            BeltMovementStateLookup = _beltMovementStateLookup,
-            DestroyItemRequestLookup = _destroyRequestLookup,
-            DirectionLookup = _directionLookup,
-            PlacementStampLookup = _placementStampLookup,
-            PendingBuildingDemolitionLookup = _pendingBuildingDemolitionLookup
+            BeltMovementStateLookup = SystemAPI.GetComponentLookup<BeltMovementState>(true),
+            DestroyItemRequestLookup = SystemAPI.GetComponentLookup<DestroyItemRequest>(true)
         };
 
-        var readDep = JobHandle.CombineDependencies(beltFence.State.GetReaderDependency(), itemFence.State.GetReaderDependency());
-        var jobDep = JobHandle.CombineDependencies(state.Dependency, readDep);
-
+        var jobDep = JobHandle.CombineDependencies(state.Dependency,
+            beltFence.State.GetReaderDependency(), itemFence.State.GetReaderDependency());
         var jobHandle = decisionJob.ScheduleParallel(_mergerQuery, jobDep);
 
         beltFence.State.AddReader(jobHandle);
@@ -91,14 +75,10 @@ public partial struct MergerDecisionSystem : ISystem
 [BurstCompile]
 public partial struct MergerDecisionJob : IJobEntity
 {
-    [ReadOnly] public NativeParallelHashMap<int2, BeltInfo> BeltMap;
+    internal RuntimeRoutingBeltCells RoutingBelts;
     [ReadOnly] public NativeParallelMultiHashMap<int2, Entity> ItemMap;
-
     [ReadOnly] public ComponentLookup<BeltMovementState> BeltMovementStateLookup;
     [ReadOnly] public ComponentLookup<DestroyItemRequest> DestroyItemRequestLookup;
-    [ReadOnly] public ComponentLookup<Direction> DirectionLookup;
-    [ReadOnly] public ComponentLookup<PlacementStamp> PlacementStampLookup;
-    [ReadOnly] public ComponentLookup<PendingBuildingDemolition> PendingBuildingDemolitionLookup;
 
     public void Execute(
         Entity entity,
@@ -107,82 +87,41 @@ public partial struct MergerDecisionJob : IJobEntity
         in MergerRoutingState routingState,
         in GridPosition gridPos)
     {
-        // 이전 프레임의 활성 결정을 남기지 않고 이번 프레임 후보만 생성한다.
         decision = default;
         decisionEnabled.ValueRW = false;
-
-        if (PendingBuildingDemolitionLookup.HasComponent(entity))
+        if (RoutingBelts.PendingDemolitions.HasComponent(entity))
         {
             return;
         }
-
 
         int2 mergerPos = gridPos.Value;
-
-        // Apply가 성공한 뒤에만 기준 출력과 입력 커서를 게시한다.
-        var routingBelts = new RuntimeRoutingBeltCells
-        {
-            Belts = BeltMap,
-            Directions = DirectionLookup,
-            PlacementStamps = PlacementStampLookup,
-            PendingDemolitions = PendingBuildingDemolitionLookup
-        };
-        if (!routingBelts.TrySelectMergerOutput(mergerPos, routingState, out int2 outputBeltPos, out var output))
+        if (!RoutingBelts.TrySelectMergerOutput(mergerPos, routingState, out var outputPos, out var output) ||
+            !BeltEntryUtility.HasEntrySpace(outputPos, ItemMap, DestroyItemRequestLookup, BeltMovementStateLookup))
         {
             return;
         }
-        Entity outputBelt = output.Entity;
-        DirectionEnum forwardDir = output.Direction;
 
-        if (!BeltEntryUtility.HasEntrySpace(outputBeltPos, ItemMap, DestroyItemRequestLookup, BeltMovementStateLookup))
-        {
-            decisionEnabled.ValueRW = false;
-            return;
-        }
-
-        // 3. InputCursor부터 back -> left -> right 순서로 입력 벨트 탐색 (Work-conserving)
-        // 기준선이 변경된 경우 0번 포트부터 탐색
-        byte startCursor = (outputBelt != routingState.OutputBelt) ? (byte)0 : routingState.InputCursor;
-        Entity candidateItem = Entity.Null;
-        Entity candidateSourceBelt = Entity.Null;
-
-        for (byte offset = 0; offset < RoutingDirectionUtility.RoutingPortCount; offset++)
+        // 출력이 바뀌면 후방부터 좌측, 우측 순으로 찾는다. 커서는 인계에 성공한 Apply가 갱신한다.
+        int startCursor = output.Entity == routingState.OutputBelt ? routingState.InputCursor : 0;
+        for (int offset = 0; offset < RoutingDirectionUtility.RoutingPortCount; offset++)
         {
             byte portIndex = (byte)((startCursor + offset) % RoutingDirectionUtility.RoutingPortCount);
-            DirectionEnum inRelativeDir = RoutingDirectionUtility.GetMergerInput(forwardDir, portIndex);
-            int2 inputPos = mergerPos + inRelativeDir.ToInt2();
-
-            if (BeltEntryUtility.TryGetDirectedBelt(inputPos, BeltMap, DirectionLookup, out BeltInfo beltInfo) && beltInfo.UndergroundPort != UndergroundBeltPort.Entrance)
+            int2 inputPos = mergerPos + RoutingDirectionUtility.GetMergerInput(output.Direction, portIndex).ToInt2();
+            if (!RoutingBelts.TryGetIncomingBelt(mergerPos, inputPos, out var input))
             {
-                if (PendingBuildingDemolitionLookup.HasComponent(beltInfo.Entity))
-                {
-                    continue;
-                }
-
-                if (RoutingDirectionUtility.IsIncomingBelt(mergerPos, inputPos, beltInfo.Direction))
-                {
-                    Entity item = BeltEntryUtility.FindItemAtBeltEnd(
-                        inputPos, ItemMap, DestroyItemRequestLookup, BeltMovementStateLookup);
-                    if (item != Entity.Null)
-                    {
-                        candidateItem = item;
-                        candidateSourceBelt = beltInfo.Entity;
-                        break;
-                    }
-                }
+                continue;
             }
-        }
 
-        if (candidateItem == Entity.Null)
-        {
-            decisionEnabled.ValueRW = false;
+            Entity item = BeltEntryUtility.FindItemAtBeltEnd(
+                inputPos, ItemMap, DestroyItemRequestLookup, BeltMovementStateLookup);
+            if (item == Entity.Null)
+            {
+                continue;
+            }
+
+            decision = new RoutingTransferDecision(item, input.Entity, output.Entity);
+            decisionEnabled.ValueRW = true;
             return;
         }
-
-        // 4. 결정 생성 및 활성화
-        decision.Item = candidateItem;
-        decision.SourceBelt = candidateSourceBelt;
-        decision.TargetBelt = outputBelt;
-        decisionEnabled.ValueRW = true;
     }
 }

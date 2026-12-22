@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Mathematics;
 
 /// <summary>일반 슬롯 뒤의 드론 전용 구간과 보관 자격을 공통 해석한다.</summary>
 public static class StationStorageUtility
@@ -114,22 +115,63 @@ public static class StationStorageUtility
 
         internal int NonFuelSlotCount => StationStorageUtility.NonFuelSlotCount(_manager, _storage, SlotCount);
 
-        internal bool AllowsTransport(DroneTransportAreaEnum area, ItemTypeEnum type, int slot)
+        // 보관처와 품목의 수령 자격을 확인한다. 슬롯 점유와 예약은 실제 여유를 읽을 때만 적용한다.
+        internal bool TryGetLimits(ItemTypeEnum type, Entity registry, DroneTransportAreaEnum area,
+            out int slots, out int maxStack)
         {
-            int nonFuelSlotCount = SlotCount;
-            int dedicatedSlotCount = DedicatedSlotCount;
-            if (_manager.HasComponent<FuelStorageSlots>(_storage))
+            slots = 0;
+            maxStack = 0;
+            if (area == DroneTransportAreaEnum.Product || !DroneTransportEndpointUtility.IsArea(_manager, _storage, area))
             {
-                var fuel = _manager.GetComponentData<FuelStorageSlots>(_storage);
-                if (area == DroneTransportAreaEnum.Input)
-                {
-                    return slot >= fuel.Start && slot < fuel.Start + fuel.Count && fuel.Allows(type);
-                }
-
-                nonFuelSlotCount = fuel.Start;
+                return false;
+            }
+            if (registry == Entity.Null || !_manager.HasComponent<ItemRegistry>(registry) ||
+                !_manager.HasBuffer<ItemConfigElement>(registry))
+            {
+                return false;
             }
 
-            return IsItemSlotAllowed(slot, nonFuelSlotCount, dedicatedSlotCount, type);
+            bool input = area == DroneTransportAreaEnum.Input;
+            if (input && _manager.HasComponent<FuelStorageSlots>(_storage))
+            {
+                if (!_manager.GetComponentData<FuelStorageSlots>(_storage).Allows(type)) return false;
+            }
+            else if (_manager.HasComponent<StorageFilter>(_storage) &&
+                !_manager.GetComponentData<StorageFilter>(_storage).IsItemAllowed(type))
+            {
+                return false;
+            }
+            if (input && DroneTransportEndpointUtility.InputMaximum(_manager, _storage, type) <= 0)
+            {
+                return false;
+            }
+
+            maxStack = ItemRegistry.GetMaxStack(_manager.GetBuffer<ItemConfigElement>(registry, true), type);
+            if (maxStack <= 0) return false;
+            slots = math.min(SlotCount, GameConstants.MaxStorageSlots);
+            return slots > 0;
+        }
+
+        // 입력 전용 품목과 전용 구간은 빈 슬롯에도 적용한다. 포화 상태는 수령 자격을 바꾸지 않는다.
+        internal bool AcceptsItem(DroneTransportAreaEnum area, ItemTypeEnum type, int slot)
+        {
+            if (area == DroneTransportAreaEnum.Input && _manager.HasComponent<FuelStorageSlots>(_storage))
+            {
+                var fuel = _manager.GetComponentData<FuelStorageSlots>(_storage);
+                if (slot < fuel.Start || slot >= fuel.Start + fuel.Count || !fuel.Allows(type)) return false;
+            }
+            else if (!IsItemSlotAllowed(slot, NonFuelSlotCount, DedicatedSlotCount, type))
+            {
+                return false;
+            }
+
+            if (!HasInputSlots) return true;
+            if (!_readInputs)
+            {
+                _inputs = _manager.GetBuffer<BuildingInputSlotElement>(_storage, true);
+                _readInputs = true;
+            }
+            return slot < _inputs.Length && _inputs[slot].ItemType == type;
         }
 
         internal DynamicBuffer<StorageSlotElement> StoredItems
@@ -145,8 +187,15 @@ public static class StationStorageUtility
             }
         }
 
-        internal int FreeAfterReservations(int slot, ItemTypeEnum type, int free, Entity worker = default)
+        // 같은 슬롯 자격을 적용하되 점유량과 예약은 호출 시점의 값으로 계산한다.
+        internal int FreeQuantity(ItemTypeEnum type, int slot, int maxStack, Entity worker = default,
+            DroneTransportAreaEnum area = default)
         {
+            if (!AcceptsItem(area, type, slot)) return 0;
+            var items = StoredItems;
+            if ((uint)slot >= (uint)items.Length) return 0;
+
+            int free = InventorySlotUtility.FreeQuantity(items[slot], type, maxStack);
             if (!_readReservations)
             {
                 _hasReservations = _manager.HasBuffer<DroneStationReservedSlotElement>(_storage);
@@ -170,19 +219,6 @@ public static class StationStorageUtility
                     _readInputPresence = true;
                 }
                 return _hasInputs;
-            }
-        }
-
-        internal DynamicBuffer<BuildingInputSlotElement> InputSlots
-        {
-            get
-            {
-                if (!_readInputs)
-                {
-                    _inputs = _manager.GetBuffer<BuildingInputSlotElement>(_storage, true);
-                    _readInputs = true;
-                }
-                return _inputs;
             }
         }
     }

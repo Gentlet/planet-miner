@@ -110,10 +110,43 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         }
         Assert.AreNotEqual(Entity.Null, first);
         Assert.AreNotEqual(Entity.Null, later);
-        Assert.Greater(_entityManager.GetComponentData<PlacementStamp>(first).Tick, 0UL);
-        Assert.Greater(_entityManager.GetComponentData<PlacementStamp>(first).ReceiptSequence, 0UL);
+        var firstStamp = _entityManager.GetComponentData<PlacementStamp>(first);
+        var laterStamp = _entityManager.GetComponentData<PlacementStamp>(later);
+        Assert.Greater(firstStamp.Tick, 0UL);
+        Assert.Greater(firstStamp.ReceiptSequence, 0UL);
+        Assert.AreEqual(rawRequests ? firstStamp.ReceiptSequence : firstStamp.ReceiptSequence + 1, laterStamp.ReceiptSequence);
+        using var sequence = _entityManager.CreateEntityQuery(typeof(BuildingPlacementReceiptSequence));
+        Assert.AreEqual(laterStamp.ReceiptSequence + 1, sequence.GetSingleton<BuildingPlacementReceiptSequence>().NextValue,
+            "명시한 0/0 표식은 새 접수 순번을 소모하지 않는다.");
         Assert.AreEqual(!rawRequests, DroneSchedulingUtility.ComparePlacement(_entityManager, first, later) < 0,
             "SubmitSpawn은 실제 접수 순서, 원시 생략 요청의 동일 준비 묶음은 좌표 순서로 비교한다.");
+    }
+
+    [Test]
+    public void DirectSpawnRejectsUnpairedUndergroundButKeepsNextRequest()
+    {
+        Entities.PrepareBuildingConfiguration(TestBuildingIds.Belt, TestBuildingIds.Storage);
+        using var configs = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        var definitions = _entityManager.GetBuffer<BuildingConfigElement>(configs.GetSingletonEntity());
+        for (int i = 0; i < definitions.Length; i++)
+        {
+            var config = definitions[i];
+            if (config.BuildingId != TestBuildingIds.Belt) continue;
+            config.Underground = new UndergroundTransportConfig { Kind = UndergroundTransportKind.Belt, MaximumGap = 3, Speed = 1f };
+            definitions[i] = config;
+        }
+
+        Entity skipped = BuildingPlacementRequestUtility.SubmitSpawn(_entityManager,
+            new SpawnBuildingRequest(TestBuildingIds.Belt, int2.zero, DirectionEnum.Right));
+        Entity accepted = BuildingPlacementRequestUtility.SubmitSpawn(_entityManager,
+            new SpawnBuildingRequest(TestBuildingIds.Storage, new int2(3, 0)));
+        RunLifecyclePhase();
+
+        Assert.IsFalse(_entityManager.Exists(skipped));
+        Assert.IsFalse(_entityManager.Exists(accepted));
+        using var buildings = _entityManager.CreateEntityQuery(typeof(BuildingIdentity));
+        Assert.AreEqual(TestBuildingIds.Storage, buildings.GetSingleton<BuildingIdentity>().BuildingId);
+        Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
     }
 
     [Test]

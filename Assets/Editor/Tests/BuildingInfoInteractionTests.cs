@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using PlanetMiner.Tests;
@@ -164,6 +165,18 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         Assert.AreEqual("반출 요청", submit.text);
         Assert.IsTrue(submit.enabledSelf);
         quantity.value = 3;
+
+        // 같은 재고의 갱신은 선택한 반출 품목과 아직 수정 중인 수량을 보존한다.
+        int itemCount = controller.ItemTypes.Count;
+        Assert.Greater(itemCount, 0);
+        var notifications = new List<(string Event, bool Selected, int Items)>();
+        controller.Changed += RecordRefresh;
+        controller.SelectionChanged += RecordSelection;
+        controller.Refresh();
+        CollectionAssert.AreEqual(new[] { (nameof(controller.Changed), true, itemCount) }, notifications);
+        Assert.AreEqual(1, area.index);
+        Assert.AreEqual(0, item.index);
+        Assert.AreEqual(3, quantity.value);
         Assert.IsFalse(submit.enabledSelf);
         Assert.IsTrue(quantity.ClassListContains("pm-selection__quantity--invalid"));
         Assert.AreEqual("현재 반출 재고 2개", panel.Q<Label>("transport-available-amount").text);
@@ -203,11 +216,39 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         Invoke(view, "OpenTransportTask");
         Assert.IsFalse(panel.Q<VisualElement>("selection-tasks").ClassListContains("pm-hidden"));
         Assert.AreEqual(crafter, _selection.Selected);
+
+        // 선택 해제와 재선택에서는 새 표시 자료가 공개된 뒤에만 초안 초기화를 알린다.
+        notifications.Clear();
         Assert.IsTrue(view.TryHandleBack());
         Assert.IsFalse(view.TryHandleBack());
+        CollectionAssert.AreEqual(new[]
+        {
+            (nameof(controller.Changed), false, 0),
+            (nameof(controller.SelectionChanged), false, 0)
+        }, notifications);
+        Assert.IsEmpty(controller.ItemTypes);
+        Assert.IsEmpty(controller.Details);
+        Assert.IsFalse(controller.HasProductOutput);
         Assert.IsTrue(panel.ClassListContains("pm-hidden"));
+
+        notifications.Clear();
+        Assert.IsTrue(_selection.SelectEntity(_world, crafter));
+        CollectionAssert.AreEqual(new[]
+        {
+            (nameof(controller.Changed), true, itemCount),
+            (nameof(controller.SelectionChanged), true, itemCount)
+        }, notifications);
+        Assert.AreEqual(0, area.index);
+        Assert.AreEqual(0, direction.index);
+        Assert.AreEqual(1, quantity.value);
+        Assert.IsTrue(submit.enabledSelf);
+        controller.Changed -= RecordRefresh;
+        controller.SelectionChanged -= RecordSelection;
         Invoke(view, "OnDisable");
         Invoke(controller, "OnDisable");
+
+        void RecordRefresh() => notifications.Add((nameof(controller.Changed), controller.HasSelection, controller.ItemTypes.Count));
+        void RecordSelection() => notifications.Add((nameof(controller.SelectionChanged), controller.HasSelection, controller.ItemTypes.Count));
     }
 
     [Test]
@@ -281,8 +322,16 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
             .Invoke(view, new object[] { 1 });
         Assert.AreEqual("반입", panel.Q<DropdownField>("transport-direction").value);
         Assert.AreEqual("투입 재고", panel.Q<DropdownField>("transport-area").value);
-        Assert.AreEqual("구리", panel.Q<DropdownField>("transport-item").value);
-        Assert.AreEqual(2, panel.Q<IntegerField>("transport-quantity").value);
+        var item = panel.Q<DropdownField>("transport-item");
+        var quantity = panel.Q<IntegerField>("transport-quantity");
+        Assert.AreEqual("구리", item.value);
+        Assert.AreEqual(2, quantity.value);
+
+        // 동일한 후보를 다시 읽어도 미리 선택한 구리가 첫 품목으로 바뀌지 않는다.
+        Assert.Greater(item.index, 0);
+        controller.Refresh();
+        Assert.AreEqual("구리", item.value);
+        Assert.AreEqual(2, quantity.value);
         using var requests = _entityManager.CreateEntityQuery(typeof(DroneTaskRequest));
         Assert.IsTrue(requests.IsEmptyIgnoreFilter);
         Invoke(view, "OnDisable");

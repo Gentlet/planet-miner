@@ -18,9 +18,9 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
             'initiallyUnlockedRecipeIds':[1],
             'researches':[
                 {'researchId':14000001,'displayName':'Iron','description':'','prerequisiteIds':[],
-                 'ingredients':[{'itemType':'Iron','amount':1}],'cycleDuration':0.2,'progressPerCycle':10,'requiredProgress':20,'rewards':[]},
+                 'ingredients':[{'itemId':12000005,'amount':1}],'cycleDuration':0.2,'progressPerCycle':10,'requiredProgress':20,'rewards':[]},
                 {'researchId':14000002,'displayName':'Copper','description':'','prerequisiteIds':[],
-                 'ingredients':[{'itemType':'Copper','amount':1}],'cycleDuration':0.2,'progressPerCycle':10,'requiredProgress':20,'rewards':[]}
+                 'ingredients':[{'itemId':12000006,'amount':1}],'cycleDuration':0.2,'progressPerCycle':10,'requiredProgress':20,'rewards':[]}
             ]}");
         Assert.AreNotEqual(Entity.Null, _registry);
     }

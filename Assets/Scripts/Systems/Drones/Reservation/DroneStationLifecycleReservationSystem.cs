@@ -38,10 +38,14 @@ public partial struct DroneStationLifecycleReservationSystem : ISystem
             PendingLookup = SystemAPI.GetBufferLookup<DroneTaskPendingPublicationElement>(true),
             TransportPendingLookup = SystemAPI.GetBufferLookup<DroneTransportPendingReservationElement>(true),
             ActionLookup = SystemAPI.GetComponentLookup<DroneActionReadyRequest>(true),
-            FuelSlots = SystemAPI.GetComponentLookup<FuelStorageSlots>(true),
-            Storages = SystemAPI.GetComponentLookup<Storage>(true), Dedicated = SystemAPI.GetComponentLookup<DroneStationStorage>(true),
+            SlotLookup = new DroneStationSlotLookup
+            {
+                Storages = SystemAPI.GetComponentLookup<Storage>(true),
+                Dedicated = SystemAPI.GetComponentLookup<DroneStationStorage>(true),
+                FuelSlots = SystemAPI.GetComponentLookup<FuelStorageSlots>(true),
+                Reserved = SystemAPI.GetBufferLookup<DroneStationReservedSlotElement>(true)
+            },
             Items = SystemAPI.GetBufferLookup<StorageSlotElement>(true),
-            Reserved = SystemAPI.GetBufferLookup<DroneStationReservedSlotElement>(true),
             MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemTypeEnum.Drone)
         }.Schedule(JobHandle.CombineDependencies(state.Dependency, dependency));
         state.Dependency = JobHandle.CombineDependencies(requests.Dispose(handle), pending.Dispose(handle), actions.Dispose(handle));
@@ -59,11 +63,8 @@ internal struct DroneStationLifecycleReservationJob : IJob
     [ReadOnly] public BufferLookup<DroneTaskPendingPublicationElement> PendingLookup;
     [ReadOnly] public BufferLookup<DroneTransportPendingReservationElement> TransportPendingLookup;
     [ReadOnly] public ComponentLookup<DroneActionReadyRequest> ActionLookup;
-    [ReadOnly] public ComponentLookup<Storage> Storages;
-    [ReadOnly] public ComponentLookup<FuelStorageSlots> FuelSlots;
-    [ReadOnly] public ComponentLookup<DroneStationStorage> Dedicated;
+    public DroneStationSlotLookup SlotLookup;
     [ReadOnly] public BufferLookup<StorageSlotElement> Items;
-    [ReadOnly] public BufferLookup<DroneStationReservedSlotElement> Reserved;
     public int MaximumStack;
 
     public void Execute()
@@ -75,7 +76,7 @@ internal struct DroneStationLifecycleReservationJob : IJob
         using var busy = new NativeHashSet<Entity>(16, Allocator.Temp);
         DroneStationLifecycleUtility.GatherBusyWorkers(PendingOwners, PendingLookup, TransportPendingLookup, Actions, ActionLookup, busy);
         using var ranges = new NativeParallelHashMap<Entity, DroneStationSlotRange>(math.max(1, Requests.Length), Allocator.Temp);
-        using var slots = new NativeList<DroneStationSlot>(Allocator.Temp);
+        using var slots = new NativeList<StorageSlotElement>(Allocator.Temp);
         foreach (var record in records)
         {
             var request = record.Request;
@@ -111,8 +112,7 @@ internal struct DroneStationLifecycleReservationJob : IJob
             }
             else if (MaximumStack > 0)
             {
-                decision.SlotIndex = DroneStationLifecycleUtility.ReserveSlot(request, -1, MaximumStack,
-                    Storages, Dedicated, FuelSlots, Items, ranges, slots, Reserved);
+                decision.SlotIndex = SlotLookup.ReserveSlot(request, -1, MaximumStack, Items, ranges, slots);
                 decision.Approved = decision.SlotIndex >= 0;
                 if (!decision.Approved)
                 {

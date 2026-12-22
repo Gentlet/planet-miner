@@ -169,9 +169,10 @@ public struct ApplyGameBootstrapJob : IJob
             return;
         }
 
-        Entity main = BuildingLifecycleUtility.SpawnConfiguredBuilding(ref ECB, int2.zero,
-            DirectionEnum.Up, RequestData[request].Stamp,
-            BuildingDatabase, config, BuildingPrefabs, PrefabPostTransforms);
+        var registry = new BuildingLifecycleUtility.SpawnRegistryReadContext(
+            ConfigEntity, BuildingConfigs, BuildingDatabase, BuildingPrefabs, PrefabPostTransforms);
+        var placement = new BuildingLifecycleUtility.SpawnPlacement(int2.zero, DirectionEnum.Up, RequestData[request].Stamp);
+        Entity main = BuildingLifecycleUtility.SpawnBuilding(ref ECB, ref registry, config, placement);
         if (main == Entity.Null)
         {
             ECB.DestroyEntity(request);

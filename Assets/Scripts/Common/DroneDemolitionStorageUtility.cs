@@ -86,9 +86,7 @@ internal static class DroneDemolitionStorageUtility
             var reservations = manager.HasBuffer<DroneStationReservedSlotElement>(storage)
                 ? manager.GetBuffer<DroneStationReservedSlotElement>(storage, true) : default;
             var filter = manager.HasComponent<StorageFilter>(storage) ? manager.GetComponentData<StorageFilter>(storage) : default;
-            int total = read.NonFuelSlotCount;
-            int dedicated = read.DedicatedSlotCount;
-            int general = math.min(read.StoredItems.Length, math.min(total, GameConstants.MaxStorageSlots) - dedicated);
+            int general = GeneralSlotCount(ref read);
             var remaining = needs.AsArray();
             for (int slot = 0; slot < general; slot++)
             {
@@ -98,7 +96,7 @@ internal static class DroneDemolitionStorageUtility
                 {
                     var need = remaining[n];
                     if (!destination.Value.IsSet((byte)need.Type) || !filter.IsItemAllowed(need.Type)) continue;
-                    int free = DroneSchedulingUtility.ReadSlotFreeQuantity(ref read, need.Type, slot, need.MaxStack);
+                    int free = read.FreeQuantity(need.Type, slot, need.MaxStack);
                     if (free <= 0) continue;
                     if (typed)
                     {
@@ -144,6 +142,13 @@ internal static class DroneDemolitionStorageUtility
         return slots;
     }
 
+    // 환급 공간 검사와 실제 확보는 연료/전용 구간을 제외한 동일한 범위만 순회한다.
+    private static int GeneralSlotCount(ref StationStorageUtility.StorageReadContext read)
+    {
+        int nonFuel = math.min(read.NonFuelSlotCount, GameConstants.MaxStorageSlots);
+        return math.min(read.StoredItems.Length, nonFuel - read.DedicatedSlotCount);
+    }
+
     private static bool HasAssignedType(ref StationStorageUtility.StorageReadContext read,
         DynamicBuffer<DroneStationReservedSlotElement> reservations, int slot)
     {
@@ -173,9 +178,7 @@ internal static class DroneDemolitionStorageUtility
         var reservations = manager.GetBuffer<DroneStationReservedSlotElement>(storage);
         var read = StationStorageUtility.StorageReadContext.Create(manager, storage);
         int max = ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(registry, true), type);
-        int total = read.NonFuelSlotCount;
-        int dedicated = read.DedicatedSlotCount;
-        int general = math.min(read.StoredItems.Length, math.min(total, GameConstants.MaxStorageSlots) - dedicated);
+        int general = GeneralSlotCount(ref read);
         int initialRows = reservations.Length;
         int remaining = quantity;
         int passes = matchingStacksFirst ? 2 : 1;
@@ -184,7 +187,7 @@ internal static class DroneDemolitionStorageUtility
             for (int slot = 0; slot < general && remaining > 0; slot++)
             {
                 if (matchingStacksFirst && HasAssignedType(ref read, reservations, slot) != (pass == 0)) continue;
-                int amount = math.min(remaining, DroneSchedulingUtility.ReadSlotFreeQuantity(ref read, type, slot, max));
+                int amount = math.min(remaining, read.FreeQuantity(type, slot, max));
                 if (amount <= 0) continue;
                 if (pass == 1) quantityWithoutLastEmptySlot = quantity - remaining;
                 reservations.Add(new DroneStationReservedSlotElement

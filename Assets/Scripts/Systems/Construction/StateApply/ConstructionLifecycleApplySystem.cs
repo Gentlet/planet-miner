@@ -141,7 +141,8 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
         var gridPositionValues = chunk.GetNativeArray(ref GridPositionHandle);
         var buildingFootprintValues = chunk.GetNativeArray(ref BuildingFootprintHandle);
         var constructionMaterialRequirementElementValues = chunk.GetBufferAccessorRO(ref ConstructionMaterialRequirementElementHandle);
-        var registryRead = new BuildingLifecycleUtility.SpawnRegistryReadContext();
+        var registryRead = new BuildingLifecycleUtility.SpawnRegistryReadContext(
+            ConfigEntity, ConfigBufferLookup, PrefabDbEntity, PrefabBufferLookup, PrefabPostTransforms);
         var enumerator = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
         while (enumerator.NextEntityIndex(out int index))
         {
@@ -249,24 +250,13 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
             }
         }
 
-        // 4. 완공 건물 엔티티 인스턴스화 및 컴포넌트 초기화 (BuildingLifecycleUtility 활용)
         StampLookup.TryGetComponent(siteEntity, out var stamp);
-
-        Entity building = BuildingLifecycleUtility.SpawnBuilding(
-            ref ECB,
-            site.TargetBuildingId,
-            pos.Value,
-            direction,
-            footprint.Size,
-            stamp,
-            PrefabDbEntity,
-            ConfigEntity,
-            in PrefabBufferLookup,
-            in ConfigBufferLookup,
-            in PrefabPostTransforms,
-            ref registryRead
-        );
-
+        if (!registryRead.TryResolveConfig(ref ECB, site.TargetBuildingId, out var config))
+        {
+            return;
+        }
+        var placement = new BuildingLifecycleUtility.SpawnPlacement(pos.Value, direction, stamp);
+        Entity building = BuildingLifecycleUtility.SpawnBuilding(ref ECB, ref registryRead, config, placement, footprint.Size);
         if (building == Entity.Null)
         {
             // 건물 생성이 거부되면 자재와 현장을 보존한다.
@@ -276,10 +266,9 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
         if (paired)
         {
             // 같은 설정의 두 끝을 함께 생성한다. 지하벨트는 검증한 진행 방향을, 지하파이프는 쌍 좌표에서 얻은 표시 방향을 쓴다.
-            Entity other = BuildingLifecycleUtility.SpawnBuilding(ref ECB, site.TargetBuildingId,
-                partnerPosition, direction, footprint.Size, StampLookup[entrance.Partner],
-                PrefabDbEntity, ConfigEntity, in PrefabBufferLookup, in ConfigBufferLookup, in PrefabPostTransforms, ref registryRead,
-                rotateVisualHalfTurn: entrance.Transport.Kind == UndergroundTransportKind.Pipe);
+            var exitPlacement = new BuildingLifecycleUtility.SpawnPlacement(partnerPosition, direction,
+                StampLookup[entrance.Partner], rotateVisualHalfTurn: entrance.Transport.Kind == UndergroundTransportKind.Pipe);
+            Entity other = BuildingLifecycleUtility.SpawnBuilding(ref ECB, ref registryRead, config, exitPlacement, footprint.Size);
             UndergroundBuildingUtility.Attach(ECB, building, other, entrance.Transport);
             ECB.DestroyEntity(entrance.Partner);
         }

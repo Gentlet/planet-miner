@@ -196,8 +196,13 @@ internal static class GameWorldRestore
             {
                 throw new InvalidDataException("복원할 건물 프리팹을 찾을 수 없습니다.");
             }
-            Entity instance = BuildingLifecycleUtility.InstantiateConfiguredBuilding(ref ecb, origin, direction,
-                stamp, config, prefab, manager.HasComponent<PostTransformMatrix>(prefab), textureHeightToWidth);
+            var placement = new BuildingLifecycleUtility.SpawnPlacement(origin, direction, stamp);
+            var visual = new BuildingLifecycleUtility.PrefabVisual
+            {
+                FitFootprint = !manager.HasComponent<PostTransformMatrix>(prefab),
+                TextureHeightToWidth = textureHeightToWidth
+            };
+            Entity instance = BuildingLifecycleUtility.InstantiateConfiguredBuilding(ref ecb, config, placement, prefab, visual);
             if (!TryRecordTarget(ecb, taskTargets, building.Id, instance))
             {
                 throw new InvalidDataException("건물 저장 ID가 중복됩니다.");

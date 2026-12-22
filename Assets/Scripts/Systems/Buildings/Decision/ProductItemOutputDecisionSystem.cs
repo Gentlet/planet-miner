@@ -1,7 +1,7 @@
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
-using Unity.Mathematics;
+using Unity.Jobs;
 
 /// <summary>
 /// 역할·목적: Decision에서 생산 건물이 외향 벨트로 내보낼 실물 하나를 선택한다.
@@ -14,18 +14,11 @@ using Unity.Mathematics;
 [BurstCompile]
 public partial struct ProductItemOutputDecisionSystem : ISystem
 {
-    private ComponentLookup<BeltMovementState> _beltMovementStateLookup;
-    private ComponentLookup<DestroyItemRequest> _destroyRequestLookup;
-    private ComponentLookup<PendingBuildingDemolition> _pendingDemolitionLookup;
     private EntityQuery _buildingQuery;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
     {
-        _beltMovementStateLookup = state.GetComponentLookup<BeltMovementState>(true);
-        _destroyRequestLookup = state.GetComponentLookup<DestroyItemRequest>(true);
-        _pendingDemolitionLookup = state.GetComponentLookup<PendingBuildingDemolition>(true);
-
         _buildingQuery = SystemAPI.QueryBuilder()
             .WithAllRW<BuildingItemOutputDecision>()
             .WithAll<ProductSlotElement, BuildingFootprint, GridPosition>()
@@ -50,28 +43,26 @@ public partial struct ProductItemOutputDecisionSystem : ISystem
         var itemIndex = SystemAPI.GetSingleton<ItemSpatialIndex>();
         ref var itemFence = ref SystemAPI.GetSingletonRW<ItemSpatialIndexFence>().ValueRW;
 
-        _beltMovementStateLookup.Update(ref state);
-        _destroyRequestLookup.Update(ref state);
-        _pendingDemolitionLookup.Update(ref state);
-
         var job = new ProductItemOutputDecisionJob
         {
-            Directions = SystemAPI.GetComponentLookup<Direction>(true),
-            BeltMap = beltIndex.Map,
-            ItemMap = itemIndex.Map,
-            BeltMovementStateLookup = _beltMovementStateLookup,
-            DestroyItemRequestLookup = _destroyRequestLookup,
-            PendingDemolitionLookup = _pendingDemolitionLookup,
+            OutputBelts = new BuildingOutputBelts
+            {
+                Belts = beltIndex.Map,
+                Items = itemIndex.Map,
+                Directions = SystemAPI.GetComponentLookup<Direction>(true),
+                PendingDemolitions = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true),
+                DestroyRequests = SystemAPI.GetComponentLookup<DestroyItemRequest>(true),
+                Movements = SystemAPI.GetComponentLookup<BeltMovementState>(true)
+            },
             PreparingDemolition = SystemAPI.GetComponentLookup<PreparingStationDemolition>(true),
-            Miners = SystemAPI.GetComponentLookup<MinerState>(true),
             StationStorage = SystemAPI.GetComponentLookup<DroneStationStorage>(true),
             FuelSlots = SystemAPI.GetComponentLookup<FuelStorageSlots>(true),
+            Miners = SystemAPI.GetComponentLookup<MinerState>(true),
             StoredItems = SystemAPI.GetBufferLookup<StorageSlotElement>(true)
         };
 
-        var readDep = Unity.Jobs.JobHandle.CombineDependencies(beltFence.State.GetReaderDependency(), itemFence.State.GetReaderDependency());
-        var jobDep = Unity.Jobs.JobHandle.CombineDependencies(state.Dependency, readDep);
-
+        var jobDep = JobHandle.CombineDependencies(state.Dependency,
+            beltFence.State.GetReaderDependency(), itemFence.State.GetReaderDependency());
         var jobHandle = job.ScheduleParallel(_buildingQuery, jobDep);
 
         beltFence.State.AddReader(jobHandle);
@@ -87,25 +78,11 @@ public partial struct ProductItemOutputDecisionSystem : ISystem
 [BurstCompile]
 public partial struct ProductItemOutputDecisionJob : IJobEntity
 {
-    [ReadOnly]
-    public NativeParallelHashMap<int2, BeltInfo> BeltMap;
-    [ReadOnly] public ComponentLookup<Direction> Directions;
-
-    [ReadOnly]
-    public NativeParallelMultiHashMap<int2, Entity> ItemMap;
-
-    [ReadOnly]
-    public ComponentLookup<BeltMovementState> BeltMovementStateLookup;
-
-    [ReadOnly]
-    public ComponentLookup<DestroyItemRequest> DestroyItemRequestLookup;
-
-    [ReadOnly]
-    public ComponentLookup<PendingBuildingDemolition> PendingDemolitionLookup;
+    internal BuildingOutputBelts OutputBelts;
     [ReadOnly] public ComponentLookup<PreparingStationDemolition> PreparingDemolition;
-    [ReadOnly] public ComponentLookup<MinerState> Miners;
     [ReadOnly] public ComponentLookup<DroneStationStorage> StationStorage;
     [ReadOnly] public ComponentLookup<FuelStorageSlots> FuelSlots;
+    [ReadOnly] public ComponentLookup<MinerState> Miners;
     [ReadOnly] public BufferLookup<StorageSlotElement> StoredItems;
 
     public void Execute(
@@ -118,7 +95,7 @@ public partial struct ProductItemOutputDecisionJob : IJobEntity
     {
         outputDecision = default;
         outputDecisionEnabled.ValueRW = false;
-        if (PendingDemolitionLookup.HasComponent(building) || PreparingDemolition.HasComponent(building))
+        if (OutputBelts.PendingDemolitions.HasComponent(building) || PreparingDemolition.HasComponent(building))
         {
             return;
         }
@@ -149,10 +126,7 @@ public partial struct ProductItemOutputDecisionJob : IJobEntity
             itemType = storedItems[slotIndex].ItemType;
         }
 
-        var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, building);
-        if (BeltEntryUtility.TryFindBuildingOutputBelt(gridPos.Value, footprint.GetEffectiveSize(direction),
-                BeltMap, ItemMap, Directions, PendingDemolitionLookup, DestroyItemRequestLookup, BeltMovementStateLookup,
-                out int2 foundBeltPos))
+        if (OutputBelts.TryFindOutput(building, gridPos.Value, footprint, out var foundBeltPos))
         {
             outputDecision = new BuildingItemOutputDecision(true, itemType, foundBeltPos)
             {

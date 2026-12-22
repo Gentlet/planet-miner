@@ -136,170 +136,47 @@ public partial struct DroneTaskReservationSystem : ISystem
         var oldTransport = manager.GetBuffer<DroneTransportPendingReservationElement>(_candidates, true);
         var decisions = manager.GetBuffer<DroneTaskInvalidationDecisionElement>(_candidates, true);
         using var returningTransport = new NativeHashMap<Entity, long>(16, Allocator.Temp);
-        bool collectedTransportReturns = false;
-        var remainingTransport = new NativeHashMap<Entity, int>(16, Allocator.Temp);
-        var flightReads = new DroneDemolitionUtility.RefundFlightReadContext();
+        using var remainingTransport = new NativeHashMap<Entity, int>(16, Allocator.Temp);
+        using var visitedWorkers = new NativeHashSet<Entity>(16, Allocator.Temp);
+        using var rejectedCrews = new NativeHashSet<Entity>(4, Allocator.Temp);
+        Entity config = _refundConfig.IsEmptyIgnoreFilter ? Entity.Null : _refundConfig.GetSingletonEntity();
+        var selection = new NewTaskSelection
+        {
+            Manager = manager,
+            Registry = registry,
+            Capacity = carryingCapacity,
+            Candidates = candidates,
+            UsedWorkers = usedWorkers,
+            ClaimedTargets = claimedTargets,
+            RejectedCrews = rejectedCrews,
+            RemainingTransport = remainingTransport
+        };
         try
         {
-            using var visitedWorkers = new NativeHashSet<Entity>(16, Allocator.Temp);
-            using var rejectedCrews = new NativeHashSet<Entity>(4, Allocator.Temp);
-            Entity config = _refundConfig.IsEmptyIgnoreFilter ? Entity.Null : _refundConfig.GetSingletonEntity();
             for (int w = 0; w < candidates.Length; w++)
             {
                 Entity worker = candidates[w].Worker;
-                if (usedWorkers.Contains(worker))
-                {
-                    continue;
-                }
-                if (!visitedWorkers.Add(worker))
-                {
-                    continue;
-                }
-                int supplyHead = -1;
-                int otherHead = -1;
-                int supplyQuantity = 0;
-                int otherQuantity = 0;
-                for (int c = 0; c < candidates.Length; c++)
-                {
-                    var candidate = candidates[c];
-                    if (candidate.Worker != worker)
-                    {
-                        continue;
-                    }
-                    var task = manager.GetComponentData<DroneLogisticsTask>(candidate.Task);
-                    if (task.Kind == DroneLogisticsTaskKindEnum.WorldItemRecovery && claimedTargets.Contains(candidate.Source))
-                    {
-                        continue;
-                    }
-                    if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition &&
-                        (claimedTargets.Contains(task.Target) || rejectedCrews.Contains(candidate.Task))) continue;
-                    int quantity;
-                    if (DroneSchedulingUtility.IsTransportKind(task.Kind))
-                    {
-                        if (!remainingTransport.TryGetValue(candidate.Task, out int remaining))
-                        {
-                            if (!collectedTransportReturns)
-                            {
-                                DroneTransportReservationUtility.CollectReturningQuantities(manager, owners, oldTransport,
-                                    decisions, returningTransport);
-                                collectedTransportReturns = true;
-                            }
-                            returningTransport.TryGetValue(candidate.Task, out long returning);
-                            remaining = DroneTransportReservationUtility.ProjectedRemaining(
-                                manager.GetComponentData<DroneTransportRequirement>(candidate.Task),
-                                manager.GetComponentData<DroneTransportProgress>(candidate.Task), returning);
-                            remainingTransport.Add(candidate.Task, remaining);
-                        }
-                        quantity = math.min(candidate.Quantity, remaining);
-                        // 앞선 이관 Reservation이 일반 슬롯까지 확보할 수 있다. 차순위를 버리기 전에 현재 공간을 확인한다.
-                        if (quantity > 0 && manager.HasBuffer<DroneStationReservedSlotElement>(candidate.Destination) &&
-                            !manager.GetBuffer<DroneStationReservedSlotElement>(candidate.Destination, true).IsEmpty)
-                        {
-                            quantity = DroneTransportEndpointUtility.DestinationSpace(manager, task, candidate.Destination, registry, quantity);
-                        }
-                    }
-                    else
-                    {
-                        quantity = task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition
-                            ? DroneDemolitionUtility.CandidateQuantity(manager, candidate, registry, carryingCapacity)
-                            : DroneSchedulingUtility.CandidateQuantity(manager, candidate, registry, carryingCapacity);
-                    }
-                    if (quantity <= 0)
-                    {
-                        continue;
-                    }
-                    if (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply)
-                    {
-                        if (supplyHead < 0 || DroneSchedulingUtility.EarlierTask(manager, candidate.Task, candidates[supplyHead].Task))
-                        {
-                            supplyHead = c;
-                            supplyQuantity = quantity;
-                        }
-                    }
-                    else if (otherHead < 0 || PreferNonSupplyCandidate(manager, task, candidate, candidates[otherHead]))
-                    {
-                        if (!DroneDemolitionStorageUtility.CheckPickupRouteWithTemporarySlotClaim(
-                                manager, registry, task, candidate, quantity, ref flightReads)) continue;
-                        otherHead = c;
-                        otherQuantity = quantity;
-                    }
-                }
+                if (usedWorkers.Contains(worker) || !visitedWorkers.Add(worker)) continue;
+                if (!selection.TryChooseForWorker(worker, owners, oldTransport, decisions, returningTransport,
+                    out int selected, out int quantitySelected)) continue;
 
-                // 공급 전체를 생성 순번으로 정렬하지 않는다. Stamp로 고른 공급 선두와 다른 유형 선두만 비교한다.
-                bool selectOther = supplyHead < 0;
-                if (supplyHead >= 0 && otherHead >= 0)
-                {
-                    selectOther = manager.GetComponentData<DroneLogisticsTask>(candidates[otherHead].Task).CreationSequence <
-                        manager.GetComponentData<DroneLogisticsTask>(candidates[supplyHead].Task).CreationSequence;
-                }
-                int selected = selectOther ? otherHead : supplyHead;
-                if (selected < 0)
-                {
-                    continue;
-                }
                 var chosen = candidates[selected];
                 var chosenTask = manager.GetComponentData<DroneLogisticsTask>(chosen.Task);
-                int quantitySelected = selectOther ? otherQuantity : supplyQuantity;
                 if (chosenTask.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
                 {
-                    using var costs = DroneDemolitionUtility.ReadRefunds(manager, chosen.Task, chosenTask, config);
-                    using var crew = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
-                    if (costs.IsEmpty)
+                    if (!selection.TrySelectDemolitionCrew(chosen, chosenTask, config, pendingPublications))
                     {
-                        crew.Add(chosen);
-                        usedWorkers.Add(worker);
+                        // 불가능한 집결을 제외한 뒤 같은 수행자의 다음 후보를 다시 중재한다.
+                        visitedWorkers.Remove(worker);
+                        w--;
                     }
-                    else
-                    {
-                        using var earlierCrews = new NativeHashSet<Entity>(4, Allocator.Temp);
-                        using var available = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
-                        using var canJoin = new NativeHashMap<Entity, bool>(8, Allocator.Temp);
-                        foreach (var member in candidates)
-                        {
-                            if (member.Task != chosen.Task || usedWorkers.Contains(member.Worker)) continue;
-                            if (!canJoin.TryGetValue(member.Worker, out bool eligible))
-                            {
-                                eligible = !PrefersEarlierWork(manager, candidates, member, registry, carryingCapacity,
-                                    claimedTargets, rejectedCrews, remainingTransport, ref flightReads, earlierCrews);
-                                canJoin.Add(member.Worker, eligible);
-                            }
-                            if (eligible) available.Add(member);
-                        }
-                        using var bounds = new RefundSearchBounds(Allocator.Temp);
-                        if (!TryReserveRefundCrew(manager, registry, carryingCapacity, chosen.Task, available,
-                                costs, 0, costs[0].Quantity, 0, usedWorkers, crew, bounds, ref flightReads))
-                        {
-                            // 앞선 철거가 남은 수행자 전원을 써도 성립하지 않을 때만 우선권을 해제한다.
-                            // 가능한 선행 작업은 원래 순서에 배정하도록 시험 확보한 슬롯을 모두 반환한다.
-                            bool releasedPriority = false;
-                            foreach (Entity earlier in earlierCrews)
-                            {
-                                if (ProbeRefundCrewWithTemporaryClaims(manager, registry, carryingCapacity, config, earlier,
-                                        candidates, usedWorkers, ref flightReads)) continue;
-                                rejectedCrews.Add(earlier);
-                                releasedPriority = true;
-                            }
-                            if (!releasedPriority)
-                                rejectedCrews.Add(chosen.Task);
-                            visitedWorkers.Remove(worker);
-                            w--;
-                            continue;
-                        }
-                    }
-
-                    claimedTargets.Add(chosenTask.Target);
-                    foreach (var member in crew)
-                        pendingPublications.Add(new DroneTaskPendingPublicationElement
-                        {
-                            Candidate = member, Quantity = member.Quantity
-                        });
                     continue;
                 }
                 if (DroneSchedulingUtility.IsTransportKind(chosenTask.Kind))
                 {
                     chosen.Quantity = quantitySelected;
                     selectedTransport.Add(chosen);
-                    remainingTransport[chosen.Task] -= quantitySelected;
+                    selection.RemainingTransport[chosen.Task] -= quantitySelected;
                 }
                 else
                 {
@@ -330,8 +207,7 @@ public partial struct DroneTaskReservationSystem : ISystem
         }
         finally
         {
-            flightReads.Dispose();
-            remainingTransport.Dispose();
+            selection.FlightReads.Dispose();
         }
     }
 
@@ -379,87 +255,290 @@ public partial struct DroneTaskReservationSystem : ISystem
                 manager.AddBuffer<DroneStationReservedSlotElement>(storage);
     }
 
-    private static bool PreferNonSupplyCandidate(EntityManager manager, in DroneLogisticsTask task,
-        in DroneTaskCandidateDecisionElement candidate, in DroneTaskCandidateDecisionElement previous)
+    // 한 번의 신규 배정 중재에서만 사용하는 후보와 확보 현황이다. 재배정이 먼저 사용한 수행자도 공유한다.
+    // 컬렉션은 SelectNewCandidates 또는 OnUpdate가 소유하며 충전 경유지 조회는 중재 종료 시 해제한다.
+    private ref struct NewTaskSelection
     {
-        if (candidate.Task != previous.Task)
-            return DroneSchedulingUtility.EarlierTask(manager, candidate.Task, previous.Task);
-        if (task.DemolitionRoot == Entity.Null) return false;
-        float distance = DroneSchedulingUtility.ReadCurrentRouteResult(manager, candidate.RouteRequest).TotalDistance;
-        float previousDistance = DroneSchedulingUtility.ReadCurrentRouteResult(manager, previous.RouteRequest).TotalDistance;
-        return distance < previousDistance || (distance == previousDistance &&
-            DroneSchedulingUtility.ComparePlacement(manager, candidate.Destination, previous.Destination) < 0);
-    }
+        public EntityManager Manager;
+        public Entity Registry;
+        public int Capacity;
+        public NativeList<DroneTaskCandidateDecisionElement> Candidates;
+        public NativeHashSet<Entity> UsedWorkers;
+        public NativeHashSet<Entity> ClaimedTargets;
+        public NativeHashSet<Entity> RejectedCrews;
+        public NativeHashMap<Entity, int> RemainingTransport;
+        public DroneDemolitionUtility.RefundFlightReadContext FlightReads;
+        private bool _collectedTransportReturns;
 
-    private static bool PrefersEarlierWork(EntityManager manager, NativeList<DroneTaskCandidateDecisionElement> candidates,
-        in DroneTaskCandidateDecisionElement member, Entity registry, int capacity, NativeHashSet<Entity> claimed,
-        NativeHashSet<Entity> rejectedCrews, NativeHashMap<Entity, int> remainingTransport,
-        ref DroneDemolitionUtility.RefundFlightReadContext flightReads, NativeHashSet<Entity> earlierCrews)
-    {
-        Entity supplyHead = Entity.Null;
-        foreach (var candidate in candidates)
+        public bool TryChooseForWorker(Entity worker, NativeArray<Entity> owners,
+            DynamicBuffer<DroneTransportPendingReservationElement> oldTransport,
+            DynamicBuffer<DroneTaskInvalidationDecisionElement> decisions, NativeHashMap<Entity, long> returningTransport,
+            out int selected, out int quantitySelected)
         {
-            if (candidate.Worker != member.Worker || candidate.Task == member.Task) continue;
-            var task = manager.GetComponentData<DroneLogisticsTask>(candidate.Task);
-            if (task.Kind == DroneLogisticsTaskKindEnum.WorldItemRecovery && claimed.Contains(candidate.Source)) continue;
-            if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition &&
-                (claimed.Contains(task.Target) || rejectedCrews.Contains(candidate.Task))) continue;
-            if (task.Kind != DroneLogisticsTaskKindEnum.ConstructionSupply &&
-                !DroneSchedulingUtility.EarlierTask(manager, candidate.Task, member.Task)) continue;
-            bool limited = remainingTransport.TryGetValue(candidate.Task, out int remaining);
-            if (limited && remaining <= 0) continue;
-            int quantity = task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition
-                ? DroneDemolitionUtility.CandidateQuantity(manager, candidate, registry, capacity)
-                : DroneSchedulingUtility.CandidateQuantity(manager, candidate, registry, capacity);
-            if (limited) quantity = math.min(quantity, remaining);
-            if (quantity <= 0 || !DroneDemolitionStorageUtility.CheckPickupRouteWithTemporarySlotClaim(
-                    manager, registry, task, candidate, quantity, ref flightReads)) continue;
-            if (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply)
+            int supplyHead = -1;
+            int otherHead = -1;
+            int supplyQuantity = 0;
+            int otherQuantity = 0;
+            for (int c = 0; c < Candidates.Length; c++)
             {
-                if (DroneSchedulingUtility.EarlierTask(manager, candidate.Task, supplyHead)) supplyHead = candidate.Task;
+                var candidate = Candidates[c];
+                if (candidate.Worker != worker)
+                {
+                    continue;
+                }
+                var task = Manager.GetComponentData<DroneLogisticsTask>(candidate.Task);
+                if (IsTargetUnavailable(task, candidate)) continue;
+
+                int quantity;
+                if (DroneSchedulingUtility.IsTransportKind(task.Kind))
+                {
+                    if (!RemainingTransport.TryGetValue(candidate.Task, out int remaining))
+                    {
+                        if (!_collectedTransportReturns)
+                        {
+                            DroneTransportReservationUtility.CollectReturningQuantities(Manager, owners, oldTransport,
+                                decisions, returningTransport);
+                            _collectedTransportReturns = true;
+                        }
+                        returningTransport.TryGetValue(candidate.Task, out long returning);
+                        remaining = DroneTransportReservationUtility.ProjectedRemaining(
+                            Manager.GetComponentData<DroneTransportRequirement>(candidate.Task),
+                            Manager.GetComponentData<DroneTransportProgress>(candidate.Task), returning);
+                        RemainingTransport.Add(candidate.Task, remaining);
+                    }
+                    quantity = math.min(candidate.Quantity, remaining);
+                    // 앞선 이관 Reservation이 일반 슬롯까지 확보할 수 있다. 차순위를 버리기 전에 현재 공간을 확인한다.
+                    if (quantity > 0 && Manager.HasBuffer<DroneStationReservedSlotElement>(candidate.Destination) &&
+                        !Manager.GetBuffer<DroneStationReservedSlotElement>(candidate.Destination, true).IsEmpty)
+                    {
+                        quantity = DroneTransportEndpointUtility.DestinationSpace(Manager, task, candidate.Destination, Registry, quantity);
+                    }
+                }
+                else
+                {
+                    quantity = ReadCandidateQuantity(task, candidate);
+                }
+                if (quantity <= 0)
+                {
+                    continue;
+                }
+                if (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply)
+                {
+                    if (supplyHead < 0 || DroneSchedulingUtility.EarlierTask(Manager, candidate.Task, Candidates[supplyHead].Task))
+                    {
+                        supplyHead = c;
+                        supplyQuantity = quantity;
+                    }
+                }
+                else if (otherHead < 0 || PreferNonSupplyCandidate(task, candidate, Candidates[otherHead]))
+                {
+                    if (!DroneDemolitionStorageUtility.CheckPickupRouteWithTemporarySlotClaim(
+                            Manager, Registry, task, candidate, quantity, ref FlightReads)) continue;
+                    otherHead = c;
+                    otherQuantity = quantity;
+                }
+            }
+
+            // 공급끼리는 설치 순서를 먼저 적용한다. 두 종류의 대표가 정해진 뒤에만 서로 비교한다.
+            bool selectOther = supplyHead < 0 || (otherHead >= 0 &&
+                DroneSchedulingUtility.EarlierTask(Manager, Candidates[otherHead].Task, Candidates[supplyHead].Task));
+            selected = selectOther ? otherHead : supplyHead;
+            quantitySelected = selectOther ? otherQuantity : supplyQuantity;
+            return selected >= 0;
+        }
+
+        private bool IsTargetUnavailable(in DroneLogisticsTask task, in DroneTaskCandidateDecisionElement candidate)
+        {
+            if (task.Kind == DroneLogisticsTaskKindEnum.WorldItemRecovery)
+            {
+                return ClaimedTargets.Contains(candidate.Source);
+            }
+            return task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition &&
+                (ClaimedTargets.Contains(task.Target) || RejectedCrews.Contains(candidate.Task));
+        }
+
+        private int ReadCandidateQuantity(in DroneLogisticsTask task, in DroneTaskCandidateDecisionElement candidate)
+        {
+            return task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition
+                ? DroneDemolitionUtility.CandidateQuantity(Manager, candidate, Registry, Capacity)
+                : DroneSchedulingUtility.CandidateQuantity(Manager, candidate, Registry, Capacity);
+        }
+
+        private bool PreferNonSupplyCandidate(in DroneLogisticsTask task,
+            in DroneTaskCandidateDecisionElement candidate, in DroneTaskCandidateDecisionElement previous)
+        {
+            if (candidate.Task != previous.Task)
+                return DroneSchedulingUtility.EarlierTask(Manager, candidate.Task, previous.Task);
+            if (task.DemolitionRoot == Entity.Null) return false;
+            float distance = DroneSchedulingUtility.ReadCurrentRouteResult(Manager, candidate.RouteRequest).TotalDistance;
+            float previousDistance = DroneSchedulingUtility.ReadCurrentRouteResult(Manager, previous.RouteRequest).TotalDistance;
+            return distance < previousDistance || (distance == previousDistance &&
+                DroneSchedulingUtility.ComparePlacement(Manager, candidate.Destination, previous.Destination) < 0);
+        }
+
+        // 전원분이 확보된 경우에만 점유와 게시 대기 목록을 확정한다. 실패하면 이번 탐색에서 제외할 집결을 기록한다.
+        public bool TrySelectDemolitionCrew(in DroneTaskCandidateDecisionElement chosen, in DroneLogisticsTask chosenTask,
+            Entity config, DynamicBuffer<DroneTaskPendingPublicationElement> pendingPublications)
+        {
+            using var costs = DroneDemolitionUtility.ReadRefunds(Manager, chosen.Task, chosenTask, config);
+            using var crew = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
+            if (costs.IsEmpty)
+            {
+                crew.Add(chosen);
+                UsedWorkers.Add(chosen.Worker);
             }
             else
             {
-                if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
-                    earlierCrews.Add(candidate.Task);
-                return true;
+                using var earlierCrews = new NativeHashSet<Entity>(4, Allocator.Temp);
+                using var available = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
+                using var canJoin = new NativeHashMap<Entity, bool>(8, Allocator.Temp);
+                foreach (var member in Candidates)
+                {
+                    if (member.Task != chosen.Task || UsedWorkers.Contains(member.Worker)) continue;
+                    if (!canJoin.TryGetValue(member.Worker, out bool eligible))
+                    {
+                        eligible = !PrefersEarlierWork(member, earlierCrews);
+                        canJoin.Add(member.Worker, eligible);
+                    }
+                    if (eligible) available.Add(member);
+                }
+                using var bounds = new RefundSearchBounds(Allocator.Temp);
+                if (!TryReserveRefundCrew(chosen.Task, available, costs, 0, costs[0].Quantity, 0, crew, bounds))
+                {
+                    // 앞선 철거가 남은 수행자 전원을 써도 성립하지 않을 때만 우선권을 해제한다.
+                    // 가능한 선행 작업은 원래 순서에 배정하도록 시험 확보한 슬롯을 모두 반환한다.
+                    bool releasedPriority = false;
+                    foreach (Entity earlier in earlierCrews)
+                    {
+                        if (ProbeRefundCrewWithTemporaryClaims(config, earlier)) continue;
+                        RejectedCrews.Add(earlier);
+                        releasedPriority = true;
+                    }
+                    if (!releasedPriority)
+                        RejectedCrews.Add(chosen.Task);
+                    return false;
+                }
             }
-        }
-        return supplyHead != Entity.Null && DroneSchedulingUtility.EarlierTask(manager, supplyHead, member.Task);
-    }
 
-    private static bool ProbeRefundCrewWithTemporaryClaims(EntityManager manager, Entity registry, int capacity,
-        Entity config, Entity root, NativeList<DroneTaskCandidateDecisionElement> candidates, NativeHashSet<Entity> usedWorkers,
-        ref DroneDemolitionUtility.RefundFlightReadContext flightReads)
-    {
-        var task = manager.GetComponentData<DroneLogisticsTask>(root);
-        using var costs = DroneDemolitionUtility.ReadRefunds(manager, root, task, config);
-        if (costs.IsEmpty) return true;
-        using var available = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
-        foreach (var candidate in candidates)
-        {
-            if (candidate.Task == root && !usedWorkers.Contains(candidate.Worker))
-                available.Add(candidate);
-        }
-        using var crew = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
-        using var bounds = new RefundSearchBounds(Allocator.Temp);
-        try
-        {
-            return TryReserveRefundCrew(manager, registry, capacity, root, available, costs, 0, costs[0].Quantity,
-                0, usedWorkers, crew, bounds, ref flightReads);
-        }
-        finally
-        {
+            ClaimedTargets.Add(chosenTask.Target);
             foreach (var member in crew)
             {
-                DroneDemolitionStorageUtility.ResizeClaim(manager, member.Destination, member.Worker, 0);
-                flightReads.RefreshDockAvailability(manager, member.Destination);
-                usedWorkers.Remove(member.Worker);
+                pendingPublications.Add(new DroneTaskPendingPublicationElement
+                {
+                    Candidate = member, Quantity = member.Quantity
+                });
             }
+            return true;
+        }
+
+        // 집결 참여를 판단할 때는 현재 수량을 다시 읽고 이미 계산한 운반 잔량을 상한으로 적용한다.
+        private bool PrefersEarlierWork(in DroneTaskCandidateDecisionElement member, NativeHashSet<Entity> earlierCrews)
+        {
+            Entity supplyHead = Entity.Null;
+            foreach (var candidate in Candidates)
+            {
+                if (candidate.Worker != member.Worker || candidate.Task == member.Task) continue;
+                var task = Manager.GetComponentData<DroneLogisticsTask>(candidate.Task);
+                if (IsTargetUnavailable(task, candidate)) continue;
+                if (task.Kind != DroneLogisticsTaskKindEnum.ConstructionSupply &&
+                    !DroneSchedulingUtility.EarlierTask(Manager, candidate.Task, member.Task)) continue;
+                bool limited = RemainingTransport.TryGetValue(candidate.Task, out int remaining);
+                if (limited && remaining <= 0) continue;
+                int quantity = ReadCandidateQuantity(task, candidate);
+                if (limited) quantity = math.min(quantity, remaining);
+                if (quantity <= 0 || !DroneDemolitionStorageUtility.CheckPickupRouteWithTemporarySlotClaim(
+                        Manager, Registry, task, candidate, quantity, ref FlightReads)) continue;
+                if (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply)
+                {
+                    if (DroneSchedulingUtility.EarlierTask(Manager, candidate.Task, supplyHead)) supplyHead = candidate.Task;
+                }
+                else
+                {
+                    if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
+                        earlierCrews.Add(candidate.Task);
+                    return true;
+                }
+            }
+            return supplyHead != Entity.Null && DroneSchedulingUtility.EarlierTask(Manager, supplyHead, member.Task);
+        }
+
+        private bool ProbeRefundCrewWithTemporaryClaims(Entity config, Entity root)
+        {
+            var task = Manager.GetComponentData<DroneLogisticsTask>(root);
+            using var costs = DroneDemolitionUtility.ReadRefunds(Manager, root, task, config);
+            if (costs.IsEmpty) return true;
+            using var available = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
+            foreach (var candidate in Candidates)
+            {
+                if (candidate.Task == root && !UsedWorkers.Contains(candidate.Worker))
+                    available.Add(candidate);
+            }
+            using var crew = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.Temp);
+            using var bounds = new RefundSearchBounds(Allocator.Temp);
+            try
+            {
+                return TryReserveRefundCrew(root, available, costs, 0, costs[0].Quantity, 0, crew, bounds);
+            }
+            finally
+            {
+                foreach (var member in crew)
+                {
+                    DroneDemolitionStorageUtility.ResizeClaim(Manager, member.Destination, member.Worker, 0);
+                    FlightReads.RefreshDockAvailability(Manager, member.Destination);
+                    UsedWorkers.Remove(member.Worker);
+                }
+            }
+        }
+
+        // 다음 자재까지 전량 확보할 수 없는 분기는 슬롯과 수행자 점유를 함께 되돌린다.
+        private bool TryReserveRefundCrew(Entity root, NativeList<DroneTaskCandidateDecisionElement> available,
+            NativeList<DroneDemolitionRefundElement> costs, int itemIndex, int remaining, int firstCandidate,
+            NativeList<DroneTaskCandidateDecisionElement> crew, in RefundSearchBounds bounds)
+        {
+            if (itemIndex == costs.Length)
+            {
+                // 예약이 마지막 빈 정박 공간을 차지하면 기존 경로 결과가 도달 가능해도 사용할 수 없다.
+                foreach (var member in crew)
+                    if (!DroneDemolitionUtility.CanReachRefundStorage(Manager, member.Worker, member.Source, member.Destination, ref FlightReads))
+                        return false;
+                return true;
+            }
+            if (!bounds.CanFill(Manager, Registry, available, costs, itemIndex, remaining, firstCandidate, UsedWorkers))
+                return false;
+
+            for (int i = firstCandidate; i < available.Length; i++)
+            {
+                var candidate = available[i];
+                if (candidate.ItemType != costs[itemIndex].ItemType || UsedWorkers.Contains(candidate.Worker)) continue;
+                int quantity = math.min(remaining, DroneDemolitionUtility.CandidateQuantity(Manager, candidate, Registry, Capacity));
+                while (quantity > 0 && DroneDemolitionStorageUtility.TryReserveRefund(Manager, candidate.Destination, Registry,
+                    root, candidate.Worker, candidate.ItemType, quantity, out int withoutLastEmptySlot))
+                {
+                    // 재귀가 읽는 정거장 목록은 현재 분기에서 확보한 슬롯을 반영한다.
+                    FlightReads.RefreshDockAvailability(Manager, candidate.Destination);
+                    var member = candidate;
+                    member.Quantity = quantity;
+                    crew.Add(member);
+                    UsedWorkers.Add(member.Worker);
+                    int next = quantity == remaining ? itemIndex + 1 : itemIndex;
+                    int nextQuantity = remaining - quantity;
+                    if (next > itemIndex && next < costs.Length) nextQuantity = costs[next].Quantity;
+                    if (TryReserveRefundCrew(root, available, costs, next, nextQuantity,
+                        next == itemIndex ? i + 1 : 0, crew, bounds)) return true;
+
+                    DroneDemolitionStorageUtility.ResizeClaim(Manager, member.Destination, member.Worker, 0);
+                    FlightReads.RefreshDockAvailability(Manager, member.Destination);
+                    UsedWorkers.Remove(member.Worker);
+                    crew.RemoveAt(crew.Length - 1);
+                    // 마지막 빈 슬롯을 다른 품목이나 충전에 남기는 감량만 별도 배치가 된다.
+                    quantity = withoutLastEmptySlot;
+                }
+            }
+            return false;
         }
     }
 
-    // 분기마다 현재 남은 후보를 다시 모으되, 같은 집결 탐색 안에서는 작업 메모리를 재사용한다.
+    // 분기마다 남은 후보를 다시 모으되 같은 집결 탐색 안에서 작업 메모리를 재사용한다.
     private struct RefundSearchBounds : System.IDisposable
     {
         private NativeHashMap<Entity, FixedBitSet> _destinations;
@@ -561,54 +640,6 @@ public partial struct DroneTaskReservationSystem : ISystem
             _workerOptions.Dispose();
             _destinations.Dispose();
         }
-    }
-
-    private static bool TryReserveRefundCrew(EntityManager manager, Entity registry, int capacity,
-        Entity root, NativeList<DroneTaskCandidateDecisionElement> candidates, NativeList<DroneDemolitionRefundElement> costs,
-        int itemIndex, int remaining, int firstCandidate, NativeHashSet<Entity> used,
-        NativeList<DroneTaskCandidateDecisionElement> crew, RefundSearchBounds bounds,
-        ref DroneDemolitionUtility.RefundFlightReadContext flightReads)
-    {
-        if (itemIndex == costs.Length)
-        {
-            // 예약이 마지막 빈 정박 공간을 차지하면 기존 경로 결과가 도달 가능해도 사용할 수 없다.
-            foreach (var member in crew)
-                if (!DroneDemolitionUtility.CanReachRefundStorage(manager, member.Worker, member.Source, member.Destination, ref flightReads))
-                    return false;
-            return true;
-        }
-        if (!bounds.CanFill(manager, registry, candidates, costs, itemIndex, remaining, firstCandidate, used))
-            return false;
-
-        for (int i = firstCandidate; i < candidates.Length; i++)
-        {
-            var candidate = candidates[i];
-            if (candidate.ItemType != costs[itemIndex].ItemType || used.Contains(candidate.Worker)) continue;
-            int quantity = math.min(remaining, DroneDemolitionUtility.CandidateQuantity(manager, candidate, registry, capacity));
-            while (quantity > 0 && DroneDemolitionStorageUtility.TryReserveRefund(manager, candidate.Destination, registry,
-                root, candidate.Worker, candidate.ItemType, quantity, out int withoutLastEmptySlot))
-            {
-                // 재귀가 읽는 정거장 목록은 현재 분기에서 확보한 슬롯을 반영한다.
-                flightReads.RefreshDockAvailability(manager, candidate.Destination);
-                var member = candidate;
-                member.Quantity = quantity;
-                crew.Add(member);
-                used.Add(member.Worker);
-                int next = quantity == remaining ? itemIndex + 1 : itemIndex;
-                int nextQuantity = remaining - quantity;
-                if (next > itemIndex && next < costs.Length) nextQuantity = costs[next].Quantity;
-                if (TryReserveRefundCrew(manager, registry, capacity, root, candidates, costs, next, nextQuantity,
-                    next == itemIndex ? i + 1 : 0, used, crew, bounds, ref flightReads)) return true;
-
-                DroneDemolitionStorageUtility.ResizeClaim(manager, member.Destination, member.Worker, 0);
-                flightReads.RefreshDockAvailability(manager, member.Destination);
-                used.Remove(member.Worker);
-                crew.RemoveAt(crew.Length - 1);
-                // 마지막 빈 슬롯을 다른 품목이나 충전에 남기는 감량만 별도 배치가 된다.
-                quantity = withoutLastEmptySlot;
-            }
-        }
-        return false;
     }
 
     private void ScheduleTransportReservations(ref SystemState state, NativeArray<Entity> owners,

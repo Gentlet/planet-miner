@@ -13,10 +13,7 @@ public static class BuildingPlacementRequestUtility
         in BuildingPlacementRequest request,
         ReadOnlySpan<PlacementRequestCandidateElement> candidates)
     {
-        Entity sequenceEntity = WorldSequenceUtility.GetOrCreate(manager, new BuildingPlacementReceiptSequence { NextValue = 1, CurrentTick = 1 });
-        var sequence = manager.GetComponentData<BuildingPlacementReceiptSequence>(sequenceEntity);
-        ValidateSequence(sequence);
-
+        Entity sequenceEntity = GetOrCreateReceiptSequence(manager, out var sequence);
         var accepted = request;
         accepted.ReceiptSequence = sequence.NextValue;
         Entity entity = manager.CreateEntity(typeof(BuildingPlacementRequest), typeof(PlacementRequestCandidateElement));
@@ -49,9 +46,7 @@ public static class BuildingPlacementRequestUtility
         BuildingPlacementReceiptSequence sequence = default;
         if (needsStamp)
         {
-            sequenceEntity = WorldSequenceUtility.GetOrCreate(manager, new BuildingPlacementReceiptSequence { NextValue = 1, CurrentTick = 1 });
-            sequence = manager.GetComponentData<BuildingPlacementReceiptSequence>(sequenceEntity);
-            ValidateSequence(sequence);
+            sequenceEntity = GetOrCreateReceiptSequence(manager, out sequence);
             accepted.Stamp = new PlacementStamp(sequence.CurrentTick, 0, sequence.NextValue);
         }
         accepted.HasPlacementStamp = true;
@@ -92,11 +87,7 @@ public static class BuildingPlacementRequestUtility
             {
                 if (batchStamp.IsDefault)
                 {
-                    Entity sequenceEntity = WorldSequenceUtility.GetOrCreate(manager, new BuildingPlacementReceiptSequence { NextValue = 1, CurrentTick = 1 });
-                    var sequence = manager.GetComponentData<BuildingPlacementReceiptSequence>(sequenceEntity);
-                    ValidateSequence(sequence);
-                    batchStamp = new PlacementStamp(sequence.CurrentTick, 0, sequence.NextValue++);
-                    manager.SetComponentData(sequenceEntity, sequence);
+                    batchStamp = ReserveSpawnStamp(manager);
                 }
                 request.Stamp = batchStamp;
             }
@@ -117,20 +108,24 @@ public static class BuildingPlacementRequestUtility
         manager.SetComponentData(entity, sequence);
     }
 
-    private static void ValidateSequence(in BuildingPlacementReceiptSequence sequence)
+    // 첫 접수라면 순번 원본을 만들고, 잘못되거나 소진된 순번은 요청 생성 전에 예외로 거부한다.
+    // 요청 생성 실패 시 번호를 소모하지 않도록 증가는 호출자가 확정한다.
+    private static Entity GetOrCreateReceiptSequence(EntityManager manager, out BuildingPlacementReceiptSequence sequence)
     {
+        Entity entity = WorldSequenceUtility.GetOrCreate(manager,
+            new BuildingPlacementReceiptSequence { NextValue = 1, CurrentTick = 1 });
+        sequence = manager.GetComponentData<BuildingPlacementReceiptSequence>(entity);
         if (sequence.NextValue == 0 || sequence.NextValue == ulong.MaxValue || sequence.CurrentTick == 0)
         {
             throw new InvalidOperationException("Building placement receipt sequence or tick is exhausted or invalid.");
         }
+        return entity;
     }
 
     /// <summary>공통 생성 API를 직접 사용하는 소유자에게도 같은 World 접수 순서의 불변 표식을 발급한다.</summary>
     public static PlacementStamp ReserveSpawnStamp(EntityManager manager)
     {
-        Entity entity = WorldSequenceUtility.GetOrCreate(manager, new BuildingPlacementReceiptSequence { NextValue = 1, CurrentTick = 1 });
-        var sequence = manager.GetComponentData<BuildingPlacementReceiptSequence>(entity);
-        ValidateSequence(sequence);
+        Entity entity = GetOrCreateReceiptSequence(manager, out var sequence);
         var stamp = new PlacementStamp(sequence.CurrentTick, 0, sequence.NextValue);
         sequence.NextValue++;
         manager.SetComponentData(entity, sequence);

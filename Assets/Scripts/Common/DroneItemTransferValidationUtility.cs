@@ -192,7 +192,7 @@ public static class DroneItemTransferValidationUtility
             return false;
         }
         Entity target = task.Kind == DroneLogisticsTaskKindEnum.StorageImport ? assignment.Destination : assignment.Source;
-        var sourceArea = task.Kind == DroneLogisticsTaskKindEnum.StorageExport ? task.Area : DroneTransportAreaEnum.GeneralStorage;
+        var sourceArea = DroneTransportEndpointUtility.SourceArea(task);
         return task.Target == target && assignment.SourceArea == sourceArea &&
             assignment.DestinationArea == DroneTransportEndpointUtility.DestinationArea(task) &&
             (deliveringDemolition || DroneTransportEndpointUtility.IsTarget(manager, task, areaChecks));

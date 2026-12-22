@@ -15,25 +15,11 @@ using Unity.Mathematics;
 [BurstCompile]
 public partial struct SplitterDecisionSystem : ISystem
 {
-    private ComponentLookup<BeltMovementState> _beltMovementStateLookup;
-    private ComponentLookup<DestroyItemRequest> _destroyRequestLookup;
-    private ComponentLookup<GridPosition> _gridPositionLookup;
-    private ComponentLookup<Direction> _directionLookup;
-    private ComponentLookup<PlacementStamp> _placementStampLookup;
-    private ComponentLookup<PendingBuildingDemolition> _pendingBuildingDemolitionLookup;
-
     private EntityQuery _splitterQuery;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
     {
-        _beltMovementStateLookup = state.GetComponentLookup<BeltMovementState>(true);
-        _destroyRequestLookup = state.GetComponentLookup<DestroyItemRequest>(true);
-        _gridPositionLookup = state.GetComponentLookup<GridPosition>(true);
-        _directionLookup = state.GetComponentLookup<Direction>(true);
-        _placementStampLookup = state.GetComponentLookup<PlacementStamp>(true);
-        _pendingBuildingDemolitionLookup = state.GetComponentLookup<PendingBuildingDemolition>(true);
-
         _splitterQuery = SystemAPI.QueryBuilder()
             .WithAllRW<RoutingTransferDecision>()
             .WithAll<SplitterRoutingState, GridPosition>()
@@ -58,28 +44,23 @@ public partial struct SplitterDecisionSystem : ISystem
         var itemIndex = SystemAPI.GetSingleton<ItemSpatialIndex>();
         ref var itemFence = ref SystemAPI.GetSingletonRW<ItemSpatialIndexFence>().ValueRW;
 
-        _beltMovementStateLookup.Update(ref state);
-        _destroyRequestLookup.Update(ref state);
-        _gridPositionLookup.Update(ref state);
-        _directionLookup.Update(ref state);
-        _placementStampLookup.Update(ref state);
-        _pendingBuildingDemolitionLookup.Update(ref state);
-
         var decisionJob = new SplitterDecisionJob
         {
-            BeltMap = beltIndex.Map,
+            RoutingBelts = new RuntimeRoutingBeltCells
+            {
+                Belts = beltIndex.Map,
+                Directions = SystemAPI.GetComponentLookup<Direction>(true),
+                PlacementStamps = SystemAPI.GetComponentLookup<PlacementStamp>(true),
+                PendingDemolitions = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true)
+            },
+            GridPositionLookup = SystemAPI.GetComponentLookup<GridPosition>(true),
             ItemMap = itemIndex.Map,
-            BeltMovementStateLookup = _beltMovementStateLookup,
-            DestroyItemRequestLookup = _destroyRequestLookup,
-            GridPositionLookup = _gridPositionLookup,
-            DirectionLookup = _directionLookup,
-            PlacementStampLookup = _placementStampLookup,
-            PendingBuildingDemolitionLookup = _pendingBuildingDemolitionLookup
+            BeltMovementStateLookup = SystemAPI.GetComponentLookup<BeltMovementState>(true),
+            DestroyItemRequestLookup = SystemAPI.GetComponentLookup<DestroyItemRequest>(true)
         };
 
-        var readDep = JobHandle.CombineDependencies(beltFence.State.GetReaderDependency(), itemFence.State.GetReaderDependency());
-        var jobDep = JobHandle.CombineDependencies(state.Dependency, readDep);
-
+        var jobDep = JobHandle.CombineDependencies(state.Dependency,
+            beltFence.State.GetReaderDependency(), itemFence.State.GetReaderDependency());
         var jobHandle = decisionJob.ScheduleParallel(_splitterQuery, jobDep);
 
         beltFence.State.AddReader(jobHandle);
@@ -95,15 +76,11 @@ public partial struct SplitterDecisionSystem : ISystem
 [BurstCompile]
 public partial struct SplitterDecisionJob : IJobEntity
 {
-    [ReadOnly] public NativeParallelHashMap<int2, BeltInfo> BeltMap;
+    internal RuntimeRoutingBeltCells RoutingBelts;
+    [ReadOnly] public ComponentLookup<GridPosition> GridPositionLookup;
     [ReadOnly] public NativeParallelMultiHashMap<int2, Entity> ItemMap;
-
     [ReadOnly] public ComponentLookup<BeltMovementState> BeltMovementStateLookup;
     [ReadOnly] public ComponentLookup<DestroyItemRequest> DestroyItemRequestLookup;
-    [ReadOnly] public ComponentLookup<GridPosition> GridPositionLookup;
-    [ReadOnly] public ComponentLookup<Direction> DirectionLookup;
-    [ReadOnly] public ComponentLookup<PlacementStamp> PlacementStampLookup;
-    [ReadOnly] public ComponentLookup<PendingBuildingDemolition> PendingBuildingDemolitionLookup;
 
     public void Execute(
         Entity entity,
@@ -112,109 +89,92 @@ public partial struct SplitterDecisionJob : IJobEntity
         in SplitterRoutingState routingState,
         in GridPosition gridPos)
     {
-        // 이전 프레임의 활성 결정을 남기지 않고 이번 프레임 후보만 생성한다.
         decision = default;
         decisionEnabled.ValueRW = false;
-
-        if (PendingBuildingDemolitionLookup.HasComponent(entity))
+        if (RoutingBelts.PendingDemolitions.HasComponent(entity))
         {
             return;
         }
-
 
         int2 splitterPos = gridPos.Value;
-
-        // 영속 기준선은 실제 전달 성공 때만 Apply가 바꾼다. 여기서는 무효 연결을 다시 찾되 상태 원본은 유지한다.
-        // 1. 기준 입력 벨트 결정
-        Entity inputBelt = routingState.InputBelt;
-        int2 inputBeltPos = default;
-        bool hasInputPosition = false;
-        DirectionEnum forwardDir = routingState.ForwardDirection;
-
-        if (PendingBuildingDemolitionLookup.HasComponent(inputBelt))
+        if (!TrySelectInput(splitterPos, routingState, out var inputBelt, out var inputPos, out var forward))
         {
-            inputBelt = Entity.Null;
-        }
-
-        if (inputBelt == Entity.Null)
-        {
-            inputBelt = BeltEntryUtility.FindRoutingBelt(splitterPos, BeltMap, DirectionLookup, PendingBuildingDemolitionLookup, PlacementStampLookup, incoming: true, out forwardDir);
-        }
-        else if (!GridPositionLookup.TryGetComponent(inputBelt, out var currentInputPosition))
-        {
-            inputBelt = BeltEntryUtility.FindRoutingBelt(splitterPos, BeltMap, DirectionLookup, PendingBuildingDemolitionLookup, PlacementStampLookup, incoming: true, out forwardDir);
-        }
-        else
-        {
-            inputBeltPos = currentInputPosition.Value;
-            hasInputPosition = true;
-            if (!BeltEntryUtility.TryGetDirectedBelt(inputBeltPos, BeltMap, DirectionLookup, out BeltInfo currentInputInfo) ||
-                currentInputInfo.UndergroundPort == UndergroundBeltPort.Entrance || !RoutingDirectionUtility.IsIncomingBelt(splitterPos, inputBeltPos, currentInputInfo.Direction))
-            {
-                inputBelt = BeltEntryUtility.FindRoutingBelt(splitterPos, BeltMap, DirectionLookup, PendingBuildingDemolitionLookup, PlacementStampLookup, incoming: true, out forwardDir);
-                hasInputPosition = false;
-            }
-        }
-
-        if (inputBelt == Entity.Null)
-        {
-            decisionEnabled.ValueRW = false;
             return;
         }
 
-        // 2. 입력 벨트 종단(Progress >= 1.0f - Epsilon)에 도달한 아이템 탐색
-        if (!hasInputPosition)
+        Entity item = BeltEntryUtility.FindItemAtBeltEnd(
+            inputPos, ItemMap, DestroyItemRequestLookup, BeltMovementStateLookup);
+        if (item == Entity.Null)
         {
-            inputBeltPos = GridPositionLookup[inputBelt].Value;
-        }
-        Entity candidateItem = BeltEntryUtility.FindItemAtBeltEnd(
-            inputBeltPos, ItemMap, DestroyItemRequestLookup, BeltMovementStateLookup);
-
-        if (candidateItem == Entity.Null)
-        {
-            decisionEnabled.ValueRW = false;
             return;
         }
 
-        // 3. OutputCursor부터 forward -> right -> left 순서로 출력 벨트 탐색 (Work-conserving)
-        // 기준선이 변경된 경우 0번 포트부터 탐색
-        byte startCursor = (inputBelt != routingState.InputBelt) ? (byte)0 : routingState.OutputCursor;
-        Entity targetBelt = Entity.Null;
-
-        for (byte offset = 0; offset < RoutingDirectionUtility.RoutingPortCount; offset++)
+        // 입력이 바뀌면 전방부터 우측, 좌측 순으로 찾는다. 커서는 인계에 성공한 Apply가 갱신한다.
+        int startCursor = inputBelt == routingState.InputBelt ? routingState.OutputCursor : 0;
+        for (int offset = 0; offset < RoutingDirectionUtility.RoutingPortCount; offset++)
         {
             byte portIndex = (byte)((startCursor + offset) % RoutingDirectionUtility.RoutingPortCount);
-            DirectionEnum outDir = RoutingDirectionUtility.GetSplitterOutput(forwardDir, portIndex);
-            int2 targetPos = splitterPos + outDir.ToInt2();
-
-            if (BeltEntryUtility.TryGetDirectedBelt(targetPos, BeltMap, DirectionLookup, out BeltInfo beltInfo))
+            int2 targetPos = splitterPos + RoutingDirectionUtility.GetSplitterOutput(forward, portIndex).ToInt2();
+            if (!RoutingBelts.TryGetBelt(targetPos, out var target) ||
+                target.UndergroundPort == UndergroundBeltPort.Exit ||
+                RoutingBelts.PendingDemolitions.HasComponent(target.Entity) ||
+                !RoutingDirectionUtility.IsOutgoingBelt(splitterPos, targetPos, target.Direction) ||
+                !BeltEntryUtility.HasEntrySpace(targetPos, ItemMap, DestroyItemRequestLookup, BeltMovementStateLookup))
             {
-                if (beltInfo.UndergroundPort == UndergroundBeltPort.Exit || PendingBuildingDemolitionLookup.HasComponent(beltInfo.Entity))
-                {
-                    continue;
-                }
-
-                if (RoutingDirectionUtility.IsOutgoingBelt(splitterPos, targetPos, beltInfo.Direction))
-                {
-                    if (BeltEntryUtility.HasEntrySpace(targetPos, ItemMap, DestroyItemRequestLookup, BeltMovementStateLookup))
-                    {
-                        targetBelt = beltInfo.Entity;
-                        break;
-                    }
-                }
+                continue;
             }
-        }
 
-        if (targetBelt == Entity.Null)
-        {
-            decisionEnabled.ValueRW = false;
+            decision = new RoutingTransferDecision(item, inputBelt, target.Entity);
+            decisionEnabled.ValueRW = true;
             return;
         }
+    }
 
-        // 4. 결정 생성 및 활성화
-        decision.Item = candidateItem;
-        decision.SourceBelt = inputBelt;
-        decision.TargetBelt = targetBelt;
-        decisionEnabled.ValueRW = true;
+    private bool TrySelectInput(int2 splitterPos, in SplitterRoutingState state,
+        out Entity input, out int2 position, out DirectionEnum forward)
+    {
+        // 유효한 기존 입력은 Apply가 기록한 기준 방향과 함께 유지한다.
+        input = state.InputBelt;
+        if (input != Entity.Null && !RoutingBelts.PendingDemolitions.HasComponent(input) &&
+            GridPositionLookup.TryGetComponent(input, out var current) &&
+            RoutingBelts.TryGetBelt(current.Value, out var belt) &&
+            belt.UndergroundPort != UndergroundBeltPort.Entrance &&
+            RoutingDirectionUtility.IsIncomingBelt(splitterPos, current.Value, belt.Direction))
+        {
+            position = current.Value;
+            forward = state.ForwardDirection;
+            return true;
+        }
+
+        input = Entity.Null;
+        int2 bestCell = default;
+        forward = DirectionEnum.Up;
+        PlacementStamp bestStamp = default;
+        bool hasBestStamp = false;
+        for (int i = 0; i < (int)DirectionEnum.Count; i++)
+        {
+            int2 cell = splitterPos + ((DirectionEnum)i).ToInt2();
+            if (!RoutingBelts.TryGetIncomingBelt(splitterPos, cell, out var candidate))
+            {
+                continue;
+            }
+
+            bool hasStamp = RoutingBelts.PlacementStamps.TryGetComponent(candidate.Entity, out var stamp);
+            if (input != Entity.Null && PlacementStamp.Compare(hasStamp, stamp, cell,
+                    hasBestStamp, bestStamp, bestCell) >= 0)
+            {
+                continue;
+            }
+
+            input = candidate.Entity;
+            bestCell = cell;
+            forward = candidate.Direction;
+            bestStamp = stamp;
+            hasBestStamp = hasStamp;
+        }
+
+        // 설치 순서 비교에는 인덱스 셀을, 종단 실물 조회에는 선택된 벨트의 원본 좌표를 쓴다.
+        position = input == Entity.Null ? default : GridPositionLookup[input].Value;
+        return input != Entity.Null;
     }
 }

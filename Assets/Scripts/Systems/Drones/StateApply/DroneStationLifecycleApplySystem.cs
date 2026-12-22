@@ -77,7 +77,6 @@ public partial struct DroneStationLifecycleApplySystem : ISystem
             TransportPendingLookup = SystemAPI.GetBufferLookup<DroneTransportPendingReservationElement>(true),
             ActionLookup = SystemAPI.GetComponentLookup<DroneActionReadyRequest>(true),
             Eligibility = _eligibility,
-            Dedicated = SystemAPI.GetComponentLookup<DroneStationStorage>(true),
             Storage = SystemAPI.GetBufferLookup<StorageSlotElement>(true),
             Withdrawals = SystemAPI.GetBuffer<DroneInventoryWithdrawalElement>(_candidates),
             PostTransforms = SystemAPI.GetComponentLookup<PostTransformMatrix>(true),
@@ -129,7 +128,6 @@ internal struct DroneStationLifecycleApplyJob : IJob
     [ReadOnly] public BufferLookup<DroneTransportPendingReservationElement> TransportPendingLookup;
     [ReadOnly] public ComponentLookup<DroneActionReadyRequest> ActionLookup;
     [ReadOnly] public DroneStationEligibility Eligibility;
-    [ReadOnly] public ComponentLookup<DroneStationStorage> Dedicated;
     [ReadOnly] public ComponentLookup<PostTransformMatrix> PostTransforms;
     [ReadOnly] public ComponentLookup<LocalToWorld> LocalToWorld;
     [ReadOnly] public BufferLookup<StorageSlotElement> Storage;
@@ -146,7 +144,7 @@ internal struct DroneStationLifecycleApplyJob : IJob
         using var busy = new NativeHashSet<Entity>(16, Allocator.Temp);
         DroneStationLifecycleUtility.GatherBusyWorkers(PendingOwners, PendingLookup, TransportPendingLookup, Actions, ActionLookup, busy);
         using var ranges = new NativeParallelHashMap<Entity, DroneStationSlotRange>(math.max(1, Requests.Length), Allocator.Temp);
-        using var slots = new NativeList<DroneStationSlot>(Allocator.Temp);
+        using var slots = new NativeList<StorageSlotElement>(Allocator.Temp);
         using var changes = new NativeList<DroneStationAppliedChange>(Allocator.Temp);
         using var stations = new NativeHashSet<Entity>(16, Allocator.Temp);
         using var removedDocks = new NativeHashSet<Entity>(16, Allocator.Temp);
@@ -173,8 +171,7 @@ internal struct DroneStationLifecycleApplyJob : IJob
                 }
                 if (status == DroneStationRequestStatus.Applied && request.Operation == DroneStationOperation.Store)
                 {
-                    if (DroneStationLifecycleUtility.ReserveSlot(request, decision.SlotIndex, MaximumStack,
-                        Eligibility.Storages, Dedicated, Eligibility.FuelSlots, Storage, ranges, slots, Eligibility.Reserved) < 0)
+                    if (Eligibility.Slots.ReserveSlot(request, decision.SlotIndex, MaximumStack, Storage, ranges, slots) < 0)
                     {
                         status = DroneStationRequestStatus.NoSpace;
                     }
@@ -284,7 +281,7 @@ internal struct DroneStationLifecycleApplyJob : IJob
                         {
                             // 먼저 정산된 이전 결과와 취소를 보존하고 이번 수납의 예약만 재고와 함께 해제한다.
                             remainingReservations = ECB.SetBuffer<DroneStationReservedSlotElement>(station);
-                            remainingReservations.CopyFrom(Eligibility.Reserved[station]);
+                            remainingReservations.CopyFrom(Eligibility.Slots.Reserved[station]);
                         }
                         DroneStationRelocationUtility.ReleaseSlots(remainingReservations, change.Request.RelocationTask,
                             change.Request.RelocationMemberIndex);

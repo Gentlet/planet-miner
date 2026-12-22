@@ -29,7 +29,7 @@ internal struct DroneStationActivationPlan
 internal static class DroneStationAutomationUtility
 {
     // 수요 계획을 준비하는 동안 창고 슬롯과 목표점 원본은 바뀌지 않는다.
-    internal readonly struct DemandEndpointReads : System.IDisposable
+    private readonly struct DemandEndpointReads : System.IDisposable
     {
         private readonly EntityManager _manager;
         private readonly Entity _registry;
@@ -79,8 +79,9 @@ internal static class DroneStationAutomationUtility
         }
     }
 
-    // 정박/보관 드론의 출고 수요 탐색이 한 Decision 호출 안에서 같은 작업 순서를 읽는다.
-    internal readonly struct DemandTasksByNetwork : System.IDisposable
+    // 한 Decision 호출에서 정박/보관 드론이 같은 작업 순서와 창고 후보, 목표점, 수요를 공유한다.
+    // 출고 계획은 호출자의 목록에 추가하고, 탐색에 사용한 임시 자료만 여기서 해제한다.
+    internal readonly struct ActivationDemand : System.IDisposable
     {
         private readonly EntityManager _manager;
         private readonly Entity _candidates;
@@ -89,13 +90,15 @@ internal static class DroneStationAutomationUtility
         private readonly NativeArray<Entity> _assignments;
         private readonly NativeArray<DroneStationNetworkDecision> _networks;
         private readonly NativeParallelMultiHashMap<Entity, DroneStationActivityBounds> _bounds;
-        private readonly NativeList<NetworkTask> _eligibleTasks;
-        private readonly NativeList<DemandTask> _networkTasks;
-        private readonly NativeHashMap<Entity, int2> _ranges;
+        private readonly TaskCandidatesByNetwork<DemandTask> _tasksByNetwork;
+        private readonly StorageCandidatesByNetwork _storagesByNetwork;
+        private readonly DemandEndpointReads _endpoints;
         private readonly NativeHashMap<Entity, int> _demandByTask;
+        private readonly Entity _registry;
 
-        public DemandTasksByNetwork(EntityManager manager, Entity candidates, NativeArray<Entity> tasks,
-            NativeArray<Entity> sites, NativeArray<Entity> assignments, NativeArray<DroneStationNetworkDecision> networks)
+        public ActivationDemand(EntityManager manager, Entity candidates, NativeArray<Entity> tasks,
+            NativeArray<Entity> sites, NativeArray<Entity> assignments, NativeArray<DroneStationNetworkDecision> networks,
+            NativeArray<Entity> storages, Entity registry)
         {
             _manager = manager;
             _candidates = candidates;
@@ -104,15 +107,14 @@ internal static class DroneStationAutomationUtility
             _assignments = assignments;
             _networks = networks;
             _bounds = new NativeParallelMultiHashMap<Entity, DroneStationActivityBounds>(math.max(1, networks.Length), Allocator.Temp);
-            _eligibleTasks = new NativeList<NetworkTask>(Allocator.Temp);
-            _networkTasks = new NativeList<DemandTask>(Allocator.Temp);
-            _ranges = new NativeHashMap<Entity, int2>(1, Allocator.Temp);
+            _tasksByNetwork = new TaskCandidatesByNetwork<DemandTask>(Allocator.Temp);
             _demandByTask = new NativeHashMap<Entity, int>(1, Allocator.Temp);
+            _storagesByNetwork = new StorageCandidatesByNetwork(manager, storages, requireStorageRole: true);
+            _endpoints = new DemandEndpointReads(manager, registry);
+            _registry = registry;
         }
 
-        public NativeParallelMultiHashMap<Entity, DroneStationActivityBounds>.ReadOnly NetworkBounds => _bounds.AsReadOnly();
-
-        public int ReadTaskDemand(in DemandTask candidate)
+        private int ReadTaskDemand(in DemandTask candidate)
         {
             if (!_demandByTask.TryGetValue(candidate.Entity, out int demand))
             {
@@ -124,44 +126,102 @@ internal static class DroneStationAutomationUtility
 
         public int GetPreparedDemand(Entity task) => _demandByTask[task];
 
-        // 다른 망의 후보가 추가되면 배열이 재할당될 수 있으므로 반환 범위는 즉시 순회한다.
-        public NativeArray<DemandTask> GetTasks(Entity network)
+        public void AppendPlans(Entity drone, Entity station, NativeHashSet<Entity>.ReadOnly evaluatingTargets,
+            int capacity, float maximum, Entity demolitionConfig, NativeList<DroneStationActivationPlan> plans,
+            int stockSlot = -1, int stockOrdinal = 0)
         {
-            if (!_ranges.TryGetValue(network, out int2 range))
+            if (_manager.HasComponent<PreparingStationDemolition>(station) ||
+                _manager.HasComponent<DroneStationRelocation>(drone)) return;
+            var battery = _manager.HasComponent<DroneBatteryState>(drone)
+                ? _manager.GetComponentData<DroneBatteryState>(drone)
+                : new DroneBatteryState { CurrentCharge = maximum };
+            double charge = battery.AvailableFlightCharge;
+            if (charge <= 0d || capacity <= 0) return;
+            float2 origin = _manager.HasComponent<DroneWorker>(drone)
+                ? _manager.GetComponentData<LocalTransform>(drone).Position.xy
+                : (float2)_manager.GetComponentData<GridPosition>(station).Value;
+            Entity network = DroneTaskNetworkUtility.FindWorkerNetwork(_networks, new float3(origin, 0));
+            if (network == Entity.Null) return;
+            if (!_tasksByNetwork.HasSearchedNetwork)
             {
-                if (_ranges.IsEmpty)
+                CollectInputs();
+            }
+
+            foreach (var candidate in _tasksByNetwork.GetTasks(network, _bounds))
+            {
+                var task = candidate.Task;
+                // 새 경로의 출발점 또는 도착점과 작업 대상이 같으면 자동 출고를 보류한다.
+                if (evaluatingTargets.Contains(task.Target)) continue;
+                int demand = ReadTaskDemand(candidate);
+                if (demand <= 0) continue;
+
+                var plan = new DroneStationActivationPlan
                 {
-                    CollectInputs();
-                }
-                int start = _networkTasks.Length;
-                foreach (var candidate in _eligibleTasks)
+                    Drone = drone, Station = station, Task = candidate.Entity,
+                    StockSlot = stockSlot, StockOrdinal = stockOrdinal, Origin = origin, Charge = charge
+                };
+                if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
                 {
-                    if (candidate.AllowsCrossNetworkAccess)
+                    if (!_endpoints.TryGetPoint(task.Target, out float2 point)) continue;
+                    using var costs = DroneDemolitionUtility.ReadRefunds(_manager, candidate.Entity, task, demolitionConfig);
+                    plan.Quantity = 1;
+                    if (costs.IsEmpty)
                     {
-                        _networkTasks.Add(candidate.Demand);
+                        plan.Destination = point;
+                        plans.Add(plan);
                         continue;
                     }
-                    foreach (var bounds in _bounds.GetValuesForKey(network))
+
+                    plan.ViaSource = true;
+                    plan.Source = point;
+                    foreach (Entity storage in _storagesByNetwork.GetStorages(network, _bounds.AsReadOnly()))
                     {
-                        if (bounds.Overlaps(candidate.Bounds))
+                        if (storage == task.Target || !_endpoints.TryGetPoint(storage, out plan.Destination)) continue;
+                        bool canReceive = false;
+                        foreach (var cost in costs)
                         {
-                            _networkTasks.Add(candidate.Demand);
-                            break;
+                            canReceive |= DroneSchedulingUtility.CountStorageSpace(_manager, storage, cost.ItemType,
+                                _registry, 1, generalOnly: true) > 0;
                         }
+                        if (canReceive) plans.Add(plan);
                     }
+                    continue;
                 }
-                range = new int2(start, _networkTasks.Length - start);
-                _ranges.Add(network, range);
+
+                bool supply = task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply;
+                bool sourceStorage = supply || task.Kind == DroneLogisticsTaskKindEnum.StorageImport;
+                plan.ViaSource = true;
+                plan.RequiresReturnCharge = supply;
+                foreach (Entity storage in _storagesByNetwork.GetStorages(network, _bounds.AsReadOnly()))
+                {
+                    if (storage == task.Target) continue;
+                    Entity source = sourceStorage ? storage : task.Target;
+                    Entity destination = sourceStorage ? task.Target : storage;
+                    if (DroneSchedulingUtility.IsTransportKind(task.Kind))
+                    {
+                        int quantity = math.min(math.min(capacity, demand),
+                            DroneTransportEndpointUtility.SourceQuantity(_manager, task, source));
+                        plan.Quantity = DroneTransportEndpointUtility.DestinationSpace(_manager, task, destination, _registry, quantity);
+                    }
+                    else if (task.Kind == DroneLogisticsTaskKindEnum.WorldItemRecovery)
+                    {
+                        plan.Quantity = _endpoints.GetRecoverySpace(destination, task.ItemType);
+                    }
+                    else
+                    {
+                        plan.Quantity = math.min(math.min(capacity, demand),
+                            DroneSchedulingUtility.CountInventory(_manager, source, task.ItemType));
+                    }
+                    if (plan.Quantity <= 0 || !_endpoints.TryGetPoint(source, out plan.Source) ||
+                        !_endpoints.TryGetPoint(destination, out plan.Destination)) continue;
+                    plans.Add(plan);
+                }
             }
-            return _networkTasks.AsArray().GetSubArray(range.x, range.y);
         }
 
         private void CollectInputs()
         {
-            foreach (var station in _networks)
-            {
-                _bounds.Add(station.RepresentativeStation, station.ActivityBounds);
-            }
+            DroneTaskNetworkUtility.CollectNetworkBoundsIfNeeded(_networks, _bounds);
             foreach (Entity taskEntity in _tasks)
             {
                 var task = _manager.GetComponentData<DroneLogisticsTask>(taskEntity);
@@ -171,37 +231,24 @@ internal static class DroneStationAutomationUtility
                 {
                     continue;
                 }
-                bool crossNetwork = DroneStationRelocationUtility.IsStationDemolition(_manager, task);
-                _eligibleTasks.Add(new NetworkTask
-                {
-                    Demand = new DemandTask { Entity = taskEntity, Task = task },
-                    AllowsCrossNetworkAccess = crossNetwork,
-                    Bounds = crossNetwork ? default : DroneTaskNetworkUtility.ReadTargetBounds(_manager, task.Target)
-                });
+                _tasksByNetwork.Add(_manager, task, new DemandTask { Entity = taskEntity, Task = task });
             }
         }
 
         public void Dispose()
         {
+            _endpoints.Dispose();
+            _storagesByNetwork.Dispose();
             _demandByTask.Dispose();
-            _ranges.Dispose();
-            _networkTasks.Dispose();
-            _eligibleTasks.Dispose();
+            _tasksByNetwork.Dispose();
             _bounds.Dispose();
         }
 
-        private struct NetworkTask
+        private struct DemandTask
         {
-            public DemandTask Demand;
-            public DroneStationActivityBounds Bounds;
-            public bool AllowsCrossNetworkAccess;
+            public Entity Entity;
+            public DroneLogisticsTask Task;
         }
-    }
-
-    internal struct DemandTask
-    {
-        public Entity Entity;
-        public DroneLogisticsTask Task;
     }
 
     public static void BuildStations(EntityManager manager, NativeArray<Entity> owners, NativeList<DroneFlightStation> flights,
@@ -303,102 +350,6 @@ internal static class DroneStationAutomationUtility
         return Entity.Null;
     }
 
-    public static void PrepareDemand(EntityManager manager, Entity drone, Entity station,
-        in DemandTasksByNetwork demandTasks, in StorageCandidatesByNetwork storagesByNetwork,
-        in DemandEndpointReads endpointReads, NativeHashSet<Entity>.ReadOnly evaluatingTargets,
-        NativeArray<DroneStationNetworkDecision> networks, Entity registry, int capacity, float maximum,
-        NativeList<DroneStationActivationPlan> plans, int stockSlot = -1, int stockOrdinal = 0,
-        Entity demolitionConfig = default)
-    {
-        if (manager.HasComponent<PreparingStationDemolition>(station) || manager.HasComponent<DroneStationRelocation>(drone)) return;
-        var battery = manager.HasComponent<DroneBatteryState>(drone)
-            ? manager.GetComponentData<DroneBatteryState>(drone) : new DroneBatteryState { CurrentCharge = maximum };
-        double charge = battery.AvailableFlightCharge;
-        if (charge <= 0d || capacity <= 0) return;
-        float2 origin = manager.HasComponent<DroneWorker>(drone)
-            ? manager.GetComponentData<LocalTransform>(drone).Position.xy : (float2)manager.GetComponentData<GridPosition>(station).Value;
-        Entity network = DroneTaskNetworkUtility.FindWorkerNetwork(networks, new float3(origin, 0));
-        if (network == Entity.Null) return;
-        foreach (var candidate in demandTasks.GetTasks(network))
-        {
-            Entity taskEntity = candidate.Entity;
-            var task = candidate.Task;
-            // 새 경로의 출발점 또는 도착점과 작업 대상이 같으면 자동 출고를 보류한다.
-            if (evaluatingTargets.Contains(task.Target))
-            {
-                continue;
-            }
-            int demand = demandTasks.ReadTaskDemand(candidate);
-            if (demand <= 0) continue;
-            if (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
-            {
-                if (!endpointReads.TryGetPoint(task.Target, out float2 point)) continue;
-                using var costs = DroneDemolitionUtility.ReadRefunds(manager, taskEntity, task, demolitionConfig);
-                if (costs.IsEmpty)
-                {
-                    plans.Add(new DroneStationActivationPlan { Drone = drone, Station = station, Task = taskEntity,
-                        StockSlot = stockSlot, StockOrdinal = stockOrdinal,
-                        Origin = origin, Destination = point, Charge = charge, Quantity = 1, ViaSource = false });
-                    continue;
-                }
-                foreach (Entity storage in storagesByNetwork.GetStorages(network, demandTasks.NetworkBounds))
-                {
-                    if (storage == task.Target || !endpointReads.TryGetPoint(storage, out float2 destination)) continue;
-                    bool canReceive = false;
-                    foreach (var cost in costs)
-                        canReceive |= DroneSchedulingUtility.CountStorageSpace(manager, storage, cost.ItemType, registry,
-                            1, generalOnly: true) > 0;
-                    if (canReceive)
-                        plans.Add(new DroneStationActivationPlan { Drone = drone, Station = station, Task = taskEntity,
-                            StockSlot = stockSlot, StockOrdinal = stockOrdinal, Origin = origin, Source = point,
-                            Destination = destination, Charge = charge, Quantity = 1, ViaSource = true });
-                }
-                continue;
-            }
-            bool sourceStorage = task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply || task.Kind == DroneLogisticsTaskKindEnum.StorageImport;
-            bool recovery = task.Kind == DroneLogisticsTaskKindEnum.WorldItemRecovery;
-            foreach (Entity storage in storagesByNetwork.GetStorages(network, demandTasks.NetworkBounds))
-            {
-                if (storage == task.Target)
-                {
-                    continue;
-                }
-                Entity source = sourceStorage ? storage : task.Target;
-                Entity destination = sourceStorage ? task.Target : storage;
-                int quantity = math.min(capacity, demand);
-                quantity = math.min(quantity, recovery
-                    ? 1 : (DroneSchedulingUtility.IsTransportKind(task.Kind)
-                        ? DroneTransportEndpointUtility.SourceQuantity(manager, task, source)
-                        : DroneSchedulingUtility.CountInventory(manager, source, task.ItemType)));
-                if (DroneSchedulingUtility.IsTransportKind(task.Kind))
-                {
-                    quantity = DroneTransportEndpointUtility.DestinationSpace(manager, task, destination, registry, quantity);
-                }
-                else if (recovery)
-                {
-                    quantity = endpointReads.GetRecoverySpace(destination, task.ItemType);
-                }
-                if (quantity <= 0)
-                {
-                    continue;
-                }
-                if (!endpointReads.TryGetPoint(source, out float2 from))
-                {
-                    continue;
-                }
-                if (!endpointReads.TryGetPoint(destination, out float2 to))
-                {
-                    continue;
-                }
-                bool construction = task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply;
-                plans.Add(new DroneStationActivationPlan { Drone = drone, Station = station, Task = taskEntity,
-                    StockSlot = stockSlot, StockOrdinal = stockOrdinal, RequiresReturnCharge = construction,
-                    Origin = origin, Source = from, Destination = to,
-                    Charge = charge, Quantity = quantity, ViaSource = true });
-            }
-        }
-    }
-
     private static int ReadDemand(EntityManager manager, Entity entity, in DroneLogisticsTask task,
         NativeArray<Entity> assignments, Entity candidates)
     {
@@ -421,7 +372,7 @@ internal static class DroneStationAutomationUtility
         {
             var goal = manager.GetComponentData<DroneTransportRequirement>(entity);
             var progress = manager.GetComponentData<DroneTransportProgress>(entity);
-            return (int)math.max(0L, (long)goal.Quantity - progress.DeliveredQuantity - progress.ReservedQuantity);
+            return DroneTransportReservationUtility.ProjectedRemaining(goal, progress, returningQuantity: 0);
         }
         if (task.Kind == DroneLogisticsTaskKindEnum.ConstructionSupply)
             return ConstructionSupplyReservationUtility.Remaining(manager, task.Target, task.ItemType);

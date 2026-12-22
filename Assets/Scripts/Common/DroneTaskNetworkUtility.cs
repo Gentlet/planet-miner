@@ -103,6 +103,80 @@ public static class DroneTaskNetworkUtility
     }
 }
 
+// 작업 자격과 취소 여부는 배정과 정거장 자동 출고가 각각 판단한다.
+// 이 목록은 그 판단을 통과한 값만 쿼리 순서로 보관한다. T는 작업 배열의 인덱스 또는 출고 수요다.
+internal readonly struct TaskCandidatesByNetwork<T> : IDisposable where T : unmanaged
+{
+    private struct Entry
+    {
+        public T Value;
+        public DroneStationActivityBounds Bounds;
+        public bool AllowsCrossNetworkAccess;
+    }
+
+    private readonly NativeList<Entry> _eligible;
+    private readonly NativeList<T> _matches;
+    private readonly NativeHashMap<Entity, int2> _ranges;
+
+    public TaskCandidatesByNetwork(Allocator allocator)
+    {
+        _eligible = new NativeList<Entry>(allocator);
+        _matches = new NativeList<T>(allocator);
+        _ranges = new NativeHashMap<Entity, int2>(1, allocator);
+    }
+
+    // 첫 GetTasks에서 일치하는 작업이 없어도 빈 범위를 기록하므로 입력은 한 번만 수집한다.
+    public bool HasSearchedNetwork => !_ranges.IsEmpty;
+
+    // 최초 망 조회 전에만 추가한다. 재배치 정거장의 마무리 철거는 현재 망 밖에서도 접근할 수 있다.
+    public void Add(EntityManager manager, in DroneLogisticsTask task, T value)
+    {
+        bool crossNetwork = DroneStationRelocationUtility.IsStationDemolition(manager, task);
+        _eligible.Add(new Entry
+        {
+            Value = value,
+            AllowsCrossNetworkAccess = crossNetwork,
+            Bounds = crossNetwork ? default : DroneTaskNetworkUtility.ReadTargetBounds(manager, task.Target)
+        });
+    }
+
+    // 다른 망의 후보를 추가하면 목록이 재할당될 수 있으므로 반환 범위는 즉시 순회한다.
+    public NativeArray<T> GetTasks(Entity network,
+        NativeParallelMultiHashMap<Entity, DroneStationActivityBounds> networkBounds)
+    {
+        if (!_ranges.TryGetValue(network, out int2 range))
+        {
+            int start = _matches.Length;
+            foreach (var entry in _eligible)
+            {
+                if (entry.AllowsCrossNetworkAccess)
+                {
+                    _matches.Add(entry.Value);
+                    continue;
+                }
+                foreach (var bounds in networkBounds.GetValuesForKey(network))
+                {
+                    if (bounds.Overlaps(entry.Bounds))
+                    {
+                        _matches.Add(entry.Value);
+                        break;
+                    }
+                }
+            }
+            range = new int2(start, _matches.Length - start);
+            _ranges.Add(network, range);
+        }
+        return _matches.AsArray().GetSubArray(range.x, range.y);
+    }
+
+    public void Dispose()
+    {
+        _ranges.Dispose();
+        _matches.Dispose();
+        _eligible.Dispose();
+    }
+}
+
 // 이번 호출에서 읽은 망과 창고의 회전 범위만 사용한다. 창고는 겹치는 각 망의 목록에 독립적으로 들어간다.
 internal readonly struct StorageCandidatesByNetwork : IDisposable
 {

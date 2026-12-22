@@ -108,6 +108,69 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter));
     }
 
+    [TestCase(-1, false, 0)]
+    [TestCase(99999999, false, 99999999)]
+    [TestCase(13000001, true, 13000001)]
+    public void StoppedCrafterClearsPreviousDecision(int selectedId, bool demolishing, int expectedId)
+    {
+        RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
+        Entity crafter = CreateCrafter();
+        var state = new CrafterState(selectedId) { Status = CrafterStatusEnum.Crafting };
+        _entityManager.SetComponentData(crafter, state);
+        _entityManager.SetComponentData(crafter, new CrafterDecision(true, 13000001, 0)
+        {
+            CanProduceOutput = true,
+            PowerTimeRatio = 1f
+        });
+        _entityManager.SetComponentEnabled<CrafterDecision>(crafter, true);
+        _entityManager.SetComponentEnabled<CrafterStateDecision>(crafter, true);
+        if (demolishing)
+        {
+            _entityManager.AddComponent<PendingBuildingDemolition>(crafter);
+        }
+
+        RunDecisionPhase();
+
+        Assert.IsFalse(_entityManager.IsComponentEnabled<CrafterDecision>(crafter));
+        Assert.AreEqual(new CrafterDecision(false, expectedId), _entityManager.GetComponentData<CrafterDecision>(crafter));
+        Assert.AreEqual(!demolishing, _entityManager.IsComponentEnabled<CrafterStateDecision>(crafter));
+        Assert.AreEqual(demolishing ? state.Status : CrafterStatusEnum.NoRecipe,
+            _entityManager.GetComponentData<CrafterStateDecision>(crafter).NextStatus);
+        Assert.AreEqual(state, _entityManager.GetComponentData<CrafterState>(crafter));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PendingOutputBlocksAnotherBatchWithoutLosingRecipeIndex(bool fluid)
+    {
+        RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
+        Entity crafter = CreateCrafter();
+        CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        RunDecisionPhase();
+        var previous = _entityManager.GetComponentData<CrafterDecision>(crafter);
+        Assert.IsTrue(previous.CanStartCraft);
+        if (fluid)
+        {
+            var pending = new FluidProductionResult();
+            pending.Amounts.Add(new FluidRecipeAmount { FluidId = 1, Amount = 1 });
+            _entityManager.AddComponentData(crafter, pending);
+        }
+        else
+        {
+            _entityManager.GetBuffer<ProductResult>(crafter).Add(new ProductResult(ItemTypeEnum.Iron));
+        }
+
+        RunDecisionPhase();
+
+        Assert.IsFalse(_entityManager.IsComponentEnabled<CrafterDecision>(crafter));
+        Assert.AreEqual(new CrafterDecision(false, previous.RecipeId, previous.RecipeIndex),
+            _entityManager.GetComponentData<CrafterDecision>(crafter));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<CrafterStateDecision>(crafter));
+        Assert.AreEqual(CrafterStatusEnum.WaitingForOutput, _entityManager.GetComponentData<CrafterStateDecision>(crafter).NextStatus);
+        RunExecutionPhase(0.1f);
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter));
+    }
+
     [TestCase(1, false, 3)]
     [TestCase(2, true, 0)]
     [TestCase(3, true, 1)]
@@ -126,6 +189,8 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         RunDecisionPhase();
         var decision = _entityManager.GetComponentData<CrafterDecision>(crafter);
         Assert.AreEqual(canStart, decision.CanStartCraft);
+        Assert.AreEqual(canStart, _entityManager.IsComponentEnabled<CrafterDecision>(crafter));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<CrafterStateDecision>(crafter));
         if (!canStart)
         {
             // 승인 뒤 재고가 부족해진 경우에도 Execution 자체가 부분 소비를 막아야 한다.
@@ -152,10 +217,8 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         Assert.AreEqual(0, _entityManager.GetBuffer<ProductResult>(crafter).Length);
     }
 
-    [Test]
-    public void Test07_MultipleByproducts_SpawnsAllOutputsToRespectiveSlots()
+    private Entity CreateCrafterWithByproducts()
     {
-        // Arrange: 레시피 10 (주완성품 Iron 1 + 부산품1 Stone 1 + 부산품2 Copper 1)
         string customJson = @"
         {
           ""recipes"": [
@@ -181,6 +244,13 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         var crafter = CreateCrafter(recipeId: 10);
         CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
         CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        return crafter;
+    }
+
+    [Test]
+    public void Test07_MultipleByproducts_SpawnsAllOutputsToRespectiveSlots()
+    {
+        var crafter = CreateCrafterWithByproducts();
 
         // 1. 제작 착수 및 1.0s 경과 (진행도 1.0f 도달)
         StepSimulation(1.0f, stepDt: 0.1f);
@@ -218,32 +288,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
     [Test]
     public void Test08_MultipleByproducts_Backpressure_AllOrNothing_WaitsIfAnySlotFull()
     {
-        // Arrange: 레시피 10 (주완성품 Iron 1 + 부산품1 Stone 1 + 부산품2 Copper 1)
-        string customJson = @"
-        {
-          ""recipes"": [
-            {
-              ""id"": 10,
-              ""buildingId"": 11000003,
-              ""outputItemId"": 12000005,
-              ""outputAmount"": 1,
-              ""craftTime"": 1.0,
-              ""ingredients"": [
-                { ""itemId"": 12000001, ""amount"": 2 }
-              ],
-              ""byproducts"": [
-                { ""itemId"": 12000004, ""amount"": 1 },
-                { ""itemId"": 12000006, ""amount"": 1 }
-              ]
-            }
-          ]
-        }";
-
-        RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.ParseJson(customJson, RegisteredItemIds()));
-
-        var crafter = CreateCrafter(recipeId: 10);
-        CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
-        CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        var crafter = CreateCrafterWithByproducts();
 
         // 1. 착수 및 1.0s까지 진행 완료
         StepSimulation(1.0f, stepDt: 0.1f);
@@ -263,6 +308,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         var stateDecisionWaiting = _entityManager.GetComponentData<CrafterStateDecision>(crafter);
 
         Assert.AreEqual(CrafterStatusEnum.WaitingForOutput, stateDecisionWaiting.NextStatus);
+        Assert.IsTrue(_entityManager.IsComponentEnabled<CrafterDecision>(crafter));
         Assert.IsTrue(_entityManager.IsComponentEnabled<CrafterStateDecision>(crafter));
         Assert.IsFalse(decisionWaiting.CanProduceOutput, "CanProduceOutput must be false when any byproduct slot is full (All-or-Nothing).");
 

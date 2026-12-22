@@ -37,6 +37,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
     private Camera _camera;
     private World _world;
     private WorldOverlayMesh _mesh;
+    private Predicate<BuildingToolPreviewItem> _isPowerPlacement;
     private bool _hasPoleSnapshot;
     private bool _hasTool;
 
@@ -59,6 +60,8 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         _selection = GetComponent<WorldSelectionController>();
         _camera = GetComponent<Camera>();
         _mesh = new WorldOverlayMesh(shader, "Power overlay", 1500);
+        // 유효하지 않은 후보도 표시 목록에 남겨 전력 배치 도구의 활성 여부를 구분한다.
+        _isPowerPlacement = item => _definitions.ContainsKey(item.Candidate.BuildingId);
         _tools.Changed += OnToolChanged;
         _selection.Changed += Refresh;
         Refresh();
@@ -116,7 +119,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
                 return;
             }
             ReadDefinitions(manager);
-            bool placementsChanged = CapturePlacements();
+            bool placementsChanged = BuildingToolWorld.CapturePlacements(_tools.Preview, _placements, _isPowerPlacement);
             if (_placements.Count == 0)
             {
                 Hide();
@@ -178,37 +181,6 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
                 _definitions.Add(config.BuildingId, config);
             }
         }
-    }
-
-    private bool CapturePlacements()
-    {
-        int count = 0;
-        bool changed = false;
-        foreach (var item in _tools.Preview)
-        {
-            var candidate = item.Candidate;
-            if (!_definitions.ContainsKey(candidate.BuildingId))
-            {
-                continue;
-            }
-            if (count == _placements.Count)
-            {
-                _placements.Add(item);
-                changed = true;
-            }
-            else if (!_placements[count].MatchesPlacement(item))
-            {
-                _placements[count] = item;
-                changed = true;
-            }
-            count++;
-        }
-        if (count < _placements.Count)
-        {
-            _placements.RemoveRange(count, _placements.Count - count);
-            changed = true;
-        }
-        return changed;
     }
 
     private void PrepareGeometry(EntityManager manager, bool refreshPoles)
@@ -380,11 +352,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
             SetStatus("전력망 미연결");
             return;
         }
-        int2 origin = manager.GetComponentData<GridPosition>(selected).Value;
-        var footprint = manager.GetComponentData<BuildingFootprint>(selected);
-        var direction = BuildingFootprintUtility.GetFootprintDirection(manager, selected);
-        GetFootprintBounds(origin, footprint.GetEffectiveSize(direction), out var min, out var max);
-        _mesh.Line((min + max) * 0.5f, Cell(pole.Position), Connected);
+        _mesh.Line(GetBuildingCenter(manager, selected), Cell(pole.Position), Connected);
         AnnotateSelection(manager, selected, "연결 전선 1개");
         SetStatus("전력망 연결");
     }
@@ -453,11 +421,7 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
                 continue;
             }
 
-            var origin = manager.GetComponentData<GridPosition>(generator).Value;
-            var footprint = manager.GetComponentData<BuildingFootprint>(generator);
-            var direction = BuildingFootprintUtility.GetFootprintDirection(manager, generator);
-            GetFootprintBounds(origin, footprint.GetEffectiveSize(direction), out var min, out var max);
-            _mesh.Line((min + max) * 0.5f, Cell(selected.Position), GenerationLink, thickness: 0.085f);
+            _mesh.Line(GetBuildingCenter(manager, generator), Cell(selected.Position), GenerationLink, thickness: 0.085f);
             links++;
         }
         return links;
@@ -468,6 +432,15 @@ public sealed class WorldPowerOverlayView : PeriodicWorldView
         if (!manager.HasComponent<GridPosition>(selected)) return;
         AnnotationTarget = selected;
         Annotation = status;
+    }
+
+    private static Vector2 GetBuildingCenter(EntityManager manager, Entity building)
+    {
+        var origin = manager.GetComponentData<GridPosition>(building).Value;
+        var footprint = manager.GetComponentData<BuildingFootprint>(building);
+        var direction = BuildingFootprintUtility.GetFootprintDirection(manager, building);
+        GetFootprintBounds(origin, footprint.GetEffectiveSize(direction), out var min, out var max);
+        return (min + max) * 0.5f;
     }
 
     private void DrawExistingRanges(Entity focus, Entity grid)

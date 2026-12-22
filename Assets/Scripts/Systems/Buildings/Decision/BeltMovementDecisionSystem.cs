@@ -15,24 +15,17 @@ using Unity.Mathematics;
 [BurstCompile]
 public partial struct BeltMovementDecisionSystem : ISystem
 {
-    private ComponentLookup<BeltMovementState> _beltMovementStateLookup;
-    private ComponentLookup<DestroyItemRequest> _destroyRequestLookup;
-    private ComponentLookup<PendingBuildingDemolition> _pendingBuildingDemolitionLookup;
-
     [BurstCompile]
     public void OnCreate(ref SystemState state)
     {
         state.RequireForUpdate<ResearchStatBonuses>();
-        _beltMovementStateLookup = state.GetComponentLookup<BeltMovementState>(true);
-        _destroyRequestLookup = state.GetComponentLookup<DestroyItemRequest>(true);
-        _pendingBuildingDemolitionLookup = state.GetComponentLookup<PendingBuildingDemolition>(true);
     }
 
     [BurstCompile]
     public void OnUpdate(ref SystemState state)
     {
-        if (!SystemAPI.HasSingleton<BeltSpatialIndex>() || 
-            !SystemAPI.HasSingleton<BeltSpatialIndexFence>() || 
+        if (!SystemAPI.HasSingleton<BeltSpatialIndex>() ||
+            !SystemAPI.HasSingleton<BeltSpatialIndexFence>() ||
             !SystemAPI.HasSingleton<BuildingSpatialIndex>() ||
             !SystemAPI.HasSingleton<BuildingSpatialIndexFence>() ||
             !SystemAPI.HasSingleton<ItemSpatialIndex>() ||
@@ -54,16 +47,13 @@ public partial struct BeltMovementDecisionSystem : ISystem
         var itemIndex = SystemAPI.GetSingleton<ItemSpatialIndex>();
         ref var itemFence = ref SystemAPI.GetSingletonRW<ItemSpatialIndexFence>().ValueRW;
 
-        _beltMovementStateLookup.Update(ref state);
-        _destroyRequestLookup.Update(ref state);
-        _pendingBuildingDemolitionLookup.Update(ref state);
-
+        var bonuses = SystemAPI.GetSingleton<ResearchStatBonuses>();
         var job = new BeltMovementDecisionJob
         {
             DeltaTime = dt,
-            SpeedBonus = SystemAPI.GetSingleton<ResearchStatBonuses>().BeltSpeed,
+            SpeedBonus = bonuses.BeltSpeed,
             TunnelCargo = SystemAPI.GetBufferLookup<UndergroundBeltCargo>(true),
-            UndergroundBonus = SystemAPI.GetSingleton<ResearchStatBonuses>().UndergroundBeltSpeed,
+            UndergroundBonus = bonuses.UndergroundBeltSpeed,
             Cells = new RuntimeBeltPathCells
             {
                 RoutingBelts = new RuntimeRoutingBeltCells
@@ -79,9 +69,8 @@ public partial struct BeltMovementDecisionSystem : ISystem
                 Mergers = SystemAPI.GetComponentLookup<MergerRoutingState>(true)
             },
             ItemMap = itemIndex.Map,
-            BeltMovementStateLookup = _beltMovementStateLookup,
-            DestroyItemRequestLookup = _destroyRequestLookup,
-            PendingBuildingDemolitionLookup = _pendingBuildingDemolitionLookup
+            BeltMovementStateLookup = SystemAPI.GetComponentLookup<BeltMovementState>(true),
+            DestroyItemRequestLookup = SystemAPI.GetComponentLookup<DestroyItemRequest>(true)
         };
 
         // Reader 의존성: Belt, Building, Item의 마지막 Writer가 끝난 뒤 읽기 실행
@@ -122,27 +111,17 @@ public partial struct BeltMovementDecisionJob : IJobEntity
     [ReadOnly]
     public ComponentLookup<DestroyItemRequest> DestroyItemRequestLookup;
 
-    [ReadOnly]
-    public ComponentLookup<PendingBuildingDemolition> PendingBuildingDemolitionLookup;
-
     public void Execute(
         Entity entity,
         ref BeltMovementDecision decision,
         in BeltMovementState state,
         in GridPosition gridPos)
     {
-        // 2. 현재 타일에 벨트가 존재하지 않으면 이동 불가 (바닥에 멈춤)
-        if (!Cells.TryGetBelt(gridPos.Value, out BeltInfo currentBelt))
+        // 현재 칸에 활성 벨트가 없거나 인덱스에 남은 벨트의 철거가 승인되면 실물을 제자리에 둔다.
+        if (!Cells.TryGetBelt(gridPos.Value, out var currentBelt) ||
+            Cells.RoutingBelts.PendingDemolitions.HasComponent(currentBelt.Entity))
         {
-            decision.PlannedProgress = 0.0f;
-            decision.IsBlocked = true;
-            return;
-        }
-
-        // Command에서 철거가 승인된 벨트는 공간 인덱스에 남아 있어도 동작하지 않는다.
-        if (PendingBuildingDemolitionLookup.HasComponent(currentBelt.Entity))
-        {
-            decision.PlannedProgress = 0.0f;
+            decision.PlannedProgress = 0f;
             decision.IsBlocked = true;
             return;
         }
@@ -158,25 +137,19 @@ public partial struct BeltMovementDecisionJob : IJobEntity
             return;
         }
 
-        // 3. 같은 타일 내 앞선 아이템 검사
+        // 같은 칸에서 바로 앞선 아이템과의 간격이 이동량을 결정한다.
         float minAheadProgress = float.MaxValue;
         bool hasAheadItem = false;
-
         if (ItemMap.TryGetFirstValue(gridPos.Value, out Entity otherItem, out var it))
         {
             do
             {
                 if (otherItem != entity &&
-                    !(DestroyItemRequestLookup.HasComponent(otherItem) && DestroyItemRequestLookup.IsComponentEnabled(otherItem)) &&
-                    BeltMovementStateLookup.TryGetComponent(otherItem, out var otherState) &&
-                    BeltMovementStateLookup.IsComponentEnabled(otherItem))
+                    BeltEntryUtility.TryGetActiveMovement(otherItem, DestroyItemRequestLookup, BeltMovementStateLookup, out var other) &&
+                    other.Progress > state.Progress + GameConstants.AlignmentEpsilon)
                 {
-                    float otherProg = otherState.Progress;
-                    if (otherProg > state.Progress + GameConstants.AlignmentEpsilon)
-                    {
-                        minAheadProgress = math.min(minAheadProgress, otherProg);
-                        hasAheadItem = true;
-                    }
+                    minAheadProgress = math.min(minAheadProgress, other.Progress);
+                    hasAheadItem = true;
                 }
             } while (ItemMap.TryGetNextValue(out otherItem, ref it));
         }
@@ -193,11 +166,7 @@ public partial struct BeltMovementDecisionJob : IJobEntity
 
         if (currentBelt.UndergroundPort == UndergroundBeltPort.Entrance)
         {
-            float stop = 0.5f;
-            var queue = TunnelCargo[currentBelt.Entity];
-            if (queue.Length > 0)
-                stop -= math.max(0f, GameConstants.ItemSpacing - (float)queue[queue.Length - 1].Distance);
-            PlanStop(ref decision, state.Progress, desiredMove, stop);
+            PlanStop(ref decision, state.Progress, desiredMove, GetTunnelStopProgress(currentBelt.Entity));
             return;
         }
         int2 nextPos = gridPos.Value + currentBelt.Direction.ToInt2();
@@ -214,7 +183,7 @@ public partial struct BeltMovementDecisionJob : IJobEntity
             return;
         }
         bool headOn = BeltPathUtility.IsHeadOn(currentBelt.Direction, nextBelt.Direction);
-        bool entryClosed = nextBelt.IsInactive || PendingBuildingDemolitionLookup.HasComponent(nextBelt.Entity);
+        bool entryClosed = nextBelt.IsInactive || Cells.RoutingBelts.PendingDemolitions.HasComponent(nextBelt.Entity);
         if (nextBelt.UndergroundPort == UndergroundBeltPort.None && !headOn && !entryClosed &&
             BeltPathUtility.GetEntryDirection(nextPos, nextBelt.Direction, Cells) != currentBelt.Direction)
         {
@@ -223,25 +192,19 @@ public partial struct BeltMovementDecisionJob : IJobEntity
             return;
         }
 
-        // 5. 다음 타일에 벨트가 있는 경우, 다음 타일 내 선행 아이템들 검사
+        // 다음 칸의 입구 간격은 최소 진행도, 정면 충돌 정지선은 최대 진행도로 정한다.
         float minNextProgress = float.MaxValue;
         float opposingFront = 0f;
-        bool hasNextItem = false;
         int nextItemCount = 0;
-
         if (ItemMap.TryGetFirstValue(nextPos, out Entity nextItem, out var nextIt))
         {
             do
             {
                 if (nextItem != entity &&
-                    !(DestroyItemRequestLookup.HasComponent(nextItem) && DestroyItemRequestLookup.IsComponentEnabled(nextItem)) &&
-                    BeltMovementStateLookup.TryGetComponent(nextItem, out var nextState) &&
-                    BeltMovementStateLookup.IsComponentEnabled(nextItem))
+                    BeltEntryUtility.TryGetActiveMovement(nextItem, DestroyItemRequestLookup, BeltMovementStateLookup, out var next))
                 {
-                    float nextProg = nextState.Progress;
-                    minNextProgress = math.min(minNextProgress, nextProg);
-                    opposingFront = math.max(opposingFront, nextProg);
-                    hasNextItem = true;
+                    minNextProgress = math.min(minNextProgress, next.Progress);
+                    opposingFront = math.max(opposingFront, next.Progress);
                     nextItemCount++;
                 }
             } while (ItemMap.TryGetNextValue(out nextItem, ref nextIt));
@@ -256,7 +219,7 @@ public partial struct BeltMovementDecisionJob : IJobEntity
 
         // 이동 계획의 범위를 제한한다. 다다음 셀과의 간격은 GameConstants.MaxBeltSpeed가 보장한다.
         float availableDistanceNext = 1f;
-        if (hasNextItem)
+        if (nextItemCount > 0)
         {
             float distanceToNext = (1f - state.Progress) + minNextProgress;
             float distanceKeepingSpacing = math.max(0f, distanceToNext - GameConstants.ItemSpacing);
@@ -272,15 +235,26 @@ public partial struct BeltMovementDecisionJob : IJobEntity
 
         if (!entryClosed && nextBelt.UndergroundPort == UndergroundBeltPort.Entrance)
         {
-            var queue = TunnelCargo[nextBelt.Entity];
-            float centre = 0.5f;
-            if (queue.Length > 0) centre -= math.max(0f, GameConstants.ItemSpacing - (float)queue[queue.Length - 1].Distance);
-            availableDistanceNext = math.min(availableDistanceNext, 1f - state.Progress + centre);
+            float stop = GetTunnelStopProgress(nextBelt.Entity);
+            availableDistanceNext = math.min(availableDistanceNext, 1f - state.Progress + stop);
         }
         float plannedNext = math.min(desiredMove, availableDistanceNext);
         decision.PlannedProgress = plannedNext;
         decision.IsBlocked = plannedNext < desiredMove - GameConstants.AlignmentEpsilon ||
             (entryClosed && availableDistanceNext <= GameConstants.AlignmentEpsilon);
+    }
+
+    private float GetTunnelStopProgress(Entity entrance)
+    {
+        var queue = TunnelCargo[entrance];
+        if (queue.Length == 0)
+        {
+            return 0.5f;
+        }
+
+        // 입구 중심에서 터널의 마지막 화물까지 부족한 간격만큼 앞당겨 멈춘다.
+        float distance = (float)queue[queue.Length - 1].Distance;
+        return 0.5f - math.max(0f, GameConstants.ItemSpacing - distance);
     }
 
     private static void PlanStop(ref BeltMovementDecision decision, float progress, float desiredMove, float stopProgress)

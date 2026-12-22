@@ -30,6 +30,13 @@ public static class ConstructionSiteWorldItemUtility
             ComponentType.ReadOnly<GridPosition>(), ComponentType.ReadOnly<BuildingFootprint>());
         using var sites = query.ToEntityArray(Allocator.Temp);
         using var footprints = new NativeList<Footprint>(sites.Length, Allocator.Temp);
+        CollectFootprints(manager, sites, footprints);
+        return new NativeArray<Footprint>(footprints.AsArray(), allocator);
+    }
+
+    // 호출자가 조회한 현장 중 취소되지 않은 영역만 방향을 적용해 목록에 추가한다.
+    internal static void CollectFootprints(EntityManager manager, NativeArray<Entity> sites, NativeList<Footprint> footprints)
+    {
         for (int i = 0; i < sites.Length; i++)
         {
             Entity site = sites[i];
@@ -46,8 +53,6 @@ public static class ConstructionSiteWorldItemUtility
                     BuildingFootprintUtility.GetFootprintDirection(manager, site))
             });
         }
-
-        return new NativeArray<Footprint>(footprints.AsArray(), allocator);
     }
 
     /// <summary>Job/Burst용 같은 위치 검사. 원본이나 공간 인덱스를 변경하지 않는다.</summary>

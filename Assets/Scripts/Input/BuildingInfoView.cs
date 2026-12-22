@@ -903,15 +903,7 @@ public sealed class BuildingInfoView : MonoBehaviour
         RenderProgress();
         RenderPowerGrid();
         _settings.Render();
-        _generalSlots.Render(_controller.GeneralSlots);
-        _inputSlots.Render(_controller.InputSlots, _controller.FuelProgress.HasValue ? "연료 투입 재고" : null);
-        _productSlots.Render(_controller.ProductSlots);
-        _droneSlots.Render(_controller.DroneSlots);
-        _constructionMaterials.Render(_controller.ConstructionMaterials);
-        _craftingRequirements.Render(_controller.CraftingRequirements);
-        PlanetMinerUi.Show(_inputSlots.Root, _controller.InputSlots.Count > 0 && (!_controller.IsResearchFacility || _controller.HasActiveResearch));
-        PlanetMinerUi.Show(_productSlots.Root, _controller.ProductSlots.Count > 0 &&
-            (!_controller.ProductSlots.TrueForAll(slot => slot.Quantity <= 0) || _controller.MiningProgress.HasValue || _controller.HasCrafting));
+        RenderInventory();
         PlanetMinerUi.Show(_openResearch, _controller.IsResearchFacility && !_controller.HasActiveResearch);
         RenderResearchActions();
         RenderSupplyActions();
@@ -925,6 +917,19 @@ public sealed class BuildingInfoView : MonoBehaviour
         RenderTransport();
         RenderTasks();
         RenderPage();
+    }
+
+    private void RenderInventory()
+    {
+        _generalSlots.Render(_controller.GeneralSlots);
+        _inputSlots.Render(_controller.InputSlots, _controller.FuelProgress.HasValue ? "연료 투입 재고" : null);
+        _productSlots.Render(_controller.ProductSlots);
+        _droneSlots.Render(_controller.DroneSlots);
+        _constructionMaterials.Render(_controller.ConstructionMaterials);
+        _craftingRequirements.Render(_controller.CraftingRequirements);
+        PlanetMinerUi.Show(_inputSlots.Root, _controller.InputSlots.Count > 0 && (!_controller.IsResearchFacility || _controller.HasActiveResearch));
+        PlanetMinerUi.Show(_productSlots.Root, _controller.ProductSlots.Count > 0 &&
+            (!_controller.ProductSlots.TrueForAll(slot => slot.Quantity <= 0) || _controller.MiningProgress.HasValue || _controller.HasCrafting));
     }
 
     private void RenderFeedback()
@@ -1243,10 +1248,8 @@ public sealed class BuildingInfoView : MonoBehaviour
         _outline = null;
         if (_document != null)
         {
-            _document.gameObject.SetActive(false);
-            UnityObjectLifecycleUtility.DestroyOwned(_document.gameObject);
+            PlanetMinerUi.ReleaseDocument(_document.gameObject);
         }
-
         _document = null;
         _panel = null;
         _resumeButtons.Clear();

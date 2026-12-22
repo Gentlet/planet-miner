@@ -44,6 +44,13 @@ internal static class PlanetMinerUi
         return document;
     }
 
+    public static void ReleaseDocument(GameObject documentObject)
+    {
+        // 오브젝트 파괴가 지연되더라도 입력 차단 등록은 즉시 해제한다.
+        documentObject.SetActive(false);
+        UnityObjectLifecycleUtility.DestroyOwned(documentObject);
+    }
+
     public static void SetGameplayPresentation(WorldInputController input, VisualElement sessionRoot, bool visible,
         bool interactive)
     {

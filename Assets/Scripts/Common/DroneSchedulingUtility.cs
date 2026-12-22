@@ -159,7 +159,21 @@ public static class DroneSchedulingUtility
     }
 
     public static bool IsIdleWorker(EntityManager manager, Entity worker, int carryingCapacity) =>
-        ReadIdleWorkerObservation(manager, worker, carryingCapacity).Revision != 0;
+        TryReadIdleWorker(manager, worker, carryingCapacity, out _);
+
+    // 경로 인덱스를 만들 때만 같은 호출의 관측을 재사용한다. 자격 탈락은 Revision 0으로 기록한다.
+    internal static bool TryReadIdleWorker(EntityManager manager, Entity worker, int carryingCapacity,
+        out DroneWorkerObservation observation, NativeHashMap<Entity, DroneWorkerObservation> routeObservations = default)
+    {
+        if (routeObservations.IsCreated && routeObservations.TryGetValue(worker, out observation))
+        {
+            return observation.Revision != 0;
+        }
+
+        observation = ReadIdleWorkerObservation(manager, worker, carryingCapacity);
+        if (routeObservations.IsCreated) routeObservations.Add(worker, observation);
+        return observation.Revision != 0;
+    }
 
     private static DroneWorkerObservation ReadIdleWorkerObservation(EntityManager manager, Entity worker, int carryingCapacity)
     {
@@ -219,13 +233,13 @@ public static class DroneSchedulingUtility
         DroneTransportAreaEnum area = default, Entity worker = default)
     {
         var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
-        if (!TryReadStorageLimit(manager, storage, type, registry, ref storageRead, out int slots, out int maxStack, area)) return -1;
+        if (!storageRead.TryGetLimits(type, registry, area, out int slots, out int maxStack)) return -1;
+        int nonFuelCount = storageRead.NonFuelSlotCount;
         for (int slot = 0; slot < slots; slot++)
         {
-            int nonFuelCount = storageRead.NonFuelSlotCount;
             int candidate = slot < nonFuelCount
                 ? StationStorageUtility.SearchSlot(slot, nonFuelCount, storageRead.DedicatedSlotCount, type) : slot;
-            if (ReadSlotFreeQuantity(ref storageRead, type, candidate, maxStack, worker, area) > 0) return candidate;
+            if (storageRead.FreeQuantity(type, candidate, maxStack, worker, area) > 0) return candidate;
         }
         return -1;
     }
@@ -234,66 +248,12 @@ public static class DroneSchedulingUtility
         DroneTransportAreaEnum area = default)
     {
         var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
-        if (!TryReadStorageLimit(manager, storage, type, registry, ref storageRead, out int slots, out _, area))
-        {
-            return false;
-        }
-        bool hasInputs = storageRead.HasInputSlots;
+        if (!storageRead.TryGetLimits(type, registry, area, out int slots, out _)) return false;
         for (int slot = 0; slot < slots; slot++)
         {
-            if (!storageRead.AllowsTransport(area, type, slot))
-            {
-                continue;
-            }
-            if (hasInputs)
-            {
-                var inputs = storageRead.InputSlots;
-                if (slot >= inputs.Length || inputs[slot].ItemType != type)
-                {
-                    continue;
-                }
-            }
-            // 실제 점유/정박은 공간 부족이다. 종류/필터/슬롯 역할에 따른 수령 거부와 구분한다.
-            return true;
+            if (storageRead.AcceptsItem(area, type, slot)) return true;
         }
         return false;
-    }
-
-    internal static bool TryReadStorageLimit(EntityManager manager, Entity storage, ItemTypeEnum type, Entity registry,
-        ref StationStorageUtility.StorageReadContext storageRead, out int slots, out int maxStack, DroneTransportAreaEnum area)
-    {
-        slots = 0;
-        maxStack = 0;
-        if (area == DroneTransportAreaEnum.Product || !DroneTransportEndpointUtility.IsArea(manager, storage, area))
-        {
-            return false;
-        }
-
-        if (registry == Entity.Null)
-        {
-            return false;
-        }
-
-        if (!manager.HasComponent<ItemRegistry>(registry)) return false;
-        if (!manager.HasBuffer<ItemConfigElement>(registry)) return false;
-
-        if (!AllowsItemInArea(manager, storage, area, type))
-        {
-            return false;
-        }
-
-        if (area == DroneTransportAreaEnum.Input && DroneTransportEndpointUtility.InputMaximum(manager, storage, type) <= 0)
-        {
-            return false;
-        }
-
-        maxStack = ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(registry, true), type);
-        if (maxStack <= 0)
-        {
-            return false;
-        }
-        slots = math.min(storageRead.SlotCount, GameConstants.MaxStorageSlots);
-        return slots > 0;
     }
 
     /// <summary>
@@ -312,7 +272,7 @@ public static class DroneSchedulingUtility
             }
         }
         var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
-        if (!TryReadStorageLimit(manager, storage, type, registry, ref storageRead, out int slots, out int maxStack, area))
+        if (!storageRead.TryGetLimits(type, registry, area, out int slots, out int maxStack))
         {
             return 0;
         }
@@ -326,34 +286,9 @@ public static class DroneSchedulingUtility
         }
         for (int slot = 0; slot < slots && available < limit; slot++)
         {
-            available += math.min(limit - available, ReadSlotFreeQuantity(ref storageRead, type, slot, maxStack, worker, area));
+            available += math.min(limit - available, storageRead.FreeQuantity(type, slot, maxStack, worker, area));
         }
         return available;
-    }
-
-    private static bool AllowsItemInArea(EntityManager manager, Entity storage, DroneTransportAreaEnum area, ItemTypeEnum type)
-    {
-        if (area == DroneTransportAreaEnum.Input && manager.HasComponent<FuelStorageSlots>(storage))
-            return manager.GetComponentData<FuelStorageSlots>(storage).Allows(type);
-        return !manager.HasComponent<StorageFilter>(storage) || manager.GetComponentData<StorageFilter>(storage).IsItemAllowed(type);
-    }
-
-    internal static int ReadSlotFreeQuantity(ref StationStorageUtility.StorageReadContext storageRead,
-        ItemTypeEnum type, int slot, int maxStack, Entity worker = default, DroneTransportAreaEnum area = default)
-    {
-        if (!storageRead.AllowsTransport(area, type, slot))
-        {
-            return 0;
-        }
-        var items = storageRead.StoredItems;
-        if (storageRead.HasInputSlots)
-        {
-            var inputs = storageRead.InputSlots;
-            if (slot >= inputs.Length || inputs[slot].ItemType != type) return 0;
-        }
-        return (uint)slot < (uint)items.Length
-            ? storageRead.FreeAfterReservations(slot, type, InventorySlotUtility.FreeQuantity(items[slot], type, maxStack), worker)
-            : 0;
     }
 
     public static bool IsUnderSite(EntityManager manager, Entity item, NativeArray<Entity> sites)
@@ -681,8 +616,7 @@ public static class DroneSchedulingUtility
         }
         else
         {
-            observation = ReadIdleRouteWorkerObservation(manager, request.Worker, carryingCapacity, idleWorkerObservations);
-            if (observation.Revision == 0)
+            if (!TryReadIdleWorker(manager, request.Worker, carryingCapacity, out observation, idleWorkerObservations))
             {
                 return false;
             }
@@ -778,24 +712,6 @@ public static class DroneSchedulingUtility
         };
     }
 
-    private static DroneWorkerObservation ReadIdleRouteWorkerObservation(EntityManager manager, Entity worker, int carryingCapacity,
-        NativeHashMap<Entity, DroneWorkerObservation> idleWorkerObservations)
-    {
-        if (!idleWorkerObservations.IsCreated)
-        {
-            return ReadIdleWorkerObservation(manager, worker, carryingCapacity);
-        }
-
-        if (!idleWorkerObservations.TryGetValue(worker, out var observation))
-        {
-            // Revision 0은 같은 판단에서 다시 읽을 필요가 없는 유휴 자격 탈락이다.
-            observation = ReadIdleWorkerObservation(manager, worker, carryingCapacity);
-            idleWorkerObservations.Add(worker, observation);
-        }
-
-        return observation;
-    }
-
     /// <summary>도메인 내부는 이번 틱 판단을 읽는다. 외부 공개 Result는 기존 EndSimulation까지 보존한다.</summary>
     public static DroneRouteEvaluationResult ReadCurrentRouteResult(EntityManager manager, Entity request) =>
         ReadCurrentRouteResult(manager, request, out _);
@@ -889,12 +805,11 @@ public static class DroneSchedulingUtility
     {
         if (candidate.Assignment != Entity.Null)
             return RetargetingCandidateQuantity(manager, candidate, registry, carryingCapacity, committedQuantity);
-        if (!IsIdleWorker(manager, candidate.Worker, carryingCapacity) || !manager.HasComponent<DroneLogisticsTask>(candidate.Task))
+        if (!TryReadIdleWorker(manager, candidate.Worker, carryingCapacity, out var observation) ||
+            !manager.HasComponent<DroneLogisticsTask>(candidate.Task))
         {
             return 0;
         }
-
-        var observation = manager.GetComponentData<DroneWorkerObservation>(candidate.Worker);
         if (observation.Revision != candidate.WorkerObservationRevision ||
             !TryReadRoute(manager, candidate.RouteRequest, carryingCapacity, out var routeResult))
         {
@@ -931,7 +846,7 @@ public static class DroneSchedulingUtility
             {
                 return 0;
             }
-            var sourceArea = task.Kind == DroneLogisticsTaskKindEnum.StorageExport ? task.Area : DroneTransportAreaEnum.GeneralStorage;
+            var sourceArea = DroneTransportEndpointUtility.SourceArea(task);
             if (candidate.SourceArea != sourceArea || candidate.DestinationArea != DroneTransportEndpointUtility.DestinationArea(task))
             {
                 return 0;

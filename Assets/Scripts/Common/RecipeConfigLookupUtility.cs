@@ -1,3 +1,4 @@
+using Unity.Collections;
 using Unity.Entities;
 
 /// <summary>
@@ -70,6 +71,25 @@ public static class RecipeConfigLookupUtility
         return true;
     }
 
+    // 준비 시점과 실제 선소비 직전에 아이템과 유체를 한 묶음으로 확인한다.
+    // 유체 재료가 없으면 inventory는 기본값이다. Execution은 유체 재료가 있을 때만 반환 버퍼를 소비에 쓴다.
+    internal static bool HasCraftInputs(Entity building, in RecipeConfigElement recipe,
+        in DynamicBuffer<RecipeIngredientElement> ingredients, in DynamicBuffer<StorageSlotElement> stored,
+        in BufferLookup<FluidInventoryElement> fluids, out DynamicBuffer<FluidInventoryElement> inventory)
+    {
+        inventory = default;
+        if (!HasRequiredIngredients(recipe, ingredients, stored)) return false;
+        return recipe.FluidIngredients.Length == 0 ||
+            (fluids.TryGetBuffer(building, out inventory) && FluidInventoryUtility.HasIngredients(inventory, recipe.FluidIngredients));
+    }
+
+    internal static bool HasPendingOutput(Entity building, in DynamicBuffer<ProductResult> products,
+        in ComponentLookup<FluidProductionResult> fluids)
+    {
+        return !products.IsEmpty ||
+            (fluids.TryGetComponent(building, out var pending) && pending.Amounts.Length > 0);
+    }
+
     /// <summary>소유 버퍼의 실물에 비활성 삭제 요청이 있어야 새 소비 대상으로 사용할 수 있다.</summary>
     public static bool CanConsumeStoredItem(Entity item, in ComponentLookup<DestroyItemRequest> destroyRequests)
     {
@@ -79,5 +99,29 @@ public static class RecipeConfigLookupUtility
         }
 
         return !destroyRequests.IsComponentEnabled(item);
+    }
+}
+
+// Decision과 Execution은 세 버퍼가 모두 게시된 경우에만 실행한다.
+// 각 시스템은 조회 핸들을 따로 소유하고, 실제 버퍼는 Job의 현재 청크에서만 읽는다.
+internal struct CraftingRecipeLookup
+{
+    [ReadOnly] public BufferLookup<RecipeConfigElement> Recipes;
+    [ReadOnly] public BufferLookup<RecipeIngredientElement> Ingredients;
+    [ReadOnly] public BufferLookup<RecipeOutputElement> Outputs;
+
+    public CraftingRecipeLookup(ref SystemState state)
+    {
+        Recipes = state.GetBufferLookup<RecipeConfigElement>(true);
+        Ingredients = state.GetBufferLookup<RecipeIngredientElement>(true);
+        Outputs = state.GetBufferLookup<RecipeOutputElement>(true);
+    }
+
+    public bool UpdateAndCheckBuffers(ref SystemState state, Entity registry)
+    {
+        Recipes.Update(ref state);
+        Ingredients.Update(ref state);
+        Outputs.Update(ref state);
+        return Recipes.HasBuffer(registry) && Ingredients.HasBuffer(registry) && Outputs.HasBuffer(registry);
     }
 }

@@ -118,7 +118,8 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
             return;
         }
 
-        bool placementsChanged = CapturePlacements();
+        bool placementsChanged = BuildingToolWorld.CapturePlacements(
+            _tools.Preview, _placements, static item => item.Validation.IsValid);
         if (refreshStations || !_hasStationSnapshot)
         {
             var manager = _world.EntityManager;
@@ -152,36 +153,6 @@ public sealed class WorldDroneCoverageView : PeriodicWorldView
         _placements.Clear();
         _hasStationSnapshot = false;
         _wasPlacing = false;
-    }
-
-    private bool CapturePlacements()
-    {
-        int count = 0;
-        bool changed = false;
-        foreach (var item in _tools.Preview)
-        {
-            if (!item.Validation.IsValid)
-            {
-                continue;
-            }
-            if (count == _placements.Count)
-            {
-                _placements.Add(item);
-                changed = true;
-            }
-            else if (!_placements[count].MatchesPlacement(item))
-            {
-                _placements[count] = item;
-                changed = true;
-            }
-            count++;
-        }
-        if (count < _placements.Count)
-        {
-            _placements.RemoveRange(count, _placements.Count - count);
-            changed = true;
-        }
-        return changed;
     }
 
     private void ReadStationRanges(EntityManager manager)

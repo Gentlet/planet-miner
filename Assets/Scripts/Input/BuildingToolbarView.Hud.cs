@@ -817,8 +817,7 @@ public sealed partial class BuildingToolbarView
         _hudRoot = null;
         if (_confirmationDocument != null)
         {
-            _confirmationDocument.SetActive(false);
-            UnityObjectLifecycleUtility.DestroyOwned(_confirmationDocument);
+            PlanetMinerUi.ReleaseDocument(_confirmationDocument);
             _confirmationDocument = null;
         }
     }

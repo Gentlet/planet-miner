@@ -122,43 +122,25 @@ public partial struct SpawnBuildingApplyJob : IJobChunk
     [ReadOnly] public EntityTypeHandle EntityHandle;
     [ReadOnly] public ComponentTypeHandle<SpawnBuildingRequest> SpawnBuildingRequestHandle;
 
-    private struct RegistryReadContext
-    {
-        public BuildingLifecycleUtility.SpawnRegistryReadContext Spawn;
-    }
-
     public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
     {
         var entities = chunk.GetNativeArray(EntityHandle);
         var spawnBuildingRequestValues = chunk.GetNativeArray(ref SpawnBuildingRequestHandle);
-        var registryRead = new RegistryReadContext();
+        var registry = new BuildingLifecycleUtility.SpawnRegistryReadContext(
+            ConfigEntity, ConfigBufferLookup, PrefabDbEntity, PrefabBufferLookup, PrefabPostTransforms);
         var enumerator = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
         while (enumerator.NextEntityIndex(out int index))
         {
-            var requestValue = spawnBuildingRequestValues[index];
-            if (ConfigBufferLookup.TryGetBuffer(ConfigEntity, out var definitions) &&
-                BuildingConfigLookupUtility.TryGetConfig(definitions, requestValue.BuildingId, out var definition) &&
-                definition.Underground.Kind != UndergroundTransportKind.None)
+            var request = spawnBuildingRequestValues[index];
+            // 지하 설비는 두 끝이 함께 준비된 현장에서만 완공할 수 있다.
+            if (registry.TryResolveConfig(ref ECB, request.BuildingId, out var config) &&
+                config.Underground.Kind == UndergroundTransportKind.None)
             {
-                ECB.DestroyEntity(entities[index]);
-                continue;
+                var placement = new BuildingLifecycleUtility.SpawnPlacement(request.Position, request.Direction, request.Stamp);
+                BuildingLifecycleUtility.SpawnBuilding(ref ECB, ref registry, config, placement, request.FootprintSize);
             }
-            BuildingLifecycleUtility.SpawnBuilding(
-                ref ECB,
-                requestValue.BuildingId,
-                requestValue.Position,
-                requestValue.Direction,
-                requestValue.FootprintSize,
-                requestValue.Stamp,
-                PrefabDbEntity,
-                ConfigEntity,
-                in PrefabBufferLookup,
-                in ConfigBufferLookup,
-                in PrefabPostTransforms,
-                ref registryRead.Spawn
-            );
 
-            // 요청 엔티티 소비 (Consume-on-Apply)
+            // 직접 요청은 생성이 거부된 경우에도 EndBuilding에서 소비한다.
             ECB.DestroyEntity(entities[index]);
         }
     }

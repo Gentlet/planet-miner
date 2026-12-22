@@ -64,15 +64,16 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         using var areaChecks = new NativeHashMap<int3, bool>(ordered.Length, Allocator.Temp);
         for (int i = 0; i < ordered.Length; i++)
         {
-            PrepareRequest(manager, ordered[i].Entity, ordered[i].Request, registry, sites, withdrawals,
-                withdrawalRows, areaChecks);
+            PrepareRequest(manager, ordered[i], registry, sites, withdrawals, withdrawalRows, areaChecks);
         }
     }
 
-    private static void PrepareRequest(EntityManager manager, Entity entity, in DroneActionReadyRequest request,
+    private static void PrepareRequest(EntityManager manager, in DroneActionRequestUtility.PendingAction pending,
         Entity registry, NativeArray<Entity> sites, DynamicBuffer<DroneInventoryWithdrawalElement> withdrawals,
         NativeHashMap<DroneInventoryWithdrawalKey, int> withdrawalRows, NativeHashMap<int3, bool> areaChecks)
     {
+        Entity entity = pending.Entity;
+        var request = pending.Request;
         var decision = manager.GetComponentData<DroneItemTransferDecision>(entity);
         // 같은 실행 단계 재진입으로 이번 틱에 새로 생긴 재고·공간을 계획에 추가하지 않는다.
         if (decision.Prepared) return;
@@ -212,8 +213,7 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         if (type == ItemTypeEnum.Drone && manager.HasComponent<PreparingStationDemolition>(storage) &&
             !DroneStationRelocationUtility.CanReceiveCommittedDroneCargo(manager, storage, deliveryAssignment)) return 0;
         var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
-        if (!DroneSchedulingUtility.TryReadStorageLimit(manager, storage, type, registry, ref storageRead,
-                out int slotCount, out int maxStack, assignment.DestinationArea))
+        if (!storageRead.TryGetLimits(type, registry, assignment.DestinationArea, out int slotCount, out int maxStack))
         {
             return 0;
         }
@@ -221,8 +221,7 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         int available = 0;
         for (int slot = 0; slot < slotCount; slot++)
         {
-            int free = DroneSchedulingUtility.ReadSlotFreeQuantity(ref storageRead, type, slot, maxStack,
-                assignment.Worker, assignment.DestinationArea);
+            int free = storageRead.FreeQuantity(type, slot, maxStack, assignment.Worker, assignment.DestinationArea);
             if (free <= 0)
             {
                 continue;

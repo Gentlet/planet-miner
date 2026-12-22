@@ -136,6 +136,24 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             _feedbackToken = WorldUiRequestFeedbackRelay.Register(_world, ReceiveFeedback);
         }
 
+        ClearDisplayData();
+        HasSelection = CanSubmit();
+        if (HasSelection)
+        {
+            ReadSelectionData(_world.EntityManager, _selection.Selected);
+        }
+        else
+        {
+            Title = string.Empty;
+            Details = string.Empty;
+        }
+
+        // 주기 갱신과 선택 전환 모두 표시 자료가 준비된 뒤 한 번만 알린다.
+        Changed?.Invoke();
+    }
+
+    private void ClearDisplayData()
+    {
         GeneralSlots.Clear();
         InputSlots.Clear();
         ProductSlots.Clear();
@@ -191,17 +209,10 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         WorkPowerTone = BuildingInfoTone.Neutral;
         FuelTone = BuildingInfoTone.Neutral;
         FuelProgress = null;
-        HasSelection = CanSubmit();
-        if (!HasSelection)
-        {
-            Title = string.Empty;
-            Details = string.Empty;
-            Changed?.Invoke();
-            return;
-        }
+    }
 
-        var manager = _world.EntityManager;
-        Entity entity = _selection.Selected;
+    private void ReadSelectionData(EntityManager manager, Entity entity)
+    {
         _text.Clear();
         HasCrafting = manager.HasComponent<CrafterState>(entity);
         HasEditableFilter = manager.HasComponent<EditableStorageFilter>(entity);
@@ -217,7 +228,6 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             Title = manager.HasComponent<ItemIdentity>(entity)
                 ? BuildingInfoItemCatalog.GetName(manager.GetComponentData<ItemIdentity>(entity).Type) : string.Empty;
             Details = string.Empty;
-            Changed?.Invoke();
             return;
         }
 
@@ -238,27 +248,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         {
             SelectionState = buildingConfig.Placement.Indestructible ? "철거 불가" : string.Empty;
         }
-        if (HasCrafting)
-        {
-            ReadCraftingStatus(manager, entity);
-        }
-        if (manager.HasComponent<MinerState>(entity))
-        {
-            ReadMiningStatus(manager, entity);
-        }
-        IsResearchFacility = manager.HasComponent<ResearchCycleState>(entity);
-        if (IsResearchFacility)
-        {
-            HasActiveResearch = ResearchStatusTextUtility.Append(manager, entity, _text, out float? researchProgress, ResearchShortages,
-                BuildingInfoPowerGrid.ReadSampleDuration(_world) > 0f);
-            ResearchProgress = researchProgress;
-            if (HasActiveResearch)
-            {
-                ReadWorkPowerStatus(manager, entity);
-            }
-            ReadResearchResetNotice(manager);
-            CompleteSection("lab", "연구");
-        }
+        ReadWorkStatus(manager, entity);
         if (IsDroneSelected)
         {
             ReadDrone(manager, entity);
@@ -281,6 +271,36 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         ReadInventorySlots(manager, entity);
         ReadTasks(manager, entity);
 
+        BuildDetailsText();
+    }
+
+    private void ReadWorkStatus(EntityManager manager, Entity entity)
+    {
+        if (HasCrafting)
+        {
+            ReadCraftingStatus(manager, entity);
+        }
+        if (manager.HasComponent<MinerState>(entity))
+        {
+            ReadMiningStatus(manager, entity);
+        }
+        IsResearchFacility = manager.HasComponent<ResearchCycleState>(entity);
+        if (IsResearchFacility)
+        {
+            HasActiveResearch = ResearchStatusTextUtility.Append(manager, entity, _text, out float? researchProgress, ResearchShortages,
+                BuildingInfoPowerGrid.ReadSampleDuration(_world) > 0f);
+            ResearchProgress = researchProgress;
+            if (HasActiveResearch)
+            {
+                ReadWorkPowerStatus(manager, entity);
+            }
+            ReadResearchResetNotice(manager);
+            CompleteSection("lab", "연구");
+        }
+    }
+
+    private void BuildDetailsText()
+    {
         _text.Clear();
         foreach (var section in Sections)
         {
@@ -291,7 +311,6 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             _text.AppendLine(WorkPowerStatus);
         }
         Details = _text.ToString();
-        Changed?.Invoke();
     }
 
     private void ReadResearchResetNotice(EntityManager manager)

@@ -32,60 +32,6 @@ public static class BeltEntryUtility
         return true;
     }
 
-    internal static Entity FindRoutingBelt(
-        int2 routerPosition,
-        in NativeParallelHashMap<int2, BeltInfo> beltMap,
-        in ComponentLookup<Direction> directions,
-        in ComponentLookup<PendingBuildingDemolition> pendingDemolitionLookup,
-        in ComponentLookup<PlacementStamp> placementStampLookup,
-        bool incoming,
-        out DirectionEnum forwardDirection)
-    {
-        Entity bestBelt = Entity.Null;
-        PlacementStamp bestStamp = default;
-        bool hasBestStamp = false;
-        int2 bestPosition = default;
-        forwardDirection = DirectionEnum.Up;
-
-        // 입력/출력의 방향 조건을 적용한 뒤 동일한 설치 순서로 대표 벨트를 선택한다.
-        for (int i = 0; i < (int)DirectionEnum.Count; i++)
-        {
-            int2 neighborPosition = routerPosition + ((DirectionEnum)i).ToInt2();
-            if (!TryGetDirectedBelt(neighborPosition, beltMap, directions, out var belt))
-            {
-                continue;
-            }
-            if (pendingDemolitionLookup.HasComponent(belt.Entity) ||
-                belt.UndergroundPort == (incoming ? UndergroundBeltPort.Entrance : UndergroundBeltPort.Exit))
-            {
-                continue;
-            }
-
-            bool matchesDirection = incoming
-                ? RoutingDirectionUtility.IsIncomingBelt(routerPosition, neighborPosition, belt.Direction)
-                : RoutingDirectionUtility.IsOutgoingBelt(routerPosition, neighborPosition, belt.Direction);
-            if (!matchesDirection)
-            {
-                continue;
-            }
-
-            bool hasStamp = placementStampLookup.TryGetComponent(belt.Entity, out var stamp);
-            if (bestBelt != Entity.Null && PlacementStamp.Compare(hasStamp, stamp, neighborPosition,
-                    hasBestStamp, bestStamp, bestPosition) >= 0)
-            {
-                continue;
-            }
-
-            bestBelt = belt.Entity;
-            bestStamp = stamp;
-            hasBestStamp = hasStamp;
-            bestPosition = neighborPosition;
-            forwardDirection = belt.Direction;
-        }
-
-        return bestBelt;
-    }
-
     internal static int FindStorageOutputSlot(in DynamicBuffer<StorageSlotElement> items, bool hasDroneStorage,
         in FuelStorageSlots fuel)
     {
@@ -101,92 +47,13 @@ public static class BeltEntryUtility
         return -1;
     }
 
-    internal static bool TryFindBuildingOutputBelt(
-        int2 anchor,
-        int2 size,
-        in NativeParallelHashMap<int2, BeltInfo> beltMap,
-        in NativeParallelMultiHashMap<int2, Entity> itemMap,
-        in ComponentLookup<Direction> directions,
-        in ComponentLookup<PendingBuildingDemolition> pendingDemolitionLookup,
-        in ComponentLookup<DestroyItemRequest> destroyLookup,
-        in ComponentLookup<BeltMovementState> movementLookup,
-        out int2 beltPosition)
+    // 파괴 예정이거나 이동이 꺼진 실물은 간격 계산과 라우팅 모두에서 제외한다.
+    internal static bool TryGetActiveMovement(Entity item, in ComponentLookup<DestroyItemRequest> destroyLookup,
+        in ComponentLookup<BeltMovementState> movementLookup, out BeltMovementState movement)
     {
-        // 하단, 우측, 상단, 좌측 순으로 첫 후보를 선택한다. 목적지 경합은 Reservation에서 판단한다.
-        for (int x = 0; x < size.x; x++)
-        {
-            beltPosition = new int2(anchor.x + x, anchor.y - 1);
-            if (CanOutputToBelt(beltPosition, anchor, size, beltMap, itemMap, directions, pendingDemolitionLookup,
-                    destroyLookup, movementLookup))
-            {
-                return true;
-            }
-        }
-
-        for (int y = 0; y < size.y; y++)
-        {
-            beltPosition = new int2(anchor.x + size.x, anchor.y + y);
-            if (CanOutputToBelt(beltPosition, anchor, size, beltMap, itemMap, directions, pendingDemolitionLookup,
-                    destroyLookup, movementLookup))
-            {
-                return true;
-            }
-        }
-
-        for (int x = 0; x < size.x; x++)
-        {
-            beltPosition = new int2(anchor.x + x, anchor.y + size.y);
-            if (CanOutputToBelt(beltPosition, anchor, size, beltMap, itemMap, directions, pendingDemolitionLookup,
-                    destroyLookup, movementLookup))
-            {
-                return true;
-            }
-        }
-
-        for (int y = 0; y < size.y; y++)
-        {
-            beltPosition = new int2(anchor.x - 1, anchor.y + y);
-            if (CanOutputToBelt(beltPosition, anchor, size, beltMap, itemMap, directions, pendingDemolitionLookup,
-                    destroyLookup, movementLookup))
-            {
-                return true;
-            }
-        }
-
-        beltPosition = default;
-        return false;
-    }
-
-    private static bool CanOutputToBelt(
-        int2 beltPosition,
-        int2 anchor,
-        int2 size,
-        in NativeParallelHashMap<int2, BeltInfo> beltMap,
-        in NativeParallelMultiHashMap<int2, Entity> itemMap,
-        in ComponentLookup<Direction> directions,
-        in ComponentLookup<PendingBuildingDemolition> pendingDemolitionLookup,
-        in ComponentLookup<DestroyItemRequest> destroyLookup,
-        in ComponentLookup<BeltMovementState> movementLookup)
-    {
-        if (!TryGetDirectedBelt(beltPosition, beltMap, directions, out BeltInfo belt) || belt.UndergroundPort == UndergroundBeltPort.Exit)
-        {
-            return false;
-        }
-
-        if (pendingDemolitionLookup.HasComponent(belt.Entity))
-        {
-            return false;
-        }
-
-        // 벨트의 이전 타일이 건물 내부에 있어야 건물에서 외향으로 연결된다.
-        int2 previousPosition = beltPosition - belt.Direction.ToInt2();
-        if (previousPosition.x < anchor.x || previousPosition.x >= anchor.x + size.x ||
-            previousPosition.y < anchor.y || previousPosition.y >= anchor.y + size.y)
-        {
-            return false;
-        }
-
-        return HasEntrySpace(beltPosition, itemMap, destroyLookup, movementLookup);
+        movement = default;
+        return !(destroyLookup.HasComponent(item) && destroyLookup.IsComponentEnabled(item)) &&
+            movementLookup.TryGetComponent(item, out movement) && movementLookup.IsComponentEnabled(item);
     }
 
     internal static Entity FindItemAtBeltEnd(
@@ -204,18 +71,7 @@ public static class BeltEntryUtility
         float maxProgress = 1f - GameConstants.AlignmentEpsilon;
         do
         {
-            if (destroyLookup.HasComponent(item) && destroyLookup.IsComponentEnabled(item))
-            {
-                continue;
-            }
-
-            if (!movementLookup.TryGetComponent(item, out var movement))
-            {
-                continue;
-            }
-
-            // 잔여 진행도가 있더라도 이동이 꺼진 바닥 아이템은 라우팅하지 않는다.
-            if (!movementLookup.IsComponentEnabled(item))
+            if (!TryGetActiveMovement(item, destroyLookup, movementLookup, out var movement))
             {
                 continue;
             }
@@ -249,17 +105,7 @@ public static class BeltEntryUtility
 
         do
         {
-            if (destroyLookup.HasComponent(item) && destroyLookup.IsComponentEnabled(item))
-            {
-                continue;
-            }
-
-            if (!movementLookup.TryGetComponent(item, out var movement))
-            {
-                continue;
-            }
-
-            if (!movementLookup.IsComponentEnabled(item))
+            if (!TryGetActiveMovement(item, destroyLookup, movementLookup, out var movement))
             {
                 continue;
             }
@@ -278,5 +124,59 @@ public static class BeltEntryUtility
         while (itemMap.TryGetNextValue(out item, ref iterator));
 
         return true;
+    }
+}
+
+// 생산품과 보관품은 출발 슬롯 선택 후 같은 순서로 외향 벨트를 찾는다.
+// 공간 인덱스의 Reader 등록과 결정 공개는 각 출고 시스템이 담당한다.
+internal struct BuildingOutputBelts
+{
+    [ReadOnly] public NativeParallelHashMap<int2, BeltInfo> Belts;
+    [ReadOnly] public NativeParallelMultiHashMap<int2, Entity> Items;
+    [ReadOnly] public ComponentLookup<Direction> Directions;
+    [ReadOnly] public ComponentLookup<PendingBuildingDemolition> PendingDemolitions;
+    [ReadOnly] public ComponentLookup<DestroyItemRequest> DestroyRequests;
+    [ReadOnly] public ComponentLookup<BeltMovementState> Movements;
+
+    public bool TryFindOutput(Entity building, int2 anchor, in BuildingFootprint footprint, out int2 position)
+    {
+        var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, building);
+        int2 size = footprint.GetEffectiveSize(direction);
+        int2 horizontal = new int2(1, 0);
+        int2 vertical = new int2(0, 1);
+
+        // 하단, 우측, 상단, 좌측 순으로 각 변의 좌표가 작은 칸부터 확인한다.
+        return TryFindOnEdge(anchor, size, anchor - vertical, horizontal, size.x, out position) ||
+            TryFindOnEdge(anchor, size, anchor + new int2(size.x, 0), vertical, size.y, out position) ||
+            TryFindOnEdge(anchor, size, anchor + new int2(0, size.y), horizontal, size.x, out position) ||
+            TryFindOnEdge(anchor, size, anchor - horizontal, vertical, size.y, out position);
+    }
+
+    private bool TryFindOnEdge(int2 anchor, int2 size, int2 start, int2 step, int length, out int2 position)
+    {
+        for (int i = 0; i < length; i++)
+        {
+            int2 cell = start + step * i;
+            if (!BeltEntryUtility.TryGetDirectedBelt(cell, Belts, Directions, out var belt) ||
+                belt.UndergroundPort == UndergroundBeltPort.Exit || PendingDemolitions.HasComponent(belt.Entity))
+            {
+                continue;
+            }
+
+            // 벨트의 이전 칸이 건물 내부일 때만 외향 연결이다.
+            int2 previous = cell - belt.Direction.ToInt2();
+            if (previous.x < anchor.x || previous.x >= anchor.x + size.x ||
+                previous.y < anchor.y || previous.y >= anchor.y + size.y)
+            {
+                continue;
+            }
+            if (BeltEntryUtility.HasEntrySpace(cell, Items, DestroyRequests, Movements))
+            {
+                position = cell;
+                return true;
+            }
+        }
+        position = default;
+        return false;
     }
 }

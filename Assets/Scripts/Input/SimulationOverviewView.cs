@@ -1029,8 +1029,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         }
         if (_rootObject != null)
         {
-            _rootObject.SetActive(false);
-            UnityObjectLifecycleUtility.DestroyOwned(_rootObject);
+            PlanetMinerUi.ReleaseDocument(_rootObject);
         }
         _rootObject = null;
         _focus?.Clear();

@@ -110,6 +110,13 @@ internal struct RuntimeRoutingBeltCells : IRoutingBeltCells
     public bool TryGetBelt(int2 cell, out BeltInfo belt) =>
         BeltEntryUtility.TryGetDirectedBelt(cell, Belts, Directions, out belt);
 
+    public bool TryGetIncomingBelt(int2 router, int2 cell, out BeltInfo belt)
+    {
+        return TryGetBelt(cell, out belt) && belt.UndergroundPort != UndergroundBeltPort.Entrance &&
+            !PendingDemolitions.HasComponent(belt.Entity) &&
+            RoutingDirectionUtility.IsIncomingBelt(router, cell, belt.Direction);
+    }
+
     public bool TrySelectMergerOutput(int2 router, in MergerRoutingState merger,
         out int2 outputCell, out RoutingBeltCandidate output)
     {

@@ -17,19 +17,14 @@ using Unity.Mathematics;
 public partial struct CrafterExecutionSystem : ISystem
 {
     private EntityQuery _crafterQuery;
-
-    private BufferLookup<RecipeConfigElement> _recipeConfigLookup;
-    private BufferLookup<RecipeIngredientElement> _recipeIngredientLookup;
-    private BufferLookup<RecipeOutputElement> _recipeOutputLookup;
+    private CraftingRecipeLookup _recipes;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
     {
         state.RequireForUpdate<ResearchStatBonuses>();
 
-        _recipeConfigLookup = state.GetBufferLookup<RecipeConfigElement>(true);
-        _recipeIngredientLookup = state.GetBufferLookup<RecipeIngredientElement>(true);
-        _recipeOutputLookup = state.GetBufferLookup<RecipeOutputElement>(true);
+        _recipes = new CraftingRecipeLookup(ref state);
 
         _crafterQuery = SystemAPI.QueryBuilder()
             .WithAllRW<CrafterState>()
@@ -45,14 +40,8 @@ public partial struct CrafterExecutionSystem : ISystem
             return;
         }
 
-        _recipeConfigLookup.Update(ref state);
-        _recipeIngredientLookup.Update(ref state);
-        _recipeOutputLookup.Update(ref state);
-
         Entity recipeRegistryEntity = SystemAPI.GetSingletonEntity<RecipeRegistry>();
-        if (!_recipeConfigLookup.HasBuffer(recipeRegistryEntity) ||
-            !_recipeIngredientLookup.HasBuffer(recipeRegistryEntity) ||
-            !_recipeOutputLookup.HasBuffer(recipeRegistryEntity))
+        if (!_recipes.UpdateAndCheckBuffers(ref state, recipeRegistryEntity))
         {
             return;
         }
@@ -72,10 +61,7 @@ public partial struct CrafterExecutionSystem : ISystem
             DeltaTime = dt,
             SpeedBonus = SystemAPI.GetSingleton<ResearchStatBonuses>().CraftingSpeed,
             RecipeRegistryEntity = recipeRegistryEntity,
-            RecipeConfigLookup = _recipeConfigLookup,
-            RecipeIngredientLookup = _recipeIngredientLookup,
-            RecipeOutputLookup = _recipeOutputLookup,
-
+            RecipeLookup = _recipes
         };
 
         state.Dependency = job.Schedule(_crafterQuery, state.Dependency);
@@ -98,9 +84,9 @@ public partial struct CrafterExecutionJob : IJobChunk
 
     private struct RegistryReadContext
     {
-        public RegistryBufferReadCache<RecipeConfigElement> RecipeConfigLookup;
-        public RegistryBufferReadCache<RecipeIngredientElement> RecipeIngredientLookup;
-        public RegistryBufferReadCache<RecipeOutputElement> RecipeOutputLookup;
+        public RegistryBufferReadCache<RecipeConfigElement> Recipes;
+        public RegistryBufferReadCache<RecipeIngredientElement> Ingredients;
+        public RegistryBufferReadCache<RecipeOutputElement> Outputs;
     }
 
     public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
@@ -131,15 +117,7 @@ public partial struct CrafterExecutionJob : IJobChunk
     public float DeltaTime;
 
     public Entity RecipeRegistryEntity;
-
-    [ReadOnly]
-    public BufferLookup<RecipeConfigElement> RecipeConfigLookup;
-
-    [ReadOnly]
-    public BufferLookup<RecipeIngredientElement> RecipeIngredientLookup;
-
-    [ReadOnly]
-    public BufferLookup<RecipeOutputElement> RecipeOutputLookup;
+    internal CraftingRecipeLookup RecipeLookup;
 
     private void ExecuteEntity(
         Entity building,
@@ -148,61 +126,42 @@ public partial struct CrafterExecutionJob : IJobChunk
         ref DynamicBuffer<ProductResult> productResults,
         in CrafterDecision decision, ref RegistryReadContext registryRead)
     {
-        var recipes = registryRead.RecipeConfigLookup.Read(RecipeConfigLookup, RecipeRegistryEntity);
+        var recipes = registryRead.Recipes.Read(RecipeLookup.Recipes, RecipeRegistryEntity);
 
-        // 유효 레시피 확인
         if (state.SelectedRecipeId <= 0)
         {
             return;
         }
 
         var recipe = recipes[decision.RecipeIndex];
-        var ingredients = registryRead.RecipeIngredientLookup.Read(RecipeIngredientLookup, RecipeRegistryEntity);
-        var outputs = registryRead.RecipeOutputLookup.Read(RecipeOutputLookup, RecipeRegistryEntity);
+        var ingredients = registryRead.Ingredients.Read(RecipeLookup.Ingredients, RecipeRegistryEntity);
+        var outputs = registryRead.Outputs.Read(RecipeLookup.Outputs, RecipeRegistryEntity);
 
-        // =========================================================================
-        // 2. 신규 제작 착수 및 재료 선소비
-        // =========================================================================
+        // 착수 시 아이템과 유체의 전체 수량을 확인한 뒤 한 번만 선소비한다.
         float poweredDeltaTime = DeltaTime * decision.PowerTimeRatio;
         if (decision.CanStartCraft && !state.IsCraftingActive)
         {
-            if (poweredDeltaTime <= 0f)
+            if (poweredDeltaTime <= 0f || !RecipeConfigLookupUtility.HasCraftInputs(
+                    building, recipe, ingredients, storedItems, FluidInventories, out var fluidInventory))
             {
                 return;
-            }
-            // 재료 묶음이 부족하면 입력 수량과 진행도를 보존한다.
-            if (!RecipeConfigLookupUtility.HasRequiredIngredients(recipe, ingredients, storedItems))
-            {
-                return;
-            }
-            if (recipe.FluidIngredients.Length > 0)
-            {
-                if (!FluidInventories.TryGetBuffer(building, out var fluidInventory) ||
-                    !FluidInventoryUtility.HasIngredients(fluidInventory, recipe.FluidIngredients))
-                {
-                    return;
-                }
-                for (int i = 0; i < recipe.FluidIngredients.Length; i++)
-                {
-                    var ingredient = recipe.FluidIngredients[i];
-                    FluidInventoryUtility.ApplyAmount(ref fluidInventory, ingredient.FluidId, FluidInventoryMode.Input, -ingredient.Amount);
-                }
             }
 
+            for (int i = 0; i < recipe.FluidIngredients.Length; i++)
+            {
+                var ingredient = recipe.FluidIngredients[i];
+                FluidInventoryUtility.ApplyAmount(ref fluidInventory, ingredient.FluidId, FluidInventoryMode.Input, -ingredient.Amount);
+            }
             for (int i = 0; i < recipe.IngredientCount; i++)
             {
                 var ingredient = ingredients[recipe.IngredientStart + i];
-                InventorySlotUtility.Consume(
-                    storedItems, ingredient.ItemType, ingredient.Amount);
+                InventorySlotUtility.Consume(storedItems, ingredient.ItemType, ingredient.Amount);
             }
 
             state.IsCraftingActive = true;
             state.Progress = 0.0f;
         }
 
-        // =========================================================================
-        // 3. [진행도 누적 (Crafting Progress)]
-        // =========================================================================
         if (state.IsCraftingActive && decision.CanAdvance && poweredDeltaTime > 0f)
         {
             float craftTime = math.max(0.01f, recipe.CraftTime);
@@ -210,39 +169,31 @@ public partial struct CrafterExecutionJob : IJobChunk
             state.Progress = math.min(1.0f, state.Progress + deltaProgress);
         }
 
-        // =========================================================================
-        // 4. 제작 완료 및 다중 Output ProductResult 기록
-        // =========================================================================
-        if (state.IsCraftingActive && state.Progress >= 1.0f && decision.CanProduceOutput)
+        // 현재 Decision이 승인한 완료 묶음만 기록한다. 미정산 결과를 덮어쓰지 않는다.
+        bool completed = state.IsCraftingActive && state.Progress >= 1f;
+        if (!completed || !decision.CanProduceOutput || !productResults.IsEmpty)
         {
-            // 정상적으로는 StateApply에서 매 프레임 소비되므로 비어 있어야 .
-            // 미소비 결과 존재 시 중복 ProductResult 기록 차단
-            if (productResults.Length > 0)
+            return;
+        }
+        if (recipe.FluidOutputs.Length > 0)
+        {
+            if (!FluidResults.TryGetComponent(building, out var pending) || pending.Amounts.Length > 0)
             {
                 return;
             }
-            if (recipe.FluidOutputs.Length > 0)
-            {
-                if (!FluidResults.TryGetComponent(building, out var pending) || pending.Amounts.Length > 0)
-                {
-                    return;
-                }
-                FluidResults[building] = new FluidProductionResult { Amounts = recipe.FluidOutputs };
-            }
-
-            // Outputs 전체 순회: Slot 0 (주생산품) 및 Slot 1..N (다중 부산물) 결과 기록
-            for (int outIdx = 0; outIdx < recipe.OutputCount; outIdx++)
-            {
-                var output = outputs[recipe.OutputStart + outIdx];
-                if (output.ItemType != ItemTypeEnum.None && output.Amount > 0)
-                {
-                    productResults.Add(new ProductResult(output.ItemType, output.Amount, slotIndex: outIdx));
-                }
-            }
-
-            // 1회 제작 사이클 완료: 리셋
-            state.IsCraftingActive = false;
-            state.Progress = 0.0f;
+            FluidResults[building] = new FluidProductionResult { Amounts = recipe.FluidOutputs };
         }
+
+        for (int outIdx = 0; outIdx < recipe.OutputCount; outIdx++)
+        {
+            var output = outputs[recipe.OutputStart + outIdx];
+            if (output.ItemType != ItemTypeEnum.None && output.Amount > 0)
+            {
+                productResults.Add(new ProductResult(output.ItemType, output.Amount, slotIndex: outIdx));
+            }
+        }
+
+        state.IsCraftingActive = false;
+        state.Progress = 0.0f;
     }
 }

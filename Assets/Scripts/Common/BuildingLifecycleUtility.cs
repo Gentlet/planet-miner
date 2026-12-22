@@ -33,176 +33,155 @@ public static class BuildingLifecycleUtility
         return site;
     }
 
+    // 한 청크 또는 부트스트랩 호출에서만 정의와 프리팹 버퍼를 재사용한다.
+    // 실제 버퍼는 필요한 시점에 읽고 구조 변경이나 다음 Job으로 넘기지 않는다.
     internal struct SpawnRegistryReadContext
     {
-        internal RegistryBufferReadCache<BuildingConfigElement> Configs;
-        internal RegistryBufferReadCache<BuildingPrefabElement> Prefabs;
+        private readonly Entity _configEntity;
+        private readonly Entity _prefabDatabase;
+        private readonly BufferLookup<BuildingConfigElement> _configs;
+        private readonly BufferLookup<BuildingPrefabElement> _prefabs;
+        private readonly ComponentLookup<PostTransformMatrix> _postTransforms;
+        private RegistryBufferReadCache<BuildingConfigElement> _configRead;
+        private RegistryBufferReadCache<BuildingPrefabElement> _prefabRead;
+
+        internal SpawnRegistryReadContext(Entity configEntity, in BufferLookup<BuildingConfigElement> configs,
+            Entity prefabDatabase, in BufferLookup<BuildingPrefabElement> prefabs,
+            in ComponentLookup<PostTransformMatrix> postTransforms) : this()
+        {
+            _configEntity = configEntity;
+            _configs = configs;
+            _prefabDatabase = prefabDatabase;
+            _prefabs = prefabs;
+            _postTransforms = postTransforms;
+        }
+
+        // ID 0은 미지정 요청이다. 지정한 정의의 누락만 Fatal로 기록한다.
+        internal bool TryResolveConfig(ref EntityCommandBuffer ecb, int buildingId, out BuildingConfigElement config)
+        {
+            config = default;
+            if (buildingId == 0) return false;
+            if (_configEntity != Entity.Null && _configRead.TryRead(_configs, _configEntity, out var definitions) &&
+                BuildingConfigLookupUtility.TryGetConfig(definitions, buildingId, out config))
+            {
+                return true;
+            }
+            RejectMissingDefinition(ref ecb, buildingId, (FixedString32Bytes)"configuration");
+            return false;
+        }
+
+        internal bool TryResolvePrefab(int buildingId, out Entity prefab, out PrefabVisual visual)
+        {
+            prefab = Entity.Null;
+            visual = default;
+            if (_prefabDatabase == Entity.Null || !_prefabRead.TryRead(_prefabs, _prefabDatabase, out var prefabs) ||
+                !PrefabLookupUtility.TryGetBuildingPrefab(prefabs, buildingId, out prefab, out visual.TextureHeightToWidth))
+            {
+                return false;
+            }
+
+            visual.FitFootprint = !_postTransforms.TryGetComponent(prefab, out var authored);
+            visual.AuthoredPostTransform = authored.Value;
+            return true;
+        }
     }
 
-    internal static Entity SpawnBuilding(
-        ref EntityCommandBuffer ecb,
-        int buildingId,
-        int2 position,
-        DirectionEnum direction,
-        int2 footprintSize,
-        PlacementStamp stamp,
-        Entity prefabDbEntity,
-        Entity configEntity,
-        in BufferLookup<BuildingPrefabElement> prefabBufferLookup,
-        in BufferLookup<BuildingConfigElement> configBufferLookup,
-        in ComponentLookup<PostTransformMatrix> prefabPostTransforms,
-        ref SpawnRegistryReadContext registryRead,
-        bool rotateVisualHalfTurn = false)
+    internal readonly struct SpawnPlacement
     {
-        if (buildingId == 0)
-        {
-            return Entity.Null;
-        }
+        public readonly int2 Position;
+        public readonly DirectionEnum Direction;
+        public readonly PlacementStamp Stamp;
+        public readonly bool RotateVisualHalfTurn;
 
-        if (configEntity == Entity.Null)
+        public SpawnPlacement(int2 position, DirectionEnum direction, PlacementStamp stamp, bool rotateVisualHalfTurn = false)
         {
-            return RejectMissingDefinition(ref ecb, buildingId, (FixedString32Bytes)"configuration");
+            Position = position;
+            Direction = direction;
+            Stamp = stamp;
+            RotateVisualHalfTurn = rotateVisualHalfTurn;
         }
-        if (!registryRead.Configs.TryRead(configBufferLookup, configEntity, out var configBuffer))
-        {
-            return RejectMissingDefinition(ref ecb, buildingId, (FixedString32Bytes)"configuration");
-        }
-
-        if (!BuildingConfigLookupUtility.TryGetConfig(configBuffer, buildingId, out var config))
-        {
-            return RejectMissingDefinition(ref ecb, buildingId, (FixedString32Bytes)"configuration");
-        }
-
-        return SpawnConfiguredBuilding(ref ecb, position, direction, footprintSize,
-            stamp, prefabDbEntity, config, prefabBufferLookup, prefabPostTransforms, ref registryRead, rotateVisualHalfTurn);
     }
 
-    // 같은 실행에서 검증한 설정의 크기로 생성한다. 별도 승인 크기가 있는 요청은 SpawnBuilding에서 대조한다.
-    internal static Entity SpawnConfiguredBuilding(
-        ref EntityCommandBuffer ecb,
-        int2 position,
-        DirectionEnum direction,
-        PlacementStamp stamp,
-        Entity prefabDbEntity,
-        in BuildingConfigElement config,
-        in BufferLookup<BuildingPrefabElement> prefabBufferLookup,
-        in ComponentLookup<PostTransformMatrix> prefabPostTransforms)
+    internal struct PrefabVisual
     {
-        var registryRead = new SpawnRegistryReadContext();
-        return SpawnConfiguredBuilding(ref ecb, position, direction, int2.zero,
-            stamp, prefabDbEntity, config, prefabBufferLookup, prefabPostTransforms, ref registryRead);
+        public float TextureHeightToWidth;
+        public bool FitFootprint;
+        public float4x4 AuthoredPostTransform;
     }
 
-    private static Entity SpawnConfiguredBuilding(
-        ref EntityCommandBuffer ecb,
-        int2 position,
-        DirectionEnum direction,
-        int2 footprintSize,
-        PlacementStamp stamp,
-        Entity prefabDbEntity,
-        in BuildingConfigElement config,
-        in BufferLookup<BuildingPrefabElement> prefabBufferLookup,
-        in ComponentLookup<PostTransformMatrix> prefabPostTransforms,
-        ref SpawnRegistryReadContext registryRead,
-        bool rotateVisualHalfTurn = false)
+    // 직접 생성과 현장 완공은 승인 크기를 대조한다. 주 시설은 검증한 정의의 크기를 그대로 쓴다.
+    internal static Entity SpawnBuilding(ref EntityCommandBuffer ecb, ref SpawnRegistryReadContext registry,
+        in BuildingConfigElement config, in SpawnPlacement placement, int2 expectedFootprint = default)
     {
-        // Config가 유일한 크기 원본이다. 전달 크기는 승인된 현장/요청의 일치 확인용이며 덮어쓰기 입력이 아니다.
-        int2 baseFootprint = config.Footprint;
-        if (baseFootprint.x <= 0 || baseFootprint.y <= 0)
+        int2 size = config.Footprint;
+        if (size.x <= 0 || size.y <= 0)
         {
             SimulationFailureUtility.Record(ref ecb, "[BuildingLifecycleUtility] Invalid configured building footprint. Spawn rejected.");
             return Entity.Null;
         }
-        if (!math.all(footprintSize == int2.zero) && !math.all(footprintSize == baseFootprint))
+        if (!math.all(expectedFootprint == int2.zero) && !math.all(expectedFootprint == size))
         {
             UnityEngine.Debug.LogError("[BuildingLifecycleUtility] Requested footprint differs from BuildingConfig. Spawn rejected.");
             return Entity.Null;
         }
-        if (config.UsesDirection && (uint)direction >= (uint)DirectionEnum.Count)
+        if (config.UsesDirection && (uint)placement.Direction >= (uint)DirectionEnum.Count)
         {
             UnityEngine.Debug.LogError("[BuildingLifecycleUtility] Directional building has no valid direction. Spawn rejected.");
             return Entity.Null;
         }
 
-        if (prefabDbEntity == Entity.Null)
+        if (!registry.TryResolvePrefab(config.BuildingId, out var prefab, out var visual))
         {
             return RejectMissingDefinition(ref ecb, config.BuildingId, (FixedString32Bytes)"prefab");
         }
-        if (!registryRead.Prefabs.TryRead(prefabBufferLookup, prefabDbEntity, out var buffer))
-        {
-            return RejectMissingDefinition(ref ecb, config.BuildingId, (FixedString32Bytes)"prefab");
-        }
-        return SpawnConfiguredBuilding(ref ecb, position, direction, stamp, config, buffer, prefabPostTransforms, rotateVisualHalfTurn);
+        return InstantiateConfiguredBuilding(ref ecb, config, placement, prefab, visual);
     }
 
-    // 준비된 설정과 프리팹으로 생성할 때 역할과 월드 수명의 초기화를 공유한다.
-    private static Entity SpawnConfiguredBuilding(ref EntityCommandBuffer ecb, int2 position,
-        DirectionEnum direction, PlacementStamp stamp, in BuildingConfigElement config,
-        in DynamicBuffer<BuildingPrefabElement> prefabs, in ComponentLookup<PostTransformMatrix> prefabPostTransforms,
-        bool rotateVisualHalfTurn)
+    // 복원은 저장 데이터와 프리팹을 직접 검증한 뒤 같은 건물 초기화만 공유한다.
+    internal static Entity InstantiateConfiguredBuilding(ref EntityCommandBuffer ecb, in BuildingConfigElement config,
+        in SpawnPlacement placement, Entity prefab, in PrefabVisual visual)
     {
-        if (!PrefabLookupUtility.TryGetBuildingPrefab(prefabs, config.BuildingId, out Entity prefabEntity,
-                out float textureHeightToWidth))
-        {
-            return RejectMissingDefinition(ref ecb, config.BuildingId, (FixedString32Bytes)"prefab");
-        }
-
-        bool hasAuthoredPostTransform = prefabPostTransforms.TryGetComponent(prefabEntity, out var authoredPostTransform);
-        return InstantiateConfiguredBuilding(ref ecb, position, direction, stamp, config, prefabEntity,
-            hasAuthoredPostTransform, textureHeightToWidth, rotateVisualHalfTurn, authoredPostTransform.Value);
-    }
-
-    internal static Entity InstantiateConfiguredBuilding(ref EntityCommandBuffer ecb, int2 position,
-        DirectionEnum direction, PlacementStamp stamp, in BuildingConfigElement config, Entity prefabEntity,
-        bool hasAuthoredPostTransform, float textureHeightToWidth, bool rotateVisualHalfTurn = false,
-        float4x4 authoredPostTransform = default)
-    {
-        float3 spawnPosition = new float3(position.x, position.y, 0f);
-
-        // 프리팹 확보 전에는 건물 생성 명령을 기록하지 않는다. 공사 완료 호출자는 Null을 보고 현장/자재를 보존할 수 있다.
-        Entity newBuilding = RuntimePrefabLifecycleUtility.Instantiate(ref ecb, prefabEntity);
-        RuntimeEntityDebugNames.SetBuilding(ecb, newBuilding, config.DisplayName);
-
-        ecb.AddComponent(newBuilding, new BuildingIdentity(config.BuildingId));
-        ecb.AddComponent(newBuilding, new BuildingFootprint(config.Footprint));
-        ecb.AddComponent(newBuilding, new GridPosition(position));
-        DirectionEnum simulationDirection = config.UsesDirection ? direction : DirectionEnum.Up;
+        Entity building = RuntimePrefabLifecycleUtility.Instantiate(ref ecb, prefab);
+        RuntimeEntityDebugNames.SetBuilding(ecb, building, config.DisplayName);
+        ecb.AddComponent(building, new BuildingIdentity(config.BuildingId));
+        ecb.AddComponent(building, new BuildingFootprint(config.Footprint));
+        ecb.AddComponent(building, new GridPosition(placement.Position));
+        DirectionEnum simulationDirection = config.UsesDirection ? placement.Direction : DirectionEnum.Up;
         if (config.UsesDirection)
         {
-            ecb.AddComponent(newBuilding, new Direction(simulationDirection));
+            ecb.AddComponent(building, new Direction(simulationDirection));
         }
-        ecb.AddComponent(newBuilding, stamp);
+        ecb.AddComponent(building, placement.Stamp);
 
-        // 지하파이프의 시뮬레이션 방향은 끝점 쌍이 결정한다. 생성 인자는 메시를 배치할 때 사용한다.
-        DirectionEnum visualDirection = config.Underground.Kind == UndergroundTransportKind.Pipe ? direction : simulationDirection;
-        RecordVisualTransform(ref ecb, newBuilding, LocalTransform.FromPosition(spawnPosition), config.Footprint,
-            visualDirection, textureHeightToWidth, fitFootprint: !hasAuthoredPostTransform,
-            overlapPerSide: BuildingFootprintUtility.GetVisualOverlapPerSide(config),
-            rotateVisualHalfTurn: rotateVisualHalfTurn, authoredPostTransform: authoredPostTransform);
-
-        AttachConfiguredFeatures(ref ecb, newBuilding, config, simulationDirection);
-
-        return newBuilding;
+        // 지하파이프의 시뮬레이션 방향은 끝점 쌍이 결정한다. 배치 방향은 메시를 회전할 때만 사용한다.
+        DirectionEnum visualDirection = config.Underground.Kind == UndergroundTransportKind.Pipe
+            ? placement.Direction : simulationDirection;
+        var transform = LocalTransform.FromPosition(placement.Position.x, placement.Position.y, 0f);
+        RecordVisualTransform(ref ecb, building, transform, config.Footprint, visualDirection, visual,
+            BuildingFootprintUtility.GetVisualOverlapPerSide(config), placement.RotateVisualHalfTurn);
+        AttachConfiguredFeatures(ref ecb, building, config, simulationDirection);
+        return building;
     }
 
     // 생성과 승인된 벨트 방향 변경은 격자 원점을 그대로 두고 같은 표시 변환을 기록한다.
     internal static void RecordVisualTransform(ref EntityCommandBuffer ecb, Entity building, LocalTransform transform,
-        int2 footprint, DirectionEnum visualDirection, float textureHeightToWidth, bool fitFootprint, float overlapPerSide = 0f,
-        bool rotateVisualHalfTurn = false, float4x4 authoredPostTransform = default)
+        int2 footprint, DirectionEnum visualDirection, in PrefabVisual visual, float overlapPerSide = 0f,
+        bool rotateVisualHalfTurn = false)
     {
         transform.Rotation = visualDirection.ToWorldRotation();
         ecb.SetComponent(building, transform);
-        bool nonSquareTexture = textureHeightToWidth > 0f && textureHeightToWidth != 1f;
-        bool needsFit = fitFootprint && (overlapPerSide > 0f || math.any(footprint > 1) || nonSquareTexture);
+        bool nonSquareTexture = visual.TextureHeightToWidth > 0f && visual.TextureHeightToWidth != 1f;
+        bool needsFit = visual.FitFootprint && (overlapPerSide > 0f || math.any(footprint > 1) || nonSquareTexture);
         if (!needsFit && !rotateVisualHalfTurn)
         {
             return;
         }
 
-        float4x4 postTransform = fitFootprint ? float4x4.identity : authoredPostTransform;
+        float4x4 postTransform = visual.FitFootprint ? float4x4.identity : visual.AuthoredPostTransform;
         if (needsFit)
         {
-            postTransform = BuildingFootprintUtility.GetVisualPostTransform(footprint, visualDirection, textureHeightToWidth, overlapPerSide);
+            postTransform = BuildingFootprintUtility.GetVisualPostTransform(
+                footprint, visualDirection, visual.TextureHeightToWidth, overlapPerSide);
         }
         if (rotateVisualHalfTurn)
         {
