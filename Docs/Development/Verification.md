@@ -33,4 +33,6 @@ pwsh -File ./Tools/Codex/Verify-Unity.ps1 -TestFilter '<관련 테스트>'
 
 `Assets/Editor/Tests`를 실제 시스템과 계약으로 좁힌다. `EcsWorldTestFixture`는 격리 World를 제공한다. 전 제품 그룹 순서가 필요한 경우 `CreateFullGameSimulation`과 `TestSimulationDriver.CreateFullPipeline`을 사용한다. 설정/Ready 누락을 검증하는 격리 사례에서는 누락 자체를 숨기지 않는다.
 
+`BakedV2WorldTestUtility`는 사용자 프로필의 자동 모드 로딩을 끈다. 팩 테스트는 `WaitForPrefabs` 전에 임시 폴더의 카탈로그를 주입하고, 기본 게임 테스트는 빈 모드 목록으로 시작한다. 저장 복원 후보에도 테스트별 임시 모드 폴더를 넘긴다. 미등록 품목 표본은 해당 World에 실제로 등록된 번호를 제외해 고른다.
+
 결과에는 필터/실제 건수, 실패/생략/불확정, 실패 원문과 관련 스택, 미확인 범위를 적는다. 직접 호출, 정렬 그룹, 실제 SubScene 베이킹, 실제 입력/화면, Player/성능과 저장 왕복은 각각 별도의 증거다. Play Mode 수동 확인은 사용자 소유이며 요청된 실제 확인만 수행한다. [과거 기록](../History/README.md)

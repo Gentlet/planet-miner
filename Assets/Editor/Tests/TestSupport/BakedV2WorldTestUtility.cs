@@ -22,6 +22,8 @@ namespace PlanetMiner.Tests
                 world.EntityManager.CreateEntity(typeof(GameSessionStartPending));
                 var systems = DefaultWorldInitialization.GetAllSystemTypeIndices(WorldSystemFilterFlags.Default);
                 DefaultWorldInitialization.AddSystemsToRootLevelSystemGroups(world, systems);
+                // 테스트에서는 실제 사용자의 Mods와 선택 파일을 읽는 자동 초기화를 사용하지 않는다.
+                world.GetExistingSystemManaged<ContentCatalogInitializationSystem>().Enabled = false;
                 SceneSystem.LoadSceneAsync(world.Unmanaged, sceneGuid);
                 return world;
             }
@@ -34,6 +36,12 @@ namespace PlanetMiner.Tests
 
         internal static IEnumerator WaitForPrefabs(World world)
         {
+            // 팩 테스트가 먼저 주입한 설정은 유지한다. 기본 테스트는 명시적으로 빈 모드 목록을 사용한다.
+            var catalog = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+            if (catalog.Catalog == null)
+            {
+                catalog.Initialize(ContentCatalogLoader.ReadResource);
+            }
             var initialization = world.GetExistingSystemManaged<InitializationSystemGroup>();
             using var ready = world.EntityManager.CreateEntityQuery(typeof(PrefabDatabaseReady));
             double deadline = Time.realtimeSinceStartupAsDouble + 45;
