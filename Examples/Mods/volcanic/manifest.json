@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "volcanic",
+  "version": "1.0.0",
+  "title": "화산 지대",
+  "biomes": [
+    {
+      "id": "volcanic:biome/ash",
+      "displayName": "화산재 평원",
+      "selectionWeight": 1,
+      "floorVariants": [
+        {
+          "texture": "ash.png",
+          "weight": 3
+        },
+        {
+          "texture": "ash_02.png",
+          "weight": 1
+        }
+      ],
+      "resources": [
+        {
+          "resource": "base:item/iron_ore",
+          "weight": 0.85
+        },
+        {
+          "resource": "base:item/coal",
+          "weight": 0.9
+        },
+        {
+          "resource": "base:fluid/water",
+          "weight": 0
+        }
+      ]
+    }
+  ]
+}

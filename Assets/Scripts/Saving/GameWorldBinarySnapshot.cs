@@ -11,7 +11,7 @@ internal static class GameWorldBinarySnapshot
     // 팩이 없는 슬롯은 기본 형식, 품목/건물/연구/레시피 팩은 기존 팩 형식을 유지한다.
     internal const ushort CurrentSchemaVersion = 15;
     internal const ushort PackSchemaVersion = 16;
-    // 외부 유체 키가 있으면 이전 Reader가 본문을 손상으로 오인하지 않도록 버전으로 구분한다.
+    // 외부 유체나 바이옴 키가 있으면 이전 Reader가 본문을 손상으로 오인하지 않도록 버전으로 구분한다.
     internal const ushort WorldPackSchemaVersion = 17;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 

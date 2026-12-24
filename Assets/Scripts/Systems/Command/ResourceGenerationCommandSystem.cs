@@ -106,6 +106,8 @@ public partial struct ResourceGenerationCommandSystem : ISystem
                 mainFacilityFootprint = mainFacility.Footprint;
         }
 
+        var terrain = state.EntityManager.HasBuffer<BiomeResourceWeightElement>(settingsEntity)
+            ? new ResourceGenerationUtility.BiomeRules(state.EntityManager, settingsEntity) : default;
         using var resourceCells = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
         using var fluidCandidates = new NativeList<ResourceGenerationUtility.FluidSourceCandidate>(Allocator.Temp);
         var ecb = ecbSystem.CreateCommandBuffer();
@@ -121,7 +123,7 @@ public partial struct ResourceGenerationCommandSystem : ISystem
                 configs,
                 resolvedPrefabs,
                 resourceCells,
-                fluidCandidates);
+                fluidCandidates, terrain);
             foreach (var source in fluidCandidates)
             {
                 int2 cell = source.Cell;

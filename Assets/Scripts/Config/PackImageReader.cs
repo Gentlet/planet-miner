@@ -65,6 +65,20 @@ internal sealed class PackImageReader
                 source.Append('\n').Append(image.Digest);
             }
         }
+        if (manifest["biomes"] is JArray biomes)
+        {
+            foreach (var biome in biomes)
+            {
+                if (biome is not JObject row || row["floorVariants"] is not JArray variants) continue;
+                foreach (var variant in variants)
+                {
+                    if (variant is JObject tile && tile["texture"] != null)
+                    {
+                        source.Append('\n').Append(Read(folder, tile["texture"]).Digest);
+                    }
+                }
+            }
+        }
         return Digest(Encoding.UTF8.GetBytes(source.ToString()));
     }
 
@@ -87,6 +101,7 @@ internal sealed class PackImageReader
         }
         LocalContentLoader.CheckPath(new FileInfo(path));
         using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        // PNG 서명 8바이트와 IHDR 25바이트, 마지막 IEND 12바이트를 먼저 확보한다.
         if (stream.Length < 45 || stream.Length > MaxFileBytes || _bytes + stream.Length > MaxBytes)
         {
             throw new InvalidDataException($"{path} / PNG 파일 크기 한도를 확인하세요.");

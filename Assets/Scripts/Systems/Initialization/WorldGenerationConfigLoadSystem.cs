@@ -35,7 +35,7 @@ public partial struct WorldGenerationConfigLoadSystem : ISystem
             var content = state.EntityManager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
             if (registered == 1)
             {
-                if (content?.HasDeposits == true)
+                if (content?.HasDeposits == true || content?.Biomes != null)
                 {
                     throw new InvalidOperationException("Pre-registered generation would replace pack deposits.");
                 }
@@ -70,6 +70,7 @@ public partial struct WorldGenerationConfigLoadSystem : ISystem
                             config.Resources.Add(item.Deposit.Value);
                         }
                     }
+                    content.Biomes?.AppendTo(ref config);
                 }
                 WorldGenerationConfigLoader.PublishConfig(state.EntityManager, config);
             }

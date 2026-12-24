@@ -55,9 +55,12 @@ internal sealed class WorldContent
     internal readonly IReadOnlyList<PackItem> Items;
     internal readonly PackBuildings Buildings;
     internal readonly IReadOnlyList<PackFluid> Fluids;
+    internal readonly PackBiomes Biomes;
+    internal bool HasDeposits => Items.Any(i => i.Deposit.HasValue) || Fluids.Any(f => f.Source.HasValue);
 
     internal WorldContent(ContentCatalog catalog, ContentPackSet packs, RecipeConfigData recipes, ResearchConfigData research,
-        IReadOnlyList<PackItem> items = null, PackBuildings buildings = null, IReadOnlyList<PackFluid> fluids = null)
+        IReadOnlyList<PackItem> items = null, PackBuildings buildings = null, IReadOnlyList<PackFluid> fluids = null,
+        PackBiomes biomes = null)
     {
         Catalog = catalog;
         Packs = packs;
@@ -66,6 +69,7 @@ internal sealed class WorldContent
         Items = items ?? Array.Empty<PackItem>();
         Buildings = buildings;
         Fluids = fluids ?? Array.Empty<PackFluid>();
+        Biomes = biomes;
     }
 }
 
@@ -82,6 +86,14 @@ internal sealed class LocalContentLoader
     private readonly Dictionary<int, (FluidPhase Phase, int MaxStack)> _fluidTypes = new();
     private readonly Dictionary<int, string> _sourceAtlases = new();
     private readonly Dictionary<int, int> _resourceTiles = new();
+
+    internal int ResourceTile(JToken token)
+    {
+        var kind = RequireString(token).Contains(":fluid/") ? ContentKindEnum.Fluid : ContentKindEnum.Item;
+        int id = Reference(token, kind);
+        return _resourceTiles.TryGetValue(id, out int tile) ? tile :
+            throw new InvalidDataException($"{token.Path} / 광맥 또는 유체원으로 등록되지 않은 자원 {token}");
+    }
     private readonly PackImageReader _images = new();
     private PackBuildings _buildings;
 
@@ -90,7 +102,8 @@ internal sealed class LocalContentLoader
 
     internal JObject Definition(string key) => _rows[key];
     internal bool IsPackId(int id) => _packSet.TryGetKey(id, out _);
-    internal PackImage Image(JObject row) => _images.ForDefinition(_sources[RequireString(row["id"]).Split(':')[0]], row);
+    internal PackImage Image(JObject row) => VariantImage(RequireString(row["id"]), row);
+    internal PackImage VariantImage(string key, JObject row) => _images.ForDefinition(_sources[key.Split(':')[0]], row);
 
     internal static WorldContent Load(Func<string, string> read, string directory) =>
         LoadSelected(read, ModSource.Local(directory));
@@ -168,6 +181,10 @@ internal sealed class LocalContentLoader
         {
             CollectRows(package, ContentKindEnum.Building, ArrayField(root, "buildings"));
         }
+        if (root["biomes"] != null)
+        {
+            CollectRows(package, ContentKindEnum.Biome, ArrayField(root, "biomes"));
+        }
         if (root["fluids"] != null)
         {
             CollectRows(package, ContentKindEnum.Fluid, ArrayField(root, "fluids"));
@@ -227,6 +244,11 @@ internal sealed class LocalContentLoader
                 _sourceAtlases.Add(id, (string)resource["atlasResourcePath"]);
                 _resourceTiles.Add(id, id);
             }
+            else
+            {
+                int id = (int)resource["itemId"];
+                _resourceTiles.Add(id, items[id].Value);
+            }
         }
         foreach (var definition in ordered)
         {
@@ -241,6 +263,7 @@ internal sealed class LocalContentLoader
                 items.Add(id, item.Config.ItemType);
                 _stacks.Add(id, item.Config.MaxStack);
                 packItems.Add(item);
+                if (item.Deposit.HasValue) _resourceTiles.Add(id, item.Deposit.Value.TileId);
             }
             else if (definition.Kind == ContentKindEnum.Fluid)
             {
@@ -249,6 +272,13 @@ internal sealed class LocalContentLoader
                 if (fluid.Source.HasValue) _resourceTiles.Add(id, id);
                 _fluidTypes.Add(id, (fluid.Definition.Phase, fluid.Definition.MaxStack));
             }
+        }
+        PackBiomes biomes = null;
+        foreach (var definition in ordered)
+        {
+            if (definition.Kind != ContentKindEnum.Biome) continue;
+            biomes ??= new PackBiomes();
+            biomes.Add(this, definition, _packSet.Resolve(definition.Key, definition.Kind));
         }
         CollectBuildingTemplates(tables, items, ordered);
         var recipes = JObject.Parse(tables[RecipeConfigLoader.DefaultResourcePath]);
@@ -259,7 +289,7 @@ internal sealed class LocalContentLoader
             var recipeData = RecipeConfigLoader.ParseJson(recipes.ToString(Formatting.None), items);
             RecipeConfigLoader.ValidateRequiredRecipes(recipeData);
             var researchData = ResearchConfigLoader.ParseJson(research.ToString(Formatting.None), items);
-            return new WorldContent(_catalog, _packSet, recipeData, researchData, packItems.AsReadOnly(), _buildings, packFluids.AsReadOnly());
+            return new WorldContent(_catalog, _packSet, recipeData, researchData, packItems.AsReadOnly(), _buildings, packFluids.AsReadOnly(), biomes);
         }
         catch (ArgumentException error)
         {

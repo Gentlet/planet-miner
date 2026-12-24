@@ -12,6 +12,7 @@ public struct WorldGenerationConfigData
     public uint WorldSeed;
     public int InitialChunkSize;
     public List<ResourceGenerationConfigElement> Resources;
+    public List<BiomeResourceWeightElement> BiomeWeights;
     public WorldGenerationConfigLoader.FloorGenerationDefinition Floor;
 }
 
@@ -595,6 +596,9 @@ public static class WorldGenerationConfigLoader
             if (!TryValidatePublishedResource(entityManager, resources[i], identities, out error))
                 return false;
         }
+        var installed = entityManager.HasBuffer<BiomeResourceWeightElement>(entity)
+            ? entityManager.GetBuffer<BiomeResourceWeightElement>(entity, true) : default;
+        if (!ValidateWeightLayout(resources, installed, biomes.Length, out error)) return false;
         var floorSettings = entityManager.GetComponentData<FloorGenerationSettings>(entity);
         if (!TryValidateFloorSettings(floorSettings, out error))
             return false;
@@ -695,6 +699,12 @@ public static class WorldGenerationConfigLoader
                 buffer.Add(elements[i]);
             }
 
+            if (config.BiomeWeights != null)
+            {
+                var weightRows = entityManager.AddBuffer<BiomeResourceWeightElement>(entity);
+                foreach (var weight in config.BiomeWeights) weightRows.Add(weight);
+            }
+
             // 자원 전용 명시적 게시도 허용하지만 제품 Init은 바닥을 포함한 완전한 구성을 요구한다.
             if (floor != null)
             {
@@ -704,6 +714,12 @@ public static class WorldGenerationConfigLoader
                 DynamicBuffer<FloorVariantElement> variants = entityManager.AddBuffer<FloorVariantElement>(entity);
                 foreach (FloorVariantElement variant in floor.Variants) variants.Add(variant);
             }
+            var weights = config.BiomeWeights == null ? default : entityManager.GetBuffer<BiomeResourceWeightElement>(entity, true);
+            if (!ValidateWeightLayout(entityManager.GetBuffer<ResourceGenerationConfigElement>(entity, true),
+                weights, floor?.Biomes.Count ?? 0, out string layoutError))
+            {
+                throw new ArgumentException(layoutError);
+            }
             RuntimeEntityDebugNames.SetConfig(entityManager, entity, "Config / World Generation");
             return entity;
         }
@@ -712,6 +728,30 @@ public static class WorldGenerationConfigLoader
             entityManager.DestroyEntity(entity);
             throw;
         }
+    }
+
+    private static bool ValidateWeightLayout(DynamicBuffer<ResourceGenerationConfigElement> resources,
+        DynamicBuffer<BiomeResourceWeightElement> weights, int biomeCount, out string error)
+    {
+        error = "바이옴 자원 가중치 구간이 올바르지 않습니다.";
+        int count = weights.IsCreated ? weights.Length : 0;
+        int start = 0;
+        foreach (var resource in resources)
+        {
+            if (resource.BiomeWeightOffset == 0) continue;
+            if (biomeCount <= 0 || resource.BiomeWeightOffset != start + 1 || biomeCount > count - start) return false;
+            float maximum = 0;
+            for (int i = 0; i < biomeCount; i++)
+            {
+                float value = weights[start++].Weight;
+                if (!(value >= 0 && value <= 1)) return false;
+                maximum = Math.Max(maximum, value);
+            }
+            if (resource.MaxBiomeWeight != maximum) return false;
+        }
+        if (start != count) return false;
+        error = null;
+        return true;
     }
 
     private static bool TryValidatePublishedResource(EntityManager manager, in ResourceGenerationConfigElement entry,

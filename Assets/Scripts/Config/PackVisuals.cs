@@ -14,6 +14,10 @@ internal sealed class PackVisuals : IDisposable
     private readonly Dictionary<PackImage, Texture2D> _textures = new();
     private readonly List<Material> _materials = new();
     private readonly Dictionary<int, Texture2D> _fluidIcons = new();
+    private readonly List<Texture2D> _floorTextures = new();
+
+    internal Texture2D FloorTexture(int index) =>
+        index > 0 && index <= _floorTextures.Count ? _floorTextures[index - 1] : null;
 
     internal static PackVisuals Current
     {
@@ -42,6 +46,14 @@ internal sealed class PackVisuals : IDisposable
                 if (fluid.Image == null) continue;
                 result.Decode(fluid.Image);
                 result._fluidIcons.Add(fluid.Definition.FluidId, result.Texture(fluid.Image));
+            }
+            if (content.Biomes != null)
+            {
+                foreach (var image in content.Biomes.Images)
+                {
+                    result.Decode(image);
+                    result._floorTextures.Add(result.Texture(image));
+                }
             }
             if (content.Buildings != null)
             {
@@ -242,6 +254,7 @@ internal sealed class PackVisuals : IDisposable
         foreach (var material in _materials) UnityObjectLifecycleUtility.DestroyOwned(material);
         foreach (var texture in _textures.Values) UnityObjectLifecycleUtility.DestroyOwned(texture);
         _materials.Clear();
+        _floorTextures.Clear();
         _fluidIcons.Clear();
         _textures.Clear();
     }

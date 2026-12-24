@@ -20,10 +20,8 @@ public struct FloorTileSelection
 }
 
 /// <summary>
-/// 역할·목적: 월드 위치의 바이옴과 셀의 가중 바닥 변형을 시드 기반으로 결정한다.
-/// 입력·출력: 바닥 설정과 변형 버퍼를 읽어 꼭짓점의 영역 바이옴 인덱스 또는 셀의 변형 선택을 반환한다.
-/// 이용: FloorChunkMeshBuilder는 제품 바닥 메시를, V2FloorBiomePreview는 진단 색상 텍스처를 구성할 때 호출한다.
-/// 수명·소유권: 전역 RNG/영속 캐시를 갱신하지 않는 순수 계산이다. 같은 시드·설정·셀은 호출 순서와 무관하게 같은 결과를 낸다.
+/// 메시의 꼭짓점과 자원 배치, 바닥 미리보기가 같은 시드와 영역 경계를 사용한다.
+/// 셀의 바이옴은 네 꼭짓점에 실제로 등장하는 종류 중에서만 선택한다.
 /// </summary>
 public static class FloorBiomeSampler
 {
@@ -115,13 +113,49 @@ public static class FloorBiomeSampler
         return variants[biome.VariantStart + index];
     }
 
-    private static int SelectBiomeIndexForCell(
+    // 청크의 오른쪽과 위쪽 끝점도 int 범위를 넘기 전에 double로 넓혀 인접 메시와 좌표를 맞춘다.
+    internal static int2 SampleCornerRegion(uint worldSeed, in FloorGenerationSettings settings, int2 origin, int x, int y)
+    {
+        var corner = new float2((float)((double)origin.x + x - 0.5d), (float)((double)origin.y + y - 0.5d));
+        return SampleRegionCoordinate(worldSeed, settings, corner);
+    }
+
+    internal static int SelectBiomeIndexForCell(
         uint worldSeed,
         in FloorGenerationSettings settings,
         in DynamicBuffer<FloorBiomeElement> biomes,
         int2 worldCell,
         out bool isInTransition,
         out float distanceRatio)
+    {
+        int2 firstRegion = SampleCornerRegion(worldSeed, settings, worldCell, 0, 0);
+        int first = SelectBiomeIndex(worldSeed, biomes, firstRegion);
+        int4 corners = new int4(first);
+        for (int i = 1; i < 4; i++)
+        {
+            int2 region = SampleCornerRegion(worldSeed, settings, worldCell, i & 1, i >> 1);
+            if (!region.Equals(firstRegion))
+            {
+                corners[i] = SelectBiomeIndex(worldSeed, biomes, region);
+            }
+        }
+
+        if (math.all(corners == first))
+        {
+            isInTransition = false;
+            distanceRatio = 1f;
+            return first;
+        }
+
+        // 혼합 셀에서는 이전 전이 추첨을 우선한다. 보이지 않는 이웃이 뽑히면 같은 시드로 꼭짓점 하나를 고른다.
+        int selected = SelectTransitionBiome(worldSeed, settings, biomes, worldCell, out isInTransition, out distanceRatio);
+        if (math.any(corners == selected)) return selected;
+        uint choice = Hash(worldSeed, worldCell.x, worldCell.y, TransitionSalt);
+        return corners[(int)(choice & 3u)];
+    }
+
+    private static int SelectTransitionBiome(uint worldSeed, in FloorGenerationSettings settings,
+        in DynamicBuffer<FloorBiomeElement> biomes, int2 worldCell, out bool isInTransition, out float distanceRatio)
     {
         float2 regionCoordinate = GetRegionCoordinate(worldSeed, settings, worldCell);
         float2 regionOrigin = math.floor(regionCoordinate);

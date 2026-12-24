@@ -6,10 +6,12 @@
 - `ContentCatalogInitializationSystem`이 각 World의 `InitializationSystemGroup`에서 OrderFirst로 실행된다. `ContentCatalogLoader`가 기본 팩의 생성 매핑과 정의를 일대일로 대조하고 ID 참조와 기존 품목 번호를 검사한다. 사전 등록된 품목의 ID와 종류도 비교한다. 성공 시 시스템이 소유하는 불변 `Catalog`를 한 번 공개한다. 오류 시 표를 게시하지 않고 공통 Fatal을 기록한다. 사전 등록 상태는 제거하지 않는다. 각 Config Init의 구조/게임 규칙 검사와 프리팹 Ready 검사는 별도로 유지한다.
 - `ContentCatalog.Resolve`와 `ResolveId`의 반환값은 이 World에서 키를 ordinal 순서로 정렬한 1부터 시작하는 인덱스다. 0은 실제 콘텐츠에 할당하지 않는다. 이 순서로 XML 행, 연구 해금 순서, 자원 배치 우선순위나 ECS 버퍼를 재배열하지 않는다. 팩이 달라지면 같은 인덱스의 의미가 바뀔 수 있다.
 - 레시피/연구/월드 설정 및 [복원](../Systems/SaveLoad.md#슬롯과-호환)은 현재 World의 `ItemConfigInitSystem.ReadRegisteredItemIds`를 거쳐 기존 품목 버퍼를 읽는다. UI도 기존 숫자 ID와 레지스트리를 사용한다. 틱/Job/ECB는 영구 키를 해석하지 않는다. 저장 경계에서만 팩 번호를 영구 키로 변환한다. 게시자가 있는 World는 표 공개 전 품목 ID 조회를 거부한다. 게시자가 없는 격리 World의 개별 등록 API는 기존 품목 버퍼를 직접 사용한다.
-- [선택한 팩](../LocalMods.md)은 각 World의 OrderFirst에서 한 번 읽는다. `ModSelection`은 로컬 `Mods` 바로 아래의 폴더를 읽고 비활성 폴더를 제외한다. `PackManifest`가 명시한 버전 의존성과 순환을 검사한다. 기본 표와 모든 외부 정의를 수집한 후 참조를 해석한다. `LocalContentLoader`가 기본 선언 순서 뒤에 영구 키의 ordinal 순서로 팩 정의를 붙이고 기존 파서에 전달한다. `ContentPackSet`은 기존 소비자가 쓸 건물/품목/레시피/연구/유체 번호를 종류별 상단에서 내림차순으로 배정한다. 기본 번호와 충돌하면 공개를 거부한다. 이 번호는 호환 ID나 Catalog 인덱스와 별개다.
+- [선택한 팩](../LocalMods.md)은 각 World의 OrderFirst에서 한 번 읽는다. `ModSelection`은 로컬 `Mods` 바로 아래의 폴더를 읽고 비활성 폴더를 제외한다. `PackManifest`가 명시한 버전 의존성과 순환을 검사한다. 기본 표와 모든 외부 정의를 수집한 후 참조를 해석한다. `LocalContentLoader`가 기본 선언 순서 뒤에 영구 키의 ordinal 순서로 팩 정의를 붙이고 기존 파서에 전달한다. `ContentPackSet`은 기존 소비자가 쓸 건물/품목/레시피/연구/유체/바이옴 번호를 종류별 상단에서 내림차순으로 배정한다. 기본 번호와 충돌하면 공개를 거부한다. 이 번호는 호환 ID나 Catalog 인덱스와 별개다.
 - 팩이 있으면 사전 등록된 레시피/연구와 병합하지 않는다. `RecipeInitSystem`과 `ResearchConfigInitializationSystem`은 OrderFirst에서 검증한 동일 데이터를 각자 기존 등록 경계에서 게시한다. UI와 제작은 게시된 ECS 버퍼만 읽는다. 실행 중 파일이 바뀌어도 현재 World는 바뀌지 않는다. 복원 후보는 파일을 다시 읽고 [저장 팩 구성](../Systems/SaveLoad.md#슬롯과-호환)과 비교한다.
 
 - [외부 유체](../LocalMods.md#유체와-설비)는 `FluidConfigInitializationSystem`이 기본 정의 뒤에 영구 키 순서로 한 번 게시한다. 외부 유체와 사전 등록 FluidConfig 조합은 거부한다. 유체원은 기본 액체의 원형과 아틀라스를 참조하고, 아이콘은 활성 World의 `PackVisuals`에서만 읽는다.
+
+- [외부 바이옴](../LocalMods.md#바이옴과-자원-분포)의 변형은 기본 바이옴 뒤와 기존 코너 타일 앞에 삽입한다. `PackVisuals`는 바닥 PNG를 World 수명으로 보관한다. 외부 광맥/유체원/바이옴과 사전 등록 월드 생성 설정은 함께 허용하지 않는다.
 
 ### 외부 품목과 건물
 

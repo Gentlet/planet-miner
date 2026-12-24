@@ -39,8 +39,8 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
     public Material Material => _textures.Material;
 
     public bool TryPrepare(Material template, uint seed, DynamicBuffer<FloorBiomeElement> biomes,
-        DynamicBuffer<FloorVariantElement> variants, out string error) =>
-        _textures.TryPrepare(template, seed, biomes, variants, out error);
+        DynamicBuffer<FloorVariantElement> variants, out string error, PackVisuals visuals = null) =>
+        _textures.TryPrepare(template, seed, biomes, variants, out error, visuals);
 
     public Mesh Build(int2 minimumCell, uint seed, in FloorGenerationSettings settings,
         in DynamicBuffer<FloorBiomeElement> biomes)
@@ -87,10 +87,7 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
         {
             for (int x = 0; x < CornersPerSide; x++)
             {
-                // 셀 중심은 정수 좌표다. 인접 청크가 같은 꼭짓점을 읽도록 오프셋을 더한 뒤 float로 좁힌다.
-                var corner = new float2((float)((double)minimumCell.x + x - 0.5d),
-                    (float)((double)minimumCell.y + y - 0.5d));
-                int2 region = FloorBiomeSampler.SampleRegionCoordinate(seed, settings, corner);
+                int2 region = FloorBiomeSampler.SampleCornerRegion(seed, settings, minimumCell, x, y);
                 // 같은 청크 빌드에서 시드와 설정이 고정되므로 연속한 같은 영역의 선택을 재사용한다.
                 if (!hasPreviousRegion || !region.Equals(previousRegion))
                 {

@@ -6,7 +6,7 @@ using Unity.Mathematics;
 using Unity.Transforms;
 
 /// <summary>
-/// 역할·목적: 시드와 후보 청크/자원 종류로 광맥을 계산하고 대상 청크 안에 생성 기록한다. 수원 후보는 광맥과 건물 점유를 피한다.
+/// 시드와 후보 청크/자원 종류로 광맥을 계산하고 대상 청크 안에 생성 기록한다. 바이옴별 가중치가 있으면 각 셀을 거르고 수원 후보는 광맥과 건물 점유를 피한다.
 /// 입력·출력: 광물 노드는 호출자의 ECB에 기록한다. 수원 후보는 광물과 건물 점유를 제외할 수 있도록 Command에 넘긴다.
 /// 이용: ResourceGenerationCommandSystem이 청크 생성 요청에서 호출한다. 필요한 프리팹 조회 실패는 생성 기록 전에 false로 반환한다.
 /// 수명·경계: 후보별 RNG는 시드 해시로 재생성하고 주변 후보 청크를 평가하므로 로드 순서가 광맥 경계를 바꾸지 않는다.
@@ -62,13 +62,15 @@ public static class ResourceGenerationUtility
 
     /// <summary>
     /// 건물 점유를 받지 않는 호출에서 광물만 생성한다. 필요한 광물 원형이 없으면 스폰을 기록하지 않는다.
+    /// 바이옴 가중치를 참조하는 설정은 같은 World의 바이옴 규칙 표가 필요하다.
     /// </summary>
     public static bool GenerateChunkMinerals(
         ref EntityCommandBuffer ecb,
         int2 targetChunkCoord,
         uint worldSeed,
         in DynamicBuffer<ResourceGenerationConfigElement> configs,
-        in DynamicBuffer<ResourcePrefabElement> prefabs)
+        in DynamicBuffer<ResourcePrefabElement> prefabs,
+        BiomeRules biomeRules = default)
     {
         using var resolvedPrefabs = new NativeArray<Entity>(configs.Length, Allocator.Temp);
         if (!TryResolvePrefabs(configs, prefabs, resolvedPrefabs, includeFluidSources: false))
@@ -77,7 +79,7 @@ public static class ResourceGenerationUtility
         }
 
         using var occupied = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
-        GenerateChunkResources(ref ecb, targetChunkCoord, worldSeed, configs, resolvedPrefabs, occupied, default);
+        GenerateChunkResources(ref ecb, targetChunkCoord, worldSeed, configs, resolvedPrefabs, occupied, default, biomeRules);
         return true;
     }
 
@@ -105,6 +107,37 @@ public static class ResourceGenerationUtility
         return true;
     }
 
+    // 자원 설정과 같은 World에서 읽는다. 규칙이 없는 기본 월드에서는 추가 버퍼와 셀 샘플링이 필요 없다.
+    public readonly struct BiomeRules
+    {
+        private readonly FloorGenerationSettings _floor;
+        private readonly DynamicBuffer<FloorBiomeElement> _biomes;
+        private readonly DynamicBuffer<BiomeResourceWeightElement> _weights;
+        internal bool IsCreated => _weights.IsCreated;
+
+        public BiomeRules(EntityManager manager, Entity settings)
+        {
+            _floor = manager.GetComponentData<FloorGenerationSettings>(settings);
+            _biomes = manager.GetBuffer<FloorBiomeElement>(settings, true);
+            _weights = manager.GetBuffer<BiomeResourceWeightElement>(settings, true);
+        }
+
+        // 한 광맥의 모든 셀이 같은 추첨값을 사용한다. 셀 캐시의 0은 아직 바이옴을 조회하지 않았다는 뜻이다.
+        internal bool Allows(uint seed, int2 cell, int weightOffset, float roll, int cellIndex,
+            NativeArray<int> sampledBiomes)
+        {
+            int index = sampledBiomes[cellIndex] - 1;
+            if (index < 0)
+            {
+                index = FloorBiomeSampler.SelectBiomeIndexForCell(seed, _floor, _biomes, cell, out _, out _);
+                sampledBiomes[cellIndex] = index + 1;
+            }
+            // BiomeWeightOffset은 0을 규칙 없음으로 구분하기 위해 1부터 시작한다.
+            float weight = _weights[weightOffset - 1 + index].Weight;
+            return weight > 0f && roll <= weight;
+        }
+    }
+
     internal static void GenerateChunkResources(
         ref EntityCommandBuffer ecb,
         int2 targetChunkCoord,
@@ -112,13 +145,18 @@ public static class ResourceGenerationUtility
         in DynamicBuffer<ResourceGenerationConfigElement> configs,
         NativeArray<Entity> resolvedPrefabs,
         NativeParallelHashSet<int2> occupied,
-        NativeList<FluidSourceCandidate> fluidCandidates)
+        NativeList<FluidSourceCandidate> fluidCandidates,
+        BiomeRules biomeRules = default)
     {
         // 무효 입력을 정상적인 빈 생성으로 처리하지 않고 ECB 기록 전에 거절한다.
         ChunkUtility.GetChunkBounds(targetChunkCoord, out int2 minCell, out int2 maxCell);
         for (int i = 0; i < configs.Length; i++)
         {
             ResourceGenerationConfigElement config = configs[i];
+            if (config.BiomeWeightOffset > 0 && !biomeRules.IsCreated)
+            {
+                throw new ArgumentException("바이옴 가중치 표가 없습니다.", nameof(biomeRules));
+            }
             if (!ResourceGenerationConfigLookupUtility.IsPatchRadiusSupported(config.MinPatchRadius, config.MaxPatchRadius) ||
                 (!config.IsFluidSource && !ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount)))
             {
@@ -128,6 +166,7 @@ public static class ResourceGenerationUtility
 
         int neighborRange = GetMaxPatchRadius(configs) / ChunkUtility.ChunkSize + 1;
         using var patchCells = new NativeList<PatchCell>(Allocator.Temp);
+        using var sampledBiomes = biomeRules.IsCreated ? new NativeArray<int>(ChunkUtility.CellCount, Allocator.Temp) : default;
 
         for (int y = -neighborRange; y <= neighborRange; y++)
         {
@@ -152,6 +191,14 @@ public static class ResourceGenerationUtility
                         new int2(config.MinAmount, config.MaxAmount), patchCells);
                     foreach (var cell in patchCells)
                     {
+                        // 최대 가중치로 뽑은 후보를 셀의 실제 바이옴으로 거른다. 이 단계에서는 난수를 추가로 뽑지 않는다.
+                        if (config.BiomeWeightOffset > 0)
+                        {
+                            int2 local = cell.Position - minCell;
+                            int cellIndex = local.y * ChunkUtility.ChunkSize + local.x;
+                            if (!biomeRules.Allows(worldSeed, cell.Position, config.BiomeWeightOffset, cell.Roll, cellIndex, sampledBiomes))
+                                continue;
+                        }
                         if (config.IsFluidSource)
                         {
                             fluidCandidates.Add(new FluidSourceCandidate { Cell = cell.Position, ConfigIndex = i });
@@ -182,6 +229,7 @@ public static class ResourceGenerationUtility
     {
         public int2 Position;
         public int Amount;
+        public float Roll;
     }
 
     private static void SamplePatch(uint seed, int2 candidateChunk, int2 minCell, int2 maxCell,
@@ -196,9 +244,10 @@ public static class ResourceGenerationUtility
         in ResourcePatchSettings patch, in int2 amountRange, ref NativeList<PatchCell> cells)
     {
         cells.Clear();
-        // 겹치는 타깃 청크마다 후보 광맥의 난수 흐름을 끝까지 재현한다.
+        // 같은 후보 광맥을 평가하는 모든 대상 청크가 같은 난수열에서 시작한다.
         var random = new Unity.Mathematics.Random(seed == 0 ? 1u : seed);
-        if (random.NextFloat() > math.saturate(patch.Weight))
+        float roll = random.NextFloat();
+        if (roll > math.saturate(patch.Weight))
         {
             return;
         }
@@ -232,7 +281,7 @@ public static class ResourceGenerationUtility
                 {
                     continue;
                 }
-                cells.Add(new PatchCell { Position = new int2((int)cellX, (int)cellY), Amount = amount });
+                cells.Add(new PatchCell { Position = new int2((int)cellX, (int)cellY), Amount = amount, Roll = roll });
             }
         }
     }

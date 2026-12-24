@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Unity.Entities;
 using UnityEngine;
 
-/// <summary>한 표시 World에서 공유하는 바닥 머티리얼과 원본 Sprite로부터 만든 텍스처를 소유한다.</summary>
+/// <summary>기본 Sprite와 팩 PNG에서 만든 바닥 텍스처 배열과 머티리얼을 소유한다. 준비가 실패한 인스턴스도 호출자가 해제한다.</summary>
 internal sealed class FloorBiomeTextures : IDisposable
 {
     private const int TextureSize = 128;
@@ -20,7 +20,7 @@ internal sealed class FloorBiomeTextures : IDisposable
     public (int FirstLayer, int LayerCount) GetLayers(int biomeIndex) => _biomeLayers[biomeIndex];
 
     public bool TryPrepare(Material template, uint seed, DynamicBuffer<FloorBiomeElement> biomes,
-        DynamicBuffer<FloorVariantElement> variants, out string error)
+        DynamicBuffer<FloorVariantElement> variants, out string error, PackVisuals visuals = null)
     {
         if (template == null)
         {
@@ -44,6 +44,18 @@ internal sealed class FloorBiomeTextures : IDisposable
             for (int index = 0; index < biome.VariantCount; index++)
             {
                 var variant = variants[biome.VariantStart + index];
+                if (variant.PackTextureIndex > 0)
+                {
+                    var image = visuals?.FloorTexture(variant.PackTextureIndex);
+                    if (image == null)
+                    {
+                        error = $"바닥 PNG가 현재 World에 없습니다 ({variant.PackTextureIndex}).";
+                        return false;
+                    }
+                    sources.Add((image, new Rect(0, 0, image.width, image.height)));
+                    totalWeight += variant.Weight;
+                    continue;
+                }
                 string path = variant.SpriteResourcePath.ToString();
                 var sprite = Resources.Load<Sprite>(path);
                 if (sprite == null)

@@ -174,7 +174,8 @@ public sealed class FloorChunkRenderController : MonoBehaviour
         var builder = new FloorChunkMeshBuilder();
         try
         {
-            if (builder.TryPrepare(_materialTemplate, seed, biomes, variants, out string error))
+            var visuals = _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Visuals;
+            if (builder.TryPrepare(_materialTemplate, seed, biomes, variants, out string error, visuals))
             {
                 _builder = builder;
                 return true;

@@ -17,6 +17,7 @@ public partial class ContentCatalogInitializationSystem : SystemBase
     }
 
     internal System.Collections.Generic.IReadOnlyList<PackFluid> Fluids => _content?.Fluids ?? Array.Empty<PackFluid>();
+    internal PackBiomes Biomes => _content?.Biomes;
     internal PackBuildings Buildings => _content?.Buildings;
     internal PackVisuals Visuals { get; private set; }
 
@@ -36,21 +37,7 @@ public partial class ContentCatalogInitializationSystem : SystemBase
         Visuals = null;
     }
 
-    internal bool HasDeposits
-    {
-        get
-        {
-            foreach (var item in Items)
-            {
-                if (item.Deposit.HasValue) return true;
-            }
-            foreach (var fluid in Fluids)
-            {
-                if (fluid.Source.HasValue) return true;
-            }
-            return false;
-        }
-    }
+    internal bool HasDeposits => _content?.HasDeposits == true;
 
     internal int ResourceTemplate(in ResourceGenerationConfigElement requirement)
     {
@@ -73,7 +60,7 @@ public partial class ContentCatalogInitializationSystem : SystemBase
         using var existing = EntityManager.CreateEntityQuery(typeof(ResourceGenerationSettings));
         if (!existing.IsEmptyIgnoreFilter)
         {
-            throw new InvalidOperationException("팩 광맥/유체원과 사전 등록 월드 생성 설정을 함께 사용할 수 없습니다.");
+            throw new InvalidOperationException("팩 광맥/유체원/바이옴과 사전 등록 월드 생성 설정을 함께 사용할 수 없습니다.");
         }
     }
 
@@ -129,21 +116,9 @@ public partial class ContentCatalogInitializationSystem : SystemBase
                     throw new InvalidOperationException("팩 건물과 사전 등록 건물을 함께 사용할 수 없습니다.");
                 }
             }
-            foreach (var item in content.Items)
+            if (content.Biomes != null || content.HasDeposits)
             {
-                if (item.Deposit.HasValue)
-                {
-                    RejectPreRegisteredGeneration();
-                    break;
-                }
-            }
-            foreach (var fluid in content.Fluids)
-            {
-                if (fluid.Source.HasValue)
-                {
-                    RejectPreRegisteredGeneration();
-                    break;
-                }
+                RejectPreRegisteredGeneration();
             }
             Visuals = PackVisuals.Load(content);
             _content = content;

@@ -61,5 +61,7 @@ public struct FloorBiomeElement : IBufferElementData
 public struct FloorVariantElement : IBufferElementData
 {
     public FixedString128Bytes SpriteResourcePath;
+    // 0은 Resources의 Sprite, 양수는 같은 World가 보관한 외부 바닥 PNG의 1부터 시작하는 번호다.
+    public int PackTextureIndex;
     public float Weight;
 }

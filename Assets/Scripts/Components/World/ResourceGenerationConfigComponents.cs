@@ -32,6 +32,10 @@ public struct ResourceGenerationConfigElement : IBufferElementData
     public ItemIndex ResourceType;
     // 기본 광물은 0이며 기존 품목 번호를 사용한다. 팩 광물은 영구 키에서 계산한 시드 값을 사용한다.
     public uint PackSeed;
+    // 0은 기존 패치 추첨을 유지한다. 양수는 바이옴 순서별 가중치 구간의 시작 위치 + 1이다.
+    public int BiomeWeightOffset;
+    // 셀별 바이옴을 확인하기 전에 광맥 전체를 건너뛸 수 있는 추첨 상한이다.
+    public float MaxBiomeWeight;
     public int FluidId;
     public float Weight;
     public int MinPatchRadius;
@@ -44,7 +48,7 @@ public struct ResourceGenerationConfigElement : IBufferElementData
     public bool IsFluidSource => FluidId > 0;
     public int TileId => IsFluidSource ? FluidId : (int)ResourceType;
 
-    public ResourcePatchSettings Patch => new(Weight, MinPatchRadius, MaxPatchRadius, CellFillChance);
+    public ResourcePatchSettings Patch => new(BiomeWeightOffset > 0 ? MaxBiomeWeight : Weight, MinPatchRadius, MaxPatchRadius, CellFillChance);
 
     public ResourceGenerationConfigElement(
         ItemIndex resourceType,
@@ -57,6 +61,8 @@ public struct ResourceGenerationConfigElement : IBufferElementData
     {
         ResourceType = resourceType;
         PackSeed = 0;
+        BiomeWeightOffset = 0;
+        MaxBiomeWeight = 0f;
         FluidId = 0;
         Weight = weight;
         MinPatchRadius = minPatchRadius;
@@ -66,4 +72,10 @@ public struct ResourceGenerationConfigElement : IBufferElementData
         MaxAmount = maxAmount;
         AtlasResourcePath = default;
     }
+}
+
+/// <summary>World 초기화에서 확정하고 자원 Command가 읽는 자원별 바이옴 가중치 구간이다.</summary>
+public struct BiomeResourceWeightElement : IBufferElementData
+{
+    public float Weight;
 }
