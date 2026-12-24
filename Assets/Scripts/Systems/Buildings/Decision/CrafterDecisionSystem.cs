@@ -62,6 +62,7 @@ public partial struct CrafterDecisionSystem : ISystem
             PendingDemolitionLookup = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true),
             ItemRegistryEntity = itemRegistryEntity,
             ItemConfigLookup = SystemAPI.GetBufferLookup<ItemConfigElement>(true),
+            Behaviors = SystemAPI.GetComponentLookup<BuildingBehavior>(true),
             Preparations = SystemAPI.GetComponentLookup<CrafterWorkPreparation>(true),
             Demands = SystemAPI.GetComponentLookup<PowerDemand>(true),
             Supplies = SystemAPI.GetComponentLookup<PowerSupplyResult>(true),
@@ -125,6 +126,7 @@ public partial struct CrafterDecisionJob : IJobChunk
         }
     }
 
+    [ReadOnly] internal ComponentLookup<BuildingBehavior> Behaviors;
     [ReadOnly] public ComponentLookup<CrafterWorkPreparation> Preparations;
     [ReadOnly] public ComponentLookup<PowerDemand> Demands;
     [ReadOnly] public ComponentLookup<PowerSupplyResult> Supplies;
@@ -217,12 +219,16 @@ public partial struct CrafterDecisionJob : IJobChunk
         {
             preparation = default;
         }
-        bool powered = PowerFrameUtility.HasAllocatedPower(building, Demands, Supplies, out decision.PowerTimeRatio);
+        bool powered = PowerFrameUtility.TryGetAllocatedPower(building, Demands, Supplies,
+            out float supplyRatio, out decision.PowerTimeRatio);
         if (!state.IsCraftingActive)
         {
             // 재료가 준비되면 무전력이어도 실행 결정을 게시한다. 실제 착수는 전력이 있어야 한다.
             decisionEnabled.ValueRW = preparation.CanStartCraft;
-            decision.CanCraft = preparation.CanStartCraft && powered;
+            // 실제 전력 배정과 별도로, 새 묶음을 시작할 때만 모드의 공급률 하한을 적용한다.
+            bool meetsStartRatio = !Behaviors.TryGetComponent(building, out var behavior) ||
+                supplyRatio >= behavior.MinimumPowerRatio;
+            decision.CanCraft = preparation.CanStartCraft && powered && meetsStartRatio;
             decision.CanStartCraft = decision.CanCraft;
             decision.CanAdvance = decision.CanCraft;
             stateDecision.NextStatus = preparation.CanStartCraft ? CrafterStatusEnum.Idle : CrafterStatusEnum.WaitingForInput;

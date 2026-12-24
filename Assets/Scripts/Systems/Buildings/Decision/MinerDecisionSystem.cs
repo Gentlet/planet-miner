@@ -44,7 +44,7 @@ internal partial struct DecideMinerExecutionJob : IJobEntity
             return;
         }
         decision.TargetResource = preparation.TargetResource;
-        bool canProgress = PowerFrameUtility.HasAllocatedPower(entity, Demands, Supplies, out decision.PowerTimeRatio);
+        bool canProgress = PowerFrameUtility.TryGetAllocatedPower(entity, Demands, Supplies, out _, out decision.PowerTimeRatio);
         decision.CanMine = preparation.CanMine && (canProgress || state.Progress >= 1f);
         enabled.ValueRW = decision.CanMine;
     }

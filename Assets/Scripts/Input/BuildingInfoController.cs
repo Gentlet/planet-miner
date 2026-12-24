@@ -249,6 +249,10 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             SelectionState = buildingConfig.Placement.Indestructible ? "철거 불가" : string.Empty;
         }
         ReadWorkStatus(manager, entity);
+        if (building && manager.HasComponent<BuildingBehavior>(entity))
+        {
+            ReadBehavior(manager, entity, manager.GetComponentData<BuildingBehavior>(entity));
+        }
         if (IsDroneSelected)
         {
             ReadDrone(manager, entity);

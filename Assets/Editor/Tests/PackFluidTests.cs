@@ -525,6 +525,72 @@ public sealed class PackFluidTests
         AssertWorldIsValid(world);
     }
 
+    [UnityTest]
+    public IEnumerator FractionalMixedOutputFillsAStackOnceUnderAProductionRule()
+    {
+        var data = JObject.Parse(File.ReadAllText(_manifest));
+        data["fluids"][1]["maxStack"] = 1;
+        data["recipes"][1]["fluidOutputs"][0]["amount"] = 0.2;
+        data["buildings"][1]["behavior"] = JObject.Parse(
+            "{when:[{type:'outputBelow',item:'saltworks:item/salt',amount:1}],actions:[{type:'produce'}]}");
+        File.WriteAllText(_manifest, data.ToString());
+        using var world = CreateWorld("Conditional fluid production");
+        var catalog = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsNotNull(catalog.Packs, catalog.FailureReason);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var labCell = new int2(5, 1);
+        var cell = new int2(5, -3);
+        SpawnBuilding(manager, 11000005, new int2(4, 0), DirectionEnum.Up);
+        SpawnBuilding(manager, 11000010, labCell, DirectionEnum.Up);
+        Tick(world);
+        Tick(world);
+        UnlockSaltProcessing(world, labCell, catalog.Packs.Resolve("saltworks:research/salt", ContentKindEnum.Research));
+        SpawnBuilding(manager, catalog.Packs.Resolve("saltworks:building/refinery", ContentKindEnum.Building), cell, DirectionEnum.Up);
+        Tick(world);
+        var building = At<CrafterState>(manager, cell);
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(
+            building, catalog.Packs.Resolve("saltworks:recipe/evaporate", ContentKindEnum.Recipe)));
+        Tick(world);
+        Tick(world);
+        int brine = catalog.Packs.Resolve(Brine, ContentKindEnum.Fluid);
+        int gas = catalog.Packs.Resolve(Gas, ContentKindEnum.Fluid);
+        var inventory = manager.GetBuffer<FluidInventoryElement>(building);
+        FluidInventoryUtility.SetAmount(ref inventory, brine, FluidInventoryMode.Input, 4);
+        FluidInventoryUtility.SetAmount(ref inventory, gas, FluidInventoryMode.Output, 0.8);
+        TickUntil(world, () => manager.GetComponentData<CrafterState>(building).Progress >= 0.25);
+        var before = manager.GetComponentData<CrafterState>(building);
+        Assert.IsTrue(before.IsCraftingActive);
+        var saved = SaveFluidWorld(world);
+        float progress = saved.Buildings.Single(row => row.Origin[0] == cell.x && row.Origin[1] == cell.y)
+            .Production.Crafting.Progress;
+        Assert.That(progress, Is.GreaterThan(0f).And.LessThan(1f));
+        Assert.That((double)progress, Is.EqualTo(before.Progress).Within(1e-7d));
+        yield return VerifyRestoredWorld(world, saved, _mods, restored =>
+        {
+            var current = restored.EntityManager;
+            var machine = At<CrafterState>(current, cell);
+            var loaded = current.GetComponentData<CrafterState>(machine);
+            Assert.IsTrue(loaded.IsCraftingActive);
+            Assert.AreEqual((double)progress, loaded.Progress);
+            Tick(restored, 0.1f);
+            var resumed = current.GetComponentData<CrafterState>(machine);
+            Assert.IsTrue(resumed.IsCraftingActive);
+            Assert.Greater(resumed.Progress, loaded.Progress);
+            double Stored(int id, FluidInventoryMode mode) =>
+                FluidInventoryUtility.GetAmount(current.GetBuffer<FluidInventoryElement>(machine, true), id, mode);
+            Assert.AreEqual(2d, Stored(brine, FluidInventoryMode.Input));
+            for (int i = 0; i < 24; i++) Tick(restored, 0.1f);
+            Assert.AreEqual(1d, Stored(gas, FluidInventoryMode.Output));
+            Assert.AreEqual(2d, Stored(brine, FluidInventoryMode.Input));
+            Assert.AreEqual(1, current.GetBuffer<ProductSlotElement>(machine)[0].Quantity);
+            Assert.IsFalse(current.GetComponentData<CrafterState>(machine).IsCraftingActive);
+        });
+        AssertWorldIsValid(world);
+    }
+
     private static int2 FindSource(EntityManager manager, int brine)
     {
         using var sources = manager.CreateEntityQuery(typeof(FluidSourceElement));

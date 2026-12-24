@@ -29,6 +29,7 @@ public partial struct CrafterWorkPreparationSystem : ISystem
             StorageSlotElementHandle = SystemAPI.GetBufferTypeHandle<StorageSlotElement>(true),
             ProductSlotElementHandle = SystemAPI.GetBufferTypeHandle<ProductSlotElement>(true),
             ProductResultHandle = SystemAPI.GetBufferTypeHandle<ProductResult>(true),
+            Behaviors = SystemAPI.GetComponentLookup<BuildingBehavior>(true),
             Registry = registry,
             Recipes = SystemAPI.GetBufferLookup<RecipeConfigElement>(true),
             Ingredients = SystemAPI.GetBufferLookup<RecipeIngredientElement>(true),
@@ -83,6 +84,7 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
         }
     }
 
+    [ReadOnly] public ComponentLookup<BuildingBehavior> Behaviors;
     public Entity Registry;
     [ReadOnly] public BufferLookup<RecipeConfigElement> Recipes;
     [ReadOnly] public BufferLookup<RecipeIngredientElement> Ingredients;
@@ -123,6 +125,10 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
         if (state.IsCraftingActive)
         {
             preparation.CanAdvance = state.Progress < 1f;
+            return;
+        }
+        if (Behaviors.TryGetComponent(entity, out var behavior) && !behavior.Matches(stored, products))
+        {
             return;
         }
         preparation.CanStartCraft = RecipeConfigLookupUtility.HasCraftInputs(

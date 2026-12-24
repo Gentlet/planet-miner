@@ -204,6 +204,10 @@ public static class BuildingLifecycleUtility
     internal static void AttachConfiguredFeatures(ref EntityCommandBuffer ecb, Entity building, in BuildingConfigElement config,
         DirectionEnum direction)
     {
+        if (config.Behavior.Action != BuildingActionEnum.None)
+        {
+            ecb.AddComponent(building, config.Behavior);
+        }
         if (config.Fluid.Role != FluidBuildingRole.None)
         {
             ecb.AddComponent(building, new FluidBuilding { Config = config.Fluid });

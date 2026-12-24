@@ -34,6 +34,7 @@ public struct BuildingConfigElement : IBufferElementData
     public bool DroneCharging;
     public BuildingPlacementConfig Placement;
     public BuildingFluidConfig Fluid;
+    internal BuildingBehavior Behavior;
 
     // 지하파이프는 양쪽 끝점으로 방향을 계산한다.
     public readonly bool UsesDirection => BeltTransport.IsPresent || Fluid.Role == FluidBuildingRole.Pump ||

@@ -100,9 +100,10 @@ public static class BuildingConfigLoader
 
     // 외부 행은 같은 테이블 해석 경로를 쓰되 누락된 참조의 예외를 팩 로더에 전달한다.
     internal static void ReadTables(string definitions, string costs, IReadOnlyDictionary<int, ItemIndex> itemIds,
-        out List<BuildingConfigElement> configs, out List<BuildingConstructionMaterialElement> materials)
+        out List<BuildingConfigElement> configs, out List<BuildingConstructionMaterialElement> materials,
+        IReadOnlyDictionary<int, BuildingBehavior> behaviors = null)
     {
-        DecodeTable(ReadBuildingDefinitions(definitions), ReadConstructionMaterials(costs), out configs, out materials, itemIds);
+        DecodeTable(ReadBuildingDefinitions(definitions), ReadConstructionMaterials(costs), out configs, out materials, itemIds, behaviors);
         if (!HasOneBootstrap(configs))
         {
             throw new JsonSerializationException("Exactly one BootstrapOnly building is required.");
@@ -140,7 +141,8 @@ public static class BuildingConfigLoader
     private static void DecodeTable(
         BuildingDefinitions table, List<ConstructionMaterialRow> materialRows,
         out List<BuildingConfigElement> configs,
-        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemIndex> itemIds)
+        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemIndex> itemIds,
+        IReadOnlyDictionary<int, BuildingBehavior> behaviors = null)
     {
         configs = new List<BuildingConfigElement>(table.Buildings.Count);
         materials = new List<BuildingConstructionMaterialElement>(materialRows.Count);
@@ -157,6 +159,10 @@ public static class BuildingConfigLoader
                 throw new JsonSerializationException($"Missing, invalid, or duplicate buildingId {row.BuildingId}.");
             }
             var config = DecodeBuilding(row, itemIds);
+            if (behaviors != null && behaviors.TryGetValue(row.BuildingId, out var behavior))
+            {
+                config.Behavior = behavior;
+            }
             if (!ValidateDefinition(config, out var reason, resolvedItems: true))
             {
                 throw new JsonSerializationException($"Building {row.BuildingId}: {reason}");
@@ -599,6 +605,11 @@ public static class BuildingConfigLoader
         bool storage = config.ItemStorage.IsPresent;
         var power = config.Power;
         var fuels = power.Generation.FuelStorage;
+        if (config.Behavior.Action == BuildingActionEnum.Produce && !config.Crafting.IsPresent)
+        {
+            reason = "Invalid target for building behavior.";
+            return false;
+        }
         int workerCount = (config.Mining.IsPresent ? 1 : 0) + (config.Crafting.IsPresent ? 1 : 0) +
             (config.Research.IsPresent ? 1 : 0) + (config.Fluid.Role == FluidBuildingRole.Pump ? 1 : 0);
         bool worker = workerCount != 0;

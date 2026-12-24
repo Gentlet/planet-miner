@@ -8,6 +8,7 @@
 | 요청 수명, 원본, 공유 인덱스/Fence | [ECS 데이터 계약](Architecture/EcsData.md) |
 | 콘텐츠 영구 키/기존 숫자 ID/World 인덱스 | [콘텐츠 식별](Architecture/Startup.md#콘텐츠-식별) |
 | 모드 관리, 로컬 팩 설치, 품목/광맥/건물/유체/제작/연구/바이옴 | [모드 설치와 제작](LocalMods.md) |
+| 건물 행동 정의와 조건부 제작 | [모드 행동 규칙](LocalMods.md#건물-행동-정의) |
 | Steam 연동 전 준비 사항과 향후 검증 범위 | [창작마당 연동 준비](SteamWorkshop.md) |
 | 설정 게시/프리팹/주 시설/초기 지급 | [시작 및 생성](Architecture/Startup.md) |
 | 저장, 복원, 시작 화면 | [슬롯과 호환](Systems/SaveLoad.md#슬롯과-호환) / [스냅샷과 공개](Systems/SaveLoad.md#스냅샷과-공개) |

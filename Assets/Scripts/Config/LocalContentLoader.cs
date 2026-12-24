@@ -516,6 +516,12 @@ internal sealed class LocalContentLoader
         return recipe;
     }
 
+    internal ItemIndex Item(JToken token)
+    {
+        int id = Reference(token, ContentKindEnum.Item);
+        return IsPackId(id) ? _packSet.ResolveItem(id) : (ItemIndex)ConfigIdUtility.GetSequence(id);
+    }
+
     internal int Liquid(JToken token)
     {
         int id = Reference(token, ContentKindEnum.Fluid);

@@ -151,6 +151,26 @@ public sealed partial class BuildingInfoController
         return DroneSchedulingUtility.IsSite(manager, partner);
     }
 
+    private void ReadBehavior(EntityManager manager, Entity entity, in BuildingBehavior behavior)
+    {
+        // 화면에서는 마지막 틱에 확정된 수량을 보여 준다. 착수 시점의 판단은 Preparation이 담당한다.
+        var stored = manager.GetBuffer<StorageSlotElement>(entity, true);
+        var products = manager.GetBuffer<ProductSlotElement>(entity, true);
+        foreach (var condition in behavior.Conditions)
+        {
+            string location = condition.Output ? "산출" : "입력";
+            string comparison = condition.Below ? "미만" : "이상";
+            long count = condition.Count(stored, products);
+            string status = condition.Matches(count) ? "충족" : "미충족";
+            _text.AppendLine($"{location} / {BuildingInfoItemCatalog.GetName(condition.Item)} {condition.Amount}개 {comparison} / 현재 {count}개 / {status}");
+        }
+        if (behavior.MinimumPowerRatio > 0f)
+        {
+            _text.AppendLine($"최소 전력 공급률 {behavior.MinimumPowerRatio:P1}");
+        }
+        CompleteSection("behavior", "제작 착수 조건");
+    }
+
     private void ReadCraftingStatus(EntityManager manager, Entity building)
     {
         var state = manager.GetComponentData<CrafterState>(building);
@@ -163,6 +183,8 @@ public sealed partial class BuildingInfoController
         CraftingStatus = demolition ? "철거 대기 / 제작 중단" : state.Status switch
         {
             CrafterStatusEnum.NoRecipe => "레시피 미선택",
+            CrafterStatusEnum.WaitingForInput when manager.HasComponent<BuildingBehavior>(building) &&
+                manager.GetComponentData<BuildingBehavior>(building).Conditions.Length > 0 => "재료 또는 착수 조건 대기",
             CrafterStatusEnum.WaitingForInput => "재료 대기",
             CrafterStatusEnum.WaitingForOutput => "출력 공간 대기",
             CrafterStatusEnum.WaitingForByproductOutput => "이전 재고 배출 대기",

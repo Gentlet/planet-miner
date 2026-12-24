@@ -52,44 +52,35 @@ public static class PowerFrameUtility
         return sum > 0d && sum - amount > remainder ? math.asdouble(math.asulong(sum) - 1UL) : sum;
     }
 
-    public static bool HasAllocatedPower(Entity entity,
-        ComponentLookup<PowerDemand> demands, ComponentLookup<PowerSupplyResult> supplies, out float powerTimeRatio)
+    // 같은 망의 착수 조건은 공개된 공통 공급률로 판단한다. 작업 시간은 개별 배정량의 내림까지 반영한다.
+    public static bool TryGetAllocatedPower(Entity entity, ComponentLookup<PowerDemand> demands,
+        ComponentLookup<PowerSupplyResult> supplies, out float supplyRatio, out float powerTimeRatio)
     {
+        supplyRatio = 0f;
         powerTimeRatio = 0f;
-        if (!demands.TryGetComponent(entity, out var demand) || !supplies.TryGetComponent(entity, out var supply))
+        if (!demands.TryGetComponent(entity, out var demand) || !demands.IsComponentEnabled(entity) ||
+            !supplies.TryGetComponent(entity, out var supply))
         {
             return false;
         }
-        if (!demands.IsComponentEnabled(entity))
-        {
-            return false;
-        }
+
         float requested = demand.RequestedEnergy;
-        if (!(requested <= 0f || supply.AllocatedEnergy <= 0f || supply.SupplyRatio <= 0f))
+        if (!(requested > 0f && supply.AllocatedEnergy > 0f && supply.SupplyRatio > 0f))
         {
-            powerTimeRatio = math.min(supply.SupplyRatio, supply.AllocatedEnergy / requested);
+            return false;
         }
-        return requested > 0f && supply.AllocatedEnergy > 0f && supply.SupplyRatio > 0f;
+
+        supplyRatio = supply.SupplyRatio;
+        powerTimeRatio = math.min(supplyRatio, supply.AllocatedEnergy / requested);
+        return true;
     }
 
     /// <summary>공통 시간에 확정 공급률과 배정/요청 비율을 반영한 진행 가능 시간.</summary>
     public static float GetPoweredDeltaTime(Entity entity, float deltaTime,
         ComponentLookup<PowerDemand> demands, ComponentLookup<PowerSupplyResult> supplies)
     {
-        if (!demands.TryGetComponent(entity, out var demand) || !supplies.TryGetComponent(entity, out var supply))
-        {
-            return 0f;
-        }
-        if (!demands.IsComponentEnabled(entity))
-        {
-            return 0f;
-        }
-        float requested = demand.RequestedEnergy;
-        if (requested <= 0f || supply.AllocatedEnergy <= 0f || supply.SupplyRatio <= 0f)
-        {
-            return 0f;
-        }
-        return deltaTime * math.min(supply.SupplyRatio, supply.AllocatedEnergy / requested);
+        return TryGetAllocatedPower(entity, demands, supplies, out _, out float powerTimeRatio)
+            ? deltaTime * powerTimeRatio : 0f;
     }
 
     /// <summary>요청량은 위로 반올림해 마지막 충전 단위의 에너지가 부족해지지 않게 한다.</summary>

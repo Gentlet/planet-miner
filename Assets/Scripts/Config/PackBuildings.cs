@@ -43,11 +43,12 @@ internal sealed class PackBuildings
         var rows = (JArray)table["buildingDefinitions"];
         var baseRows = rows.ToDictionary(row => (int)row["buildingId"], row => (JObject)row);
         var materialRows = (JArray)materials["buildingConstructionMaterials"];
+        var behaviors = new Dictionary<int, BuildingBehavior>();
         foreach (var definition in buildings)
         {
             try
             {
-                Append(loader, definition, baseRows, rows, materialRows);
+                Append(loader, definition, baseRows, rows, materialRows, behaviors);
             }
             catch (Exception error)
             {
@@ -56,16 +57,16 @@ internal sealed class PackBuildings
         }
 
         BuildingConfigLoader.ReadTables(table.ToString(Formatting.None), materials.ToString(Formatting.None), itemTypes,
-            out var configs, out var construction);
+            out var configs, out var construction, behaviors);
         Definitions = configs;
         Materials = construction;
     }
 
     private void Append(LocalContentLoader loader, ContentDefinition definition, Dictionary<int, JObject> templates,
-        JArray rows, JArray costs)
+        JArray rows, JArray costs, Dictionary<int, BuildingBehavior> behaviors)
     {
         JObject row = loader.Definition(definition.Key);
-        RequireFields(row, "id", "displayName", "template", "materials", "footprint?", "features?", "texture?", "requiredResearch?");
+        RequireFields(row, "id", "displayName", "template", "materials", "footprint?", "features?", "texture?", "requiredResearch?", "behavior?");
         int id = loader.Reference(row["id"], ContentKindEnum.Building);
         int template = loader.Reference(row["template"], ContentKindEnum.Building);
         if (!templates.TryGetValue(template, out JObject source) || !IsSimpleBuilding((JObject)source["features"]))
@@ -79,6 +80,10 @@ internal sealed class PackBuildings
         }
         var features = row["features"] == null ? source["features"].DeepClone() :
             ReadFeatures(ObjectValue(row["features"]), loader);
+        if (row["behavior"] != null)
+        {
+            behaviors.Add(id, PackBehaviorLoader.Read(ObjectValue(row["behavior"]), (JObject)features, loader));
+        }
         var footprint = row["footprint"] == null ? (JArray)source["footprint"].DeepClone() : Footprint(row);
         // 배관의 회전별 렌더러는 기본 파이프에만 베이킹되어 있다. 다른 역할로 전용하지 않는다.
         bool pipeTemplate = (string)source["features"]["fluidStorage"]?["kind"] == "Pipe";
