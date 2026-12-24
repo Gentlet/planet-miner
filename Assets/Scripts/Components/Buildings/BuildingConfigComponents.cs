@@ -91,10 +91,10 @@ public struct BuildingPlacementConfig
 public struct BuildingConstructionMaterialElement : IBufferElementData
 {
     public int BuildingId;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
 
-    public BuildingConstructionMaterialElement(int buildingId, ItemTypeEnum itemType, int quantity)
+    public BuildingConstructionMaterialElement(int buildingId, ItemIndex itemType, int quantity)
     {
         BuildingId = buildingId;
         ItemType = itemType;
@@ -104,10 +104,10 @@ public struct BuildingConstructionMaterialElement : IBufferElementData
 
 public readonly struct BuildingFuelConfig
 {
-    public readonly ItemTypeEnum ItemType;
+    public readonly ItemIndex ItemType;
     public readonly float EnergyPerItem;
 
-    public BuildingFuelConfig(ItemTypeEnum itemType, float energyPerItem)
+    public BuildingFuelConfig(ItemIndex itemType, float energyPerItem)
     {
         ItemType = itemType;
         EnergyPerItem = energyPerItem;

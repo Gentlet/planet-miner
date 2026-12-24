@@ -58,10 +58,10 @@ public struct ItemPrefabDatabase : IComponentData
 [InternalBufferCapacity(16)]
 public struct ItemPrefabElement : IBufferElementData
 {
-    public ItemTypeEnum Type;
+    public ItemIndex Type;
     public Entity Prefab;
 
-    public ItemPrefabElement(ItemTypeEnum type, Entity prefab)
+    public ItemPrefabElement(ItemIndex type, Entity prefab)
     {
         Type = type;
         Prefab = prefab;
@@ -89,13 +89,13 @@ public struct ResourcePrefabDatabase : IComponentData
 [InternalBufferCapacity(8)]
 public struct ResourcePrefabElement : IBufferElementData
 {
-    public ItemTypeEnum ResourceType;
+    public ItemIndex ResourceType;
     public int FluidId;
     public Entity Prefab;
 
     public readonly int TileId => FluidId != 0 ? FluidId : (int)ResourceType;
 
-    public ResourcePrefabElement(ItemTypeEnum resourceType, Entity prefab, int fluidId = 0)
+    public ResourcePrefabElement(ItemIndex resourceType, Entity prefab, int fluidId = 0)
     {
         ResourceType = resourceType;
         FluidId = fluidId;

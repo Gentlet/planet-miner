@@ -120,7 +120,7 @@ public struct ApplyGameBootstrapJob : IJob
 
     private struct ItemSlot
     {
-        public ItemTypeEnum Type;
+        public ItemIndex Type;
         public int Slot;
         public int Quantity;
     }
@@ -307,7 +307,7 @@ public struct ApplyGameBootstrapJob : IJob
                 for (int i = 0; i < definitions.Length; i++)
                 {
                     var definition = definitions[i];
-                    if ((definition.ItemType == ItemTypeEnum.Drone) != (pass == 1))
+                    if ((definition.ItemType == ItemIndex.Drone) != (pass == 1))
                     {
                         continue;
                     }

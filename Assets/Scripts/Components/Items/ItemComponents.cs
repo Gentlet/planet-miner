@@ -1,23 +1,52 @@
 using Unity.Entities;
 
-/// <summary>
-/// 역할·목적: 광물·재료·드론 품목의 식별 번호를 정의한다.
-/// 부착 엔티티: 열거형 자체는 부착하지 않으며 ItemIdentity·보관/생산 버퍼·설정·요청에 값으로 포함한다.
-/// 생성·이용: Authoring·설정 로더·생성 Producer가 선택하고 채굴·제작·입출고·드론 시스템이 같은 번호로 품목을 비교한다.
-/// 제거: 값을 포함한 데이터의 수명을 따른다. enum 값이 존재한다는 것만으로 해당 품목의 생산·드론 생성 기능이 구현된 것은 아니다.
-/// </summary>
-public enum ItemTypeEnum : byte
+/// <summary>기본 프리팹의 Inspector 직렬화와 기존 저장 번호를 보존한다. 외부 품목은 여기에 추가하지 않는다.</summary>
+public enum BuiltInItemEnum : byte
 {
-    None,
-    Iron_Ore,
-    Copper_Ore,
-    Coal,
-    Stone,
-    Iron,
-    Copper,
-    Iron_Stick,
-    Copper_Stick,
-    Drone
+    None = 0,
+    Iron_Ore = 1,
+    Copper_Ore = 2,
+    Coal = 3,
+    Stone = 4,
+    Iron = 5,
+    Copper = 6,
+    Iron_Stick = 7,
+    Copper_Stick = 8,
+    Drone = 9
+}
+
+/// <summary>
+/// ItemRegistry의 World 전용 인덱스. 0은 비어 있는 슬롯이며 팩 품목은 기본 품목 뒤에 영구 키 순으로 배정한다.
+/// 실물, 예약 및 요청이 같은 인덱스를 사용한다. 저장할 때는 대상 World의 품목 키로 변환한다.
+/// </summary>
+public readonly struct ItemIndex : System.IEquatable<ItemIndex>, System.IComparable<ItemIndex>
+{
+    public readonly int Value;
+    public const int BuiltInCount = (int)BuiltInItemEnum.Drone;
+    public static ItemIndex None => default;
+    public static ItemIndex Iron_Ore => BuiltInItemEnum.Iron_Ore;
+    public static ItemIndex Copper_Ore => BuiltInItemEnum.Copper_Ore;
+    public static ItemIndex Coal => BuiltInItemEnum.Coal;
+    public static ItemIndex Stone => BuiltInItemEnum.Stone;
+    public static ItemIndex Iron => BuiltInItemEnum.Iron;
+    public static ItemIndex Copper => BuiltInItemEnum.Copper;
+    public static ItemIndex Iron_Stick => BuiltInItemEnum.Iron_Stick;
+    public static ItemIndex Copper_Stick => BuiltInItemEnum.Copper_Stick;
+    public static ItemIndex Drone => BuiltInItemEnum.Drone;
+    public bool IsBuiltIn => Value > 0 && Value <= BuiltInCount;
+
+    private ItemIndex(int value) => Value = value;
+    public static implicit operator ItemIndex(BuiltInItemEnum type) => new((int)type);
+    public static explicit operator ItemIndex(int value) => new(value);
+    public static explicit operator int(ItemIndex item) => item.Value;
+    public static explicit operator uint(ItemIndex item) => (uint)item.Value;
+    public static bool operator ==(ItemIndex left, ItemIndex right) => left.Value == right.Value;
+    public static bool operator !=(ItemIndex left, ItemIndex right) => left.Value != right.Value;
+    public bool Equals(ItemIndex other) => Value == other.Value;
+    public override bool Equals(object obj) => obj is ItemIndex item && Equals(item);
+    public override int GetHashCode() => Value;
+    public int CompareTo(ItemIndex other) => Value.CompareTo(other.Value);
+    public override string ToString() => (uint)Value <= BuiltInCount ? ((BuiltInItemEnum)Value).ToString() : $"Item #{Value}";
 }
 
 /// <summary>
@@ -29,9 +58,9 @@ public enum ItemTypeEnum : byte
 /// </summary>
 public struct ItemIdentity : IComponentData
 {
-    public ItemTypeEnum Type;
+    public ItemIndex Type;
 
-    public ItemIdentity(ItemTypeEnum type)
+    public ItemIdentity(ItemIndex type)
     {
         Type = type;
     }

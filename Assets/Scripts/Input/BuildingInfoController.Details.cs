@@ -5,8 +5,8 @@ using Unity.Mathematics;
 
 public sealed partial class BuildingInfoController
 {
-    private readonly Dictionary<ItemTypeEnum, int> _itemStackLimits = new();
-    private readonly Dictionary<ItemTypeEnum, int> _beltItems = new();
+    private readonly Dictionary<ItemIndex, int> _itemStackLimits = new();
+    private readonly Dictionary<ItemIndex, int> _beltItems = new();
     internal string CurrentRecipeName { get; private set; }
 
     private void CompleteSection(string name, string title)
@@ -122,9 +122,9 @@ public sealed partial class BuildingInfoController
                 _text.AppendLine($"완공 후 입고 필터  {FilterModeName(planned.Filter.Mode)}");
                 if (planned.Filter.Mode != StorageFilterMode.AllowAll)
                 {
-                    foreach (ItemTypeEnum item in Enum.GetValues(typeof(ItemTypeEnum)))
+                    foreach (ItemIndex item in _itemStackLimits.Keys)
                     {
-                        if (item != ItemTypeEnum.None && planned.Filter.Mask.IsSet((byte)item))
+                        if (item != ItemIndex.None && planned.Filter.Mask.IsSet((int)item))
                         {
                             _text.AppendLine(BuildingInfoItemCatalog.GetName(item));
                         }
@@ -260,7 +260,7 @@ public sealed partial class BuildingInfoController
         CompleteSection("mining", "채굴 대상");
     }
 
-    private string ReadMiningOutputState(EntityManager manager, Entity miner, ItemTypeEnum resource)
+    private string ReadMiningOutputState(EntityManager manager, Entity miner, ItemIndex resource)
     {
         if (manager.HasBuffer<ProductResult>(miner) && !manager.GetBuffer<ProductResult>(miner, true).IsEmpty)
         {
@@ -646,7 +646,7 @@ public sealed partial class BuildingInfoController
 
     private bool HasDroneStorageSpace(EntityManager manager, Entity station)
     {
-        if (!manager.HasBuffer<StorageSlotElement>(station) || !_itemStackLimits.TryGetValue(ItemTypeEnum.Drone, out int maximum))
+        if (!manager.HasBuffer<StorageSlotElement>(station) || !_itemStackLimits.TryGetValue(ItemIndex.Drone, out int maximum))
         {
             return false;
         }
@@ -682,13 +682,13 @@ public sealed partial class BuildingInfoController
             _ => "대기"
         };
         _text.AppendLine($"배정  {kind} / {state}");
-        if (work.ItemType != ItemTypeEnum.None)
+        if (work.ItemType != ItemIndex.None)
         {
             _text.AppendLine($"운반 배정량  {BuildingInfoItemCatalog.GetName(work.ItemType)} {work.AssignedQuantity}개");
         }
     }
 
-    internal void ReadTransportItems(DroneLogisticsTaskKindEnum kind, DroneTransportAreaEnum area, List<ItemTypeEnum> destination)
+    internal void ReadTransportItems(DroneLogisticsTaskKindEnum kind, DroneTransportAreaEnum area, List<ItemIndex> destination)
     {
         destination.Clear();
         if (!CanSubmit())
@@ -717,7 +717,7 @@ public sealed partial class BuildingInfoController
         }
     }
 
-    internal int ReadTransportMaximum(DroneLogisticsTaskKindEnum kind, DroneTransportAreaEnum area, ItemTypeEnum item,
+    internal int ReadTransportMaximum(DroneLogisticsTaskKindEnum kind, DroneTransportAreaEnum area, ItemIndex item,
         out string reason)
     {
         reason = "현재 대상에서 이 운반을 이용할 수 없습니다.";

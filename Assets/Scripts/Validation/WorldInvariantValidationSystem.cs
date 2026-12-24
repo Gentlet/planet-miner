@@ -504,8 +504,8 @@ public partial class WorldInvariantValidationSystem : SystemBase
         {
             var value = cargo.ValueRO;
             bool valid = value.Quantity == 0
-                ? value.ItemType == ItemTypeEnum.None && value.Origin == DroneCargoOriginEnum.None && !value.BlockAutomaticRecoveryOnDrop
-                : value.Quantity > 0 && value.Quantity <= capacityLookup && value.ItemType != ItemTypeEnum.None &&
+                ? value.ItemType == ItemIndex.None && value.Origin == DroneCargoOriginEnum.None && !value.BlockAutomaticRecoveryOnDrop
+                : value.Quantity > 0 && value.Quantity <= capacityLookup && value.ItemType != ItemIndex.None &&
                   (value.Origin == DroneCargoOriginEnum.Supply || value.Origin == DroneCargoOriginEnum.Recovery ||
                    value.Origin == DroneCargoOriginEnum.DemolitionRecovery);
             if (!valid) ReportViolation("DroneCargoInvariant", "Cargo quantity, type or origin is invalid.", owner);
@@ -542,7 +542,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
         {
             return false;
         }
-        if (filter.Mode != StorageFilterMode.Whitelist || filter.Mask.Part0 != 0 || filter.Mask.Part1 != 0)
+        if (filter.Mode != StorageFilterMode.Whitelist || !filter.Mask.IsEmpty)
         {
             return false;
         }
@@ -589,10 +589,10 @@ public partial class WorldInvariantValidationSystem : SystemBase
         return rows.IsEmpty;
     }
 
-    private static bool IsValidStack(ItemTypeEnum type, int quantity, bool hasRegistry, DynamicBuffer<ItemConfigElement> items)
+    private static bool IsValidStack(ItemIndex type, int quantity, bool hasRegistry, DynamicBuffer<ItemConfigElement> items)
     {
-        if (quantity == 0) return type == ItemTypeEnum.None;
-        if (quantity < 0 || type == ItemTypeEnum.None) return false;
+        if (quantity == 0) return type == ItemIndex.None;
+        if (quantity < 0 || type == ItemIndex.None) return false;
         return !hasRegistry || quantity <= ItemRegistry.GetMaxStack(items, type);
     }
 
@@ -636,7 +636,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
     private void ValidateDroneStationInvariants()
     {
         bool hasItems = SystemAPI.TryGetSingletonBuffer<ItemConfigElement>(out var itemConfig, true);
-        int maximumStack = hasItems ? ItemRegistry.GetMaxStack(itemConfig, ItemTypeEnum.Drone) : 0;
+        int maximumStack = hasItems ? ItemRegistry.GetMaxStack(itemConfig, ItemIndex.Drone) : 0;
         foreach (var (_, station) in SystemAPI.Query<RefRO<DroneStation>>()
                      .WithOptions(EntityQueryOptions.IncludeDisabledEntities).WithEntityAccess())
         {
@@ -686,7 +686,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
                             int slot = entry.SlotIndex;
                             int reserved = reservedQuantities[slot] + 1;
                             reservedQuantities[slot] = reserved;
-                            validReservation = reserved <= InventorySlotUtility.FreeQuantity(items[slot], ItemTypeEnum.Drone, maximumStack);
+                            validReservation = reserved <= InventorySlotUtility.FreeQuantity(items[slot], ItemIndex.Drone, maximumStack);
                         }
                     }
                     if (!validReservation)

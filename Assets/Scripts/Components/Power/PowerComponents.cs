@@ -68,6 +68,6 @@ public struct PowerSupplyReservation : IComponentData, IEnableableComponent
 public struct PowerFuelSpend : IBufferElementData
 {
     public int Slot;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
 }

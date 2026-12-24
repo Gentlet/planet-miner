@@ -173,13 +173,13 @@ public class RuntimePrefabLifetimeTests : EcsWorldTestFixture
         if (hasResourceComponents)
         {
             _entityManager.AddComponentData(prefab, new GridPosition(new int2(1, 2)));
-            _entityManager.AddComponentData(prefab, new ResourceNode(ItemTypeEnum.Copper_Ore, 9));
+            _entityManager.AddComponentData(prefab, new ResourceNode(ItemIndex.Copper_Ore, 9));
         }
 
         var boundary = CreateBoundary(CommitBoundary.Command);
         var ecb = boundary.CreateCommandBuffer();
         var cell = new int2(-7, 18);
-        ResourceNode expected = fluidSource ? new ResourceNode(16000001) : new ResourceNode(ItemTypeEnum.Iron_Ore, 41);
+        ResourceNode expected = fluidSource ? new ResourceNode(16000001) : new ResourceNode(ItemIndex.Iron_Ore, 41);
         ResourceGenerationUtility.SpawnResourceNode(ref ecb, prefab, cell, expected);
         boundary.Update();
 

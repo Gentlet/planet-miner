@@ -10,9 +10,9 @@ using Unity.Entities;
 [InternalBufferCapacity(0)]
 public struct BuildingInputSlotElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
 
-    public BuildingInputSlotElement(ItemTypeEnum itemType)
+    public BuildingInputSlotElement(ItemIndex itemType)
     {
         ItemType = itemType;
     }

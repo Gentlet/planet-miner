@@ -32,8 +32,8 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
         var pipeline = CreatePipeline(createItemSystemFirst);
         int2 position = new int2(7, 9);
         Entity building = CreateBufferedBuilding(TestBuildingIds.Crafter, position);
-        Entities.CreateStoredItem(building, ItemTypeEnum.Iron_Ore);
-        InventoryTestUtility.AddProduct(_entityManager, building, 0, ItemTypeEnum.Copper_Ore);
+        Entities.CreateStoredItem(building, ItemIndex.Iron_Ore);
+        InventoryTestUtility.AddProduct(_entityManager, building, 0, ItemIndex.Copper_Ore);
         AddProductionResults(building);
         AddRefundConfig(TestBuildingIds.Crafter, 2);
         if (useCustomPrefabDb)
@@ -47,7 +47,7 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
         RecordStoredSpawns(command, building);
         Entity worldRequest = command.CreateEntity();
         int2 worldPosition = new int2(20, 30);
-        command.AddComponent(worldRequest, new SpawnItemRequest(ItemTypeEnum.Drone, worldPosition));
+        command.AddComponent(worldRequest, new SpawnItemRequest(ItemIndex.Drone, worldPosition));
 
         Simulation.SetDeltaTime(0.1f);
         Entities.PrepareSimulationConfiguration();
@@ -55,13 +55,13 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
 
         Assert.IsTrue(_entityManager.Exists(building));
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(building));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron_Ore));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Iron_Ore));
         Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(building)[0].Quantity);
         AssertRequestsConsumed();
         using var query = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         Entity item = query.GetSingletonEntity();
         AssertWorldItem(item);
-        Assert.AreEqual(ItemTypeEnum.Drone, _entityManager.GetComponentData<ItemIdentity>(item).Type);
+        Assert.AreEqual(ItemIndex.Drone, _entityManager.GetComponentData<ItemIdentity>(item).Type);
         Assert.AreEqual(worldPosition, _entityManager.GetComponentData<GridPosition>(item).Value);
     }
 
@@ -258,7 +258,7 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
         var execution = _world.GetExistingSystemManaged<BuildingExecutionGroup>();
         execution.AddSystemToUpdateList(_world.GetOrCreateSystem<MinerExecutionSystem>());
         execution.SortSystems();
-        Entity resource = Entities.CreateResourceNode(int2.zero, ItemTypeEnum.Iron_Ore, amount);
+        Entity resource = Entities.CreateResourceNode(int2.zero, ItemIndex.Iron_Ore, amount);
         Entity miner = Entities.CreateMiner(int2.zero, new int2(1, 1), DirectionEnum.Up, progress: 1f);
         _entityManager.SetComponentData(miner, new MinerDecision(true, resource));
         _entityManager.SetComponentEnabled<MinerDecision>(miner, true);
@@ -286,7 +286,7 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
         {
             var products = _entityManager.GetBuffer<ProductSlotElement>(miner);
             Assert.AreEqual(1, products.Length);
-            Assert.AreEqual(new ProductSlotElement(0, ItemTypeEnum.Iron_Ore, 1), products[0]);
+            Assert.AreEqual(new ProductSlotElement(0, ItemIndex.Iron_Ore, 1), products[0]);
         }
         AssertRequestsConsumed();
     }
@@ -397,8 +397,8 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
     private void AddProductionResults(Entity building)
     {
         var results = _entityManager.GetBuffer<ProductResult>(building);
-        results.Add(new ProductResult(ItemTypeEnum.Copper, 3, 0));
-        results.Add(new ProductResult(ItemTypeEnum.Stone, 2, 1));
+        results.Add(new ProductResult(ItemIndex.Copper, 3, 0));
+        results.Add(new ProductResult(ItemIndex.Stone, 2, 1));
     }
 
     private void RequestDemolition(Entity building)
@@ -409,9 +409,9 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
     private static void RecordStoredSpawns(EntityCommandBuffer command, Entity building)
     {
         Entity storageRequest = command.CreateEntity();
-        command.AddComponent(storageRequest, new SpawnItemRequest(ItemTypeEnum.Iron, building, ItemSpawnDestination.Storage));
+        command.AddComponent(storageRequest, new SpawnItemRequest(ItemIndex.Iron, building, ItemSpawnDestination.Storage));
         Entity productRequest = command.CreateEntity();
-        command.AddComponent(productRequest, new SpawnItemRequest(ItemTypeEnum.Iron, building, ItemSpawnDestination.Product, targetSlotIndex: 2));
+        command.AddComponent(productRequest, new SpawnItemRequest(ItemIndex.Iron, building, ItemSpawnDestination.Product, targetSlotIndex: 2));
     }
 
     private void AddRefundConfig(int type, int quantity)
@@ -419,7 +419,7 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
         Entity config = _entityManager.CreateEntity(typeof(BuildingConfig));
         _entityManager.AddBuffer<BuildingConfigElement>(config);
         _entityManager.AddBuffer<BuildingConstructionMaterialElement>(config).Add(
-            new BuildingConstructionMaterialElement(type, ItemTypeEnum.Iron, quantity));
+            new BuildingConstructionMaterialElement(type, ItemIndex.Iron, quantity));
     }
 
     private void AddItemPrefabDb()
@@ -427,7 +427,7 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
         TestPrefabDatabaseFactory.RemoveDatabase<ItemPrefabDatabase>(_entityManager);
         Entity database = _entityManager.CreateEntity(typeof(ItemPrefabDatabase));
         _entityManager.AddBuffer<ItemPrefabElement>(database);
-        foreach (var type in new[] { ItemTypeEnum.Iron_Ore, ItemTypeEnum.Copper_Ore, ItemTypeEnum.Iron, ItemTypeEnum.Copper, ItemTypeEnum.Stone, ItemTypeEnum.Drone })
+        foreach (var type in new[] { ItemIndex.Iron_Ore, ItemIndex.Copper_Ore, ItemIndex.Iron, ItemIndex.Copper, ItemIndex.Stone, ItemIndex.Drone })
         {
             Entity prefab = _entityManager.CreateEntity(typeof(Prefab), typeof(ItemIdentity), typeof(LocalTransform));
             _entityManager.SetComponentData(prefab, new ItemIdentity(type));
@@ -437,12 +437,12 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
 
     private void AssertGeneratedInventory(Entity building)
     {
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Iron));
         var products = _entityManager.GetBuffer<ProductSlotElement>(building);
         Assert.AreEqual(3, products.Length);
-        Assert.AreEqual(new ProductSlotElement(0, ItemTypeEnum.Copper, 3), products[0]);
-        Assert.AreEqual(new ProductSlotElement(1, ItemTypeEnum.Stone, 2), products[1]);
-        Assert.AreEqual(new ProductSlotElement(2, ItemTypeEnum.Iron, 1), products[2]);
+        Assert.AreEqual(new ProductSlotElement(0, ItemIndex.Copper, 3), products[0]);
+        Assert.AreEqual(new ProductSlotElement(1, ItemIndex.Stone, 2), products[1]);
+        Assert.AreEqual(new ProductSlotElement(2, ItemIndex.Iron, 1), products[2]);
     }
 
     private void AssertRequestsConsumed()

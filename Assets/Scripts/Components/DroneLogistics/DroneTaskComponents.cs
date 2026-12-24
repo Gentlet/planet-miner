@@ -87,7 +87,7 @@ public struct DroneLogisticsTask : IComponentData
     public DroneLogisticsTaskKindEnum Kind;
     public DroneLogisticsTaskStateEnum State;
     public Entity Target;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public ulong CreationSequence;
     public DroneTransportAreaEnum Area;
     public DroneTransportPurposeEnum Purpose;
@@ -122,7 +122,7 @@ public struct DroneTaskAssignment : IComponentData
     public Entity Destination;
     public DroneTransportAreaEnum SourceArea;
     public DroneTransportAreaEnum DestinationArea;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int AssignedQuantity;
     public uint Revision;
     public ulong LastAppliedActionSequence;

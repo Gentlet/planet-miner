@@ -55,9 +55,9 @@ namespace PlanetMiner.Tests
                 var items = _manager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity());
                 for (int i = 0; i < items.Length; i++)
                 {
-                    if (items[i].ItemType == ItemTypeEnum.Drone)
+                    if (items[i].ItemType == ItemIndex.Drone)
                     {
-                        items[i] = new ItemConfigElement(ItemTypeEnum.Drone, 50, items[i].ItemId);
+                        items[i] = new ItemConfigElement(ItemIndex.Drone, 50, items[i].ItemId);
                     }
                 }
             }
@@ -90,7 +90,7 @@ namespace PlanetMiner.Tests
                 bool hasStorageCost = false;
                 foreach (var material in materials)
                 {
-                    if (material.BuildingId == TestBuildingIds.Storage && material.ItemType == ItemTypeEnum.Iron)
+                    if (material.BuildingId == TestBuildingIds.Storage && material.ItemType == ItemIndex.Iron)
                     {
                         hasStorageCost = true;
                         break;
@@ -98,7 +98,7 @@ namespace PlanetMiner.Tests
                 }
                 if (!hasStorageCost)
                 {
-                    materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemTypeEnum.Iron, 3));
+                    materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemIndex.Iron, 3));
                 }
             }
         }
@@ -149,7 +149,7 @@ namespace PlanetMiner.Tests
                 Generators.Add(generator);
                 for (int fuel = i; fuel < fuelCount; fuel += generatorCount)
                 {
-                    _entities.CreateStoredItem(generator, ItemTypeEnum.Coal, 0);
+                    _entities.CreateStoredItem(generator, ItemIndex.Coal, 0);
                 }
             }
 
@@ -159,13 +159,13 @@ namespace PlanetMiner.Tests
             int firstDroneSlot = _manager.GetComponentData<Storage>(MainStation).SlotCount - _manager.GetComponentData<DroneStationStorage>(MainStation).DedicatedSlotCount;
             for (int i = 0; i < droneCount; i++)
             {
-                _entities.CreateStoredItem(MainStation, ItemTypeEnum.Drone, firstDroneSlot + i / 50);
+                _entities.CreateStoredItem(MainStation, ItemIndex.Drone, firstDroneSlot + i / 50);
             }
 
             int payloadCount = itemCount - droneCount - fuelCount;
             for (int i = 0; i < payloadCount; i++)
             {
-                _entities.CreateStoredItem(Source, ItemTypeEnum.Iron, i / 100);
+                _entities.CreateStoredItem(Source, ItemIndex.Iron, i / 100);
             }
 
             Tick();
@@ -204,9 +204,9 @@ namespace PlanetMiner.Tests
             TickCount++;
         }
 
-        public int StoredQuantity(Entity owner, ItemTypeEnum type) => InventoryTestUtility.Count(_manager, owner, type);
+        public int StoredQuantity(Entity owner, ItemIndex type) => InventoryTestUtility.Count(_manager, owner, type);
 
-        public int ItemCount(ItemTypeEnum type)
+        public int ItemCount(ItemIndex type)
         {
             int count = 0;
             using (var query = _manager.CreateEntityQuery(typeof(ItemIdentity)))
@@ -316,7 +316,7 @@ namespace PlanetMiner.Tests
             bool updated = false;
             for (int i = 0; i < rows.Length; i++)
             {
-                if (rows[i].BuildingId == TestBuildingIds.Storage && rows[i].ItemType == ItemTypeEnum.Iron)
+                if (rows[i].BuildingId == TestBuildingIds.Storage && rows[i].ItemType == ItemIndex.Iron)
                 {
                     var row = rows[i];
                     row.Quantity = quantity;
@@ -326,7 +326,7 @@ namespace PlanetMiner.Tests
             }
             if (!updated)
             {
-                rows.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemTypeEnum.Iron, quantity));
+                rows.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemIndex.Iron, quantity));
             }
         }
 
@@ -348,7 +348,7 @@ namespace PlanetMiner.Tests
         public void AssertSettled()
         {
             Assert.AreEqual(0, ActiveDroneCount());
-            Assert.AreEqual(InitialDroneCount, ItemCount(ItemTypeEnum.Drone));
+            Assert.AreEqual(InitialDroneCount, ItemCount(ItemIndex.Drone));
             using var assignments = _manager.CreateEntityQuery(typeof(DroneTaskAssignment));
             using var transport = _manager.CreateEntityQuery(typeof(DroneTransportReservation));
             using var supply = _manager.CreateEntityQuery(typeof(ConstructionSupplyReservation));

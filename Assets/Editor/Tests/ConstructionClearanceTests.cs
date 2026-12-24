@@ -95,7 +95,7 @@ public class ConstructionClearanceTests : EcsWorldTestFixture
     {
         Entity site = CreateSite(int2.zero, new int2(1, 1));
         Entity request = _entityManager.CreateEntity(typeof(SpawnItemRequest));
-        _entityManager.SetComponentData(request, new SpawnItemRequest(ItemTypeEnum.Iron, int2.zero));
+        _entityManager.SetComponentData(request, new SpawnItemRequest(ItemIndex.Iron, int2.zero));
         Entities.PrepareConstructionConfiguration();
         _building.Update();
         Assert.IsFalse(_entityManager.Exists(site), "거부한 World Spawn은 완공을 막지 않는다.");
@@ -115,7 +115,7 @@ public class ConstructionClearanceTests : EcsWorldTestFixture
     {
         Entity site = CreateSite(new int2(5, 5), new int2(2, 1), direction, required: 1);
         Entity request = _entityManager.CreateEntity(typeof(SpawnItemRequest));
-        _entityManager.SetComponentData(request, new SpawnItemRequest(ItemTypeEnum.Iron, new int2(x, y)));
+        _entityManager.SetComponentData(request, new SpawnItemRequest(ItemIndex.Iron, new int2(x, y)));
 
         Entities.PrepareConstructionConfiguration();
         _building.Update();
@@ -142,13 +142,13 @@ public class ConstructionClearanceTests : EcsWorldTestFixture
             typeof(PendingBuildingDemolition), typeof(StorageSlotElement));
         TestEntityFactory.SetBuildingIdentity(_entityManager, building, TestBuildingIds.Storage);
         _entityManager.SetComponentData(building, new GridPosition(new int2(3, 0)));
-        InventoryTestUtility.Add(_entityManager, building, ItemTypeEnum.Iron, 0);
+        InventoryTestUtility.Add(_entityManager, building, ItemIndex.Iron, 0);
         Entities.PrepareConstructionConfiguration();
         // 철거 실행 확인은 이 격리 fixture의 입력이며 실제 드론 수행의 검증은 아니다.
         ConfirmedBuildingDemolitionTestSystem.ConfirmApproved(_entityManager);
         _building.Update();
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(building));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Iron));
         Assert.IsFalse(_entityManager.Exists(site));
         using var world = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         Assert.AreEqual(0, world.CalculateEntityCount());
@@ -158,7 +158,7 @@ public class ConstructionClearanceTests : EcsWorldTestFixture
     public void OutsideWorldSpawn_DoesNotBlockLaterSiteCompletionElsewhere()
     {
         Entity request = _entityManager.CreateEntity(typeof(SpawnItemRequest));
-        _entityManager.SetComponentData(request, new SpawnItemRequest(ItemTypeEnum.Iron, new int2(10, 10)));
+        _entityManager.SetComponentData(request, new SpawnItemRequest(ItemIndex.Iron, new int2(10, 10)));
         Entities.PrepareConstructionConfiguration();
         _building.Update();
         Entity site = CreateSite(int2.zero, new int2(1, 1), flags: ConstructionSiteFlags.AwaitingItemClearance);
@@ -183,7 +183,7 @@ public class ConstructionClearanceTests : EcsWorldTestFixture
         _entityManager.SetComponentData(site, new Direction(direction));
         InventoryTestUtility.Initialize(_entityManager, site);
         var rows = _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site);
-        if (required > 0) rows.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, required));
+        if (required > 0) rows.Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, required));
         return site;
     }
 
@@ -191,7 +191,7 @@ public class ConstructionClearanceTests : EcsWorldTestFixture
     {
         Entity item = _entityManager.CreateEntity(typeof(ItemIdentity), typeof(GridPosition),
             typeof(LocalTransform), typeof(DestroyItemRequest));
-        _entityManager.SetComponentData(item, new ItemIdentity(ItemTypeEnum.Iron));
+        _entityManager.SetComponentData(item, new ItemIdentity(ItemIndex.Iron));
         _entityManager.SetComponentData(item, new GridPosition(position));
         _entityManager.SetComponentData(item, LocalTransform.FromPosition(new float3(position.x, position.y, 0)));
 

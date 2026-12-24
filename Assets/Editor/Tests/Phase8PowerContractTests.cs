@@ -38,9 +38,9 @@ public class Phase8PowerContractTests : EcsWorldTestFixture
         var publishedFuel = generator.Power.Generation.FuelStorage;
         Assert.AreEqual(2, publishedFuel.Slots);
         Assert.AreEqual(2, publishedFuel.Fuels.Length);
-        Assert.AreEqual(ItemTypeEnum.Coal, publishedFuel.Fuels[0].ItemType);
+        Assert.AreEqual(ItemIndex.Coal, publishedFuel.Fuels[0].ItemType);
         Assert.AreEqual(600f, publishedFuel.Fuels[0].EnergyPerItem);
-        Assert.AreEqual(ItemTypeEnum.Stone, publishedFuel.Fuels[1].ItemType);
+        Assert.AreEqual(ItemIndex.Stone, publishedFuel.Fuels[1].ItemType);
         Assert.AreEqual(90f, publishedFuel.Fuels[1].EnergyPerItem);
         Assert.IsTrue(BuildingConfigLookupUtility.TryGetConfig(buffer, TestBuildingIds.PowerPole, out var pole));
         Assert.AreEqual(5, pole.Power.Grid.SupplyRange);
@@ -113,7 +113,7 @@ public class Phase8PowerContractTests : EcsWorldTestFixture
         var buffer = _entityManager.GetBuffer<BuildingConfigElement>(entity);
         int index = configs.FindIndex(config => config.BuildingId == TestBuildingIds.CoalGenerator);
         var invalid = buffer[index];
-        invalid.Power.Generation.FuelStorage.Fuels[0] = new BuildingFuelConfig(ItemTypeEnum.Coal, 0f);
+        invalid.Power.Generation.FuelStorage.Fuels[0] = new BuildingFuelConfig(ItemIndex.Coal, 0f);
         buffer[index] = invalid;
         LogAssert.Expect(LogType.Error, new Regex("BuildingConfigLoader.*"));
         LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));

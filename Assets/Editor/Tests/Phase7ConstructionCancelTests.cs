@@ -76,7 +76,7 @@ public class Phase7ConstructionCancelTests : EcsWorldTestFixture
         int2 sitePos = new int2(5, 5);
         var site = CreateSite(TestBuildingIds.Storage, sitePos);
         var reqBuffer = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
-        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 2, deliveredQuantity: 2));
+        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 2, deliveredQuantity: 2));
 
 
         // 2. Command에서 취소를 기록하고 EndCommand에서 반환과 삭제를 확정한다.
@@ -116,9 +116,9 @@ public class Phase7ConstructionCancelTests : EcsWorldTestFixture
         // 1. 공사 현장 1개에 대해 동일 프레임에 2개의 취소 요청 발행
         var site = CreateSite(TestBuildingIds.Miner, new int2(1, 1));
         var requirements = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
-        requirements.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 3, deliveredQuantity: 1, reservedQuantity: 2));
-        requirements.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Copper, 1, deliveredQuantity: 1));
-        requirements.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Coal, 2, reservedQuantity: 2));
+        requirements.Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 3, deliveredQuantity: 1, reservedQuantity: 2));
+        requirements.Add(new ConstructionMaterialRequirementElement(ItemIndex.Copper, 1, deliveredQuantity: 1));
+        requirements.Add(new ConstructionMaterialRequirementElement(ItemIndex.Coal, 2, reservedQuantity: 2));
 
         var req1 = RequestCancel(site);
         var req2 = RequestCancel(site);
@@ -131,14 +131,14 @@ public class Phase7ConstructionCancelTests : EcsWorldTestFixture
         Assert.IsFalse(_entityManager.Exists(site));
         using var returned = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         using var items = returned.ToEntityArray(Unity.Collections.Allocator.Temp);
-        var types = new System.Collections.Generic.List<ItemTypeEnum>();
+        var types = new System.Collections.Generic.List<ItemIndex>();
         foreach (Entity item in items)
         {
             types.Add(_entityManager.GetComponentData<ItemIdentity>(item).Type);
             Assert.AreEqual(DroneRecoveryReasonEnum.ConstructionCancellation,
                 _entityManager.GetComponentData<DroneRecoveryPending>(item).Reason);
         }
-        CollectionAssert.AreEquivalent(new[] { ItemTypeEnum.Iron, ItemTypeEnum.Copper }, types);
+        CollectionAssert.AreEquivalent(new[] { ItemIndex.Iron, ItemIndex.Copper }, types);
     }
 
     [Test]

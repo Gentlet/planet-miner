@@ -26,7 +26,7 @@ public struct ResearchDecision : IComponentData, IEnableableComponent
 [InternalBufferCapacity(0)]
 public struct ResearchInputLimitElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int MaximumQuantity;
 }
 
@@ -35,7 +35,7 @@ public struct ResearchInputLimitElement : IBufferElementData
 public struct ResearchRecoveryElement : IBufferElementData
 {
     public int SlotIndex;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
 }
 

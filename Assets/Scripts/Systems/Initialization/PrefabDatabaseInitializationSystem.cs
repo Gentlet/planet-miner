@@ -9,7 +9,7 @@ using UnityEngine;
 /// <summary>
 /// 역할·목적: Initialization 마지막에서 요청된 SubScene 로딩과 필수 프리팹 DB 계약을 검사해 게임 시작을 허용한다.
 /// 입력·생성자: DB Authoring이 베이킹한 건물/아이템/자원/드론 원형, SceneSystem 로드 상태와 게시된 자원 생성 설정.
-/// 출력·소유권: 전체 검증 성공 시 PrefabDatabaseReady, 실패 시 SimulationFatalError를 즉시 생성한다. DB 원본은 변경하지 않는다.
+/// 출력·소유권: 전체 검증 성공 시 PrefabDatabaseReady, 실패 시 SimulationFatalError를 즉시 생성한다. 베이킹된 기본 항목은 유지하고 검증한 외부 품목 매핑만 Ready 전에 덧붙인다.
 /// 이용: GameSimulationGroup이 Ready 존재/중단 오류 부재를 확인하여 게임 도메인 실행을 허용한다.
 /// 정리·가시화: 로딩 중은 다음 Initialization에서 기다리며 성공/실패 뒤 비활성화한다. 실패 자동 재시도·ECB 기록은 없고 준비 후 DB는 불변 계약이다.
 /// </summary>
@@ -63,8 +63,40 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
             return;
         }
 
+        var catalog = World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        if (catalog != null && catalog.Items.Count > 0 && !PublishPackItems(catalog, out error))
+        {
+            Fail(error);
+            return;
+        }
         EntityManager.CreateEntity(typeof(PrefabDatabaseReady));
         Enabled = false;
+    }
+
+    // 기본 매핑의 생존/품목 검사가 끝난 뒤 모든 템플릿을 먼저 찾는다. 실물에는 생성 시 요청한 품목을 기록한다.
+    private bool PublishPackItems(ContentCatalogInitializationSystem catalog, out string error)
+    {
+        if (!TryGetDatabase<ItemPrefabDatabase, ItemPrefabElement>(out var database, out error))
+        {
+            return false;
+        }
+        var entries = EntityManager.GetBuffer<ItemPrefabElement>(database);
+        var extensions = new List<ItemPrefabElement>(catalog.Items.Count);
+        foreach (var item in catalog.Items)
+        {
+            if (!PrefabLookupUtility.TryGetItemPrefab(entries, item.Template, out var prefab))
+            {
+                error = $"Missing item template {item.Template} for {item.Config.ItemId}.";
+                return false;
+            }
+            extensions.Add(new ItemPrefabElement(item.Config.ItemType, prefab));
+        }
+        entries.EnsureCapacity(entries.Length + extensions.Count);
+        foreach (var entry in extensions)
+        {
+            entries.Add(entry);
+        }
+        return true;
     }
 
     private void Fail(string reason)
@@ -213,10 +245,10 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
             return false;
         }
         var entries = EntityManager.GetBuffer<ItemPrefabElement>(database, true);
-        var types = new HashSet<ItemTypeEnum>();
+        var types = new HashSet<ItemIndex>();
         foreach (var entry in entries)
         {
-            if (entry.Type == ItemTypeEnum.None || !Enum.IsDefined(typeof(ItemTypeEnum), entry.Type) || !types.Add(entry.Type))
+            if (!entry.Type.IsBuiltIn || !types.Add(entry.Type))
             {
                 error = $"Invalid or duplicate item prefab type: {entry.Type}.";
                 return false;
@@ -236,9 +268,9 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
                 return false;
             }
         }
-        foreach (ItemTypeEnum type in Enum.GetValues(typeof(ItemTypeEnum)))
+        foreach (BuiltInItemEnum type in Enum.GetValues(typeof(BuiltInItemEnum)))
         {
-            if (type != ItemTypeEnum.None && !types.Contains(type))
+            if (type != ItemIndex.None && !types.Contains(type))
             {
                 error = $"Missing item prefab: {type}.";
                 return false;
@@ -258,8 +290,8 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
         foreach (var entry in entries)
         {
             bool valid = entry.FluidId == 0
-                ? entry.ResourceType != ItemTypeEnum.None && Enum.IsDefined(typeof(ItemTypeEnum), entry.ResourceType)
-                : entry.ResourceType == ItemTypeEnum.None &&
+                ? entry.ResourceType.IsBuiltIn
+                : entry.ResourceType == ItemIndex.None &&
                   ConfigIdUtility.IsInCategory(entry.FluidId, ConfigIdUtility.FluidCategory);
             if (!valid || !tileIds.Add(entry.TileId))
             {

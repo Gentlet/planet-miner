@@ -89,14 +89,14 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         _entityManager.AddBuffer<BuildingConfigElement>(config).Add(
             TestEntityFactory.BuildingDefinition(TestBuildingIds.Storage, "Storage", 1f, 4, true, default, new int2(1, 1)));
         var materials = _entityManager.AddBuffer<BuildingConstructionMaterialElement>(config);
-        materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemTypeEnum.Iron, 3));
-        materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemTypeEnum.Copper, 2));
+        materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemIndex.Iron, 3));
+        materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemIndex.Copper, 2));
         Entity request = BuildingPlacementRequestUtility.Submit(_entityManager, new BuildingPlacementRequest(), new[]
         {
             new PlacementRequestCandidateElement(TestBuildingIds.Storage, new int2(1, 1), new int2(8, 4))
         });
 
-        CreateStorage(new int2(1, 1), 1, ItemTypeEnum.Iron, 3);
+        CreateStorage(new int2(1, 1), 1, ItemIndex.Iron, 3);
         CreateWorker(3);
 
         // 배치 Command는 현장만 생성한다. Decision은 생성 의도만 만들고 Execution이 ECB에 기록한다.
@@ -123,7 +123,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
 
         Entity[] tasks = QueryEntities<DroneLogisticsTask>();
         Assert.AreEqual(2, tasks.Length, "소비한 생성 의도를 다시 실행하여 작업을 중복 생성하지 않는다.");
-        var itemTypes = new HashSet<ItemTypeEnum>();
+        var itemTypes = new HashSet<ItemIndex>();
         var sequences = new HashSet<ulong>();
         foreach (Entity entity in tasks)
         {
@@ -135,7 +135,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
             Assert.IsTrue(sequences.Add(task.CreationSequence));
             itemTypes.Add(task.ItemType);
         }
-        CollectionAssert.AreEquivalent(new[] { ItemTypeEnum.Iron, ItemTypeEnum.Copper }, itemTypes);
+        CollectionAssert.AreEquivalent(new[] { ItemIndex.Iron, ItemIndex.Copper }, itemTypes);
         Assert.AreEqual(0, QueryEntities<DroneRouteEvaluationRequest>().Length,
             "이번 StateApply에 공개된 작업은 이전 Decision에서 배정하지 않는다.");
 
@@ -156,10 +156,10 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void GroundRecovery_CreatesOneTaskPerItem_AndDoesNotSweepOrdinaryWorldOrBeltItems()
     {
-        CreateSite(new int2(4, 4), 1, ItemTypeEnum.Iron, 0);
-        Entity ground = CreateItem(ItemTypeEnum.Copper, Entity.Null, new int2(4, 4));
-        Entity unrelated = CreateItem(ItemTypeEnum.Iron, Entity.Null, new int2(40, 40));
-        Entity beltItem = CreateItem(ItemTypeEnum.Iron, Entity.Null, new int2(41, 40));
+        CreateSite(new int2(4, 4), 1, ItemIndex.Iron, 0);
+        Entity ground = CreateItem(ItemIndex.Copper, Entity.Null, new int2(4, 4));
+        Entity unrelated = CreateItem(ItemIndex.Iron, Entity.Null, new int2(40, 40));
+        Entity beltItem = CreateItem(ItemIndex.Iron, Entity.Null, new int2(41, 40));
         _entityManager.AddComponentData(beltItem, new BeltMovementState(0.5f));
         Assert.AreEqual(0, QueryEntities<DroneCapacityState>().Length,
             "공통 적재 능력과 수행자가 없어도 회수 작업 생성은 진행한다.");
@@ -186,12 +186,12 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         var position = new int2(4, 4);
         if (hasCancelledSite)
         {
-            Entity site = CreateSite(position, 1, ItemTypeEnum.Iron, 0);
+            Entity site = CreateSite(position, 1, ItemIndex.Iron, 0);
             var cancelled = _entityManager.GetComponentData<ConstructionSite>(site);
             cancelled.Flags |= ConstructionSiteFlags.Cancelled;
             _entityManager.SetComponentData(site, cancelled);
         }
-        Entity item = CreateItem(ItemTypeEnum.Copper, Entity.Null, position);
+        Entity item = CreateItem(ItemIndex.Copper, Entity.Null, position);
 
         Tick();
         Assert.IsEmpty(QueryEntities<DroneLogisticsTask>());
@@ -210,12 +210,12 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     public void GroundRecovery_MixedReasonsKeepTheItemQueryOrder(bool pendingItemOverlapsSite)
     {
         var sitePosition = new int2(4, 4);
-        CreateSite(sitePosition, 1, ItemTypeEnum.Iron, 0);
-        Entity siteItem = CreateItem(ItemTypeEnum.Copper, Entity.Null, sitePosition);
+        CreateSite(sitePosition, 1, ItemIndex.Iron, 0);
+        Entity siteItem = CreateItem(ItemIndex.Copper, Entity.Null, sitePosition);
         int2 pendingPosition = pendingItemOverlapsSite ? sitePosition : new int2(20, 20);
-        Entity pendingItem = CreateItem(ItemTypeEnum.Iron, Entity.Null, pendingPosition);
+        Entity pendingItem = CreateItem(ItemIndex.Iron, Entity.Null, pendingPosition);
         _entityManager.AddComponentData(pendingItem, new DroneRecoveryPending { Reason = DroneRecoveryReasonEnum.BuildingDemolition });
-        CreateItem(ItemTypeEnum.Iron, Entity.Null, new int2(21, 20));
+        CreateItem(ItemIndex.Iron, Entity.Null, new int2(21, 20));
 
         using var itemQuery = _entityManager.CreateEntityQuery(ComponentType.ReadOnly<ItemIdentity>(),
             ComponentType.ReadOnly<GridPosition>());
@@ -260,9 +260,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     {
         // 이 사례는 Tick 이전에 Command를 직접 호출하므로 제품의 필수 설정 전제를 먼저 준비한다.
         Entities.PrepareSimulationConfiguration();
-        CreateSite(new int2(4, 4), 1, ItemTypeEnum.Iron, 0);
-        Entity item = CreateItem(ItemTypeEnum.Copper, Entity.Null, new int2(4, 4));
-        Entity storage = CreateStorage(new int2(10, 4), 1, ItemTypeEnum.Copper, 0);
+        CreateSite(new int2(4, 4), 1, ItemIndex.Iron, 0);
+        Entity item = CreateItem(ItemIndex.Copper, Entity.Null, new int2(4, 4));
+        Entity storage = CreateStorage(new int2(10, 4), 1, ItemIndex.Copper, 0);
         CreateWorker(1);
         if (afterRouteCommand)
         {
@@ -282,7 +282,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         if (becomesStored)
         {
             _entityManager.DestroyEntity(item);
-            InventoryTestUtility.Add(_entityManager, storage, ItemTypeEnum.Copper, 0);
+            InventoryTestUtility.Add(_entityManager, storage, ItemIndex.Copper, 0);
         }
         else
         {
@@ -314,9 +314,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void NoRouteResult_KeepsWorkPendingWithoutDuplicateRequestsOrMaterialChanges()
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 2);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 2);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 2);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 2);
         Entity worker = CreateWorker(2);
 
         Tick();
@@ -341,9 +341,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void IndexedRoutesWithSharedWorkerAndEndpoints_RetainOnlyCurrentRequest()
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 1);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
         CreateWorker(1);
         Tick();
 
@@ -376,8 +376,8 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void ImportAndExportSharingEndpoints_PublishAndRetainOnePendingRoute()
     {
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 3);
-        Entity destination = CreateStorage(new int2(5, 0), 2, ItemTypeEnum.Iron, 0);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 3);
+        Entity destination = CreateStorage(new int2(5, 0), 2, ItemIndex.Iron, 0);
         Entity worker = CreateWorker(3);
         CreateTransportTask(DroneLogisticsTaskKindEnum.StorageImport, destination, 1, 3);
         CreateTransportTask(DroneLogisticsTaskKindEnum.StorageExport, source, 2, 3);
@@ -400,9 +400,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [TestCase(false)]
     public void IndexedWarehouseRoute_UsesReadyDecisionAndWaitsWithoutPublishedResult(bool hasResult)
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 1);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
         CreateWorker(1);
         Tick();
         Entity requestEntity = SingleEntity<DroneRouteEvaluationRequest>();
@@ -444,9 +444,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [TestCase("destination-position")]
     public void StaleRouteSnapshot_IsNotUsedForAssignment(string stalePart)
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 2);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 2);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 2);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 2);
         Entity worker = CreateWorker(2);
         Tick();
         Entity requestEntity = SingleEntity<DroneRouteEvaluationRequest>();
@@ -486,9 +486,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     public void UnknownUnreachableOrInvalidDistance_DoesNotBecomeFeasible(
         DroneRouteEvaluationStatusEnum status, float distance)
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 1);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
         CreateWorker(1);
         Tick();
         PublishRoute(SingleEntity<DroneRouteEvaluationRequest>(), status, distance);
@@ -506,9 +506,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [TestCase("missing-cargo-contract")]
     public void IncompleteOrUnavailableWorker_DoesNotReceiveWork(string invalidPart)
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 1);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
         Entity worker = CreateWorker(1);
         if (invalidPart == "zero-capacity")
         {
@@ -540,13 +540,13 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void OldestCurrentlyInfeasibleWork_DoesNotBlockYoungerFeasibleWork()
     {
-        Entity noStock = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Copper, 1);
-        CreateSupplyTask(noStock, ItemTypeEnum.Copper, 1);
-        Entity unknownRoute = CreateSite(new int2(20, 0), 2, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(unknownRoute, ItemTypeEnum.Iron, 2);
-        Entity reachable = CreateSite(new int2(30, 0), 3, ItemTypeEnum.Iron, 1);
-        Entity chosenTask = CreateSupplyTask(reachable, ItemTypeEnum.Iron, 3);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
+        Entity noStock = CreateSite(new int2(10, 0), 1, ItemIndex.Copper, 1);
+        CreateSupplyTask(noStock, ItemIndex.Copper, 1);
+        Entity unknownRoute = CreateSite(new int2(20, 0), 2, ItemIndex.Iron, 1);
+        CreateSupplyTask(unknownRoute, ItemIndex.Iron, 2);
+        Entity reachable = CreateSite(new int2(30, 0), 3, ItemIndex.Iron, 1);
+        Entity chosenTask = CreateSupplyTask(reachable, ItemIndex.Iron, 3);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
         CreateWorker(1);
         Tick();
         AnswerRoutes(route => route.Destination == reachable ? 30f : (float?)null);
@@ -565,16 +565,16 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [TestCase(true)]
     public void InitialAssignment_PrefersEarlierSiteOverCloserSite(bool sameTick)
     {
-        Entity older = CreateSite(new int2(100, 0), 1, ItemTypeEnum.Iron, 1);
-        Entity olderTask = CreateSupplyTask(older, ItemTypeEnum.Iron, 1);
-        Entity younger = CreateSite(new int2(2, 0), 2, ItemTypeEnum.Iron, 1);
+        Entity older = CreateSite(new int2(100, 0), 1, ItemIndex.Iron, 1);
+        Entity olderTask = CreateSupplyTask(older, ItemIndex.Iron, 1);
+        Entity younger = CreateSite(new int2(2, 0), 2, ItemIndex.Iron, 1);
         if (sameTick)
         {
             _entityManager.SetComponentData(older, new PlacementStamp(10, 8, 1));
             _entityManager.SetComponentData(younger, new PlacementStamp(10, 0, 2));
         }
-        CreateSupplyTask(younger, ItemTypeEnum.Iron, 2);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 2);
+        CreateSupplyTask(younger, ItemIndex.Iron, 2);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 2);
         CreateWorker(1);
         Tick();
         AnswerRoutes(route => route.Destination == older ? 100f : 2f);
@@ -591,11 +591,11 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [TestCase(2)]
     public void SourceSelection_UsesCompleteRouteDistance_ThenPlacementStamp(int scenario)
     {
-        Entity site = CreateSite(new int2(20, 0), 1, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        Entity visuallyNearest = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
-        Entity tiedYounger = CreateStorage(new int2(5, 0), 3, ItemTypeEnum.Iron, 1);
-        Entity tiedOlder = CreateStorage(new int2(6, 0), 2, ItemTypeEnum.Iron, 1);
+        Entity site = CreateSite(new int2(20, 0), 1, ItemIndex.Iron, 1);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        Entity visuallyNearest = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
+        Entity tiedYounger = CreateStorage(new int2(5, 0), 3, ItemIndex.Iron, 1);
+        Entity tiedOlder = CreateStorage(new int2(6, 0), 2, ItemIndex.Iron, 1);
         if (scenario == 1)
         {
             _entityManager.SetComponentData(tiedYounger, new PlacementStamp(2, 0));
@@ -618,12 +618,12 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void MultipleWorkers_ReserveOnlySiteRemainder_WithoutReservingOrMovingSourceItems()
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 5);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 3);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 5);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 3);
         Entity firstWorker = CreateWorker(3);
         Entity secondWorker = CreateWorker(3);
-        ItemTypeEnum[] originalItems = StoredEntities(source);
+        ItemIndex[] originalItems = StoredEntities(source);
         Tick();
         AnswerRoutes(route => 12f);
 
@@ -659,9 +659,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void CommonCapacityIncrease_AffectsNewAssignments_AndPreservesExistingAssignmentReservationAndCargo()
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 10);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 10);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 10);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 10);
         Entity firstWorker = CreateWorker(2);
         Tick();
         AnswerRoutes(route => 12f);
@@ -675,7 +675,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         // 기존 배정이 수집을 마친 상태를 준비한다. 실제 인계 기능을 실행한 것은 아니다.
         // 연구에 따른 공통량 변경이 이미 운반 중인 실물과 예약에 영향을 주지 않는지 확인한다.
         InventoryTestUtility.Take(_entityManager, source, 0, 2);
-        InventoryTestUtility.Add(_entityManager, firstWorker, ItemTypeEnum.Iron, quantity: 2);
+        InventoryTestUtility.Add(_entityManager, firstWorker, ItemIndex.Iron, quantity: 2);
         var cargo = InventoryTestUtility.Types(_entityManager, firstWorker);
         firstAssignment.State = DroneTaskAssignmentStateEnum.MovingToDestination;
         firstAssignment.NextAction = DroneActionKindEnum.SupplyConstructionSite;
@@ -712,9 +712,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void ApprovedAssignment_IsPublishedOnlyAtEndSimulation()
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 1);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
         Entity worker = CreateWorker(1);
         Tick();
         AnswerRoutes(route => 10f);
@@ -751,9 +751,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void RecoveryAssignment_IsExclusivePerWorldItem_AndKeepsActualItemInTheWorld()
     {
-        CreateSite(new int2(4, 4), 1, ItemTypeEnum.Iron, 0);
-        Entity item = CreateItem(ItemTypeEnum.Copper, Entity.Null, new int2(4, 4));
-        Entity storage = CreateStorage(new int2(10, 4), 1, ItemTypeEnum.Copper, 0);
+        CreateSite(new int2(4, 4), 1, ItemIndex.Iron, 0);
+        Entity item = CreateItem(ItemIndex.Copper, Entity.Null, new int2(4, 4));
+        Entity storage = CreateStorage(new int2(10, 4), 1, ItemIndex.Copper, 0);
         CreateWorker(3);
         CreateWorker(3);
         Tick();
@@ -781,20 +781,20 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void RecoveryAndSupply_CompeteByTaskCreationOrder()
     {
-        Entity supplySite = CreateSite(new int2(20, 0), 1, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(supplySite, ItemTypeEnum.Iron, 2);
-        CreateSite(new int2(4, 4), 2, ItemTypeEnum.Copper, 1);
-        Entity recoveryItem = CreateItem(ItemTypeEnum.Copper, Entity.Null, new int2(4, 4));
+        Entity supplySite = CreateSite(new int2(20, 0), 1, ItemIndex.Iron, 1);
+        CreateSupplyTask(supplySite, ItemIndex.Iron, 2);
+        CreateSite(new int2(4, 4), 2, ItemIndex.Copper, 1);
+        Entity recoveryItem = CreateItem(ItemIndex.Copper, Entity.Null, new int2(4, 4));
         Entity recoveryTask = CreateTask(new DroneLogisticsTask
         {
             Kind = DroneLogisticsTaskKindEnum.WorldItemRecovery,
             State = DroneLogisticsTaskStateEnum.Open,
             Target = recoveryItem,
-            ItemType = ItemTypeEnum.Copper,
+            ItemType = ItemIndex.Copper,
             CreationSequence = 1,
             RecoveryReason = DroneRecoveryReasonEnum.SiteClearance
         });
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
         CreateWorker(1);
         Tick();
         AnswerRoutes(route => route.Source == recoveryItem ? 40f : 20f);
@@ -814,24 +814,24 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     {
         // 공급 A(seq 1, stamp 20) 대신 공급 B(seq 3, stamp 10)가 공급 선두다.
         // 다른 유형(seq 2)이 실행 가능하면 B보다 먼저 선택하며 불가능하면 B를 선택한다.
-        Entity laterPlacedSite = CreateSite(new int2(20, 0), 20, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(laterPlacedSite, ItemTypeEnum.Iron, 1);
-        Entity earlierPlacedSite = CreateSite(new int2(30, 0), 10, ItemTypeEnum.Iron, 1);
-        Entity supplyTask = CreateSupplyTask(earlierPlacedSite, ItemTypeEnum.Iron, 3);
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 2);
-        Entity destination = CreateStorage(new int2(2, 0), 1, ItemTypeEnum.Iron, 0);
+        Entity laterPlacedSite = CreateSite(new int2(20, 0), 20, ItemIndex.Iron, 1);
+        CreateSupplyTask(laterPlacedSite, ItemIndex.Iron, 1);
+        Entity earlierPlacedSite = CreateSite(new int2(30, 0), 10, ItemIndex.Iron, 1);
+        Entity supplyTask = CreateSupplyTask(earlierPlacedSite, ItemIndex.Iron, 3);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 2);
+        Entity destination = CreateStorage(new int2(2, 0), 1, ItemIndex.Iron, 0);
         Entity otherTask;
         Entity otherTarget;
         if (otherKind == DroneLogisticsTaskKindEnum.WorldItemRecovery)
         {
-            CreateSite(new int2(4, 4), 30, ItemTypeEnum.Copper, 1);
-            otherTarget = CreateItem(ItemTypeEnum.Copper, Entity.Null, new int2(4, 4));
+            CreateSite(new int2(4, 4), 30, ItemIndex.Copper, 1);
+            otherTarget = CreateItem(ItemIndex.Copper, Entity.Null, new int2(4, 4));
             otherTask = CreateTask(new DroneLogisticsTask
             {
                 Kind = otherKind,
                 State = DroneLogisticsTaskStateEnum.Open,
                 Target = otherTarget,
-                ItemType = ItemTypeEnum.Copper,
+                ItemType = ItemIndex.Copper,
                 CreationSequence = 2,
                 RecoveryReason = DroneRecoveryReasonEnum.SiteClearance
             });
@@ -881,10 +881,10 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void MixedSelection_LeavesUnselectedGoalsAvailable_AndFallsBackWithinTheSameTick()
     {
-        Entity site = CreateSite(new int2(20, 0), 1, ItemTypeEnum.Iron, 1);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 6);
-        Entity destination = CreateStorage(new int2(2, 0), 1, ItemTypeEnum.Iron, 0);
+        Entity site = CreateSite(new int2(20, 0), 1, ItemIndex.Iron, 1);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 6);
+        Entity destination = CreateStorage(new int2(2, 0), 1, ItemIndex.Iron, 0);
         Entity importTask = CreateTransportTask(DroneLogisticsTaskKindEnum.StorageImport, destination, 2, 3);
         Entity exportTask = CreateTransportTask(DroneLogisticsTaskKindEnum.StorageExport, source, 3, 3);
         CreateWorker(3);
@@ -908,7 +908,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         Assert.AreEqual(3, pending[1].Reservation.RemainingQuantity);
         Assert.AreEqual(3, _entityManager.GetComponentData<DroneTransportProgress>(importTask).ReservedQuantity);
         Assert.AreEqual(3, _entityManager.GetComponentData<DroneTransportProgress>(exportTask).ReservedQuantity);
-        Assert.AreEqual(6, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemTypeEnum.Iron));
+        Assert.AreEqual(6, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemIndex.Iron));
         AssertNoAssignments();
         // 미공개 승인만 있는 시점의 유휴 취소다. 실제 배정 인계 후에는 Busy가 된다.
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, importTask);
@@ -988,8 +988,8 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [TestCase(DroneLogisticsTaskKindEnum.StorageExport)]
     public void TransportAssignments_SplitOneGoal_AndKeepClaimsAcrossTheNextTick(DroneLogisticsTaskKindEnum kind)
     {
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 6);
-        Entity destination = CreateStorage(new int2(2, 0), 2, ItemTypeEnum.Iron, 0);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 6);
+        Entity destination = CreateStorage(new int2(2, 0), 2, ItemIndex.Iron, 0);
         Entity target = kind == DroneLogisticsTaskKindEnum.StorageImport ? destination : source;
         Entity task = CreateTransportTask(kind, target, 1, 5);
         Entity firstWorker = CreateWorker(3);
@@ -1018,8 +1018,8 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         Assert.AreEqual(0, _entityManager.GetComponentData<DroneTransportProgress>(task).DeliveredQuantity);
         Assert.AreEqual(firstAssignment, _entityManager.GetComponentData<DroneWorkerAssignment>(firstWorker).Assignment);
         Assert.AreEqual(secondAssignment, _entityManager.GetComponentData<DroneWorkerAssignment>(secondWorker).Assignment);
-        Assert.AreEqual(6, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemTypeEnum.Iron));
-        Assert.AreEqual(0, DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemTypeEnum.Iron));
+        Assert.AreEqual(6, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemIndex.Iron));
+        Assert.AreEqual(0, DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemIndex.Iron));
     }
 
     [TestCase(DroneLogisticsTaskKindEnum.StorageImport, false, "space")]
@@ -1033,11 +1033,11 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     {
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemConfigElement));
         int maximumStack = ItemRegistry.GetMaxStack(
-            _entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemTypeEnum.Iron);
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 3);
-        Entity destination = CreateStorage(new int2(2, 0), 2, ItemTypeEnum.Iron, maximumStack - 3);
+            _entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemIndex.Iron);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 3);
+        Entity destination = CreateStorage(new int2(2, 0), 2, ItemIndex.Iron, maximumStack - 3);
         _entityManager.SetComponentData(destination, new Storage(1));
-        Entity alternativeDestination = CreateStorage(new int2(3, 0), 3, ItemTypeEnum.Iron, 0);
+        Entity alternativeDestination = CreateStorage(new int2(3, 0), 3, ItemIndex.Iron, 0);
         Entity target = kind == DroneLogisticsTaskKindEnum.StorageImport ? destination : source;
         Entity task = CreateTransportTask(kind, target, 1, 3);
         var alternativeKind = kind == DroneLogisticsTaskKindEnum.StorageImport
@@ -1065,8 +1065,8 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
             int occupied = reject ? 3 : 2;
             for (int i = 0; i < occupied; i++)
             {
-                Entity item = CreateItem(ItemTypeEnum.Iron, destination, new int2(2, 0));
-                InventoryTestUtility.Add(_entityManager, destination, ItemTypeEnum.Iron, 0);
+                Entity item = CreateItem(ItemIndex.Iron, destination, new int2(2, 0));
+                InventoryTestUtility.Add(_entityManager, destination, ItemIndex.Iron, 0);
             }
         }
         _apply.Update();
@@ -1114,9 +1114,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void SiteSatisfiedBeforePublication_RollsBackTheWholePendingReservation()
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 5);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 5);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 5);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 5);
         Entity worker = CreateWorker(5);
         Tick();
         AnswerRoutes(route => 10f);
@@ -1144,9 +1144,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [TestCase(true)]
     public void CommonCapacityUnavailableBeforePublication_RollsBackTheWholePendingReservation(bool removeCapacity)
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 5);
-        CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 5);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 5);
+        CreateSupplyTask(site, ItemIndex.Iron, 1);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 5);
         Entity worker = CreateWorker(5);
         Tick();
         AnswerRoutes(route => 10f);
@@ -1181,9 +1181,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [TestCase(true)]
     public void InvalidExistingAssignment_ReleasesReservationInReservation_AndChangesLifecycleOnlyInStateApply(bool removeSource)
     {
-        Entity site = CreateSite(new int2(10, 0), 1, ItemTypeEnum.Iron, 2);
-        Entity task = CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        Entity source = CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 2);
+        Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 2);
+        Entity task = CreateSupplyTask(site, ItemIndex.Iron, 1);
+        Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 2);
         Entity worker = CreateWorker(2);
         Tick();
         AnswerRoutes(route => 10f);
@@ -1238,9 +1238,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void NetworkLoss_BlocksNewPlanningWithoutCancellingPublishedTransport()
     {
-        Entity site = CreateSite(new int2(2, 0), 1, ItemTypeEnum.Iron, 1);
-        Entity task = CreateSupplyTask(site, ItemTypeEnum.Iron, 1);
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 1);
+        Entity site = CreateSite(new int2(2, 0), 1, ItemIndex.Iron, 1);
+        Entity task = CreateSupplyTask(site, ItemIndex.Iron, 1);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 1);
         Entity worker = CreateWorker(1);
         Tick();
         AnswerRoutes(route => 3f);
@@ -1271,9 +1271,9 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void ClosedClearanceTask_RemovesRouteWhileItemAndStorageStillExist()
     {
-        Entity site = CreateSite(new int2(4, 4), 1, ItemTypeEnum.Iron, 0);
-        Entity item = CreateItem(ItemTypeEnum.Iron, Entity.Null, new int2(4, 4));
-        Entity storage = CreateStorage(new int2(10, 4), 1, ItemTypeEnum.Copper, 0);
+        Entity site = CreateSite(new int2(4, 4), 1, ItemIndex.Iron, 0);
+        Entity item = CreateItem(ItemIndex.Iron, Entity.Null, new int2(4, 4));
+        Entity storage = CreateStorage(new int2(10, 4), 1, ItemIndex.Copper, 0);
         CreateWorker(1);
         Tick();
         Tick();
@@ -1296,15 +1296,15 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         // 이전에 기록된 무효화 의도도 건물에서 확정한 현재 소유권으로 최종 재검사한다.
 
         _buildingApply.SortSystems();
-        CreateSite(new int2(4, 4), 1, ItemTypeEnum.Iron, 0);
-        Entity storage = CreateStorage(new int2(10, 4), 1, ItemTypeEnum.Iron, 1);
-        Entity item = CreateItem(ItemTypeEnum.Iron, Entity.Null, new int2(10, 4));
+        CreateSite(new int2(4, 4), 1, ItemIndex.Iron, 0);
+        Entity storage = CreateStorage(new int2(10, 4), 1, ItemIndex.Iron, 1);
+        Entity item = CreateItem(ItemIndex.Iron, Entity.Null, new int2(10, 4));
         Entity task = CreateTask(new DroneLogisticsTask
         {
             Kind = DroneLogisticsTaskKindEnum.WorldItemRecovery,
             State = DroneLogisticsTaskStateEnum.Open,
             Target = item,
-            ItemType = ItemTypeEnum.Iron,
+            ItemType = ItemIndex.Iron,
             CreationSequence = 1,
             RecoveryReason = DroneRecoveryReasonEnum.SiteClearance
         });
@@ -1350,7 +1350,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         _commit.Update();
     }
 
-    private Entity CreateSite(int2 position, ulong stamp, ItemTypeEnum itemType, int quantity)
+    private Entity CreateSite(int2 position, ulong stamp, ItemIndex itemType, int quantity)
     {
         Entity entity = _entityManager.CreateEntity();
         _entityManager.AddComponentData(entity, new ConstructionSite(targetBuildingId: TestBuildingIds.Storage));
@@ -1365,7 +1365,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         return entity;
     }
 
-    private Entity CreateSupplyTask(Entity site, ItemTypeEnum type, ulong sequence)
+    private Entity CreateSupplyTask(Entity site, ItemIndex type, ulong sequence)
     {
         return CreateTask(new DroneLogisticsTask
         {
@@ -1389,14 +1389,14 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         Entity task = CreateTask(new DroneLogisticsTask
         {
             Kind = kind, State = DroneLogisticsTaskStateEnum.Open, Target = target,
-            ItemType = ItemTypeEnum.Iron, CreationSequence = sequence
+            ItemType = ItemIndex.Iron, CreationSequence = sequence
         });
         _entityManager.AddComponentData(task, new DroneTransportRequirement { Quantity = quantity });
         _entityManager.AddComponent<DroneTransportProgress>(task);
         return task;
     }
 
-    private Entity CreateStorage(int2 position, ulong stamp, ItemTypeEnum type, int quantity)
+    private Entity CreateStorage(int2 position, ulong stamp, ItemIndex type, int quantity)
     {
         Entity entity = _entityManager.CreateEntity();
         TestEntityFactory.SetBuildingIdentity(_entityManager, entity, TestBuildingIds.Storage);
@@ -1414,7 +1414,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         return entity;
     }
 
-    private Entity CreateItem(ItemTypeEnum type, Entity owner, int2 position)
+    private Entity CreateItem(ItemIndex type, Entity owner, int2 position)
     {
         Entity item = _entityManager.CreateEntity();
         _entityManager.AddComponentData(item, new ItemIdentity(type));
@@ -1492,7 +1492,7 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         return _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site)[0];
     }
 
-    private ItemTypeEnum[] StoredEntities(Entity owner) => InventoryTestUtility.Types(_entityManager, owner);
+    private ItemIndex[] StoredEntities(Entity owner) => InventoryTestUtility.Types(_entityManager, owner);
 
     private DroneTaskAssignment SingleAssignment()
     {
@@ -1520,14 +1520,14 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
     [Test]
     public void RelocationTakingLastSlotSelectsNextTransportInSameReservation()
     {
-        CreateStorage(new int2(1, 0), 1, ItemTypeEnum.Iron, 6);
-        Entity station = CreateStorage(new int2(2, 0), 2, ItemTypeEnum.Iron, 0);
+        CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 6);
+        Entity station = CreateStorage(new int2(2, 0), 2, ItemIndex.Iron, 0);
         TestEntityFactory.SetBuildingIdentity(_entityManager, station, TestBuildingIds.DroneStation);
         _entityManager.SetComponentData(station, new Storage(1));
         _entityManager.AddComponent<DroneStation>(station);
         _entityManager.AddComponentData(station, new DroneStationStorage { DedicatedSlotCount = 0 });
         _entityManager.AddBuffer<DroneStationReservedSlotElement>(station);
-        Entity alternative = CreateStorage(new int2(3, 0), 3, ItemTypeEnum.Iron, 0);
+        Entity alternative = CreateStorage(new int2(3, 0), 3, ItemIndex.Iron, 0);
         Entity early = CreateTransportTask(DroneLogisticsTaskKindEnum.StorageImport, station, 1, 3);
         Entity late = CreateTransportTask(DroneLogisticsTaskKindEnum.StorageImport, alternative, 2, 3);
         CreateWorker(3);

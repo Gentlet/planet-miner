@@ -37,7 +37,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     private readonly StringBuilder _text = new StringBuilder();
     private readonly Dictionary<Entity, (string Target, string Action, BuildingInfoFeedbackScope Scope)> _requestLabels = new();
     public readonly List<BuildingInfoTaskRow> Tasks = new List<BuildingInfoTaskRow>();
-    public readonly List<ItemTypeEnum> ItemTypes = new List<ItemTypeEnum>();
+    public readonly List<ItemIndex> ItemTypes = new List<ItemIndex>();
     public string Title { get; private set; }
     public string Details { get; private set; }
     public string Feedback { get; private set; }
@@ -78,9 +78,9 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     internal bool CanCancelConstruction { get; private set; }
     internal float? ConstructionProgress { get; private set; }
     internal readonly List<BuildingInfoSlot> ConstructionMaterials = new();
-    internal readonly List<ItemTypeEnum> StoppedSupplies = new();
+    internal readonly List<ItemIndex> StoppedSupplies = new();
     internal readonly List<BuildingInfoSlot> CraftingRequirements = new();
-    internal readonly List<(ItemTypeEnum Item, int Amount)> ResearchShortages = new();
+    internal readonly List<(ItemIndex Item, int Amount)> ResearchShortages = new();
     internal readonly List<(string Name, string Status, double Amount, double Capacity)> FluidNetworks = new();
     internal readonly List<(DirectionEnum Side, bool Input)> RoutingPorts = new();
 
@@ -437,7 +437,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
             {
                 foreach (var item in manager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity(), true))
                 {
-                    if (item.ItemType != ItemTypeEnum.None && item.MaxStack > 0)
+                    if (item.ItemType != ItemIndex.None && item.MaxStack > 0)
                     {
                         ItemTypes.Add(item.ItemType);
                         _itemStackLimits[item.ItemType] = item.MaxStack;
@@ -449,7 +449,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         ReadRecipeChoices(manager, buildingId);
     }
 
-    public void RequestTransport(DroneLogisticsTaskKindEnum kind, DroneTransportAreaEnum area, ItemTypeEnum type, int quantity)
+    public void RequestTransport(DroneLogisticsTaskKindEnum kind, DroneTransportAreaEnum area, ItemIndex type, int quantity)
     {
         if (!CanSubmit())
         {
@@ -474,10 +474,10 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         TrackRequest(request, $"{BuildingInfoItemCatalog.GetName(type)} {quantity}개 {direction}", BuildingInfoFeedbackScope.Transport);
     }
 
-    internal bool IsSupplyResumePending(ItemTypeEnum item) =>
+    internal bool IsSupplyResumePending(ItemIndex item) =>
         CanSubmit() && ConstructionSupplyUi.IsResumePending(_world.EntityManager, _selection.Selected, item);
 
-    internal void ResumeSupply(ItemTypeEnum item)
+    internal void ResumeSupply(ItemIndex item)
     {
         if (!CanSubmit() || !CanChangeConstructionSite(_world.EntityManager, _selection.Selected))
         {

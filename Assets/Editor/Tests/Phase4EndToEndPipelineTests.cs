@@ -83,7 +83,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
         synchronizationGroup.SortSystems();
     }
 
-    private Entity CreateResourceNode(int2 position, ItemTypeEnum resourceType, int amount)
+    private Entity CreateResourceNode(int2 position, ItemIndex resourceType, int amount)
         => Entities.CreateResourceNode(position, resourceType, amount);
 
     private Entity CreateMiner(int2 position, int2 size, DirectionEnum direction, float miningSpeed = 1.0f)
@@ -115,7 +115,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
     public void Test01_SingleItem_MiningToStorage_CompleteLoop()
     {
         // 1. 배치: (10, 10) 철광석 1개 -> (10, 10) 채굴기 -> (10, 11)~(10, 13) 벨트 3칸 -> (10, 14) 창고
-        var resEntity = CreateResourceNode(new int2(10, 10), ItemTypeEnum.Iron_Ore, 1);
+        var resEntity = CreateResourceNode(new int2(10, 10), ItemIndex.Iron_Ore, 1);
         var minerEntity = CreateMiner(new int2(10, 10), new int2(1, 1), DirectionEnum.Up, miningSpeed: 1.0f);
         CreateBelt(new int2(10, 11), DirectionEnum.Up, speed: 2.0f);
         CreateBelt(new int2(10, 12), DirectionEnum.Up, speed: 2.0f);
@@ -141,7 +141,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
 
         // ③ 창고에 정확히 1개의 아이템이 입고되어 보관되어야 함
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storageEntity), "Storage must have received and stored 1 item.");
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, storageBuffer[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron_Ore, storageBuffer[0].ItemType);
 
         // ⑤ 벨트 위 월드 아이템은 0개여야 함 (창고로 완주 입고됨)
         var itemSpatialIndex = _entityManager.CreateEntityQuery(typeof(ItemSpatialIndex)).GetSingleton<ItemSpatialIndex>();
@@ -157,7 +157,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
     public void Test02_ContinuousMining_MultipleItemsStreamToStorage()
     {
         // 1. 배치: (10, 10) 철광석 -> 채굴기(속도 2.0f, 0.5초마다 생산) -> 벨트 5칸 -> 창고(슬롯 10칸)
-        var resEntity = CreateResourceNode(new int2(10, 10), ItemTypeEnum.Iron_Ore, 50);
+        var resEntity = CreateResourceNode(new int2(10, 10), ItemIndex.Iron_Ore, 50);
         var minerEntity = CreateMiner(new int2(10, 10), new int2(1, 1), DirectionEnum.Up, miningSpeed: 2.0f);
         for (int y = 11; y <= 15; y++)
         {
@@ -183,14 +183,14 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
     public void Test03_StorageFull_TriggersBackpressure_StallsBeltAndMiner()
     {
         // 1. 배치: 슬롯 1칸짜리 작은 창고, 벨트 2칸, 채굴기(속도 5.0f, 0.2초마다 생산)
-        var resEntity = CreateResourceNode(new int2(10, 10), ItemTypeEnum.Iron_Ore, 100);
+        var resEntity = CreateResourceNode(new int2(10, 10), ItemIndex.Iron_Ore, 100);
         var minerEntity = CreateMiner(new int2(10, 10), new int2(1, 1), DirectionEnum.Up, miningSpeed: 5.0f);
         CreateBelt(new int2(10, 11), DirectionEnum.Up, speed: 2.0f);
         CreateBelt(new int2(10, 12), DirectionEnum.Up, speed: 2.0f);
         var storageEntity = CreateStorage(new int2(10, 13), new int2(1, 1), DirectionEnum.Up, slotCount: 1);
 
         // 창고의 1번 슬롯(Slot 0)을 Copper_Ore로 미리 채워 만석(Full)으로 설정 -> Iron_Ore 입고 차단 유도
-        Entities.CreateStoredItem(storageEntity, ItemTypeEnum.Copper_Ore);
+        Entities.CreateStoredItem(storageEntity, ItemIndex.Copper_Ore);
 
         // 최초 1틱: 공간 색인 구축
         RunSimulationTicks(1, 0.05f);
@@ -206,7 +206,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
         // ① 창고 만석 상태 유지 확인 (시뮬레이션 후 버퍼 재취득)
         var storageBuffer = _entityManager.GetBuffer<StorageSlotElement>(storageEntity);
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storageEntity), "Storage must remain full with the initial copper item.");
-        Assert.AreEqual(ItemTypeEnum.Copper_Ore, storageBuffer[0].ItemType);
+        Assert.AreEqual(ItemIndex.Copper_Ore, storageBuffer[0].ItemType);
 
         // ② 벨트 위 아이템 연쇄 정체 확인
         var spatialIndex = _entityManager.CreateEntityQuery(typeof(ItemSpatialIndex)).GetSingleton<ItemSpatialIndex>();
@@ -220,7 +220,7 @@ public class Phase4EndToEndPipelineTests : EcsWorldTestFixture
         bool isDecisionEnabled = _entityManager.IsComponentEnabled<MinerDecision>(minerEntity);
 
         Assert.AreEqual(1, minerBuffer.Length);
-        Assert.AreEqual(new ProductSlotElement(0, ItemTypeEnum.Iron_Ore, 50), minerBuffer[0],
+        Assert.AreEqual(new ProductSlotElement(0, ItemIndex.Iron_Ore, 50), minerBuffer[0],
             $"Output quantity={minerBuffer[0].Quantity}, ResAmountLeft={resNode.Amount}, CanMine={decision.CanMine}, DecisionEnabled={isDecisionEnabled}");
 
         // ④ 채굴기 의사결정 비활성화 확인 (버퍼 만석으로 인한 채굴 중단)

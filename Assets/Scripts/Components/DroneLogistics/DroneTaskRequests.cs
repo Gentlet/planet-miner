@@ -26,7 +26,7 @@ public struct DroneTaskRequest : IRequestComponent
     public DroneTaskRequestOperationEnum Operation;
     public DroneLogisticsTaskKindEnum Kind;
     public Entity Target;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
     public DroneTransportAreaEnum Area;
     public DroneTransportPurposeEnum Purpose;
@@ -67,7 +67,7 @@ public struct DroneTaskGenerationKey : IEquatable<DroneTaskGenerationKey>
 {
     public DroneLogisticsTaskKindEnum Kind;
     public Entity Target;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public DroneTransportAreaEnum Area;
     public DroneTransportPurposeEnum Purpose;
     public bool Equals(DroneTaskGenerationKey other) => Kind == other.Kind && Target == other.Target && ItemType == other.ItemType && Area == other.Area && Purpose == other.Purpose;
@@ -75,12 +75,12 @@ public struct DroneTaskGenerationKey : IEquatable<DroneTaskGenerationKey>
     public override int GetHashCode() => unchecked((int)(math.hash(new int4(Target.Index, Target.Version, (int)Kind, (int)ItemType)) ^
         math.hash(new int2((int)Area, (int)Purpose))));
 
-    public static DroneTaskGenerationKey From(DroneLogisticsTaskKindEnum kind, Entity target, ItemTypeEnum itemType,
+    public static DroneTaskGenerationKey From(DroneLogisticsTaskKindEnum kind, Entity target, ItemIndex itemType,
         DroneTransportAreaEnum area = default, DroneTransportPurposeEnum purpose = default) => new DroneTaskGenerationKey
     {
         Kind = kind,
         Target = target,
-        ItemType = kind == DroneLogisticsTaskKindEnum.WorldItemRecovery ? ItemTypeEnum.None : itemType,
+        ItemType = kind == DroneLogisticsTaskKindEnum.WorldItemRecovery ? ItemIndex.None : itemType,
         Area = DroneSchedulingUtility.IsTransportKind(kind) ? area : default,
         Purpose = DroneSchedulingUtility.IsTransportKind(kind) ? purpose : default
     };

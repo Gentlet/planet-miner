@@ -179,7 +179,7 @@ public partial struct DroneTaskExecutionSystem : ISystem
         // 명령을 적용할 대상의 생존·종류만 확인한다. 요구량/회수 필요성 탐색은 Decision으로 되돌리지 않는다.
         if (decision.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
             return DroneDemolitionUtility.IsApprovedTarget(manager, decision.Target);
-        if (decision.ItemType == ItemTypeEnum.None)
+        if (decision.ItemType == ItemIndex.None)
         {
             return false;
         }

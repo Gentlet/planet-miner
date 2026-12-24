@@ -11,7 +11,7 @@ public static class StartingItemConfigLoader
 {
     public const string DefaultResourcePath = "Config/StartingItemConfig";
 
-    public static List<StartingItemConfigElement> LoadFromResources(string resourcePath = DefaultResourcePath, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+    public static List<StartingItemConfigElement> LoadFromResources(string resourcePath = DefaultResourcePath, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
     {
         var asset = Resources.Load<TextAsset>(resourcePath);
         if (asset == null)
@@ -22,7 +22,7 @@ public static class StartingItemConfigLoader
         return ParseJson(asset.text, itemIds);
     }
 
-    public static List<StartingItemConfigElement> ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+    public static List<StartingItemConfigElement> ParseJson(string json, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -43,7 +43,7 @@ public static class StartingItemConfigLoader
                 throw new ArgumentException("Starting item entries must be objects.", nameof(json));
             }
 
-            ItemTypeEnum itemType = ReadItemType(entry, itemIds);
+            ItemIndex itemType = ReadItemType(entry, itemIds);
             string itemName = itemType.ToString();
 
             var quantityToken = entry["quantity"];
@@ -70,7 +70,7 @@ public static class StartingItemConfigLoader
         return definitions;
     }
 
-    private static ItemTypeEnum ReadItemType(JObject entry, IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
+    private static ItemIndex ReadItemType(JObject entry, IReadOnlyDictionary<int, ItemIndex> itemIds)
     {
         var id = entry["itemId"];
         if (id?.Type != JTokenType.Integer ||
@@ -113,7 +113,7 @@ public static class StartingItemConfigLoader
 
     public static void ValidatePublishedConfig(DynamicBuffer<StartingItemConfigElement> definitions)
     {
-        var itemTypes = new HashSet<ItemTypeEnum>();
+        var itemTypes = new HashSet<ItemIndex>();
         for (int i = 0; i < definitions.Length; i++)
         {
             ValidateEntry(definitions[i], itemTypes);
@@ -127,16 +127,16 @@ public static class StartingItemConfigLoader
             throw new ArgumentNullException(nameof(definitions));
         }
 
-        var itemTypes = new HashSet<ItemTypeEnum>();
+        var itemTypes = new HashSet<ItemIndex>();
         for (int i = 0; i < definitions.Count; i++)
         {
             ValidateEntry(definitions[i], itemTypes);
         }
     }
 
-    private static void ValidateEntry(in StartingItemConfigElement definition, HashSet<ItemTypeEnum> itemTypes)
+    private static void ValidateEntry(in StartingItemConfigElement definition, HashSet<ItemIndex> itemTypes)
     {
-        if (definition.ItemType == ItemTypeEnum.None || !Enum.IsDefined(typeof(ItemTypeEnum), definition.ItemType))
+        if (!definition.ItemType.IsBuiltIn)
         {
             throw new ArgumentException($"Invalid starting item type '{definition.ItemType}'.");
         }

@@ -126,8 +126,8 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity target = Building(new int2(4, 0));
         Worker(100f); Worker(100f);
-        Entity first = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
-        Entity second = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+        Entity first = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
+        Entity second = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
         Tick();
         var created = Result(first); var existing = Result(second);
         Assert.AreEqual(DroneTaskRequestStatusEnum.Created, created.Status);
@@ -149,7 +149,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity target = Building(new int2(4, 0));
         TestEntityFactory.SetBuildingIdentity(_entityManager, target, type);
-        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
         Tick();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, Result(request).Status);
         Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(target));
@@ -161,7 +161,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity target = Building(new int2(4, 0));
         Entity old = Create(target);
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, old);
-        Entity create = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+        Entity create = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
         Tick();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Cancelled, Result(cancel).Status);
         Entity next = Result(create).Task;
@@ -177,7 +177,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity target = Building(new int2(4, 0));
         Entity oldRoot = Create(target);
         Entity Request() => DroneTaskRequestUtility.SubmitCreate(_entityManager,
-            DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+            DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
 
         Entity earlier = Request();
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, oldRoot);
@@ -217,8 +217,8 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void EvacuatesStockAndWaitsForBothRefundDronesBeforeDeleting()
     {
         Entity target = Building(new int2(4, 0));
-        Entities.CreateStoredItem(target, ItemTypeEnum.Copper);
-        SetStorageRefund((ItemTypeEnum.Iron, 2), (ItemTypeEnum.Copper, 2));
+        Entities.CreateStoredItem(target, ItemIndex.Copper);
+        SetStorageRefund((ItemIndex.Iron, 2), (ItemIndex.Copper, 2));
         Entity first = Worker(100f);
         Entity task = Create(target);
 
@@ -246,7 +246,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreEqual(BuildingDemolitionResultStatus.Completed, _entityManager.GetComponentData<BuildingDemolitionResult>(task).Status);
         var a = _entityManager.GetComponentData<DroneCargoState>(first);
         var b = _entityManager.GetComponentData<DroneCargoState>(second);
-        CollectionAssert.AreEquivalent(new[] { ItemTypeEnum.Iron, ItemTypeEnum.Copper }, new[] { a.ItemType, b.ItemType });
+        CollectionAssert.AreEquivalent(new[] { ItemIndex.Iron, ItemIndex.Copper }, new[] { a.ItemType, b.ItemType });
         Assert.AreEqual(2, a.Quantity);
         Assert.AreEqual(2, b.Quantity);
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, task);
@@ -254,8 +254,8 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, Result(cancel).Status);
         AssertNoWorldItems();
         RunUntil(() => InventoryTestUtility.Count(_entityManager, _station) == 5);
-        Assert.AreEqual(3, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Copper));
-        Assert.AreEqual(2, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron));
+        Assert.AreEqual(3, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Copper));
+        Assert.AreEqual(2, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron));
         AssertNoWorldItems();
     }
 
@@ -263,15 +263,15 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void DirectlyEvacuatesCrafterInputAndProduct()
     {
         Entity target = Entities.CreateCrafter(new int2(4, 0), 1);
-        Entities.CreateStoredItem(target, ItemTypeEnum.Iron_Ore, 0);
-        _entityManager.GetBuffer<ProductSlotElement>(target).Add(new ProductSlotElement(0, ItemTypeEnum.Iron, 1));
+        Entities.CreateStoredItem(target, ItemIndex.Iron_Ore, 0);
+        _entityManager.GetBuffer<ProductSlotElement>(target).Add(new ProductSlotElement(0, ItemIndex.Iron, 1));
         Worker(100f);
         Create(target);
 
         RunUntil(() => !_entityManager.Exists(target));
         RunUntil(() => InventoryTestUtility.Count(_entityManager, _station) == 2);
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron_Ore));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron_Ore));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron));
         AssertNoWorldItems();
     }
 
@@ -280,8 +280,8 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity target = Building(new int2(4, 0));
         var inventory = _entityManager.GetBuffer<StorageSlotElement>(_station);
-        inventory[1] = new StorageSlotElement { ItemType = ItemTypeEnum.Copper, Quantity = 1 };
-        SetStorageRefund((ItemTypeEnum.Iron, 4));
+        inventory[1] = new StorageSlotElement { ItemType = ItemIndex.Copper, Quantity = 1 };
+        SetStorageRefund((ItemIndex.Iron, 4));
         Entity first = Worker(100f);
         Entity second = Worker(100f);
         Create(target);
@@ -295,7 +295,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         invariants.Update();
         RunUntil(() => !_entityManager.Exists(target));
         invariants.Update();
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron) == 4);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron) == 4);
         invariants.Update();
         Assert.AreEqual(0, invariants.TotalViolationCount);
         Assert.IsFalse(_entityManager.Exists(target));
@@ -310,9 +310,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity earlierTarget = Building(new int2(-5, 0));
         Entity laterTarget = Building(new int2(4, 0));
         Entity warehouse = Building(new int2(6, 0));
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetStorageRefund((ItemTypeEnum.Iron, 4));
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetStorageRefund((ItemIndex.Iron, 4));
         Entity earlier = Create(earlierTarget);
         Entity later = Create(laterTarget);
         Entity nearby = Worker(5f, 5.5f);
@@ -368,10 +368,10 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity source = Building(new int2(65, 0));
         Entity charger = TransportStation(new int2(20, 0));
         Entity warehouse = Building(new int2(10, 0));
-        SetSlot(charger, 1, ItemTypeEnum.Drone, 1);
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetStorageRefund((ItemTypeEnum.Iron, 3), (ItemTypeEnum.Copper, 3));
+        SetSlot(charger, 1, ItemIndex.Drone, 1);
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetStorageRefund((ItemIndex.Iron, 3), (ItemIndex.Copper, 3));
         Entity ironWorker = Worker(100f, -9.5f);
         Entity copperWorker = Worker(100f, -9.5f);
         Entity root = Create(source);
@@ -388,12 +388,12 @@ public class DroneDemolitionTests : EcsWorldTestFixture
             foreach (var candidate in _entityManager.GetBuffer<DroneTaskCandidateDecisionElement>(owner, true))
             {
                 if (candidate.Task != root) continue;
-                if (candidate.Worker == ironWorker && candidate.ItemType == ItemTypeEnum.Iron)
+                if (candidate.Worker == ironWorker && candidate.ItemType == ItemIndex.Iron)
                 {
                     if (candidate.Destination == charger) ironAtCharger = candidate;
                     if (candidate.Destination == warehouse) ironAtWarehouse = candidate;
                 }
-                if (candidate.Worker == copperWorker && candidate.ItemType == ItemTypeEnum.Copper &&
+                if (candidate.Worker == copperWorker && candidate.ItemType == ItemIndex.Copper &&
                     candidate.Destination == warehouse) copperAtWarehouse = candidate;
             }
         }
@@ -429,7 +429,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity belt = Entities.CreateBelt(position, DirectionEnum.Right);
         TestEntityFactory.SetBuildingIdentity(_entityManager, belt, TestBuildingIds.Belt);
         _entityManager.AddComponentData(belt, new BuildingFootprint(new int2(1, 1)));
-        Entity item = Entities.CreateBeltItem(position, DirectionEnum.Right, .5f, itemType: ItemTypeEnum.Iron);
+        Entity item = Entities.CreateBeltItem(position, DirectionEnum.Right, .5f, itemType: ItemIndex.Iron);
         Entity worker = Worker(100f);
         Entity task = Create(belt);
         RunUntil(() => !_entityManager.Exists(item));
@@ -437,7 +437,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.IsFalse(_entityManager.HasComponent<BuildingDemolitionExecutionRequest>(task));
         Assert.AreEqual(1, _entityManager.GetComponentData<DroneCargoState>(worker).Quantity);
         RunUntil(() => !_entityManager.Exists(belt));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron));
         AssertNoWorldItems();
     }
 
@@ -446,7 +446,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity target = Building(new int2(4, 0));
         var inventory = _entityManager.GetBuffer<StorageSlotElement>(target);
-        inventory[0] = new StorageSlotElement { ItemType = ItemTypeEnum.Iron, Quantity = 4 };
+        inventory[0] = new StorageSlotElement { ItemType = ItemIndex.Iron, Quantity = 4 };
         Entity worker = Worker(100f);
         Entity root = Create(target);
         RunUntil(() => _entityManager.GetComponentData<DroneCargoState>(worker).Quantity > 0);
@@ -465,10 +465,10 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void NoWarehouseSpacePreservesTheBuildingUntilRoomExists()
     {
         Entity target = Building(new int2(4, 0));
-        SetStorageRefund((ItemTypeEnum.Iron, 1));
+        SetStorageRefund((ItemIndex.Iron, 1));
         var inventory = _entityManager.GetBuffer<StorageSlotElement>(_station);
-        inventory[0] = new StorageSlotElement { ItemType = ItemTypeEnum.Copper, Quantity = 1 };
-        inventory[1] = new StorageSlotElement { ItemType = ItemTypeEnum.Copper, Quantity = 1 };
+        inventory[0] = new StorageSlotElement { ItemType = ItemIndex.Copper, Quantity = 1 };
+        inventory[1] = new StorageSlotElement { ItemType = ItemIndex.Copper, Quantity = 1 };
         Entity worker = Worker(100f);
         Entity task = Create(target);
         for (int i = 0; i < 8; i++) Tick();
@@ -478,7 +478,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         var reopened = _entityManager.GetBuffer<StorageSlotElement>(_station);
         reopened[1] = default;
         RunUntil(() => !_entityManager.Exists(target));
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron) == 1);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron) == 1);
         AssertNoWorldItems();
     }
 
@@ -488,9 +488,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity target = Building(new int2(4, 0));
         Entity warehouse = Building(new int2(7, 0));
         var stationInventory = _entityManager.GetBuffer<StorageSlotElement>(_station);
-        stationInventory[0] = new StorageSlotElement { ItemType = ItemTypeEnum.Copper, Quantity = 1 };
-        stationInventory[1] = new StorageSlotElement { ItemType = ItemTypeEnum.Copper, Quantity = 1 };
-        SetStorageRefund((ItemTypeEnum.Iron, 1));
+        stationInventory[0] = new StorageSlotElement { ItemType = ItemIndex.Copper, Quantity = 1 };
+        stationInventory[1] = new StorageSlotElement { ItemType = ItemIndex.Copper, Quantity = 1 };
+        SetStorageRefund((ItemIndex.Iron, 1));
         Entity worker = Worker(100f);
         Entity task = Create(target);
         RunUntil(() => _entityManager.HasComponent<BuildingDemolitionExecutionRequest>(task));
@@ -505,14 +505,14 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         var reopened = _entityManager.GetBuffer<StorageSlotElement>(_station);
         reopened[1] = default;
         RunUntil(() => !_entityManager.Exists(target));
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron) == 1);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron) == 1);
     }
 
     [Test]
     public void LosingADroneDuringHandoffLeavesRefundAvailableAtTheDemolishedSite()
     {
         Entity target = Building(new int2(4, 0));
-        SetStorageRefund((ItemTypeEnum.Iron, 1));
+        SetStorageRefund((ItemIndex.Iron, 1));
         Entity originalWorker = Worker(100f);
         Entity task = Create(target);
         RunUntil(() => _entityManager.HasComponent<BuildingDemolitionExecutionRequest>(task));
@@ -526,7 +526,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreEqual(1, _entityManager.GetBuffer<DroneDemolitionRefundElement>(task)[0].Quantity);
 
         Worker(100f);
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron) == 1);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron) == 1);
         AssertNoWorldItems();
     }
 
@@ -534,11 +534,11 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void InventoryPickupReservesGeneralSpaceAtItsChargerWithFullDroneStorage()
     {
         Entity target = Building(new int2(4, 0));
-        Entities.CreateStoredItem(target, ItemTypeEnum.Iron);
+        Entities.CreateStoredItem(target, ItemIndex.Iron);
         var slots = _entityManager.GetBuffer<StorageSlotElement>(_station);
-        slots[0] = new StorageSlotElement { ItemType = ItemTypeEnum.Copper, Quantity = 1 };
-        slots[2] = new StorageSlotElement { ItemType = ItemTypeEnum.Drone, Quantity = 1 };
-        slots[3] = new StorageSlotElement { ItemType = ItemTypeEnum.Drone, Quantity = 1 };
+        slots[0] = new StorageSlotElement { ItemType = ItemIndex.Copper, Quantity = 1 };
+        slots[2] = new StorageSlotElement { ItemType = ItemIndex.Drone, Quantity = 1 };
+        slots[3] = new StorageSlotElement { ItemType = ItemIndex.Drone, Quantity = 1 };
         Entity worker = Worker(11f);
         Create(target);
         for (int i = 0; i < 12; i++) Tick();
@@ -550,7 +550,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         var claims = _entityManager.GetBuffer<DroneStationReservedSlotElement>(_station, true);
         Assert.AreEqual(1, claims.Length);
         Assert.AreEqual(1, claims[0].SlotIndex);
-        Assert.AreEqual(ItemTypeEnum.Iron, claims[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, claims[0].ItemType);
         AssertNoWorldItems();
     }
 
@@ -560,9 +560,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity target = Building(new int2(4, 0));
         Entity warehouse = Building(new int2(7, 0));
         var inventory = _entityManager.GetBuffer<StorageSlotElement>(_station);
-        inventory[0] = new StorageSlotElement { ItemType = ItemTypeEnum.Copper, Quantity = 1 };
-        inventory[1] = new StorageSlotElement { ItemType = ItemTypeEnum.Copper, Quantity = 1 };
-        SetStorageRefund((ItemTypeEnum.Iron, 1));
+        inventory[0] = new StorageSlotElement { ItemType = ItemIndex.Copper, Quantity = 1 };
+        inventory[1] = new StorageSlotElement { ItemType = ItemIndex.Copper, Quantity = 1 };
+        SetStorageRefund((ItemIndex.Iron, 1));
         Entity worker = Worker(100f);
         Create(target);
         RunUntil(() => !_entityManager.Exists(target));
@@ -574,7 +574,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
 
         var reopened = _entityManager.GetBuffer<StorageSlotElement>(_station);
         reopened[1] = default;
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron) == 1);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron) == 1);
         AssertNoWorldItems();
     }
 
@@ -602,7 +602,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity target = Building(new int2(4, 0));
         if (prefab) _entityManager.AddComponent<Prefab>(target);
         else _entityManager.AddComponent<IndestructibleBuilding>(target);
-        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
         Tick();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, Result(request).Status);
         Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(target));
@@ -627,7 +627,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void InvalidDemolitionPayload_DoesNotStopAnOtherwiseValidBuilding()
     {
         Entity target = Building(new int2(4, 0));
-        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.Iron, 1);
+        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.Iron, 1);
         Tick();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, Result(request).Status);
         Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(target));
@@ -641,8 +641,8 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         int firstDroneSlot = _entityManager.GetComponentData<Storage>(_station).SlotCount -
             _entityManager.GetComponentData<DroneStationStorage>(_station).DedicatedSlotCount;
         for (int i = 0; i < required; i++)
-            Entities.CreateStoredItem(_station, ItemTypeEnum.Drone, firstDroneSlot + i);
-        if (required == 2) SetStorageRefund((ItemTypeEnum.Iron, 4));
+            Entities.CreateStoredItem(_station, ItemIndex.Drone, firstDroneSlot + i);
+        if (required == 2) SetStorageRefund((ItemIndex.Iron, 4));
         Entity target = Building(new int2(4, 0));
         Entity task = Create(target);
         using var workers = _entityManager.CreateEntityQuery(typeof(DroneWorker));
@@ -662,16 +662,16 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void DemolitionCommitRegression_RefundFitsInEitherSlotOrder(int existingIronSlot)
     {
         Entity target = Building(new int2(4, 0));
-        SetSlot(_station, existingIronSlot, ItemTypeEnum.Iron, 1);
-        SetStorageRefund((ItemTypeEnum.Iron, 3), (ItemTypeEnum.Copper, 3));
+        SetSlot(_station, existingIronSlot, ItemIndex.Iron, 1);
+        SetStorageRefund((ItemIndex.Iron, 3), (ItemIndex.Copper, 3));
         Worker(100f);
         Worker(100f);
         Create(target);
 
         RunUntil(() => !_entityManager.Exists(target), 1f);
         RunUntil(() => InventoryTestUtility.Count(_entityManager, _station) == 7, 1f);
-        Assert.AreEqual(4, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron));
-        Assert.AreEqual(3, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Copper));
+        Assert.AreEqual(4, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron));
+        Assert.AreEqual(3, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Copper));
         AssertNoWorldItems();
     }
 
@@ -680,17 +680,17 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity target = Building(new int2(4, 0));
         var filter = new StorageFilter(StorageFilterMode.Whitelist);
-        filter.Mask.Set((byte)ItemTypeEnum.Iron, true);
+        filter.Mask.Set((int)ItemIndex.Iron, true);
         Entity ironWarehouse = Entities.CreateStorage(new int2(8, 0), new int2(1, 1), slotCount: 1, filter: filter);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetStorageRefund((ItemTypeEnum.Iron, 3), (ItemTypeEnum.Copper, 3));
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetStorageRefund((ItemIndex.Iron, 3), (ItemIndex.Copper, 3));
         Worker(100f);
         Worker(100f);
         Create(target);
 
         RunUntil(() => !_entityManager.Exists(target), 1f);
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Copper) == 3 &&
-            InventoryTestUtility.Count(_entityManager, ironWarehouse, ItemTypeEnum.Iron) == 3, 1f);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Copper) == 3 &&
+            InventoryTestUtility.Count(_entityManager, ironWarehouse, ItemIndex.Iron) == 3, 1f);
         AssertNoWorldItems();
     }
 
@@ -711,19 +711,19 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         });
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
         int stack = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true),
-            ItemTypeEnum.Iron);
-        SetSlot(_station, 0, ItemTypeEnum.Iron, stack - 1);
-        SetSlot(right, 0, ItemTypeEnum.Iron, stack - 2);
-        SetStorageRefund((ItemTypeEnum.Iron, 3), (ItemTypeEnum.Copper, 3));
+            ItemIndex.Iron);
+        SetSlot(_station, 0, ItemIndex.Iron, stack - 1);
+        SetSlot(right, 0, ItemIndex.Iron, stack - 2);
+        SetStorageRefund((ItemIndex.Iron, 3), (ItemIndex.Copper, 3));
         Worker(100f, -8.5f);
         Worker(100f, -7.5f);
         Worker(100f, 10.5f);
         Create(target);
 
         RunUntil(() => !_entityManager.Exists(target), 1f);
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Copper) == 3 &&
-            InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron) == stack &&
-            InventoryTestUtility.Count(_entityManager, right, ItemTypeEnum.Iron) == stack, 1f);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Copper) == 3 &&
+            InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron) == stack &&
+            InventoryTestUtility.Count(_entityManager, right, ItemIndex.Iron) == stack, 1f);
         AssertNoWorldItems();
     }
 
@@ -731,19 +731,19 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void DemolitionCommitRegression_KnownSpaceShortageSkipsCrewCandidatesAndResumes()
     {
         Entity target = Building(new int2(4, 0));
-        SetStorageRefund((ItemTypeEnum.Iron, 3), (ItemTypeEnum.Copper, 3));
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
+        SetStorageRefund((ItemIndex.Iron, 3), (ItemIndex.Copper, 3));
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
         Entity lastStorage = Entity.Null;
         int maxStack = 0;
         for (int i = 0; i < 5; i++)
         {
             lastStorage = Building(new int2(6 + i, 0));
-            var type = i < 3 ? ItemTypeEnum.Iron : ItemTypeEnum.Copper;
+            var type = i < 3 ? ItemIndex.Iron : ItemIndex.Copper;
             maxStack = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), type);
             SetSlot(lastStorage, 0, type, maxStack - 1);
-            SetSlot(lastStorage, 1, ItemTypeEnum.Coal, 1);
+            SetSlot(lastStorage, 1, ItemIndex.Coal, 1);
         }
         for (int i = 0; i < 6; i++)
         {
@@ -761,7 +761,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         {
             Assert.AreNotEqual(root, candidate.Task, "전량 수납이 불가능한 작업은 집결 후보에서 제외되어야 한다.");
         }
-        SetSlot(lastStorage, 0, ItemTypeEnum.Copper, maxStack - 2);
+        SetSlot(lastStorage, 0, ItemIndex.Copper, maxStack - 2);
         RunUntil(() => !_entityManager.Exists(target), 1f);
         AssertNoWorldItems();
     }
@@ -773,9 +773,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity target = Building(new int2(4, 0));
         Entity firstWarehouse = Entities.CreateStorage(new int2(6, 0), new int2(1, 1), slotCount: 2,
             filter: new StorageFilter(StorageFilterMode.AllowAll));
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetStorageRefund((ItemTypeEnum.Iron, 2));
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetStorageRefund((ItemIndex.Iron, 2));
         Entity worker = Worker(100f);
         Create(target);
         RunUntil(() => Assignment(worker) != Entity.Null, 0f);
@@ -795,12 +795,12 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         });
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<StorageFilterCommandSystem>());
         _endCommand.Update();
-        Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(firstWarehouse).IsItemAllowed(ItemTypeEnum.Iron));
+        Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(firstWarehouse).IsItemAllowed(ItemIndex.Iron));
         Tick();
         Assert.IsTrue(_entityManager.Exists(target));
         Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(firstWarehouse, true).IsEmpty,
             "필터로 거부된 창고의 예약은 재배정 전에 해제되어야 한다.");
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, alternative, ItemTypeEnum.Iron) == 2, 1f);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, alternative, ItemIndex.Iron) == 2, 1f);
         Assert.IsFalse(_entityManager.Exists(target));
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, firstWarehouse));
         AssertNoWorldItems();
@@ -817,18 +817,18 @@ public class DroneDemolitionTests : EcsWorldTestFixture
             source = Entities.CreateBelt(sourcePosition, DirectionEnum.Right);
             TestEntityFactory.SetBuildingIdentity(_entityManager, source, TestBuildingIds.Belt);
             _entityManager.AddComponentData(source, new BuildingFootprint(new int2(1, 1)));
-            Entities.CreateBeltItem(sourcePosition, DirectionEnum.Right, .5f, itemType: ItemTypeEnum.Iron);
+            Entities.CreateBeltItem(sourcePosition, DirectionEnum.Right, .5f, itemType: ItemIndex.Iron);
         }
         else
         {
             source = Building(sourcePosition);
-            SetSlot(source, 0, ItemTypeEnum.Iron, 1);
+            SetSlot(source, 0, ItemIndex.Iron, 1);
         }
         Entity alternative = Building(new int2(10, 0));
         Entity charger = TransportStation(new int2(20, 0));
-        SetSlot(charger, 1, ItemTypeEnum.Drone, 1);
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
+        SetSlot(charger, 1, ItemIndex.Drone, 1);
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
         Entity worker = Worker(100f, -9.5f);
         Create(source);
 
@@ -842,14 +842,14 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void DemolitionPickupUsesAlternativeWhenChargerStorageFillsAfterPlanning()
     {
         Entity source = Building(new int2(65, 0));
-        SetSlot(source, 0, ItemTypeEnum.Iron, 1);
+        SetSlot(source, 0, ItemIndex.Iron, 1);
         Entity charger = TransportStation(new int2(20, 0));
         Entity alternative = TransportStation(new int2(10, 0));
-        SetSlot(alternative, 0, ItemTypeEnum.Iron, 1);
-        SetSlot(charger, 1, ItemTypeEnum.Drone, 1);
-        SetSlot(alternative, 1, ItemTypeEnum.Drone, 1);
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
+        SetSlot(alternative, 0, ItemIndex.Iron, 1);
+        SetSlot(charger, 1, ItemIndex.Drone, 1);
+        SetSlot(alternative, 1, ItemIndex.Drone, 1);
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
 
         Entity worker = Worker(100f, -9.5f);
         Create(source);
@@ -876,7 +876,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         // 입고 공간을 잃은 첫 후보를 거부하고, 같은 충전기를 경유하는 두 번째 후보는 유지한다.
         candidates.Add(first);
         candidates.Add(second);
-        SetSlot(charger, 0, ItemTypeEnum.Copper, 1);
+        SetSlot(charger, 0, ItemIndex.Copper, 1);
 
         _reservation.Update();
         _apply.Update();
@@ -895,23 +895,23 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity charger = TransportStation(new int2(20, 0));
         Entity receiver = TransportStation(new int2(10, 0));
-        SetSlot(charger, 1, ItemTypeEnum.Drone, 1);
-        SetSlot(receiver, 0, ItemTypeEnum.Iron, 1);
-        SetSlot(receiver, 1, ItemTypeEnum.Drone, 1);
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
+        SetSlot(charger, 1, ItemIndex.Drone, 1);
+        SetSlot(receiver, 0, ItemIndex.Iron, 1);
+        SetSlot(receiver, 1, ItemIndex.Drone, 1);
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
 
         Entity nearbySource = Building(new int2(12, 0));
         Entity chargerSource = Building(new int2(66, 0));
         Entity distantSource = Building(new int2(65, 0));
-        SetSlot(nearbySource, 0, ItemTypeEnum.Iron, 1);
-        SetSlot(chargerSource, 0, ItemTypeEnum.Copper, 1);
-        SetSlot(distantSource, 0, ItemTypeEnum.Iron, 1);
+        SetSlot(nearbySource, 0, ItemIndex.Iron, 1);
+        SetSlot(chargerSource, 0, ItemIndex.Copper, 1);
+        SetSlot(distantSource, 0, ItemIndex.Iron, 1);
         Entity nearbyWorker = Worker(100f, 11.5f);
         Entity chargerWorker = Worker(100f, -9.5f);
         Entity distantWorker = Worker(100f, -9.5f);
         foreach (Entity source in new[] { nearbySource, chargerSource, distantSource })
-            DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, source, ItemTypeEnum.None);
+            DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, source, ItemIndex.None);
 
         using var owners = _entityManager.CreateEntityQuery(typeof(DroneTransportPlanDecisionElement));
         Entity owner = owners.GetSingletonEntity();
@@ -947,7 +947,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
             _entityManager.SetComponentData(candidate.Task, progress);
             approvals.Add(new DroneTransportPendingReservationElement { Candidate = candidate, Reservation = reservation });
         }
-        if (!chargerHasStorageSpace) SetSlot(charger, 0, ItemTypeEnum.Coal, 1);
+        if (!chargerHasStorageSpace) SetSlot(charger, 0, ItemIndex.Coal, 1);
 
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneTaskAssignmentPublishSystem>());
         Assert.AreEqual(Entity.Null, Assignment(nearbyWorker));
@@ -968,11 +968,11 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         EnableStationAutomation();
         Entity target = Building(new int2(4, 0));
         Building(new int2(150, 0)); // 현재 철거 대상의 망 밖에 있는 창고 공간은 사용할 수 없다.
-        SetStorageRefund((ItemTypeEnum.Iron, 3), (ItemTypeEnum.Copper, 3));
+        SetStorageRefund((ItemIndex.Iron, 3), (ItemIndex.Copper, 3));
         Worker(100f, .5f);
         Worker(100f, 1.5f);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 2, ItemTypeEnum.Drone, 4);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetSlot(_station, 2, ItemIndex.Drone, 4);
         Entity root = Create(target);
         using var workers = _entityManager.CreateEntityQuery(typeof(DroneWorker));
         int peak = workers.CalculateEntityCount();
@@ -985,10 +985,10 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.IsTrue(progress.AwaitingSpace);
         Assert.AreEqual(2, peak, "창고 공간을 기다리는 동안에는 보관 드론을 추가로 출고하지 않는다.");
         Assert.AreEqual(0, progress.AssignedWorkers);
-        SetSlot(_station, 1, ItemTypeEnum.None, 0);
+        SetSlot(_station, 1, ItemIndex.None, 0);
         RunUntil(() => !_entityManager.Exists(target), 1f);
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Copper) == 3, 1f);
-        Assert.AreEqual(3, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron));
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Copper) == 3, 1f);
+        Assert.AreEqual(3, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron));
     }
 
     [Test]
@@ -1005,10 +1005,10 @@ public class DroneDemolitionTests : EcsWorldTestFixture
             RepresentativeStation = right,
             ActivityBounds = new DroneStationActivityBounds { MinX = 5, MaxX = 25, MinY = -5, MaxY = 5 }
         });
-        SetSlot(_station, 0, ItemTypeEnum.Iron, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Copper, 1);
-        SetSlot(right, 0, ItemTypeEnum.Coal, 1);
-        SetStorageRefund((ItemTypeEnum.Iron, 3), (ItemTypeEnum.Copper, 3), (ItemTypeEnum.Coal, 3));
+        SetSlot(_station, 0, ItemIndex.Iron, 1);
+        SetSlot(_station, 1, ItemIndex.Copper, 1);
+        SetSlot(right, 0, ItemIndex.Coal, 1);
+        SetStorageRefund((ItemIndex.Iron, 3), (ItemIndex.Copper, 3), (ItemIndex.Coal, 3));
         Worker(100f, -8.5f);
         Worker(100f, 10.5f);
         Worker(100f, 11.5f);
@@ -1025,9 +1025,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
 
         Worker(100f, -7.5f);
         RunUntil(() => !_entityManager.Exists(target), 1f);
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron) == 4 &&
-            InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Copper) == 4 &&
-            InventoryTestUtility.Count(_entityManager, right, ItemTypeEnum.Coal) == 4, 1f);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron) == 4 &&
+            InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Copper) == 4 &&
+            InventoryTestUtility.Count(_entityManager, right, ItemIndex.Coal) == 4, 1f);
         AssertNoWorldItems();
     }
 
@@ -1037,12 +1037,12 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         EnableStationAutomation();
         Entity first = Building(new int2(4, 0));
         Entity second = Building(new int2(6, 0));
-        SetStorageRefund((ItemTypeEnum.Iron, 1));
+        SetStorageRefund((ItemIndex.Iron, 1));
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
-        int max = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemTypeEnum.Iron);
-        SetSlot(_station, 0, ItemTypeEnum.Iron, max - 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 2, ItemTypeEnum.Drone, 4);
+        int max = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemIndex.Iron);
+        SetSlot(_station, 0, ItemIndex.Iron, max - 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetSlot(_station, 2, ItemIndex.Drone, 4);
         Worker(100f, .5f);
         Worker(100f, 1.5f);
         DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, first);
@@ -1055,9 +1055,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
             peak = math.max(peak, workers.CalculateEntityCount());
         }
         Assert.AreEqual(2, peak);
-        SetSlot(_station, 1, ItemTypeEnum.None, 0);
+        SetSlot(_station, 1, ItemIndex.None, 0);
         RunUntil(() => !_entityManager.Exists(first) && !_entityManager.Exists(second), 1f);
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Iron) == max + 1, 1f);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Iron) == max + 1, 1f);
     }
 
     [Test]
@@ -1065,9 +1065,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity drainTarget = Building(new int2(4, 0));
         Entity refundTarget = Building(new int2(6, 0));
-        SetStorageRefund((ItemTypeEnum.Iron, 4));
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetSlot(drainTarget, 0, ItemTypeEnum.Copper, 1);
+        SetStorageRefund((ItemIndex.Iron, 4));
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetSlot(drainTarget, 0, ItemIndex.Copper, 1);
         Entity drainRoot = Create(drainTarget);
         // 선회수 작업이 먼저 공개된 후 환급 집결을 접수한다.
         Tick();
@@ -1085,7 +1085,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreEqual(2, _entityManager.GetComponentData<DroneDemolitionProgress>(refundRoot).RequiredWorkers);
         Assert.IsFalse(_entityManager.GetComponentData<DroneDemolitionProgress>(refundRoot).AwaitingSpace);
         EnableStationAutomation();
-        SetSlot(_station, 2, ItemTypeEnum.Drone, 4);
+        SetSlot(_station, 2, ItemIndex.Drone, 4);
 
         Tick();
 
@@ -1095,7 +1095,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreEqual(drainRoot, _entityManager.GetComponentData<DroneLogisticsTask>(child).DemolitionRoot);
         var claims = _entityManager.GetBuffer<DroneStationReservedSlotElement>(_station);
         Assert.AreEqual(1, claims.Length);
-        Assert.AreEqual(ItemTypeEnum.Copper, claims[0].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, claims[0].ItemType);
         using var resultsQuery = _entityManager.CreateEntityQuery(typeof(DroneAutomaticStationRequest), typeof(DroneStationResult));
         using var records = resultsQuery.ToEntityArray(Allocator.Temp);
         int denied = 0;
@@ -1109,7 +1109,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
             denied++;
         }
         Assert.Greater(denied, 0);
-        Assert.AreEqual(4, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Drone));
+        Assert.AreEqual(4, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Drone));
     }
 
     [Test]
@@ -1117,9 +1117,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity target = Building(new int2(4, 0));
         Entity original = Building(new int2(7, 0));
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetStorageRefund((ItemTypeEnum.Iron, 2));
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetStorageRefund((ItemIndex.Iron, 2));
         Entity worker = Worker(100f);
         Create(target);
         RunUntil(() => !_entityManager.Exists(target));
@@ -1130,7 +1130,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity alternative = Building(new int2(12, 0));
         Create(preparing);
         Assert.IsTrue(_entityManager.HasComponent<PreparingStationDemolition>(preparing));
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, alternative, ItemTypeEnum.Iron) == 2, 1f);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, alternative, ItemIndex.Iron) == 2, 1f);
         Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(preparing, true).IsEmpty);
         AssertNoWorldItems();
     }
@@ -1140,9 +1140,9 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity first = Building(new int2(4, 0));
         Entity original = Building(new int2(7, 0));
-        SetSlot(_station, 0, ItemTypeEnum.Coal, 1);
-        SetSlot(_station, 1, ItemTypeEnum.Coal, 1);
-        SetStorageRefund((ItemTypeEnum.Iron, 1));
+        SetSlot(_station, 0, ItemIndex.Coal, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        SetStorageRefund((ItemIndex.Iron, 1));
         Entity loaded = Worker(100f);
         Create(first);
         RunUntil(() => !_entityManager.Exists(first));
@@ -1151,11 +1151,11 @@ public class DroneDemolitionTests : EcsWorldTestFixture
 
         _entityManager.DestroyEntity(original);
         Entity second = Building(new int2(6, 0));
-        SetStorageRefund((ItemTypeEnum.Copper, 1));
+        SetStorageRefund((ItemIndex.Copper, 1));
         Entity idle = Worker(100f);
         Create(second);
         Entity shared = Building(new int2(8, 0));
-        SetSlot(shared, 1, ItemTypeEnum.Coal, 1);
+        SetSlot(shared, 1, ItemIndex.Coal, 1);
         RunUntil(() => Assignment(idle) != Entity.Null ||
             _entityManager.GetComponentData<DroneTaskAssignment>(assignment).Destination == shared, 0f);
         Assert.AreEqual(shared, _entityManager.GetComponentData<DroneTaskAssignment>(assignment).Destination);
@@ -1163,10 +1163,10 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         var claims = _entityManager.GetBuffer<DroneStationReservedSlotElement>(shared, true);
         Assert.AreEqual(1, claims.Length);
         Assert.AreEqual(loaded, claims[0].TransportWorker);
-        SetSlot(shared, 1, ItemTypeEnum.None, 0);
+        SetSlot(shared, 1, ItemIndex.None, 0);
         RunUntil(() => !_entityManager.Exists(second), 1f);
-        RunUntil(() => InventoryTestUtility.Count(_entityManager, shared, ItemTypeEnum.Iron) == 1 &&
-            InventoryTestUtility.Count(_entityManager, shared, ItemTypeEnum.Copper) == 1, 1f);
+        RunUntil(() => InventoryTestUtility.Count(_entityManager, shared, ItemIndex.Iron) == 1 &&
+            InventoryTestUtility.Count(_entityManager, shared, ItemIndex.Copper) == 1, 1f);
         AssertNoWorldItems();
     }
 
@@ -1174,7 +1174,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     public void RefundInCargoDoesNotRequireAWorldItemPrefab()
     {
         Entity target = Building(new int2(4, 0));
-        SetStorageRefund((ItemTypeEnum.Iron, 1));
+        SetStorageRefund((ItemIndex.Iron, 1));
         Entity worker = Worker(100f);
         Entity task = Create(target);
         RunUntil(() => _entityManager.HasComponent<BuildingDemolitionExecutionRequest>(task));
@@ -1182,7 +1182,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         {
             var prefabs = _entityManager.GetBuffer<ItemPrefabElement>(query.GetSingletonEntity());
             for (int i = prefabs.Length - 1; i >= 0; i--)
-                if (prefabs[i].Type == ItemTypeEnum.Iron) prefabs.RemoveAt(i);
+                if (prefabs[i].Type == ItemIndex.Iron) prefabs.RemoveAt(i);
         }
 
         Tick();
@@ -1197,7 +1197,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
     {
         Entity target = _entityManager.CreateEntity(typeof(BuildingIdentity));
         TestEntityFactory.SetBuildingIdentity(_entityManager, target, TestBuildingIds.Storage);
-        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
         Tick();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, Result(request).Status);
         Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(target));
@@ -1205,7 +1205,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
 
     private Entity Create(Entity target)
     {
-        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
         Tick();
         var result = Result(request);
         Assert.AreEqual(DroneTaskRequestStatusEnum.Created, result.Status);
@@ -1255,7 +1255,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         _apply.SortSystems();
     }
 
-    private void SetSlot(Entity storage, int slot, ItemTypeEnum type, int quantity)
+    private void SetSlot(Entity storage, int slot, ItemIndex type, int quantity)
     {
         var slots = _entityManager.GetBuffer<StorageSlotElement>(storage);
         slots[slot] = new StorageSlotElement { ItemType = type, Quantity = quantity };
@@ -1276,7 +1276,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreEqual(0, items.CalculateEntityCount());
     }
 
-    private void SetStorageRefund(params (ItemTypeEnum Type, int Quantity)[] refund)
+    private void SetStorageRefund(params (ItemIndex Type, int Quantity)[] refund)
     {
         using var query = _entityManager.CreateEntityQuery(typeof(BuildingConstructionMaterialElement));
         var costs = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(query.GetSingletonEntity());
@@ -1321,7 +1321,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         before.IsCraftingActive = true;
         before.Progress = .5f;
         _entityManager.SetComponentData(target, before);
-        Entities.CreateStoredItem(target, ItemTypeEnum.Iron_Ore, 0);
+        Entities.CreateStoredItem(target, ItemIndex.Iron_Ore, 0);
         Entity task = Create(target);
         Entity edit = _entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
         _entityManager.SetComponentData(edit, new ChangeCrafterRecipeRequest(target, 0));
@@ -1336,7 +1336,7 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreEqual(before.SelectedRecipeId, after.SelectedRecipeId);
         Assert.AreEqual(before.Progress, after.Progress);
         Assert.IsTrue(after.IsCraftingActive);
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, target, ItemTypeEnum.Iron_Ore));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, target, ItemIndex.Iron_Ore));
         Assert.IsTrue(_entityManager.GetBuffer<ProductSlotElement>(target).IsEmpty);
     }
 

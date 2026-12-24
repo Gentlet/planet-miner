@@ -32,8 +32,8 @@ internal static class GameDroneSaveValidation
             var cargo = manager.GetComponentData<DroneCargoState>(entity);
             if (!DroneBatteryUtility.IsValid(battery, maximum) ||
                 cargo.Quantity < 0 || cargo.Quantity > capacity ||
-                (cargo.Quantity > 0 && (cargo.ItemType == ItemTypeEnum.None || cargo.Origin == DroneCargoOriginEnum.None)) ||
-                (cargo.Quantity == 0 && cargo.ItemType != ItemTypeEnum.None))
+                (cargo.Quantity > 0 && (cargo.ItemType == ItemIndex.None || cargo.Origin == DroneCargoOriginEnum.None)) ||
+                (cargo.Quantity == 0 && cargo.ItemType != ItemIndex.None))
             {
                 throw new InvalidDataException("드론의 배터리 또는 화물 수량이 유효하지 않습니다.");
             }
@@ -101,7 +101,7 @@ internal static class GameDroneSaveValidation
 
     private static void ValidateReservations(EntityManager manager)
     {
-        var siteTotals = new Dictionary<(Entity, ItemTypeEnum), long>();
+        var siteTotals = new Dictionary<(Entity, ItemIndex), long>();
         var transportTotals = new Dictionary<Entity, long>();
         using (var query = manager.CreateEntityQuery(typeof(ConstructionSupplyReservation)))
         using (var assigned = query.ToComponentDataArray<ConstructionSupplyReservation>(Allocator.Temp))
@@ -138,7 +138,7 @@ internal static class GameDroneSaveValidation
         ValidateTransportReservations(manager, transportTotals);
     }
 
-    private static void ValidateConstructionReservations(EntityManager manager, Dictionary<(Entity, ItemTypeEnum), long> totals)
+    private static void ValidateConstructionReservations(EntityManager manager, Dictionary<(Entity, ItemIndex), long> totals)
     {
         using var query = manager.CreateEntityQuery(new EntityQueryDesc
         {

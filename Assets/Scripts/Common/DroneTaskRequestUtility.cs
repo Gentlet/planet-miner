@@ -14,7 +14,7 @@ public static class DroneTaskRequestUtility
         return next == 0 ? 0 : ulong.MaxValue - next;
     }
 
-    public static Entity SubmitCreate(EntityManager manager, DroneLogisticsTaskKindEnum kind, Entity target, ItemTypeEnum type, int quantity = 0)
+    public static Entity SubmitCreate(EntityManager manager, DroneLogisticsTaskKindEnum kind, Entity target, ItemIndex type, int quantity = 0)
     {
         bool recovery = kind == DroneLogisticsTaskKindEnum.StorageExport && ResearchRecoveryUtility.IsSource(manager, target);
         return Submit(manager, new DroneTaskRequest
@@ -29,11 +29,11 @@ public static class DroneTaskRequestUtility
     /// <exception cref="InvalidOperationException">World의 접수 순번이 유효하지 않거나 소진되었다.</exception>
     public static Entity SubmitBuildingDemolition(EntityManager manager, Entity target)
     {
-        return SubmitCreate(manager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+        return SubmitCreate(manager, DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
     }
 
     public static Entity SubmitTransport(EntityManager manager, DroneLogisticsTaskKindEnum kind, Entity target,
-        ItemTypeEnum type, int quantity, DroneTransportAreaEnum area)
+        ItemIndex type, int quantity, DroneTransportAreaEnum area)
     {
         return Submit(manager, new DroneTaskRequest
         {

@@ -87,7 +87,7 @@ public static class TableTextureSynchronizer
             var droneMaterials = FindPrefabDependencies(new[] { FindAuthoring<DronePrefabDatabaseAuthoring>(scene).Prefab });
             var protectedMaterials = FindPrefabDependencies(resources.Values);
             protectedMaterials.UnionWith(droneMaterials);
-            var itemTypes = new Dictionary<int, ItemTypeEnum>();
+            var itemTypes = new Dictionary<int, BuiltInItemEnum>();
 
             foreach (JToken row in ReadRows(buildingJson, "buildingDefinitions"))
             {
@@ -109,7 +109,7 @@ public static class TableTextureSynchronizer
                 int id = row.Value<int>("ItemId");
                 string owner = $"ItemConfig {id}";
                 string name = row.Value<string>("ItemType");
-                if (!Enum.TryParse(name, out ItemTypeEnum type) || type == ItemTypeEnum.None ||
+                if (!Enum.TryParse(name, out BuiltInItemEnum type) || type == BuiltInItemEnum.None ||
                     type.ToString() != name || !items.Remove(type, out GameObject prefab))
                 {
                     throw new InvalidDataException($"{owner}: missing prefab or duplicate ItemType '{name}'.");

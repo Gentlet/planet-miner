@@ -53,7 +53,7 @@ internal static class GameConstructionSave
     }
 
     public static void Record(ref EntityCommandBuffer ecb, EntityManager manager, List<SavedConstructionSite> sites,
-        HashSet<int2> occupied, IReadOnlyDictionary<int, ItemTypeEnum> itemTypes, Dictionary<string, int> taskTargets)
+        HashSet<int2> occupied, IReadOnlyDictionary<int, ItemIndex> itemTypes, Dictionary<string, int> taskTargets)
     {
         using var configQuery = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement),
             typeof(BuildingConstructionMaterialElement));
@@ -123,9 +123,9 @@ internal static class GameConstructionSave
     }
 
     private static void RestoreDeliveries(List<SavedConstructionMaterial> materials,
-        DynamicBuffer<ConstructionMaterialRequirementElement> requirements, IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
+        DynamicBuffer<ConstructionMaterialRequirementElement> requirements, IReadOnlyDictionary<int, ItemIndex> itemTypes)
     {
-        var byType = new Dictionary<ItemTypeEnum, SavedConstructionMaterial>();
+        var byType = new Dictionary<ItemIndex, SavedConstructionMaterial>();
         foreach (var material in materials)
         {
             if (material == null)

@@ -74,7 +74,7 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         using var intents = new NativeList<DroneStationAutomationIntent>(Allocator.Temp);
         using var storageDiversions = new NativeList<DroneStationAutomationIntent>(Allocator.Temp);
         Entity registry = _registry.GetSingletonEntity();
-        int maximumStack = ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(registry, true), ItemTypeEnum.Drone);
+        int maximumStack = ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(registry, true), ItemIndex.Drone);
         Entity demolitionConfig = _demolitionConfig.IsEmptyIgnoreFilter ? Entity.Null : _demolitionConfig.GetSingletonEntity();
         float maximumCharge = SystemAPI.GetSingleton<DroneBatteryConfig>().MaximumCharge;
         int capacity = SystemAPI.GetSingleton<DroneCapacityState>().CarryingCapacity;
@@ -206,7 +206,7 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
                 var inventory = planning.Storage[station];
                 for (int slot = 0; slot < inventory.Length; slot++)
                 {
-                    if (inventory[slot].ItemType != ItemTypeEnum.Drone) continue;
+                    if (inventory[slot].ItemType != ItemIndex.Drone) continue;
                     int alreadyRequested = 0;
                     foreach (var request in requests)
                     {

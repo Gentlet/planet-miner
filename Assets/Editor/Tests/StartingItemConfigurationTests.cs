@@ -14,24 +14,24 @@ public class StartingItemConfigurationTests : EcsWorldTestFixture
     {
         string itemJson = Resources.Load<TextAsset>(ItemConfigInitSystem.DefaultResourcePath).text;
         var config = JsonUtility.FromJson<ItemConfigJsonData>(itemJson);
-        SwapIds(config, ItemTypeEnum.Iron, ItemTypeEnum.Copper);
-        SwapIds(config, ItemTypeEnum.Iron_Ore, ItemTypeEnum.Copper_Ore);
+        SwapIds(config, ItemIndex.Iron, ItemIndex.Copper);
+        SwapIds(config, ItemIndex.Iron_Ore, ItemIndex.Copper_Ore);
 
         Assert.AreNotEqual(Entity.Null, ItemConfigInitSystem.InitializeItemRegistry(_entityManager, JsonUtility.ToJson(config)));
-        AssertResolvedSettings(_world, ItemTypeEnum.Copper, ItemTypeEnum.Copper_Ore);
+        AssertResolvedSettings(_world, ItemIndex.Copper, ItemIndex.Copper_Ore);
 
         using var defaultWorld = new World("Default item IDs");
-        AssertResolvedSettings(defaultWorld, ItemTypeEnum.Iron, ItemTypeEnum.Iron_Ore);
+        AssertResolvedSettings(defaultWorld, ItemIndex.Iron, ItemIndex.Iron_Ore);
     }
 
-    private static void SwapIds(ItemConfigJsonData config, ItemTypeEnum firstType, ItemTypeEnum secondType)
+    private static void SwapIds(ItemConfigJsonData config, ItemIndex firstType, ItemIndex secondType)
     {
         var first = config.Items.Find(row => row.ItemType == firstType.ToString());
         var second = config.Items.Find(row => row.ItemType == secondType.ToString());
         (first.ItemId, second.ItemId) = (second.ItemId, first.ItemId);
     }
 
-    private static void AssertResolvedSettings(World world, ItemTypeEnum expectedMetal, ItemTypeEnum expectedOre)
+    private static void AssertResolvedSettings(World world, ItemIndex expectedMetal, ItemIndex expectedOre)
     {
         var group = world.GetOrCreateSystemManaged<InitializationSystemGroup>();
         group.AddSystemToUpdateList(world.GetOrCreateSystemManaged<StartingItemConfigInitializationSystem>());
@@ -73,8 +73,8 @@ public class StartingItemConfigurationTests : EcsWorldTestFixture
         Assert.AreEqual(5, definitions.Length);
         var expectedTypes = new[]
         {
-            ItemTypeEnum.Iron, ItemTypeEnum.Copper, ItemTypeEnum.Iron_Stick,
-            ItemTypeEnum.Copper_Stick, ItemTypeEnum.Drone
+            ItemIndex.Iron, ItemIndex.Copper, ItemIndex.Iron_Stick,
+            ItemIndex.Copper_Stick, ItemIndex.Drone
         };
         for (int i = 0; i < definitions.Length; i++)
         {
@@ -110,9 +110,9 @@ public class StartingItemConfigurationTests : EcsWorldTestFixture
         Assert.AreEqual(registered, GetConfiguration());
         var definitions = _entityManager.GetBuffer<StartingItemConfigElement>(registered, true);
         Assert.AreEqual(2, definitions.Length);
-        Assert.AreEqual(ItemTypeEnum.Iron, definitions[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, definitions[0].ItemType);
         Assert.AreEqual(int.MaxValue, definitions[0].Quantity);
-        Assert.AreEqual(ItemTypeEnum.Drone, definitions[1].ItemType);
+        Assert.AreEqual(ItemIndex.Drone, definitions[1].ItemType);
         Assert.AreEqual(1, definitions[1].Quantity);
         AssertNoSpawnedEntities();
     }
@@ -186,11 +186,11 @@ public class StartingItemConfigurationTests : EcsWorldTestFixture
         {
             var definitions = _entityManager.AddBuffer<StartingItemConfigElement>(registered);
             definitions.Add(new StartingItemConfigElement(
-                fault == "invalidType" ? ItemTypeEnum.None : ItemTypeEnum.Iron,
+                fault == "invalidType" ? ItemIndex.None : ItemIndex.Iron,
                 fault == "zeroQuantity" ? 0 : 3));
             if (fault == "duplicateRow")
             {
-                definitions.Add(new StartingItemConfigElement(ItemTypeEnum.Iron, 4));
+                definitions.Add(new StartingItemConfigElement(ItemIndex.Iron, 4));
             }
         }
 
@@ -214,7 +214,7 @@ public class StartingItemConfigurationTests : EcsWorldTestFixture
         if (definitionCount > 0)
         {
             var original = _entityManager.GetBuffer<StartingItemConfigElement>(registered, true)[0];
-            Assert.AreEqual(fault == "invalidType" ? ItemTypeEnum.None : ItemTypeEnum.Iron, original.ItemType);
+            Assert.AreEqual(fault == "invalidType" ? ItemIndex.None : ItemIndex.Iron, original.ItemType);
             Assert.AreEqual(fault == "zeroQuantity" ? 0 : 3, original.Quantity);
         }
     }
@@ -224,13 +224,13 @@ public class StartingItemConfigurationTests : EcsWorldTestFixture
     {
         var invalid = new List<StartingItemConfigElement>
         {
-            new StartingItemConfigElement(ItemTypeEnum.Iron, 1),
-            new StartingItemConfigElement(ItemTypeEnum.Iron, 2)
+            new StartingItemConfigElement(ItemIndex.Iron, 1),
+            new StartingItemConfigElement(ItemIndex.Iron, 2)
         };
         Assert.Throws<ArgumentException>(() => StartingItemConfigLoader.PublishConfig(_entityManager, invalid));
         using var configurations = _entityManager.CreateEntityQuery(typeof(StartingItemConfig));
         Assert.AreEqual(0, configurations.CalculateEntityCount());
-        var valid = new[] { new StartingItemConfigElement(ItemTypeEnum.Drone, 7) };
+        var valid = new[] { new StartingItemConfigElement(ItemIndex.Drone, 7) };
         Entity registered = StartingItemConfigLoader.PublishConfig(_entityManager, valid);
         Assert.AreEqual(registered, StartingItemConfigInitializationSystem.Initialize(_entityManager, "not JSON"));
         Assert.Throws<InvalidOperationException>(() => StartingItemConfigLoader.PublishConfig(_entityManager, valid));

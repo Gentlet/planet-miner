@@ -85,7 +85,7 @@ public static class DroneTransportEndpointUtility
         return task.Purpose == DroneTransportPurposeEnum.Explicit && (task.Kind == DroneLogisticsTaskKindEnum.StorageExport || task.Area != DroneTransportAreaEnum.Product);
     }
 
-    public static int CountSource(EntityManager manager, Entity owner, ItemTypeEnum type, DroneTransportAreaEnum area, DroneTransportPurposeEnum purpose = default)
+    public static int CountSource(EntityManager manager, Entity owner, ItemIndex type, DroneTransportAreaEnum area, DroneTransportPurposeEnum purpose = default)
     {
         if (!IsArea(manager, owner, area)) return 0;
         return CountInventory(manager, owner, type, area, purpose);
@@ -98,25 +98,25 @@ public static class DroneTransportEndpointUtility
               DroneDemolitionUtility.IsInventorySource(manager, task.DemolitionRoot, source, area)
             : IsArea(manager, source, area, areaChecks) && !manager.HasComponent<PreparingStationDemolition>(source);
 
-    private static int CountInventory(EntityManager manager, Entity owner, ItemTypeEnum type,
+    private static int CountInventory(EntityManager manager, Entity owner, ItemIndex type,
         DroneTransportAreaEnum area, DroneTransportPurposeEnum purpose)
     {
         if (purpose == DroneTransportPurposeEnum.ResearchRecovery) return ResearchRecoveryUtility.Count(manager, owner, type);
         if (area == DroneTransportAreaEnum.Product)
         {
-            int outputQuantity = 0;
+            long outputQuantity = 0;
             foreach (var slot in manager.GetBuffer<ProductSlotElement>(owner, true))
                 if (slot.ItemType == type) outputQuantity += slot.Quantity;
-            return outputQuantity;
+            return (int)math.min(int.MaxValue, outputQuantity);
         }
 
-        if (type == ItemTypeEnum.Drone && manager.HasComponent<PreparingStationDemolition>(owner)) return 0;
+        if (type == ItemIndex.Drone && manager.HasComponent<PreparingStationDemolition>(owner)) return 0;
         var inventory = manager.GetBuffer<StorageSlotElement>(owner, true);
         ReadInventoryRange(manager, owner, area, inventory.Length, out int start, out int end);
-        int quantity = 0;
+        long quantity = 0;
         for (int slot = start; slot < end; slot++)
             if (inventory[slot].ItemType == type) quantity += inventory[slot].Quantity;
-        return quantity;
+        return (int)math.min(int.MaxValue, quantity);
     }
 
     internal static void ReadInventoryRange(EntityManager manager, Entity owner, DroneTransportAreaEnum area,
@@ -164,14 +164,14 @@ public static class DroneTransportEndpointUtility
     }
 
     internal static bool UsesGeneralStorageSlots(EntityManager manager, Entity destination, DroneTransportAreaEnum area,
-        ItemTypeEnum type) => area == DroneTransportAreaEnum.GeneralStorage &&
-        (type != ItemTypeEnum.Drone || !manager.HasComponent<DroneStationStorage>(destination));
+        ItemIndex type) => area == DroneTransportAreaEnum.GeneralStorage &&
+        (type != ItemIndex.Drone || !manager.HasComponent<DroneStationStorage>(destination));
 
     /// <summary>
     /// 연구 주기 상태가 없는 입력 저장소에는 별도 연구 한도를 적용하지 않아 int.MaxValue를 반환한다.
     /// 연구 시설의 한도는 현재 공개된 연구 상태에서 계산한다. 활성 연구가 없거나 회수 대기 중이면 0을 반환한다.
     /// </summary>
-    public static int InputMaximum(EntityManager manager, Entity owner, ItemTypeEnum type)
+    public static int InputMaximum(EntityManager manager, Entity owner, ItemIndex type)
     {
         if (!manager.HasComponent<ResearchCycleState>(owner))
         {
@@ -225,7 +225,7 @@ public static class DroneTransportEndpointUtility
         return 0;
     }
 
-    public static int InputRemaining(EntityManager manager, Entity owner, ItemTypeEnum type)
+    public static int InputRemaining(EntityManager manager, Entity owner, ItemIndex type)
     {
         // 레시피가 이 틱에 비운 슬롯은 수령 자격을 유지하되 새 입고량에는 사용하지 않는다.
         if (manager.HasComponent<CrafterRecipeInputHold>(owner))

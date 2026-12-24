@@ -69,7 +69,7 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
             for (int slot = 0; slot < inventory.Length; slot++)
             {
                 var entry = inventory[slot];
-                if (entry.ItemType != ItemTypeEnum.Drone) continue;
+                if (entry.ItemType != ItemIndex.Drone) continue;
                 for (int copy = 0; copy < entry.Quantity; copy++)
                     members.Add(new DroneStationRelocationCandidateElement
                     {

@@ -158,7 +158,7 @@ public partial struct DroneTaskAssignmentPublishSystem : ISystem
             var member = publications[i];
             var candidate = member.Candidate;
             valid &= DroneDemolitionUtility.CandidateQuantity(manager, candidate, registry, capacity, checkSpace: false) >= member.Quantity &&
-                (candidate.ItemType == ItemTypeEnum.None ||
+                (candidate.ItemType == ItemIndex.None ||
                  (DroneDemolitionStorageUtility.Quantity(manager, candidate.Destination, candidate.Worker) == member.Quantity &&
                   DroneDemolitionUtility.CanReachRefundStorage(manager, candidate.Worker, candidate.Source, candidate.Destination, ref flightReads)));
         }

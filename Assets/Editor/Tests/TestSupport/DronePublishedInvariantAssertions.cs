@@ -80,7 +80,7 @@ namespace PlanetMiner.Tests
                 }
             }
 
-            var siteTotals = new Dictionary<(Entity, ItemTypeEnum), int>();
+            var siteTotals = new Dictionary<(Entity, ItemIndex), int>();
             using (var reservations = manager.CreateEntityQuery(typeof(ConstructionSupplyReservation)))
             {
                 using (var rows = reservations.ToComponentDataArray<ConstructionSupplyReservation>(Allocator.Temp))
@@ -121,7 +121,7 @@ namespace PlanetMiner.Tests
                 {
                     foreach (Entity site in entities)
                     {
-                        var reservedByItem = new Dictionary<ItemTypeEnum, int>();
+                        var reservedByItem = new Dictionary<ItemIndex, int>();
                         foreach (var requirement in manager.GetBuffer<ConstructionMaterialRequirementElement>(site, true))
                         {
                             Add(reservedByItem, requirement.ItemType, requirement.ReservedQuantity);

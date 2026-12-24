@@ -356,7 +356,7 @@ public class ResearchConfigurationTests : EcsWorldTestFixture
         var items = _entityManager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity());
         for (int i = items.Length - 1; i >= 0; i--)
         {
-            if (items[i].ItemType == ItemTypeEnum.Copper)
+            if (items[i].ItemType == ItemIndex.Copper)
             {
                 items.RemoveAt(i);
             }

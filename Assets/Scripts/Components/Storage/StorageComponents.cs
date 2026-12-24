@@ -24,10 +24,10 @@ public struct Storage : IComponentData
 [InternalBufferCapacity(4)]
 public struct StorageSlotElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
 
-    public StorageSlotElement(ItemTypeEnum itemType, int quantity)
+    public StorageSlotElement(ItemIndex itemType, int quantity)
     {
         ItemType = itemType;
         Quantity = quantity;
@@ -40,7 +40,7 @@ public struct FuelStorageSlots : IComponentData
     public int Start;
     public int Count;
     public bool BeltOutput;
-    public FixedBitSet AllowedItems;
+    public ItemMask AllowedItems;
 
-    public bool Allows(ItemTypeEnum item) => Count > 0 && AllowedItems.IsSet((byte)item);
+    public bool Allows(ItemIndex item) => Count > 0 && AllowedItems.IsSet((int)item);
 }

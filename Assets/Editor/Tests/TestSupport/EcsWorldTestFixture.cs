@@ -38,7 +38,7 @@ namespace PlanetMiner.Tests
             }
         }
 
-        protected IReadOnlyDictionary<int, ItemTypeEnum> RegisteredItemIds()
+        protected IReadOnlyDictionary<int, ItemIndex> RegisteredItemIds()
         {
             EnsureItemConfig();
             return ItemConfigInitSystem.ReadRegisteredItemIds(_entityManager);

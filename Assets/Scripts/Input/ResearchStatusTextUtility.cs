@@ -11,7 +11,7 @@ public static class ResearchStatusTextUtility
     }
 
     internal static bool Append(EntityManager manager, Entity building, StringBuilder text, out float? progress,
-        List<(ItemTypeEnum Item, int Amount)> shortages = null, bool hasPowerSample = true)
+        List<(ItemIndex Item, int Amount)> shortages = null, bool hasPowerSample = true)
     {
         progress = null;
         using var registryQuery = manager.CreateEntityQuery(typeof(ResearchRegistry), typeof(ResearchState),
@@ -26,7 +26,7 @@ public static class ResearchStatusTextUtility
         if (active == 0)
         {
             text.AppendLine("활성 연구 없음");
-            int recoveryCount = ResearchRecoveryUtility.Count(manager, building, ItemTypeEnum.None);
+            int recoveryCount = ResearchRecoveryUtility.Count(manager, building, ItemIndex.None);
             if (recoveryCount > 0)
             {
                 text.AppendLine($"회수 대기  {recoveryCount}개");
@@ -49,7 +49,7 @@ public static class ResearchStatusTextUtility
             }
             bool materialsReady = true;
             bool demolitionPending = manager.HasComponent<PendingBuildingDemolition>(building);
-            int recovery = ResearchRecoveryUtility.Count(manager, building, ItemTypeEnum.None);
+            int recovery = ResearchRecoveryUtility.Count(manager, building, ItemIndex.None);
             var ingredients = manager.GetBuffer<ResearchIngredientElement>(registry, true);
             DynamicBuffer<StorageSlotElement> storedItems = default;
             for (int i = 0; i < definition.IngredientCount; i++)

@@ -247,7 +247,7 @@ internal static class GameWorldRestore
 
     private static void RecordResources(ref EntityCommandBuffer ecb, EntityManager manager,
         List<SavedResourceNode> resources, List<FluidSourceElement> fluidSources, HashSet<int2> generatedChunks,
-        IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
+        IReadOnlyDictionary<int, ItemIndex> itemTypes)
     {
         using var prefabQuery = manager.CreateEntityQuery(typeof(ResourcePrefabDatabase), typeof(ResourcePrefabElement));
         var prefabs = manager.GetBuffer<ResourcePrefabElement>(prefabQuery.GetSingletonEntity(), true);
@@ -259,7 +259,7 @@ internal static class GameWorldRestore
                 throw new InvalidDataException("자원 기록이 비어 있습니다.");
             }
             int2 cell = GameWorldSnapshot.ReadCell(resource.Cell);
-            ItemTypeEnum type = ResolveItem(resource.ItemId, itemTypes);
+            ItemIndex type = ResolveItem(resource.ItemId, itemTypes);
             if (!generatedChunks.Contains(ChunkUtility.ToChunkPosition(cell)) || !occupied.Add(cell) ||
                 resource.RemainingAmount <= 0 || !PrefabLookupUtility.TryGetResourcePrefab(prefabs, (int)type, out Entity prefab))
             {
@@ -292,7 +292,7 @@ internal static class GameWorldRestore
     }
 
     private static void RecordWorldItems(ref EntityCommandBuffer ecb, EntityManager manager,
-        GameWorldSnapshot snapshot, IReadOnlyDictionary<int, ItemTypeEnum> itemTypes, Dictionary<string, int> taskTargets)
+        GameWorldSnapshot snapshot, IReadOnlyDictionary<int, ItemIndex> itemTypes, Dictionary<string, int> taskTargets)
     {
         using var prefabQuery = manager.CreateEntityQuery(typeof(ItemPrefabDatabase), typeof(ItemPrefabElement));
         var prefabs = manager.GetBuffer<ItemPrefabElement>(prefabQuery.GetSingletonEntity(), true);
@@ -305,7 +305,7 @@ internal static class GameWorldRestore
                 throw new InvalidDataException("월드 아이템 기록이 비어 있습니다.");
             }
             int2 cell = GameWorldSnapshot.ReadCell(item.Cell);
-            ItemTypeEnum type = ResolveItem(item.ItemId, itemTypes);
+            ItemIndex type = ResolveItem(item.ItemId, itemTypes);
             if (string.IsNullOrEmpty(item.Id))
             {
                 throw new InvalidDataException("월드 아이템의 저장 ID가 없습니다.");
@@ -342,7 +342,7 @@ internal static class GameWorldRestore
     }
 
     private static void RestoreBuildingState(EntityManager manager, Dictionary<string, SavedBuilding> savedBuildings,
-        IReadOnlyDictionary<int, ItemTypeEnum> itemTypes, string mainFacilityId)
+        IReadOnlyDictionary<int, ItemIndex> itemTypes, string mainFacilityId)
     {
         using var buildings = manager.CreateEntityQuery(new EntityQueryDesc
         {
@@ -378,7 +378,7 @@ internal static class GameWorldRestore
     }
 
     internal static void RestoreStorage(EntityManager manager, Entity building, SavedStorage saved,
-        IReadOnlyDictionary<int, ItemTypeEnum> itemTypes, DynamicBuffer<ItemConfigElement> items)
+        IReadOnlyDictionary<int, ItemIndex> itemTypes, DynamicBuffer<ItemConfigElement> items)
     {
         bool hasStorage = manager.HasComponent<Storage>(building);
         if (saved == null)
@@ -406,7 +406,7 @@ internal static class GameWorldRestore
             {
                 throw new InvalidDataException("저장 슬롯 기록이 비어 있습니다.");
             }
-            ItemTypeEnum type = ResolveItem(entry.ItemId, itemTypes);
+            ItemIndex type = ResolveItem(entry.ItemId, itemTypes);
             if ((uint)entry.Slot >= (uint)slots.Length || slots[entry.Slot].Quantity != 0 ||
                 (hasFixedInput && inputSlots[entry.Slot].ItemType != type) ||
                 !(entry.Slot >= nonFuelCount
@@ -426,7 +426,7 @@ internal static class GameWorldRestore
         }
     }
 
-    internal static StorageFilter ReadFilter(SavedStorageFilter saved, IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
+    internal static StorageFilter ReadFilter(SavedStorageFilter saved, IReadOnlyDictionary<int, ItemIndex> itemTypes)
     {
         if (saved.FilterMode > StorageFilterMode.Blacklist)
         {
@@ -435,8 +435,8 @@ internal static class GameWorldRestore
         var filter = new StorageFilter(saved.FilterMode);
         foreach (int itemId in saved.FilterItemIds)
         {
-            byte type = (byte)ResolveItem(itemId, itemTypes);
-            if (type >= FixedBitSet.Capacity || filter.Mask.IsSet(type))
+            int type = (int)ResolveItem(itemId, itemTypes);
+            if (type >= ItemMask.Capacity || filter.Mask.IsSet(type))
             {
                 throw new InvalidDataException("저장 필터의 품목이 유효하지 않거나 중복됩니다.");
             }
@@ -511,7 +511,7 @@ internal static class GameWorldRestore
         manager.SetComponentData(tasks.GetSingletonEntity(), new DroneTaskSequence { NextValue = world.NextDroneTaskSequence });
     }
 
-    internal static ItemTypeEnum ResolveItem(int id, IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
+    internal static ItemIndex ResolveItem(int id, IReadOnlyDictionary<int, ItemIndex> itemTypes)
     {
         if (!itemTypes.TryGetValue(id, out var type))
         {

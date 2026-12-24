@@ -46,7 +46,7 @@ public static class BuildingInputSlotUtility
         FixedList512Bytes<BuildingInputSlotElement> calculatedSlots = default;
         for (int i = 0; i < ingredientCount; i++)
         {
-            ItemTypeEnum itemType = ingredients[ingredientStart + i].ItemType;
+            ItemIndex itemType = ingredients[ingredientStart + i].ItemType;
             long requiredAmount = SumRequiredAmountAtFirstOccurrence(ingredients, ingredientStart, ingredientCount, i, itemType);
             if (requiredAmount == 0)
             {
@@ -93,7 +93,7 @@ public static class BuildingInputSlotUtility
             }
 
             int itemIndex = (int)ingredient.ItemType;
-            if (ingredient.ItemType == ItemTypeEnum.None || itemIndex >= items.Length)
+            if (ingredient.ItemType == ItemIndex.None || (uint)itemIndex >= (uint)items.Length)
             {
                 return BuildingInputSlotCalculationErrorEnum.UnregisteredItemType;
             }
@@ -115,7 +115,7 @@ public static class BuildingInputSlotUtility
 
     private static long SumRequiredAmountAtFirstOccurrence(
         DynamicBuffer<RecipeIngredientElement> ingredients, int ingredientStart, int ingredientCount,
-        int candidateIndex, ItemTypeEnum itemType)
+        int candidateIndex, ItemIndex itemType)
     {
         long amount = 0;
         // ValidateIngredients가 양수 수량을 보장한다. 0은 앞선 행에서 이미 계산한 품목이다.

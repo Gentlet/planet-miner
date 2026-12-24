@@ -98,7 +98,7 @@ public static class WorldGenerationConfigLoader
 
     public static bool TryLoadConfigFromResources(
         string resourcePath,
-        out WorldGenerationConfigData result, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+        out WorldGenerationConfigData result, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
     {
         result = default;
 
@@ -123,7 +123,7 @@ public static class WorldGenerationConfigLoader
 
     /// <summary>모든 JSON 검증을 통과한 경우에만 결과를 완성한다. 실패 결과는 default다.</summary>
     public static bool TryParseAndValidateJson(
-        string jsonText, IReadOnlyDictionary<int, ItemTypeEnum> itemIds,
+        string jsonText, IReadOnlyDictionary<int, ItemIndex> itemIds,
         out WorldGenerationConfigData result)
     {
         result = default;
@@ -169,7 +169,7 @@ public static class WorldGenerationConfigLoader
         }
 
         var validatedList = new List<ResourceGenerationConfigElement>(configFile.configs.Count);
-        var seenTypes = new HashSet<ItemTypeEnum>();
+        var seenTypes = new HashSet<ItemIndex>();
         var seenFluids = new HashSet<int>();
 
         foreach (var entry in configFile.configs)
@@ -180,7 +180,7 @@ public static class WorldGenerationConfigLoader
                 return false;
             }
 
-            ItemTypeEnum type = ItemTypeEnum.None;
+            ItemIndex type = ItemIndex.None;
             if (entry.fluidId == 0)
             {
                 try
@@ -507,7 +507,7 @@ public static class WorldGenerationConfigLoader
     {
         string owner = config.IsFluidSource ? $"fluidId {config.FluidId}" : config.ResourceType.ToString();
         if ((config.FluidId != 0 && !ConfigIdUtility.IsInCategory(config.FluidId, ConfigIdUtility.FluidCategory)) ||
-            (config.ResourceType == ItemTypeEnum.None) != config.IsFluidSource)
+            (config.ResourceType == ItemIndex.None) != config.IsFluidSource)
         {
             error = $"Invalid resource identity for {owner}.";
             return false;
@@ -589,7 +589,7 @@ public static class WorldGenerationConfigLoader
         var settings = entityManager.GetComponentData<ResourceGenerationSettings>(entity);
         if (!TryValidateWorldSettings(settings.WorldSeed, settings.InitialChunkSize, out error))
             return false;
-        var identities = new HashSet<(ItemTypeEnum, int)>();
+        var identities = new HashSet<(ItemIndex, int)>();
         for (int i = 0; i < resources.Length; i++)
         {
             if (!TryValidatePublishedResource(entityManager, resources[i], identities, out error))
@@ -670,7 +670,7 @@ public static class WorldGenerationConfigLoader
             throw new ArgumentNullException(nameof(elements));
         if (elements.Count == 0)
             throw new ArgumentException("Resource configuration must not be empty.", nameof(elements));
-        var identities = new HashSet<(ItemTypeEnum, int)>();
+        var identities = new HashSet<(ItemIndex, int)>();
         foreach (ResourceGenerationConfigElement element in elements)
         {
             if (!TryValidatePublishedResource(entityManager, element, identities, out string resourceError))
@@ -715,7 +715,7 @@ public static class WorldGenerationConfigLoader
     }
 
     private static bool TryValidatePublishedResource(EntityManager manager, in ResourceGenerationConfigElement entry,
-        HashSet<(ItemTypeEnum, int)> identities, out string error)
+        HashSet<(ItemIndex, int)> identities, out string error)
     {
         if (!TryValidateResourceParameters(entry, out error))
         {

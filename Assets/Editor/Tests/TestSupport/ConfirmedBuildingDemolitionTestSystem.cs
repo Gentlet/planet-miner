@@ -43,7 +43,7 @@ namespace PlanetMiner.Tests
 
                 using var costs = ReadCosts(manager, building);
                 if (costs.IsEmpty)
-                    ArrivedWorker(manager, pending.Task, Entity.Null, building, point, ItemTypeEnum.None, 1);
+                    ArrivedWorker(manager, pending.Task, Entity.Null, building, point, ItemIndex.None, 1);
                 else if (prepareRefundCrew)
                     AddPreparedRefundCrew(manager, pending.Task, building, point, costs);
                 else
@@ -112,7 +112,7 @@ namespace PlanetMiner.Tests
         }
 
         private static Entity ArrivedWorker(EntityManager manager, Entity root, Entity source,
-            Entity destination, float2 point, ItemTypeEnum type, int quantity)
+            Entity destination, float2 point, ItemIndex type, int quantity)
         {
             var worker = manager.CreateEntity(typeof(LocalTransform), typeof(DroneWorkerObservation),
                 typeof(DroneWorkerAssignment), typeof(DroneCargoState), typeof(DroneBatteryState));

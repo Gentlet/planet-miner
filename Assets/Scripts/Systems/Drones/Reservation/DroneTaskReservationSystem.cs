@@ -246,7 +246,7 @@ public partial struct DroneTaskReservationSystem : ISystem
             if (!manager.HasComponent<DroneLogisticsTask>(candidate.Task)) continue;
             var task = manager.GetComponentData<DroneLogisticsTask>(candidate.Task);
             if (task.DemolitionRoot != Entity.Null ||
-                (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition && candidate.ItemType != ItemTypeEnum.None))
+                (task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition && candidate.ItemType != ItemIndex.None))
                 destinations.Add(candidate.Destination);
         }
         foreach (Entity storage in destinations)
@@ -541,15 +541,15 @@ public partial struct DroneTaskReservationSystem : ISystem
     // 분기마다 남은 후보를 다시 모으되 같은 집결 탐색 안에서 작업 메모리를 재사용한다.
     private struct RefundSearchBounds : System.IDisposable
     {
-        private NativeHashMap<Entity, FixedBitSet> _destinations;
-        private NativeHashMap<Entity, FixedBitSet> _workerOptions;
+        private NativeHashMap<Entity, ItemMask> _destinations;
+        private NativeHashMap<Entity, ItemMask> _workerOptions;
         private NativeHashMap<Entity, int> _workerLimits;
         private NativeList<int> _minimumByType;
 
         public RefundSearchBounds(Allocator allocator)
         {
-            _destinations = new NativeHashMap<Entity, FixedBitSet>(8, allocator);
-            _workerOptions = new NativeHashMap<Entity, FixedBitSet>(8, allocator);
+            _destinations = new NativeHashMap<Entity, ItemMask>(8, allocator);
+            _workerOptions = new NativeHashMap<Entity, ItemMask>(8, allocator);
             _workerLimits = new NativeHashMap<Entity, int>(8, allocator);
             _minimumByType = new NativeList<int>(allocator);
         }
@@ -577,7 +577,7 @@ public partial struct DroneTaskReservationSystem : ISystem
                     if (multipleTypes)
                     {
                         _workerOptions.TryGetValue(candidate.Worker, out var workerTypes);
-                        workerTypes.Set((byte)type, true);
+                        workerTypes.Set((int)type, true);
                         _workerOptions[candidate.Worker] = workerTypes;
                     }
                     _workerLimits.TryGetValue(candidate.Worker, out int previous);
@@ -588,7 +588,7 @@ public partial struct DroneTaskReservationSystem : ISystem
                         _workerLimits[candidate.Worker] = candidate.Quantity;
                     }
                     _destinations.TryGetValue(candidate.Destination, out var allowed);
-                    allowed.Set((byte)type, true);
+                    allowed.Set((int)type, true);
                     _destinations[candidate.Destination] = allowed;
                 }
                 if (available < required) return false;
@@ -620,13 +620,13 @@ public partial struct DroneTaskReservationSystem : ISystem
         private bool CanMatchWorkers(NativeList<DroneDemolitionRefundElement> costs, int firstItem)
         {
             using var options = _workerOptions.GetValueArray(Allocator.Temp);
-            using var owners = new NativeArray<ItemTypeEnum>(options.Length, Allocator.Temp);
+            using var owners = new NativeArray<ItemIndex>(options.Length, Allocator.Temp);
             for (int i = 0; i < _minimumByType.Length; i++)
             {
                 var type = costs[firstItem + i].ItemType;
                 for (int j = 0; j < _minimumByType[i]; j++)
                 {
-                    FixedBitSet visited = default;
+                    ItemMask visited = default;
                     if (!DroneDemolitionUtility.TryMatchRefundUnit(type, options, owners, ref visited)) return false;
                 }
             }

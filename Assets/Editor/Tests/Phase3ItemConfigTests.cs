@@ -42,14 +42,14 @@ public class Phase3ItemConfigTests : EcsWorldTestFixture
         var items = _entityManager.GetBuffer<ItemConfigElement>(configEntity, true);
 
         // Assert: Configured item limits
-        Assert.AreEqual(999, ItemRegistry.GetMaxStack(items, ItemTypeEnum.Iron_Ore));
-        Assert.AreEqual(5, ItemRegistry.GetMaxStack(items, ItemTypeEnum.Drone));
+        Assert.AreEqual(999, ItemRegistry.GetMaxStack(items, ItemIndex.Iron_Ore));
+        Assert.AreEqual(5, ItemRegistry.GetMaxStack(items, ItemIndex.Drone));
 
-        Assert.AreEqual(50, ItemRegistry.GetMaxStack(items, ItemTypeEnum.Copper_Ore));
-        Assert.AreEqual(100, ItemRegistry.GetMaxStack(items, ItemTypeEnum.Iron));
+        Assert.AreEqual(50, ItemRegistry.GetMaxStack(items, ItemIndex.Copper_Ore));
+        Assert.AreEqual(100, ItemRegistry.GetMaxStack(items, ItemIndex.Iron));
 
         // An unregistered item has no capacity; it is not replaced with a default.
-        var invalidType = (ItemTypeEnum)250;
+        var invalidType = (ItemIndex)250;
         Assert.AreEqual(0, ItemRegistry.GetMaxStack(items, invalidType));
     }
 
@@ -68,8 +68,8 @@ public class Phase3ItemConfigTests : EcsWorldTestFixture
         Entity configEntity = query.GetSingletonEntity();
         Assert.IsTrue(_entityManager.HasBuffer<ItemConfigElement>(configEntity));
         var items = _entityManager.GetBuffer<ItemConfigElement>(configEntity, true);
-        Assert.AreEqual(System.Enum.GetValues(typeof(ItemTypeEnum)).Length, items.Length);
-        Assert.Greater(ItemRegistry.GetMaxStack(items, ItemTypeEnum.Iron), 0);
+        Assert.AreEqual(System.Enum.GetValues(typeof(BuiltInItemEnum)).Length, items.Length);
+        Assert.Greater(ItemRegistry.GetMaxStack(items, ItemIndex.Iron), 0);
     }
 
     [TestCase(typeof(ItemConfigInitSystem), typeof(ItemRegistry))]

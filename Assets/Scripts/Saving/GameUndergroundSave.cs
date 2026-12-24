@@ -30,7 +30,7 @@ internal static class GameUndergroundSave
                 fields.Value(ref row.Exit);
                 fields.List(ref row.Cargo, (GameSnapshotArchive itemFields, ref SavedUndergroundCargo item) =>
                 {
-                    itemFields.Value(ref item.ItemId);
+                    itemFields.ContentId(ref item.ItemId, ContentKindEnum.Item);
                     itemFields.Value(ref item.Distance);
                 });
             }));
@@ -74,7 +74,7 @@ internal static class GameUndergroundSave
     }
 
     internal static void Restore(EntityManager manager, GameWorldSnapshot snapshot, Dictionary<string, Entity> ids,
-        IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
+        IReadOnlyDictionary<int, ItemIndex> itemTypes)
     {
         using var query = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
         var configs = manager.GetBuffer<BuildingConfigElement>(query.GetSingletonEntity(), true);

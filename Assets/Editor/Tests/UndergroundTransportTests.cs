@@ -16,26 +16,6 @@ public sealed class UndergroundTransportTests
     private const int UndergroundBeltId = 11000016;
     private const int UndergroundPipeId = 11000017;
 
-    private static void PlaceTunnel(EntityManager manager, int id, int2 start, int2 end)
-    {
-        var direction = new UndergroundSegment(start, end).Direction;
-        var first = new PlacementRequestCandidateElement(id, new int2(1), start, direction)
-            { IsEntrance = true, PartnerIndexPlusOne = 2 };
-        var second = new PlacementRequestCandidateElement(id, new int2(1), end, direction) { PartnerIndexPlusOne = 1 };
-        BuildingPlacementRequestUtility.Submit(manager, new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), new[] { first, second });
-    }
-
-    private static void DeliverTunnelIron(EntityManager manager, int2 cell)
-    {
-        var materials = manager.GetBuffer<ConstructionMaterialRequirementElement>(At<ConstructionSite>(manager, cell));
-        Assert.AreEqual(1, materials.Length);
-        var iron = materials[0];
-        Assert.AreEqual(ItemTypeEnum.Iron, iron.ItemType);
-        Assert.AreEqual(1, iron.RequiredQuantity);
-        iron.DeliveredQuantity = 1;
-        materials[0] = iron;
-    }
-
     // 지하 벨트와 파이프의 고정 설치 좌표를 수원 생성 설정과 분리한다.
     private static void BeginUndergroundScenario(World world)
     {
@@ -82,7 +62,7 @@ public sealed class UndergroundTransportTests
         Tick(world);
         Assert.AreEqual(0, sites.CalculateEntityCount());
         Assert.IsFalse(manager.Exists(mate));
-        Assert.AreEqual(ItemTypeEnum.Iron, manager.GetComponentData<ItemIdentity>(At<ItemIdentity>(manager, a)).Type);
+        Assert.AreEqual(ItemIndex.Iron, manager.GetComponentData<ItemIdentity>(At<ItemIdentity>(manager, a)).Type);
         var inlet = At<FluidBuilding>(manager, c);
         Assert.AreEqual(At<FluidBuilding>(manager, d), manager.GetComponentData<UndergroundEndpoint>(inlet).Partner);
     }
@@ -210,7 +190,7 @@ public sealed class UndergroundTransportTests
         double distance = manager.GetBuffer<UndergroundBeltCargo>(entrance)[0].Distance;
         Assert.AreEqual(0.375, distance, 0.0001);
         TickUntil(world, () => manager.GetBuffer<UndergroundBeltCargo>(entrance).Length == 0);
-        Assert.AreEqual(ItemTypeEnum.Iron, manager.GetComponentData<ItemIdentity>(At<ItemIdentity>(manager, b)).Type);
+        Assert.AreEqual(ItemIndex.Iron, manager.GetComponentData<ItemIdentity>(At<ItemIdentity>(manager, b)).Type);
     }
 
     [UnityTest]
@@ -229,7 +209,7 @@ public sealed class UndergroundTransportTests
         Entity entrance = At<BeltComponent>(manager, entranceCell);
         manager.GetBuffer<UndergroundBeltCargo>(entrance).Add(new UndergroundBeltCargo
         {
-            Type = ItemTypeEnum.Stone,
+            Type = ItemIndex.Stone,
             Distance = new UndergroundSegment(entranceCell, exitCell).Distance
         });
         SpawnBeltItem(manager, exitCell, 0.25f);
@@ -257,7 +237,7 @@ public sealed class UndergroundTransportTests
                 continue;
             }
             exitItemCount++;
-            if (manager.GetComponentData<ItemIdentity>(item).Type == ItemTypeEnum.Stone)
+            if (manager.GetComponentData<ItemIdentity>(item).Type == ItemIndex.Stone)
             {
                 released = item;
             }
@@ -323,14 +303,14 @@ public sealed class UndergroundTransportTests
         var entrance = At<BeltComponent>(em, a);
         var exit = At<BeltComponent>(em, b);
         var facility = ReadSingleton<GameBootstrapState>(em).MainFacility;
-        int before = CountCargoTypeInStorage(em, facility, ItemTypeEnum.Iron);
+        int before = CountCargoTypeInStorage(em, facility, ItemIndex.Iron);
         SpawnBeltItem(em, a, 0.5f);
         TickUntil(world, () => em.GetBuffer<UndergroundBeltCargo>(entrance).Length == 1);
         CreateWorker(world, new float3(a.x + 0.5f, a.y + 0.5f, 0));
         DroneTaskRequestUtility.SubmitBuildingDemolition(em, exit);
         TickUntil(world, () => !em.Exists(exit));
         Assert.IsFalse(em.Exists(entrance));
-        TickUntil(world, () => CountCargoTypeInStorage(em, facility, ItemTypeEnum.Iron) == before + 3);
+        TickUntil(world, () => CountCargoTypeInStorage(em, facility, ItemIndex.Iron) == before + 3);
         AssertWorldIsValid(world);
     }
 
@@ -454,11 +434,11 @@ public sealed class UndergroundTransportTests
         Assert.AreEqual(exit, manager.GetComponentData<UndergroundEndpoint>(entrance).Partner);
         BuildingToolWorld.RequestBuildingRemoval(manager, a, b);
         var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
-        int before = CountCargoTypeInStorage(manager, main, ItemTypeEnum.Iron);
+        int before = CountCargoTypeInStorage(manager, main, ItemIndex.Iron);
         CreateWorker(source, new float3(6.5f, 0.5f, 0));
         TickUntil(source, () => !manager.Exists(exit));
         Assert.IsFalse(manager.Exists(entrance));
-        TickUntil(source, () => CountCargoTypeInStorage(manager, main, ItemTypeEnum.Iron) == before + 3);
+        TickUntil(source, () => CountCargoTypeInStorage(manager, main, ItemIndex.Iron) == before + 3);
         CheckDemolitionMarks(manager);
         AssertWorldIsValid(source);
     }

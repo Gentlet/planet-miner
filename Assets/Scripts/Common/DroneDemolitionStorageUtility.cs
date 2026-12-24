@@ -6,7 +6,7 @@ using Unity.Mathematics;
 internal static class DroneDemolitionStorageUtility
 {
     internal static int FreeQuantity(DynamicBuffer<DroneStationReservedSlotElement> slots, int index,
-        ItemTypeEnum type, int free, Entity worker, Entity relocationTask = default, int memberIndex = -1)
+        ItemIndex type, int free, Entity worker, Entity relocationTask = default, int memberIndex = -1)
     {
         bool hasClaim = false;
         int own = 0;
@@ -25,22 +25,22 @@ internal static class DroneDemolitionStorageUtility
         return math.max(0, hasClaim ? math.min(free, own) : free);
     }
 
-    internal static ItemTypeEnum ReservedType(in DroneStationReservedSlotElement slot) =>
-        slot.TransportWorker == Entity.Null ? ItemTypeEnum.Drone : slot.ItemType;
+    internal static ItemIndex ReservedType(in DroneStationReservedSlotElement slot) =>
+        slot.TransportWorker == Entity.Null ? ItemIndex.Drone : slot.ItemType;
 
     internal static int ReservedQuantity(in DroneStationReservedSlotElement slot) =>
         slot.TransportWorker == Entity.Null ? 1 : slot.Quantity;
 
     private struct RefundNeed
     {
-        public ItemTypeEnum Type;
+        public ItemIndex Type;
         public int Remaining;
         public int MaxStack;
     }
 
     // 점유된 스택과 품목이 확정된 예약은 해당 품목만 받는다. 일반 빈 슬롯은 한 품목에만 배정한다.
     internal static bool CanFitRefund(EntityManager manager, Entity registry,
-        NativeHashMap<Entity, FixedBitSet> destinations, NativeList<DroneDemolitionRefundElement> costs,
+        NativeHashMap<Entity, ItemMask> destinations, NativeList<DroneDemolitionRefundElement> costs,
         int firstItem, int firstQuantity)
     {
         if (firstItem == costs.Length) return true;
@@ -51,7 +51,7 @@ internal static class DroneDemolitionStorageUtility
             int remaining = firstQuantity;
             foreach (var destination in destinations)
             {
-                if (!destination.Value.IsSet((byte)type)) continue;
+                if (!destination.Value.IsSet((int)type)) continue;
                 remaining -= DroneSchedulingUtility.CountStorageSpace(manager, destination.Key, type, registry, remaining,
                     generalOnly: true);
                 if (remaining == 0) return true;
@@ -61,20 +61,20 @@ internal static class DroneDemolitionStorageUtility
 
         using var needs = new NativeList<RefundNeed>(costs.Length - firstItem, Allocator.Temp);
         var registeredItems = manager.GetBuffer<ItemConfigElement>(registry, true);
-        FixedBitSet allTypes = default;
+        ItemMask allTypes = default;
         for (int i = firstItem; i < costs.Length; i++)
         {
             var type = costs[i].ItemType;
             int maxStack = ItemRegistry.GetMaxStack(registeredItems, type);
             if (maxStack <= 0) return false;
-            allTypes.Set((byte)type, true);
+            allTypes.Set((int)type, true);
             needs.Add(new RefundNeed
             {
                 Type = type, Remaining = i == firstItem ? firstQuantity : costs[i].Quantity, MaxStack = maxStack
             });
         }
 
-        using var emptySlots = new NativeList<FixedBitSet>(Allocator.Temp);
+        using var emptySlots = new NativeList<ItemMask>(Allocator.Temp);
         int unrestricted = 0;
         foreach (var destination in destinations)
         {
@@ -91,11 +91,11 @@ internal static class DroneDemolitionStorageUtility
             for (int slot = 0; slot < general; slot++)
             {
                 bool typed = HasAssignedType(ref read, reservations, slot);
-                FixedBitSet accepts = default;
+                ItemMask accepts = default;
                 for (int n = 0; n < remaining.Length; n++)
                 {
                     var need = remaining[n];
-                    if (!destination.Value.IsSet((byte)need.Type) || !filter.IsItemAllowed(need.Type)) continue;
+                    if (!destination.Value.IsSet((int)need.Type) || !filter.IsItemAllowed(need.Type)) continue;
                     int free = read.FreeQuantity(need.Type, slot, need.MaxStack);
                     if (free <= 0) continue;
                     if (typed)
@@ -105,13 +105,13 @@ internal static class DroneDemolitionStorageUtility
                     }
                     else
                     {
-                        accepts.Set((byte)need.Type, true);
+                        accepts.Set((int)need.Type, true);
                     }
                 }
-                if (accepts.Part0 != 0 || accepts.Part1 != 0)
+                if (!accepts.IsEmpty)
                 {
                     emptySlots.Add(accepts);
-                    if (accepts.Part0 == allTypes.Part0 && accepts.Part1 == allTypes.Part1) unrestricted++;
+                    if (accepts.Equals(allTypes)) unrestricted++;
                 }
             }
             if (SlotsNeeded(needs) <= unrestricted) return true;
@@ -119,13 +119,13 @@ internal static class DroneDemolitionStorageUtility
 
         if (SlotsNeeded(needs) > emptySlots.Length) return false;
         var choices = emptySlots.AsArray();
-        using var owners = new NativeArray<ItemTypeEnum>(choices.Length, Allocator.Temp);
+        using var owners = new NativeArray<ItemIndex>(choices.Length, Allocator.Temp);
         foreach (var need in needs)
         {
             long slots = ((long)need.Remaining + need.MaxStack - 1) / need.MaxStack;
             for (long n = 0; n < slots; n++)
             {
-                FixedBitSet visited = default;
+                ItemMask visited = default;
                 if (!DroneDemolitionUtility.TryMatchRefundUnit(need.Type, choices, owners, ref visited)) return false;
             }
         }
@@ -162,11 +162,11 @@ internal static class DroneDemolitionStorageUtility
     }
 
     internal static bool TryReserveRefund(EntityManager manager, Entity storage, Entity registry, Entity task,
-        Entity worker, ItemTypeEnum type, int quantity, out int quantityWithoutLastEmptySlot) =>
+        Entity worker, ItemIndex type, int quantity, out int quantityWithoutLastEmptySlot) =>
         TryReserve(manager, storage, registry, task, worker, type, quantity, true, out quantityWithoutLastEmptySlot);
 
     private static bool TryReserve(EntityManager manager, Entity storage, Entity registry, Entity task,
-        Entity worker, ItemTypeEnum type, int quantity, bool matchingStacksFirst, out int quantityWithoutLastEmptySlot)
+        Entity worker, ItemIndex type, int quantity, bool matchingStacksFirst, out int quantityWithoutLastEmptySlot)
     {
         quantityWithoutLastEmptySlot = 0;
         if (!manager.HasBuffer<DroneStationReservedSlotElement>(storage) || !manager.HasBuffer<ItemConfigElement>(registry)) return false;
@@ -257,7 +257,7 @@ internal static class DroneDemolitionStorageUtility
         }
     }
 
-    internal static int AvailableTransportSpace(EntityManager manager, Entity storage, ItemTypeEnum type,
+    internal static int AvailableTransportSpace(EntityManager manager, Entity storage, ItemIndex type,
         Entity registry, int wanted, Entity assignment = default) =>
         manager.HasComponent<PreparingStationDemolition>(storage) ? 0 :
             DroneSchedulingUtility.CountStorageSpace(manager, storage, type, registry, wanted,

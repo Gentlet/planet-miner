@@ -186,7 +186,7 @@ public sealed class ResearchPanelController : PeriodicWorldView
                 Id = definition.StableId,
                 Name = definition.DisplayName.ToString(),
                 Description = definition.Description.ToString().Replace("철봉과 구리봉",
-                    $"{BuildingInfoItemCatalog.GetName(ItemTypeEnum.Iron_Stick)}와 {BuildingInfoItemCatalog.GetName(ItemTypeEnum.Copper_Stick)}"),
+                    $"{BuildingInfoItemCatalog.GetName(ItemIndex.Iron_Stick)}와 {BuildingInfoItemCatalog.GetName(ItemIndex.Copper_Stick)}"),
                 RequiredProgress = definition.RequiredProgress,
                 Rewards = ReadRewards(manager, definition, rewards, buildingConfigs, recipeConfigs, recipeOutputs)
             };
@@ -318,10 +318,10 @@ public sealed class ResearchPanelController : PeriodicWorldView
         int waitingForRecovery = 0;
         int waitingForMaterials = 0;
         int waitingForPower = 0;
-        var shortages = new Dictionary<ItemTypeEnum, long>();
+        var shortages = new Dictionary<ItemIndex, long>();
         foreach (Entity building in buildings)
         {
-            bool recovering = ResearchRecoveryUtility.Count(manager, building, ItemTypeEnum.None) > 0;
+            bool recovering = ResearchRecoveryUtility.Count(manager, building, ItemIndex.None) > 0;
             if (recovering)
             {
                 waitingForRecovery++;

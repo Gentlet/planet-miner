@@ -45,8 +45,8 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
     private Entity CreateBelt(int2 position, DirectionEnum direction, float speed = 2.0f)
         => Entities.CreateBelt(position, direction, speed);
 
-    private Entity CreateBeltItem(int2 position, DirectionEnum direction, float progress, ItemTypeEnum itemType = ItemTypeEnum.Iron_Ore)
-        => Entities.CreateBeltItem(position, direction, progress, 0.0f, itemType);
+    private Entity CreateBeltItem(int2 position, DirectionEnum direction, float progress, ItemIndex? itemType = null)
+        => Entities.CreateBeltItem(position, direction, progress, 0.0f, itemType ?? ItemIndex.Iron_Ore);
 
     private void SyncAllSpatialIndices()
     {
@@ -74,7 +74,7 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
         // EndBuilding에서 아이템 삭제를 공개한 뒤 공간 인덱스를 갱신한다.
         var belt = CreateBelt(new int2(0, 0), DirectionEnum.Right);
         var storage = CreateStorage(new int2(1, 0), new int2(1, 1), slotCount: 4);
-        var item = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.999f, ItemTypeEnum.Iron_Ore);
+        var item = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.999f, ItemIndex.Iron_Ore);
 
         SyncAllSpatialIndices();
 
@@ -97,7 +97,7 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
         _storageApplyHandle.Update(_world.Unmanaged);
 
         var slots = _entityManager.GetBuffer<StorageSlotElement>(storage);
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, slots[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron_Ore, slots[0].ItemType);
         Assert.AreEqual(1, slots[0].Quantity);
         Assert.IsTrue(_entityManager.IsComponentEnabled<DestroyItemRequest>(item));
         CommitInventory();
@@ -113,27 +113,27 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
     {
         var storage = CreateStorage(new int2(1, 0), new int2(1), slotCount: 2);
         CreateBelt(new int2(2, 0), DirectionEnum.Right);
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Copper_Ore, 0);
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Iron_Ore, 1);
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Copper_Ore, 0);
+        Entities.CreateStoredItem(storage, ItemIndex.Copper_Ore, 0);
+        Entities.CreateStoredItem(storage, ItemIndex.Iron_Ore, 1);
+        Entities.CreateStoredItem(storage, ItemIndex.Copper_Ore, 0);
         SyncAllSpatialIndices();
 
         _buildingOutputDecisionHandle.Update(_world.Unmanaged);
         var decision = _entityManager.GetComponentData<BuildingItemOutputDecision>(storage);
         Assert.IsTrue(decision.CanOutput);
         Assert.AreEqual(0, decision.SourceSlotIndex);
-        Assert.AreEqual(ItemTypeEnum.Copper_Ore, decision.ItemType);
+        Assert.AreEqual(ItemIndex.Copper_Ore, decision.ItemType);
         _storageApplyHandle.Update(_world.Unmanaged);
         CommitInventory();
 
         using var worldItems = _entityManager.CreateEntityQuery(typeof(ItemIdentity), typeof(GridPosition));
         var item = worldItems.GetSingletonEntity();
-        Assert.AreEqual(ItemTypeEnum.Copper_Ore, _entityManager.GetComponentData<ItemIdentity>(item).Type);
+        Assert.AreEqual(ItemIndex.Copper_Ore, _entityManager.GetComponentData<ItemIdentity>(item).Type);
         Assert.AreEqual(new int2(2, 0), _entityManager.GetComponentData<GridPosition>(item).Value);
         Assert.AreEqual(0f, _entityManager.GetComponentData<BeltMovementState>(item).Progress);
         Assert.IsTrue(_entityManager.IsComponentEnabled<BeltMovementState>(item));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemTypeEnum.Copper_Ore));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemTypeEnum.Iron_Ore));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemIndex.Copper_Ore));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemIndex.Iron_Ore));
     }
 
     private void CommitInventory()
@@ -154,8 +154,8 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
         CreateBelt(new int2(0, 1), DirectionEnum.Right);
         CreateBelt(new int2(1, 0), DirectionEnum.Up);
 
-        var item1 = CreateBeltItem(new int2(0, 1), DirectionEnum.Right, 0.999f, ItemTypeEnum.Iron_Ore);
-        var item2 = CreateBeltItem(new int2(1, 0), DirectionEnum.Up, 0.999f, ItemTypeEnum.Copper_Ore);
+        var item1 = CreateBeltItem(new int2(0, 1), DirectionEnum.Right, 0.999f, ItemIndex.Iron_Ore);
+        var item2 = CreateBeltItem(new int2(1, 0), DirectionEnum.Up, 0.999f, ItemIndex.Copper_Ore);
 
         SyncAllSpatialIndices();
 
@@ -206,11 +206,11 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
         var storage = CreateStorage(new int2(1, 0), new int2(1, 1), slotCount: 2);
         var belt = CreateBelt(new int2(0, 0), DirectionEnum.Right);
 
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Iron_Ore);
+        Entities.CreateStoredItem(storage, ItemIndex.Iron_Ore);
 
         // 유입 아이템 2개 (item1: Iron_Ore, item2: Copper_Ore)
-        var item1 = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.999f, ItemTypeEnum.Iron_Ore);
-        var item2 = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.999f, ItemTypeEnum.Copper_Ore);
+        var item1 = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.999f, ItemIndex.Iron_Ore);
+        var item2 = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.999f, ItemIndex.Copper_Ore);
 
         // 직접 Decision을 CanDeposit = true, TargetBuilding = storage로 세팅
         _entityManager.SetComponentData(item1, new BuildingItemInputDecision(storage, true, -1));
@@ -233,7 +233,7 @@ public class Phase3StorageOwnershipTests : EcsWorldTestFixture
         CommitInventory();
 
         var inventory = _entityManager.GetBuffer<StorageSlotElement>(storage);
-        Assert.AreEqual(new StorageSlotElement(ItemTypeEnum.Iron_Ore, 2), inventory[0]);
-        Assert.AreEqual(new StorageSlotElement(ItemTypeEnum.Copper_Ore, 1), inventory[1]);
+        Assert.AreEqual(new StorageSlotElement(ItemIndex.Iron_Ore, 2), inventory[0]);
+        Assert.AreEqual(new StorageSlotElement(ItemIndex.Copper_Ore, 1), inventory[1]);
     }
 }

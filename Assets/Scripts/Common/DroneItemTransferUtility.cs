@@ -52,7 +52,7 @@ public static class DroneItemTransferUtility
         manager.SetComponentData(assignmentEntity, reservation);
     }
 
-    public static void RecordDelivered(EntityManager manager, Entity site, ItemTypeEnum type, int quantity)
+    public static void RecordDelivered(EntityManager manager, Entity site, ItemIndex type, int quantity)
     {
         var rows = manager.GetBuffer<ConstructionMaterialRequirementElement>(site);
         int remaining = quantity;
@@ -83,13 +83,13 @@ public static class DroneItemTransferUtility
     }
 
     internal static int FindWithdrawal(NativeHashMap<DroneInventoryWithdrawalKey, int> rows, Entity owner,
-        bool product, int slot, ItemTypeEnum type) =>
+        bool product, int slot, ItemIndex type) =>
         rows.IsCreated && rows.TryGetValue(new DroneInventoryWithdrawalKey(owner, product, slot, type), out int index)
             ? index : -1;
 
     internal static void CaptureWithdrawal(DynamicBuffer<DroneInventoryWithdrawalElement> budget,
         NativeHashMap<DroneInventoryWithdrawalKey, int> rows, Entity owner, bool product, int slot,
-        ItemTypeEnum type, int quantity)
+        ItemIndex type, int quantity)
     {
         if (quantity <= 0 || !rows.TryAdd(new DroneInventoryWithdrawalKey(owner, product, slot, type), budget.Length)) return;
         budget.Add(new DroneInventoryWithdrawalElement
@@ -109,9 +109,9 @@ internal readonly struct DroneInventoryWithdrawalKey : IEquatable<DroneInventory
     private readonly Entity _owner;
     private readonly bool _product;
     private readonly int _slot;
-    private readonly ItemTypeEnum _itemType;
+    private readonly ItemIndex _itemType;
 
-    public DroneInventoryWithdrawalKey(Entity owner, bool product, int slot, ItemTypeEnum itemType)
+    public DroneInventoryWithdrawalKey(Entity owner, bool product, int slot, ItemIndex itemType)
     {
         _owner = owner;
         _product = product;

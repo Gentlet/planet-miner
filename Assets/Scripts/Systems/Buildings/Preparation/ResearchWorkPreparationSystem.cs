@@ -152,7 +152,7 @@ internal partial struct PrepareResearchWorkJob : IJobChunk
             filter = new StorageFilter(StorageFilterMode.Whitelist);
             foreach (var slot in slots)
             {
-                filter.Mask.Set((byte)slot.ItemType, true);
+                filter.Mask.Set((int)slot.ItemType, true);
             }
             configured.ValueRW = true;
         }

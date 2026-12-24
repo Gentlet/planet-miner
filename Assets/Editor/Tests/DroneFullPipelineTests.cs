@@ -52,8 +52,8 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
     {
         int initialItems = droneCount * 20;
         _rig.SeedTransport(droneCount, initialItems, sustainedLoad: true);
-        int payload = _rig.StoredQuantity(_rig.Source, ItemTypeEnum.Iron);
-        int fuelBefore = _rig.ItemCount(ItemTypeEnum.Coal);
+        int payload = _rig.StoredQuantity(_rig.Source, ItemIndex.Iron);
+        int fuelBefore = _rig.ItemCount(ItemIndex.Coal);
         double fuelEnergyBefore = _rig.AvailableFuelEnergy();
         double allocatedFuelEnergy = 0;
         Assert.AreEqual(initialItems, payload + fuelBefore + _rig.InitialDroneCount);
@@ -83,8 +83,8 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
             times.Add(_rig.LastTickMilliseconds);
             report.PeakActiveDrones = math.max(report.PeakActiveDrones, _rig.ActiveDroneCount());
             ConsumeCreated(ref request);
-            Assert.AreEqual(payload, _rig.ItemCount(ItemTypeEnum.Iron), "Transport changed the physical payload total");
-            if (!payloadArrivalCounted && _rig.StoredQuantity(target, ItemTypeEnum.Iron) == payload)
+            Assert.AreEqual(payload, _rig.ItemCount(ItemIndex.Iron), "Transport changed the physical payload total");
+            if (!payloadArrivalCounted && _rig.StoredQuantity(target, ItemIndex.Iron) == payload)
             {
                 report.CompletedWaves++;
                 payloadArrivalCounted = true;
@@ -111,8 +111,8 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         Assert.IsTrue(payloadArrivalCounted);
         Assert.Greater(report.CompletedWaves, 1);
         Assert.AreEqual(droneCount, report.PeakActiveDrones);
-        Assert.AreEqual(payload, _rig.StoredQuantity(target, ItemTypeEnum.Iron));
-        report.CoalConsumed = fuelBefore - _rig.ItemCount(ItemTypeEnum.Coal);
+        Assert.AreEqual(payload, _rig.StoredQuantity(target, ItemIndex.Iron));
+        report.CoalConsumed = fuelBefore - _rig.ItemCount(ItemIndex.Coal);
         Assert.Greater(report.CoalConsumed, 0);
         Assert.AreEqual(fuelEnergyBefore, _rig.AvailableFuelEnergy() + allocatedFuelEnergy, 0.1 * _rig.Generators.Count, "Fuel items, burning remainder and allocated consumption do not balance");
         _rig.AssertSettled();
@@ -130,18 +130,18 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
     public void DuplicateMaterialRows_ReserveAndDeliverTheirCombinedQuantity_WithoutFalseInvariantFailure()
     {
         _rig.SeedTransport(1, 30);
-        int initialIron = _rig.ItemCount(ItemTypeEnum.Iron);
+        int initialIron = _rig.ItemCount(ItemIndex.Iron);
         using (var config = _entityManager.CreateEntityQuery(typeof(BuildingConfig)))
         {
             var materials = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(config.GetSingletonEntity());
-            materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemTypeEnum.Iron, 5));
+            materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemIndex.Iron, 5));
         }
 
         int2 position = new int2(20, 0);
         Entity site = _rig.PlaceSite(position);
         _rig.Until(() => !_entityManager.Exists(site));
         Assert.AreNotEqual(Entity.Null, _rig.BuildingAt(position, TestBuildingIds.Storage));
-        Assert.AreEqual(initialIron - 8, _rig.ItemCount(ItemTypeEnum.Iron));
+        Assert.AreEqual(initialIron - 8, _rig.ItemCount(ItemIndex.Iron));
     }
 
     [Test]
@@ -182,7 +182,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         _rig.Until(() => _entityManager.HasComponent<DroneBatteryState>(drone) &&
             _entityManager.GetComponentData<DroneBatteryState>(drone).CurrentCharge > charge);
         _rig.Until(() => !_entityManager.Exists(drone));
-        Assert.AreEqual(18, _rig.StoredQuantity(_rig.Destination, ItemTypeEnum.Iron));
+        Assert.AreEqual(18, _rig.StoredQuantity(_rig.Destination, ItemIndex.Iron));
     }
 
     [Test]
@@ -193,7 +193,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         {
             var materials = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(config.GetSingletonEntity());
             otherBuildingRow = materials.Length;
-            materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.AlternateStorage, ItemTypeEnum.Iron, 11));
+            materials.Add(new BuildingConstructionMaterialElement(TestBuildingIds.AlternateStorage, ItemIndex.Iron, 11));
         }
         _rig.SetStorageConstructionCost(6);
         using (var config = _entityManager.CreateEntityQuery(typeof(BuildingConfig)))
@@ -204,7 +204,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
             materials.RemoveAt(otherBuildingRow);
         }
         _rig.SeedTransport(1, 30);
-        int initialIron = _rig.ItemCount(ItemTypeEnum.Iron);
+        int initialIron = _rig.ItemCount(ItemIndex.Iron);
         Entity first = _rig.PlaceSite(new int2(20, 0));
         _rig.Until(() => _rig.ActiveDroneCount() > 0);
         Entity drone = _rig.Drones[0];
@@ -232,7 +232,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         Assert.AreNotEqual(Entity.Null, _rig.BuildingAt(new int2(24, 0), TestBuildingIds.Storage));
         _rig.Until(() => WorldItemsAt(new int2(20, 0)).Length == 0);
 
-        Assert.AreEqual(initialIron - 6, _rig.ItemCount(ItemTypeEnum.Iron));
+        Assert.AreEqual(initialIron - 6, _rig.ItemCount(ItemIndex.Iron));
     }
 
     [TestCase(false)]
@@ -240,7 +240,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
     public void CancelAfterFinalDelivery_AutomaticallyRecoversEachReturnedItem(bool alsoRequestRecovery)
     {
         _rig.SeedTransport(1, 20);
-        int initialIron = _rig.ItemCount(ItemTypeEnum.Iron);
+        int initialIron = _rig.ItemCount(ItemIndex.Iron);
         int2 position = new int2(20, 0);
         Entity site = _rig.PlaceSite(position);
         _rig.Until(() => FirstRequirementDelivered(site) == 3);
@@ -262,7 +262,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         if (alsoRequestRecovery)
         {
             Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager,
-                DroneLogisticsTaskKindEnum.WorldItemRecovery, arrived[0], ItemTypeEnum.Iron);
+                DroneLogisticsTaskKindEnum.WorldItemRecovery, arrived[0], ItemIndex.Iron);
             _rig.Tick();
             Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(
                 _entityManager, request, out var result));
@@ -273,8 +273,8 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         _rig.Until(() => arrived.All(item => !_entityManager.Exists(item)) && _rig.ActiveDroneCount() == 0);
         using var storageQuery = _entityManager.CreateEntityQuery(typeof(StorageSlotElement));
         using var storages = storageQuery.ToEntityArray(Allocator.Temp);
-        Assert.AreEqual(initialIron, storages.Sum(storage => _rig.StoredQuantity(storage, ItemTypeEnum.Iron)));
-        Assert.AreEqual(initialIron, _rig.ItemCount(ItemTypeEnum.Iron));
+        Assert.AreEqual(initialIron, storages.Sum(storage => _rig.StoredQuantity(storage, ItemIndex.Iron)));
+        Assert.AreEqual(initialIron, _rig.ItemCount(ItemIndex.Iron));
     }
 
     [Test]
@@ -285,17 +285,17 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         _entityManager.GetBuffer<StorageSlotElement>(_rig.Destination).Resize(1, NativeArrayOptions.ClearMemory);
         for (int i = 0; i < 95; i++)
         {
-            Entities.CreateStoredItem(_rig.Destination, ItemTypeEnum.Iron);
+            Entities.CreateStoredItem(_rig.Destination, ItemIndex.Iron);
         }
 
-        int total = _rig.ItemCount(ItemTypeEnum.Iron);
+        int total = _rig.ItemCount(ItemIndex.Iron);
         Entity import = SubmitTaskRequest(DroneLogisticsTaskKindEnum.StorageImport, _rig.Destination, 12);
-        _rig.Until(() => _rig.StoredQuantity(_rig.Destination, ItemTypeEnum.Iron) == 100);
+        _rig.Until(() => _rig.StoredQuantity(_rig.Destination, ItemIndex.Iron) == 100);
         Entity importRoot = ConsumeCreated(ref import);
         for (int i = 0; i < 20; i++)
         {
             _rig.Tick();
-            Assert.AreEqual(100, _rig.StoredQuantity(_rig.Destination, ItemTypeEnum.Iron));
+            Assert.AreEqual(100, _rig.StoredQuantity(_rig.Destination, ItemIndex.Iron));
         }
 
         Entity export = SubmitTaskRequest(DroneLogisticsTaskKindEnum.StorageExport, _rig.Destination, 10);
@@ -321,8 +321,8 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
                 exported |= _entityManager.GetComponentData<DroneTransportProgress>(exportRoot).DeliveredQuantity == 10;
             }
 
-            Assert.LessOrEqual(_rig.StoredQuantity(_rig.Destination, ItemTypeEnum.Iron), 100);
-            Assert.AreEqual(total, _rig.ItemCount(ItemTypeEnum.Iron));
+            Assert.LessOrEqual(_rig.StoredQuantity(_rig.Destination, ItemIndex.Iron), 100);
+            Assert.AreEqual(total, _rig.ItemCount(ItemIndex.Iron));
             if (imported && exported)
             {
                 break;
@@ -331,7 +331,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
 
         Assert.IsTrue(imported);
         Assert.IsTrue(exported);
-        Assert.AreEqual(97, _rig.StoredQuantity(_rig.Destination, ItemTypeEnum.Iron));
+        Assert.AreEqual(97, _rig.StoredQuantity(_rig.Destination, ItemIndex.Iron));
     }
 
     [Test]
@@ -339,7 +339,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
     {
         _rig.SeedTransport(2, 40);
         Entity import = SubmitTaskRequest(DroneLogisticsTaskKindEnum.StorageImport, _rig.Destination, 12);
-        int initialIron = _rig.ItemCount(ItemTypeEnum.Iron);
+        int initialIron = _rig.ItemCount(ItemIndex.Iron);
         _rig.Until(() => _rig.Drones.Any(drone => Cargo(drone).Length > 0));
         ConsumeCreated(ref import);
         Entity carrier = _rig.Drones.First(drone => Cargo(drone).Length > 0);
@@ -352,12 +352,12 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         {
             _rig.Tick();
             ConsumeCreated(ref demolish);
-            Assert.GreaterOrEqual(_rig.ItemCount(ItemTypeEnum.Iron), initialIron);
+            Assert.GreaterOrEqual(_rig.ItemCount(ItemIndex.Iron), initialIron);
         }
 
         Assert.IsFalse(_entityManager.Exists(_rig.Destination));
         _rig.Until(() => Cargo(carrier).Length == 0);
-        Assert.AreEqual(initialIron + 3, _rig.ItemCount(ItemTypeEnum.Iron));
+        Assert.AreEqual(initialIron + 3, _rig.ItemCount(ItemIndex.Iron));
     }
 
     [Test]
@@ -373,7 +373,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         _rig.Tick();
         for (int i = 0; i < 8; i++)
         {
-            Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+            Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore);
         }
 
         Entity request = SubmitTaskRequest(DroneLogisticsTaskKindEnum.StorageImport, _rig.Destination, 8);
@@ -386,19 +386,19 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
             using var identities = moving.ToComponentDataArray<ItemIdentity>(Allocator.Temp);
             foreach (var identity in identities)
             {
-                sawBeltIron |= identity.Type == ItemTypeEnum.Iron;
+                sawBeltIron |= identity.Type == ItemIndex.Iron;
             }
 
-            if (_rig.StoredQuantity(_rig.Destination, ItemTypeEnum.Iron) == 8)
+            if (_rig.StoredQuantity(_rig.Destination, ItemIndex.Iron) == 8)
             {
                 break;
             }
         }
 
         Assert.IsTrue(sawBeltIron);
-        Assert.AreEqual(0, _rig.ItemCount(ItemTypeEnum.Iron_Ore));
-        Assert.AreEqual(8, _rig.ItemCount(ItemTypeEnum.Iron));
-        Assert.AreEqual(8, _rig.StoredQuantity(_rig.Destination, ItemTypeEnum.Iron));
+        Assert.AreEqual(0, _rig.ItemCount(ItemIndex.Iron_Ore));
+        Assert.AreEqual(8, _rig.ItemCount(ItemIndex.Iron));
+        Assert.AreEqual(8, _rig.StoredQuantity(_rig.Destination, ItemIndex.Iron));
     }
 
     [Test]
@@ -407,8 +407,8 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         _rig.SeedTransport(2, 40);
         Entity station = _rig.Spawn(TestBuildingIds.DroneStation, new int2(0, 4));
         int slot = _entityManager.GetComponentData<Storage>(station).SlotCount - 5;
-        Entities.CreateStoredItem(station, ItemTypeEnum.Drone, slot);
-        Entities.CreateStoredItem(station, ItemTypeEnum.Drone, slot);
+        Entities.CreateStoredItem(station, ItemIndex.Drone, slot);
+        Entities.CreateStoredItem(station, ItemIndex.Drone, slot);
         Entity request = SubmitTaskRequest(DroneLogisticsTaskKindEnum.BuildingDemolition, station, 0);
         for (int tick = 0; tick < 3000 && _entityManager.Exists(station); tick++)
         {
@@ -416,8 +416,8 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
             ConsumeCreated(ref request);
         }
         Assert.IsFalse(_entityManager.Exists(station));
-        Assert.AreEqual(4, _rig.ItemCount(ItemTypeEnum.Drone) + _rig.ActiveDroneCount());
-        Assert.AreEqual(4, _rig.StoredQuantity(_rig.MainStation, ItemTypeEnum.Drone) + _rig.ActiveDroneCount());
+        Assert.AreEqual(4, _rig.ItemCount(ItemIndex.Drone) + _rig.ActiveDroneCount());
+        Assert.AreEqual(4, _rig.StoredQuantity(_rig.MainStation, ItemIndex.Drone) + _rig.ActiveDroneCount());
     }
 
     private Entity[] WorldItemsAt(int2 position)
@@ -427,7 +427,7 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
         return items.ToArray().Where(item => _entityManager.GetComponentData<GridPosition>(item).Value.Equals(position)).ToArray();
     }
 
-    private Entity SubmitTaskRequest(DroneLogisticsTaskKindEnum kind, Entity target, int quantity) => DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, kind == DroneLogisticsTaskKindEnum.BuildingDemolition ? ItemTypeEnum.None : ItemTypeEnum.Iron, quantity);
+    private Entity SubmitTaskRequest(DroneLogisticsTaskKindEnum kind, Entity target, int quantity) => DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, kind == DroneLogisticsTaskKindEnum.BuildingDemolition ? ItemIndex.None : ItemIndex.Iron, quantity);
     private Entity ConsumeCreated(ref Entity request)
     {
         if (request == Entity.Null)
@@ -446,6 +446,6 @@ public class DroneFullPipelineTests : EcsWorldTestFixture
     }
 
     private int FirstRequirementDelivered(Entity site) => _entityManager.Exists(site) ? _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site)[0].DeliveredQuantity : -1;
-    private ItemTypeEnum[] Cargo(Entity drone) => InventoryTestUtility.Types(_entityManager, drone);
-    private ItemTypeEnum[] Stored(Entity owner) => InventoryTestUtility.Types(_entityManager, owner);
+    private ItemIndex[] Cargo(Entity drone) => InventoryTestUtility.Types(_entityManager, drone);
+    private ItemIndex[] Stored(Entity owner) => InventoryTestUtility.Types(_entityManager, owner);
 }

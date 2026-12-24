@@ -82,7 +82,7 @@ public partial struct DroneStationLifecycleApplySystem : ISystem
             PostTransforms = SystemAPI.GetComponentLookup<PostTransformMatrix>(true),
             LocalToWorld = SystemAPI.GetComponentLookup<LocalToWorld>(true),
             MaximumCharge = SystemAPI.GetSingleton<DroneBatteryConfig>().MaximumCharge,
-            MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemTypeEnum.Drone),
+            MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemIndex.Drone),
             DronePrefab = dronePrefab, ECB = owner.CreateCommandBuffer()
         }.Schedule(JobHandle.CombineDependencies(state.Dependency, dependency));
         var requestCleanup = JobHandle.CombineDependencies(requests.Dispose(handle), pending.Dispose(handle), actions.Dispose(handle));
@@ -239,7 +239,7 @@ internal struct DroneStationLifecycleApplyJob : IJob
     {
         drone = Entity.Null;
         int slot = request.SourceSlotIndex;
-        int budgetIndex = DroneItemTransferUtility.FindWithdrawal(withdrawalRows, request.Station, false, slot, ItemTypeEnum.Drone);
+        int budgetIndex = DroneItemTransferUtility.FindWithdrawal(withdrawalRows, request.Station, false, slot, ItemIndex.Drone);
         if (budgetIndex < 0 || !Eligibility.Transforms.TryGetComponent(DronePrefab, out var transform)) return false;
         var budget = Withdrawals[budgetIndex];
         if (budget.Remaining <= 0) return false;
@@ -247,7 +247,7 @@ internal struct DroneStationLifecycleApplyJob : IJob
         var position = new float3(anchor.x, anchor.y, transform.Position.z);
         if (!DroneSpawnUtility.TryReadGridCell(position, out int2 cell)) return false;
         var current = Storage[request.Station][slot];
-        if (current.ItemType != ItemTypeEnum.Drone || current.Quantity <= 0) return false;
+        if (current.ItemType != ItemIndex.Drone || current.Quantity <= 0) return false;
         budget.Remaining--;
         Withdrawals[budgetIndex] = budget;
 
@@ -274,7 +274,7 @@ internal struct DroneStationLifecycleApplyJob : IJob
                 if (change.Request.Station != station) continue;
                 if (change.Request.Operation == DroneStationOperation.Store)
                 {
-                    InventorySlotUtility.TryAdd(inventory, change.SlotIndex, ItemTypeEnum.Drone, 1, MaximumStack);
+                    InventorySlotUtility.TryAdd(inventory, change.SlotIndex, ItemIndex.Drone, 1, MaximumStack);
                     if (change.Request.RelocationTask != Entity.Null)
                     {
                         if (!remainingReservations.IsCreated)
@@ -288,7 +288,7 @@ internal struct DroneStationLifecycleApplyJob : IJob
                     }
                 }
                 else if (change.Request.Operation == DroneStationOperation.ActivateStored)
-                    InventorySlotUtility.Take(inventory, change.SlotIndex, ItemTypeEnum.Drone, 1);
+                    InventorySlotUtility.Take(inventory, change.SlotIndex, ItemIndex.Drone, 1);
             }
             var docked = ECB.SetBuffer<DockedDroneElement>(station);
             foreach (var dock in Eligibility.Docked[station])

@@ -29,9 +29,9 @@ namespace PlanetMiner.Tests
         {
             Entity database = manager.CreateEntity(typeof(ItemPrefabDatabase));
             manager.AddBuffer<ItemPrefabElement>(database);
-            foreach (ItemTypeEnum type in Enum.GetValues(typeof(ItemTypeEnum)))
+            foreach (BuiltInItemEnum type in Enum.GetValues(typeof(BuiltInItemEnum)))
             {
-                if (type == ItemTypeEnum.None)
+                if (type == ItemIndex.None)
                 {
                     continue;
                 }
@@ -55,7 +55,7 @@ namespace PlanetMiner.Tests
         {
             Entity database = manager.CreateEntity(typeof(ResourcePrefabDatabase));
             manager.AddBuffer<ResourcePrefabElement>(database);
-            foreach (ItemTypeEnum type in new[] { ItemTypeEnum.Iron_Ore, ItemTypeEnum.Copper_Ore, ItemTypeEnum.Coal, ItemTypeEnum.Stone })
+            foreach (ItemIndex type in new[] { ItemIndex.Iron_Ore, ItemIndex.Copper_Ore, ItemIndex.Coal, ItemIndex.Stone })
             {
                 Entity prefab = manager.CreateEntity(typeof(Prefab), typeof(LocalTransform));
                 manager.GetBuffer<ResourcePrefabElement>(database).Add(new ResourcePrefabElement(type, prefab));
@@ -63,7 +63,7 @@ namespace PlanetMiner.Tests
             Entity waterPrefab = manager.CreateEntity(typeof(Prefab), typeof(LocalTransform));
             manager.SetComponentData(waterPrefab, LocalTransform.Identity);
             manager.GetBuffer<ResourcePrefabElement>(database).Add(
-                new ResourcePrefabElement(ItemTypeEnum.None, waterPrefab, 16000001));
+                new ResourcePrefabElement(ItemIndex.None, waterPrefab, 16000001));
             return database;
         }
 

@@ -106,7 +106,7 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
         synchronizationGroup.SortSystems();
     }
 
-    private Entity CreateResourceNode(int2 position, ItemTypeEnum resourceType, int amount)
+    private Entity CreateResourceNode(int2 position, ItemIndex resourceType, int amount)
         => Entities.CreateResourceNode(position, resourceType, amount);
 
     private Entity CreateMiner(int2 position, int2 size, DirectionEnum direction, float miningSpeed = 1.0f)
@@ -125,7 +125,7 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
     private Entity CreateCrafter(int2 position, int recipeId = 13000001, float speed = 2.0f)
     {
         var filter = new StorageFilter(StorageFilterMode.Whitelist);
-        filter.Mask.Set((byte)ItemTypeEnum.Iron_Ore, true);
+        filter.Mask.Set((int)ItemIndex.Iron_Ore, true);
         Entity crafter = Entities.CreateCrafter(position, recipeId, speed: speed, filter: filter);
         Entities.PrepareIsolatedPowerSupply(crafter);
         return crafter;
@@ -180,7 +180,7 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
     {
         // 1. 배치:
         // Miner: (10, 10) Up, 철광석 노드 2개
-        CreateResourceNode(new int2(10, 10), ItemTypeEnum.Iron_Ore, 2);
+        CreateResourceNode(new int2(10, 10), ItemIndex.Iron_Ore, 2);
         CreateMiner(new int2(10, 10), new int2(1, 1), DirectionEnum.Up, miningSpeed: 2.0f);
 
         // 벨트: (10, 11) Up
@@ -233,8 +233,8 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
         // 건물 엔티티: Storage (Tick = 10, 선순위)
         var storage = CreateStorage(new int2(10, 9), new int2(1, 1), DirectionEnum.Up);
         _entityManager.AddComponentData(storage, new PlacementStamp(tick: 10UL, order: 0U));
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Iron_Ore);
-        _entityManager.SetComponentData(storage, new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, new int2(10, 10)));
+        Entities.CreateStoredItem(storage, ItemIndex.Iron_Ore);
+        _entityManager.SetComponentData(storage, new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, new int2(10, 10)));
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(storage, true);
 
         // 2. 공간 동기화 및 1틱 시뮬레이션 (Reservation -> StateApply -> Synchronization 실행)
@@ -255,7 +255,7 @@ public class Phase6EndToEndPipelineTests : EcsWorldTestFixture
         using var liveItems = worldItems.ToEntityArray(Allocator.Temp);
         Assert.AreEqual(2, liveItems.Length);
         Entity output = liveItems[0] == splitterItem ? liveItems[1] : liveItems[0];
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, _entityManager.GetComponentData<ItemIdentity>(output).Type);
+        Assert.AreEqual(ItemIndex.Iron_Ore, _entityManager.GetComponentData<ItemIdentity>(output).Type);
         Assert.AreEqual(new int2(10, 10), _entityManager.GetComponentData<GridPosition>(output).Value);
         Assert.AreEqual(0f, _entityManager.GetComponentData<BeltMovementState>(output).Progress);
 

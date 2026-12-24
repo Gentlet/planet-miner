@@ -25,7 +25,7 @@ public static class DroneItemTransferValidationUtility
         if (!manager.HasComponent<DroneTaskAssignment>(action.Assignment)) return false;
         assignment = manager.GetComponentData<DroneTaskAssignment>(action.Assignment);
         if (assignment.Revision != action.AssignmentRevision || action.Sequence <= assignment.LastAppliedActionSequence) return false;
-        if (assignment.Worker != action.Worker || assignment.ItemType == ItemTypeEnum.None || assignment.AssignedQuantity <= 0) return false;
+        if (assignment.Worker != action.Worker || assignment.ItemType == ItemIndex.None || assignment.AssignedQuantity <= 0) return false;
         if (assignment.NextAction != action.Kind || action.Kind == DroneActionKindEnum.None ||
             (byte)action.Kind >= (byte)DroneActionKindEnum.Count) return false;
         if (!DroneSchedulingUtility.IsActiveEntity(manager, action.Worker)) return false;

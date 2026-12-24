@@ -45,8 +45,8 @@ public class Phase2BeltIntegrationTests : EcsWorldTestFixture
     private Entity CreateBelt(int2 position, DirectionEnum direction, float speed = 2.0f)
         => Entities.CreateBelt(position, direction, speed);
 
-    private Entity CreateBeltItem(int2 position, float progress, float plannedProgress = 0.0f, ItemTypeEnum itemType = ItemTypeEnum.Iron_Ore)
-        => Entities.CreateBeltItem(position, DirectionEnum.Right, progress, plannedProgress, itemType);
+    private Entity CreateBeltItem(int2 position, float progress, float plannedProgress = 0.0f, ItemIndex? itemType = null)
+        => Entities.CreateBeltItem(position, DirectionEnum.Right, progress, plannedProgress, itemType ?? ItemIndex.Iron_Ore);
 
     /// <summary>
     /// 이 테스트의 벨트 이동 루프를 실행한다. 공간 인덱스를 동기화한 뒤 벨트 이동 Decision과 Execution을 직접 호출한다.

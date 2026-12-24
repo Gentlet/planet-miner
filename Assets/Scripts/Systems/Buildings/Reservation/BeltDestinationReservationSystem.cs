@@ -161,7 +161,7 @@ public struct BeltDestinationReservationJob : Unity.Jobs.IJob
                 continue;
             }
 
-            if (!decision.CanOutput || decision.ItemType == ItemTypeEnum.None)
+            if (!decision.CanOutput || decision.ItemType == ItemIndex.None)
             {
                 continue;
             }

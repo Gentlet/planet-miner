@@ -24,7 +24,7 @@ public struct DroneTaskCandidateDecisionElement : IBufferElementData
     public DroneTransportAreaEnum SourceArea;
     public DroneTransportAreaEnum DestinationArea;
     public Entity RouteRequest;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public uint WorkerObservationRevision;
     public int Quantity;
 }

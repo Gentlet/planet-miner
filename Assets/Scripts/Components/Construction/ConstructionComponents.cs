@@ -61,7 +61,7 @@ public struct ConstructionSite : IComponentData
 /// </summary>
 public struct ConstructionMaterialRequirementElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int RequiredQuantity;  // 완공에 필요한 총 수량
     public int DeliveredQuantity; // 현장에 도착/수령된 실제 수량
     public int ReservedQuantity;  // 활성 개별 예약 + 아직 배정으로 인계되지 않은 공개 대기 현장 예약 합계.
@@ -73,7 +73,7 @@ public struct ConstructionMaterialRequirementElement : IBufferElementData
     public bool IsFullyReserved => (DeliveredQuantity + ReservedQuantity) >= RequiredQuantity;
 
     public ConstructionMaterialRequirementElement(
-        ItemTypeEnum itemType,
+        ItemIndex itemType,
         int requiredQuantity,
         int deliveredQuantity = 0,
         int reservedQuantity = 0)

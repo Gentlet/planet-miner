@@ -99,7 +99,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         var recipe = config.Recipes[0];
         recipe.CraftTime = craftTime;
         config.Recipes[0] = recipe;
-        var extraIngredient = new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, amount);
+        var extraIngredient = new RecipeIngredientElement(ItemIndex.Iron_Ore, amount);
         int extraIndex = config.Ingredients.Count;
         config.Ingredients.Add(extraIngredient);
         string message = amount <= 0
@@ -143,11 +143,11 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         var ironRecipe = recipes[ironIdx];
         Assert.AreEqual(1.0f, ironRecipe.CraftTime);
         Assert.AreEqual(1, ironRecipe.IngredientCount);
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, ingredients[ironRecipe.IngredientStart].ItemType);
+        Assert.AreEqual(ItemIndex.Iron_Ore, ingredients[ironRecipe.IngredientStart].ItemType);
         Assert.AreEqual(1, ingredients[ironRecipe.IngredientStart].Amount);
 
         Assert.AreEqual(1, ironRecipe.OutputCount);
-        Assert.AreEqual(ItemTypeEnum.Iron, outputs[ironRecipe.OutputStart].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, outputs[ironRecipe.OutputStart].ItemType);
         Assert.AreEqual(1, outputs[ironRecipe.OutputStart].Amount);
         Assert.IsFalse(outputs[ironRecipe.OutputStart].IsByproduct);
 
@@ -155,8 +155,8 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         bool foundCopper = RecipeConfigLookupUtility.TryGetRecipeIndex(recipes, 13000002, out int copperIdx);
         Assert.IsTrue(foundCopper);
         var copperRecipe = recipes[copperIdx];
-        Assert.AreEqual(ItemTypeEnum.Copper_Ore, ingredients[copperRecipe.IngredientStart].ItemType);
-        Assert.AreEqual(ItemTypeEnum.Copper, outputs[copperRecipe.OutputStart].ItemType);
+        Assert.AreEqual(ItemIndex.Copper_Ore, ingredients[copperRecipe.IngredientStart].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, outputs[copperRecipe.OutputStart].ItemType);
     }
 
     [TestCase(1)]
@@ -203,11 +203,11 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         Assert.AreEqual(1 + byproductCount, recipe.OutputCount);
 
         // 주생산품
-        Assert.AreEqual(ItemTypeEnum.Iron, outputs[recipe.OutputStart].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, outputs[recipe.OutputStart].ItemType);
         Assert.AreEqual(2, outputs[recipe.OutputStart].Amount);
         Assert.IsFalse(outputs[recipe.OutputStart].IsByproduct);
 
-        var expectedByproducts = new[] { ItemTypeEnum.Stone, ItemTypeEnum.Copper };
+        var expectedByproducts = new[] { ItemIndex.Stone, ItemIndex.Copper };
         for (int i = 0; i < byproductCount; i++)
         {
             Assert.AreEqual(expectedByproducts[i], outputs[recipe.OutputStart + i + 1].ItemType);
@@ -217,7 +217,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
 
         // Primary 헬퍼 검증
         Assert.IsTrue(recipe.TryGetPrimaryOutput(outputs, out var primary));
-        Assert.AreEqual(ItemTypeEnum.Iron, primary.ItemType);
+        Assert.AreEqual(ItemIndex.Iron, primary.ItemType);
         Assert.AreEqual(2, primary.Amount);
     }
 
@@ -229,9 +229,9 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         EnsureItemConfig();
         var config = new RecipeConfigData();
         config.Recipes.Add(new RecipeConfigElement { Id = 10, BuildingId = TestBuildingIds.Crafter, CraftTime = 1f, IngredientCount = 2, OutputCount = 1 });
-        config.Ingredients.Add(new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, firstAmount));
-        config.Ingredients.Add(new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, secondAmount));
-        config.Outputs.Add(new RecipeOutputElement(ItemTypeEnum.Iron, 1));
+        config.Ingredients.Add(new RecipeIngredientElement(ItemIndex.Iron_Ore, firstAmount));
+        config.Ingredients.Add(new RecipeIngredientElement(ItemIndex.Iron_Ore, secondAmount));
+        config.Outputs.Add(new RecipeOutputElement(ItemIndex.Iron, 1));
 
         Assert.Throws<ArgumentException>(() => RecipeConfigLoader.PublishConfig(_entityManager, config));
         using var registryQuery = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
@@ -278,7 +278,7 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         recipes[0] = first;
         var outputs = _entityManager.GetBuffer<RecipeOutputElement>(entity);
         int orphanIndex = outputs.Length;
-        outputs.Add(new RecipeOutputElement(ItemTypeEnum.Iron, 0, isByproduct: true));
+        outputs.Add(new RecipeOutputElement(ItemIndex.Iron, 0, isByproduct: true));
 
         using var expectedRecipes = recipes.ToNativeArray(Unity.Collections.Allocator.Temp);
         using var expectedIngredients = _entityManager.GetBuffer<RecipeIngredientElement>(entity, true)
@@ -324,8 +324,8 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         EnsureItemConfig();
         var config = new RecipeConfigData();
         config.Recipes.Add(new RecipeConfigElement { Id = 10, BuildingId = TestBuildingIds.Crafter, OutputCount = byproduct ? 2 : 1, CraftTime = 1 });
-        config.Outputs.Add(new RecipeOutputElement(ItemTypeEnum.Iron, byproduct ? 1 : 101));
-        if (byproduct) config.Outputs.Add(new RecipeOutputElement(ItemTypeEnum.Coal, 51, isByproduct: true));
+        config.Outputs.Add(new RecipeOutputElement(ItemIndex.Iron, byproduct ? 1 : 101));
+        if (byproduct) config.Outputs.Add(new RecipeOutputElement(ItemIndex.Coal, 51, isByproduct: true));
         Assert.Throws<ArgumentException>(() => RecipeConfigLoader.PublishConfig(_entityManager, config));
         using var registry = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
         Assert.IsTrue(registry.IsEmptyIgnoreFilter);

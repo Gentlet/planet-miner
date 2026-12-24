@@ -20,16 +20,16 @@ public static class DroneTaskNetworkUtility
         }
     }
 
-    internal static NativeHashMap<Entity, FixedBitSet> ReadDemolitionDestinations(EntityManager manager,
+    internal static NativeHashMap<Entity, ItemMask> ReadDemolitionDestinations(EntityManager manager,
         in DroneLogisticsTask task, NativeArray<DroneStationNetworkDecision> networks,
         in StorageCandidatesByNetwork storages, NativeParallelMultiHashMap<Entity, DroneStationActivityBounds> networkBounds,
         bool crossNetwork)
     {
         CollectNetworkBoundsIfNeeded(networks, networkBounds);
-        var result = new NativeHashMap<Entity, FixedBitSet>(8, Allocator.Temp);
+        var result = new NativeHashMap<Entity, ItemMask>(8, Allocator.Temp);
         using var visited = new NativeHashSet<Entity>(4, Allocator.Temp);
         var targetBounds = DroneTaskNetworkUtility.ReadTargetBounds(manager, task.Target);
-        var allItems = new FixedBitSet { Part0 = ulong.MaxValue, Part1 = ulong.MaxValue };
+        var allItems = ItemMask.All();
         foreach (var station in networks)
         {
             if (!crossNetwork && !station.ActivityBounds.Overlaps(targetBounds)) continue;

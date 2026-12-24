@@ -221,7 +221,7 @@ internal static class DroneTaskRequestDecisionUtility
         reason = DroneRecoveryReasonEnum.None;
         validatedRecoverySource = false;
         if (request.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition)
-            return request.ItemType == ItemTypeEnum.None && request.Quantity == 0 &&
+            return request.ItemType == ItemIndex.None && request.Quantity == 0 &&
                 DroneDemolitionUtility.IsApprovedTarget(manager, request.Target)
                 ? DroneTaskRequestStatusEnum.Created : DroneTaskRequestStatusEnum.Rejected;
         if (request.Kind != DroneLogisticsTaskKindEnum.ConstructionSupply && request.Kind != DroneLogisticsTaskKindEnum.WorldItemRecovery &&
@@ -230,14 +230,14 @@ internal static class DroneTaskRequestDecisionUtility
             return DroneTaskRequestStatusEnum.Unsupported;
         }
 
-        if (request.ItemType == ItemTypeEnum.None)
+        if (request.ItemType == ItemIndex.None)
         {
             return DroneTaskRequestStatusEnum.Rejected;
         }
 
         if (DroneSchedulingUtility.IsTransportKind(request.Kind))
         {
-            if (!System.Enum.IsDefined(typeof(ItemTypeEnum), request.ItemType))
+            if (!request.ItemType.IsBuiltIn && !ItemConfigInitSystem.IsRegistered(manager, request.ItemType))
             {
                 return DroneTaskRequestStatusEnum.Rejected;
             }

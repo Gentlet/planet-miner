@@ -31,10 +31,10 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         SeedTransportWithoutMainFacilityGeneration();
         Entity generator = _rig.Spawn(TestBuildingIds.CoalGenerator, new int2(-6, 0));
         _rig.Generators.Add(generator);
-        Entities.CreateStoredItem(generator, ItemTypeEnum.Coal, 0);
+        Entities.CreateStoredItem(generator, ItemIndex.Coal, 0);
         Entity building = _rig.Spawn(TestBuildingIds.ResearchBuilding, new int2(8, 4));
         _rig.Tick();
-        Store(building, ItemTypeEnum.Iron, 2);
+        Store(building, ItemIndex.Iron, 2);
         double energyBefore = _rig.AvailableFuelEnergy();
         ResearchSelectionRequestUtility.Submit(_entityManager, 14000001);
         for (int i = 0; i < 12 && !Progress(0).IsCompleted; i++)
@@ -45,8 +45,8 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         Assert.AreEqual(20d, Progress(0).Progress);
         Assert.AreEqual(0, _entityManager.GetComponentData<ResearchState>(_registry).ActiveResearchId);
         Assert.Less(_rig.AvailableFuelEnergy(), energyBefore);
-        Assert.AreEqual(0, _rig.StoredQuantity(building, ItemTypeEnum.Iron));
-        Assert.AreEqual(0, _rig.ItemCount(ItemTypeEnum.Iron));
+        Assert.AreEqual(0, _rig.StoredQuantity(building, ItemIndex.Iron));
+        Assert.AreEqual(0, _rig.ItemCount(ItemIndex.Iron));
     }
 
     [Test]
@@ -55,15 +55,15 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         _rig.SeedTransport(0, 0);
         Entity building = _rig.Spawn(TestBuildingIds.ResearchBuilding, new int2(8, 4));
         _rig.Tick();
-        Store(building, ItemTypeEnum.Iron, 2);
-        Store(building, ItemTypeEnum.Copper, 1);
+        Store(building, ItemIndex.Iron, 2);
+        Store(building, ItemIndex.Copper, 1);
         ResearchSelectionRequestUtility.Submit(_entityManager, 14000002);
         for (int i = 0; i < 15; i++)
         {
             _rig.Tick();
         }
-        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemTypeEnum.Iron));
-        Assert.AreEqual(1, _rig.StoredQuantity(building, ItemTypeEnum.Copper));
+        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemIndex.Iron));
+        Assert.AreEqual(1, _rig.StoredQuantity(building, ItemIndex.Copper));
         int recoverable = 0;
         foreach (var row in _entityManager.GetBuffer<ResearchRecoveryElement>(building, true)) recoverable += row.Quantity;
         Assert.AreEqual(2, recoverable);
@@ -81,8 +81,8 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         _rig.SeedTransport(0, 0);
         Entity building = _rig.Spawn(TestBuildingIds.ResearchBuilding, new int2(8, 4));
         _rig.Tick();
-        Store(building, ItemTypeEnum.Iron, 2);
-        Store(building, ItemTypeEnum.Copper, 1);
+        Store(building, ItemIndex.Iron, 2);
+        Store(building, ItemIndex.Copper, 1);
         ResearchSelectionRequestUtility.Submit(_entityManager, 14000002);
         _rig.Tick();
         using var query = _entityManager.CreateEntityQuery(typeof(DroneLogisticsTask));
@@ -102,13 +102,13 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, cancel, out var cancelled));
         Assert.AreEqual(DroneTaskRequestStatusEnum.Cancelled, cancelled.Status);
         Entity excessive = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageExport,
-            building, ItemTypeEnum.Iron, 3);
+            building, ItemIndex.Iron, 3);
         Entity recreate = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageExport,
-            building, ItemTypeEnum.Iron, 2);
+            building, ItemIndex.Iron, 2);
         Entity duplicate = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageExport,
-            building, ItemTypeEnum.Iron, 5);
+            building, ItemIndex.Iron, 5);
         Entity useful = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageExport,
-            building, ItemTypeEnum.Copper, 1);
+            building, ItemIndex.Copper, 1);
         _rig.Tick();
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, excessive, out var excessiveResult));
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, excessiveResult.Status);
@@ -120,8 +120,8 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         Assert.AreEqual(2, _entityManager.GetComponentData<DroneTransportRequirement>(created.Task).Quantity);
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, useful, out var rejected));
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, rejected.Status);
-        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemTypeEnum.Iron));
-        Assert.AreEqual(1, _rig.StoredQuantity(building, ItemTypeEnum.Copper));
+        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemIndex.Iron));
+        Assert.AreEqual(1, _rig.StoredQuantity(building, ItemIndex.Copper));
     }
 
     [Test]
@@ -130,20 +130,20 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         _rig.SeedTransport(1, 2);
         Entity building = _rig.Spawn(TestBuildingIds.ResearchBuilding, new int2(8, 4));
         _rig.Tick();
-        Store(building, ItemTypeEnum.Iron, 2);
-        Store(building, ItemTypeEnum.Copper, 1);
+        Store(building, ItemIndex.Iron, 2);
+        Store(building, ItemIndex.Copper, 1);
         ResearchSelectionRequestUtility.Submit(_entityManager, 14000002);
         _rig.Tick();
-        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemTypeEnum.Iron));
-        Assert.AreEqual(1, _rig.StoredQuantity(building, ItemTypeEnum.Copper));
-        for (int i = 0; i < 350 && _rig.StoredQuantity(building, ItemTypeEnum.Iron) > 0; i++)
+        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemIndex.Iron));
+        Assert.AreEqual(1, _rig.StoredQuantity(building, ItemIndex.Copper));
+        for (int i = 0; i < 350 && _rig.StoredQuantity(building, ItemIndex.Iron) > 0; i++)
         {
             _rig.Tick();
         }
-        Assert.AreEqual(0, _rig.StoredQuantity(building, ItemTypeEnum.Iron));
-        Assert.AreEqual(2, _rig.ItemCount(ItemTypeEnum.Iron));
+        Assert.AreEqual(0, _rig.StoredQuantity(building, ItemIndex.Iron));
+        Assert.AreEqual(2, _rig.ItemCount(ItemIndex.Iron));
         Entity duplicate = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageExport,
-            building, ItemTypeEnum.Iron, 2);
+            building, ItemIndex.Iron, 2);
         _rig.Tick();
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, duplicate, out var existing));
         Assert.AreEqual(DroneTaskRequestStatusEnum.Existing, existing.Status);
@@ -159,7 +159,7 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         {
             if (DroneSchedulingUtility.IsStorage(_entityManager, owner))
             {
-                delivered += _rig.StoredQuantity(owner, ItemTypeEnum.Iron);
+                delivered += _rig.StoredQuantity(owner, ItemIndex.Iron);
             }
         }
         Assert.AreEqual(2, delivered);
@@ -184,15 +184,15 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         _rig.Tick();
         for (int i = 0; i < 3; i++)
         {
-            Entity item = Entities.CreateBeltItem(new int2(7, 4), DirectionEnum.Right, 1f, itemType: ItemTypeEnum.Iron);
+            Entity item = Entities.CreateBeltItem(new int2(7, 4), DirectionEnum.Right, 1f, itemType: ItemIndex.Iron);
             _entityManager.AddComponent<DestroyItemRequest>(item);
             _entityManager.SetComponentEnabled<DestroyItemRequest>(item, false);
             _rig.Tick();
         }
-        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemTypeEnum.Iron));
+        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemIndex.Iron));
         _rig.Tick();
-        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemTypeEnum.Iron));
-        Assert.AreEqual(3, _rig.ItemCount(ItemTypeEnum.Iron));
+        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemIndex.Iron));
+        Assert.AreEqual(3, _rig.ItemCount(ItemIndex.Iron));
         Assert.AreEqual(0d, Progress(0).Progress);
         Assert.IsTrue(_entityManager.GetComponentData<ResearchWorkPreparation>(building).CanStartCycle);
     }
@@ -215,7 +215,7 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         Assert.IsFalse(_entityManager.HasComponent<PowerGenerator>(_rig.MainStation));
     }
 
-    private void Store(Entity building, ItemTypeEnum type, int quantity)
+    private void Store(Entity building, ItemIndex type, int quantity)
     {
         var slots = _entityManager.GetBuffer<BuildingInputSlotElement>(building, true);
         int slot = -1;

@@ -3,7 +3,7 @@ using Unity.Entities;
 /// <summary>EndSimulation에서 공개한 공급 중단만 읽고, 재개는 기존 명시 생성 요청으로 접수한다.</summary>
 internal static class ConstructionSupplyUi
 {
-    internal static bool IsBlocked(EntityManager manager, Entity site, ItemTypeEnum item)
+    internal static bool IsBlocked(EntityManager manager, Entity site, ItemIndex item)
     {
         if (!NeedsMaterial(manager, site, item))
         {
@@ -48,7 +48,7 @@ internal static class ConstructionSupplyUi
         return false;
     }
 
-    private static bool NeedsMaterial(EntityManager manager, Entity site, ItemTypeEnum item)
+    private static bool NeedsMaterial(EntityManager manager, Entity site, ItemIndex item)
     {
         if (!DroneSchedulingUtility.IsSite(manager, site))
         {
@@ -64,7 +64,7 @@ internal static class ConstructionSupplyUi
         return false;
     }
 
-    internal static bool IsResumePending(EntityManager manager, Entity site, ItemTypeEnum item)
+    internal static bool IsResumePending(EntityManager manager, Entity site, ItemIndex item)
     {
         // 같은 틱에 다른 현장을 거쳐 돌아와도 이미 접수된 재개를 중복 제출하지 않는다.
         using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<DroneTaskRequest>());
@@ -81,7 +81,7 @@ internal static class ConstructionSupplyUi
         return false;
     }
 
-    internal static Entity RequestResume(EntityManager manager, Entity site, ItemTypeEnum item)
+    internal static Entity RequestResume(EntityManager manager, Entity site, ItemIndex item)
     {
         if (!IsBlocked(manager, site, item) || IsResumePending(manager, site, item))
         {

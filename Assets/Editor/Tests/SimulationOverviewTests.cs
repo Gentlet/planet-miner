@@ -87,8 +87,8 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         controller.ViewNode(14000002);
         var materials = controller.Find(controller.ViewedId).Materials;
         Assert.AreEqual(2, materials.Count);
-        Assert.AreEqual(ItemTypeEnum.Iron, materials[0].Type);
-        Assert.AreEqual(ItemTypeEnum.Copper, materials[1].Type);
+        Assert.AreEqual(ItemIndex.Iron, materials[0].Type);
+        Assert.AreEqual(ItemIndex.Copper, materials[1].Type);
         Assert.AreEqual(1, materials[0].PerCycle);
         Assert.AreEqual(10d, materials[0].PlannedTotal);
         Assert.AreEqual(1, materials[1].PerCycle);
@@ -215,11 +215,11 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         _entityManager.AddComponentData(powered, new PowerSupplyResult { AllocatedEnergy = 1f, SupplyRatio = 1f });
         Entity recovering = ResearchFacility(new int2(9, 0));
         var storage = _entityManager.GetBuffer<StorageSlotElement>(recovering);
-        storage[0] = new StorageSlotElement(ItemTypeEnum.Coal, 4);
+        storage[0] = new StorageSlotElement(ItemIndex.Coal, 4);
         _entityManager.AddBuffer<ResearchRecoveryElement>(recovering).Add(new ResearchRecoveryElement
         {
             SlotIndex = 0,
-            ItemType = ItemTypeEnum.Coal,
+            ItemType = ItemIndex.Coal,
             Quantity = 4
         });
 
@@ -267,8 +267,8 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         _entityManager.AddComponentData(site, new ConstructionSite(targetBuildingId: TestBuildingIds.Storage));
         Entity building = Entities.CreateStorage(new int2(5, 0), new int2(2, 3), slotCount: 1);
         Entity item = WorldItem(new int2(8, 0));
-        Entity demolish = Root(DroneLogisticsTaskKindEnum.BuildingDemolition, building, ItemTypeEnum.None);
-        Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemTypeEnum.Iron);
+        Entity demolish = Root(DroneLogisticsTaskKindEnum.BuildingDemolition, building, ItemIndex.None);
+        Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemIndex.Iron);
         var records = new List<WorldTaskVisualRecord>();
         using var all = _entityManager.CreateEntityQuery(new EntityQueryDesc());
         int before = all.CalculateEntityCount();
@@ -289,7 +289,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         Assert.AreEqual(0, records.Count);
         Assert.IsTrue(_entityManager.Exists(site));
         Assert.IsFalse(_entityManager.Exists(item));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Iron));
         Assert.IsTrue(_entityManager.Exists(building));
     }
 
@@ -297,7 +297,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
     public void ReadOnlyTaskList_SelectsActualTargetAndClearsSelectionWhenRecoveryItemIsStored()
     {
         Entity item = WorldItem(int2.zero);
-        Entity root = Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemTypeEnum.Iron);
+        Entity root = Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemIndex.Iron);
         var selector = _object.AddComponent<WorldSelectionController>();
         var controller = _object.AddComponent<TaskOverviewController>();
         _object.SetActive(true);
@@ -322,7 +322,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         controller.Refresh();
         Assert.IsFalse(controller.Rows[0].CanSelectTarget);
         Assert.IsFalse(_entityManager.Exists(item));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemIndex.Iron));
         Assert.AreEqual(DroneLogisticsTaskStateEnum.Open, _entityManager.GetComponentData<DroneLogisticsTask>(root).State);
     }
 
@@ -331,7 +331,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
     {
         Entity storage = Entities.CreateStorage(int2.zero, new int2(1), slotCount: 2);
         var storageSlots = _entityManager.GetBuffer<StorageSlotElement>(storage);
-        storageSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 3);
+        storageSlots[0] = new StorageSlotElement(ItemIndex.Iron, 3);
 
         Entity station = Entities.CreateStorage(new int2(3, 0), new int2(1), slotCount: 3);
         _entityManager.SetComponentData(station, new BuildingIdentity(TestBuildingIds.DroneStation));
@@ -339,26 +339,26 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         _entityManager.AddComponentData(station, new DroneStationStorage { DedicatedSlotCount = 1 });
         _entityManager.AddComponentData(station, new FuelStorageSlots { Start = 2, Count = 1 });
         var stationSlots = _entityManager.GetBuffer<StorageSlotElement>(station);
-        stationSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 7);
-        stationSlots[1] = new StorageSlotElement(ItemTypeEnum.Drone, 2);
-        stationSlots[2] = new StorageSlotElement(ItemTypeEnum.Coal, 4);
+        stationSlots[0] = new StorageSlotElement(ItemIndex.Iron, 7);
+        stationSlots[1] = new StorageSlotElement(ItemIndex.Drone, 2);
+        stationSlots[2] = new StorageSlotElement(ItemIndex.Coal, 4);
 
         Entity input = Entities.CreateStorage(new int2(6, 0), new int2(1), slotCount: 1);
         _entityManager.RemoveComponent<GeneralItemStorage>(input);
         var inputSlots = _entityManager.GetBuffer<StorageSlotElement>(input);
-        inputSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 9);
+        inputSlots[0] = new StorageSlotElement(ItemIndex.Iron, 9);
         Entity demolition = Entities.CreateStorage(new int2(9, 0), new int2(1), slotCount: 1);
         _entityManager.AddComponent<PendingBuildingDemolition>(demolition);
         var demolitionSlots = _entityManager.GetBuffer<StorageSlotElement>(demolition);
-        demolitionSlots[0] = new StorageSlotElement(ItemTypeEnum.Iron, 11);
+        demolitionSlots[0] = new StorageSlotElement(ItemIndex.Iron, 11);
 
-        var totals = new Dictionary<ItemTypeEnum, long>();
+        var totals = new Dictionary<ItemIndex, long>();
         var locations = new Dictionary<Entity, long>();
-        FactoryInventoryView.ReadStoredItems(_entityManager, totals, out long usedSlots, out long totalSlots, ItemTypeEnum.Iron, locations);
+        FactoryInventoryView.ReadStoredItems(_entityManager, totals, out long usedSlots, out long totalSlots, ItemIndex.Iron, locations);
         Assert.AreEqual(2, usedSlots);
         Assert.AreEqual(3, totalSlots);
         Assert.AreEqual(1, totals.Count);
-        Assert.AreEqual(10, totals[ItemTypeEnum.Iron]);
+        Assert.AreEqual(10, totals[ItemIndex.Iron]);
         Assert.AreEqual(2, locations.Count);
         Assert.AreEqual(3, locations[storage]);
         Assert.AreEqual(7, locations[station]);
@@ -368,11 +368,11 @@ public class SimulationOverviewTests : EcsWorldTestFixture
     public void TaskRows_GroupRelatedTasksAndRevalidateCancellationAndTargetAtClick()
     {
         Entity building = Entities.CreateStorage(int2.zero, new int2(2, 1), slotCount: 1);
-        Entity demolition = Root(DroneLogisticsTaskKindEnum.BuildingDemolition, building, ItemTypeEnum.None);
+        Entity demolition = Root(DroneLogisticsTaskKindEnum.BuildingDemolition, building, ItemIndex.None);
         _entityManager.AddComponentData(demolition, new DroneDemolitionProgress { AwaitingSpace = true });
         Entity item = WorldItem(new int2(3, 0));
-        Entity recovery = Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemTypeEnum.Iron);
-        Entity export = Root(DroneLogisticsTaskKindEnum.StorageExport, building, ItemTypeEnum.Iron);
+        Entity recovery = Root(DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemIndex.Iron);
+        Entity export = Root(DroneLogisticsTaskKindEnum.StorageExport, building, ItemIndex.Iron);
         var transport = _entityManager.GetComponentData<DroneLogisticsTask>(export);
         transport.DemolitionRoot = demolition;
         _entityManager.SetComponentData(export, transport);
@@ -434,7 +434,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
     public void CompletedDemolition_UsesTheObservedBuildingAndCoordinatesDuringSettlement()
     {
         Entity building = Entities.CreateStorage(new int2(4, 2), new int2(1), slotCount: 1);
-        Entity root = Root(DroneLogisticsTaskKindEnum.BuildingDemolition, building, ItemTypeEnum.None);
+        Entity root = Root(DroneLogisticsTaskKindEnum.BuildingDemolition, building, ItemIndex.None);
         var controller = _object.AddComponent<TaskOverviewController>();
         _object.SetActive(true);
         controller.Refresh();
@@ -463,9 +463,9 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         _entityManager.AddComponentData(site, new ConstructionSite(TestBuildingIds.Storage));
         _entityManager.AddComponentData(site, new PlacementStamp(1, 0, 1));
         _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site)
-            .Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 2, deliveredQuantity: 1, reservedQuantity: 1));
+            .Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 2, deliveredQuantity: 1, reservedQuantity: 1));
         var candidates = DroneSchedulingUtility.GetOrCreateCandidates(_entityManager);
-        Entity supply = Root(DroneLogisticsTaskKindEnum.ConstructionSupply, site, ItemTypeEnum.Iron);
+        Entity supply = Root(DroneLogisticsTaskKindEnum.ConstructionSupply, site, ItemIndex.Iron);
         var controller = _object.AddComponent<TaskOverviewController>();
         _object.SetActive(true);
         controller.Refresh();
@@ -478,7 +478,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         _entityManager.DestroyEntity(supply);
         _entityManager.GetBuffer<DroneTaskGenerationBlockElement>(candidates).Add(new DroneTaskGenerationBlockElement
         {
-            Key = DroneTaskGenerationKey.From(DroneLogisticsTaskKindEnum.ConstructionSupply, site, ItemTypeEnum.Iron)
+            Key = DroneTaskGenerationKey.From(DroneLogisticsTaskKindEnum.ConstructionSupply, site, ItemIndex.Iron)
         });
         _entityManager.RemoveComponent<DroneTaskRequest>(request);
         _entityManager.AddComponentData(request, new DroneTaskRequestResult
@@ -592,7 +592,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
     private Entity WorldItem(int2 position)
     {
         Entity item = _entityManager.CreateEntity(typeof(ItemIdentity), typeof(GridPosition));
-        _entityManager.SetComponentData(item, new ItemIdentity(ItemTypeEnum.Iron));
+        _entityManager.SetComponentData(item, new ItemIdentity(ItemIndex.Iron));
 
         _entityManager.SetComponentData(item, new GridPosition(position));
         return item;
@@ -606,7 +606,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         return facility;
     }
 
-    private Entity Root(DroneLogisticsTaskKindEnum kind, Entity target, ItemTypeEnum type)
+    private Entity Root(DroneLogisticsTaskKindEnum kind, Entity target, ItemIndex type)
     {
         Entity root = _entityManager.CreateEntity(typeof(DroneLogisticsTask));
         _entityManager.SetComponentData(root, new DroneLogisticsTask

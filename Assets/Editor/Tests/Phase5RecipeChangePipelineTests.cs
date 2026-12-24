@@ -51,7 +51,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
     private Entity CreateBelt(int2 position, DirectionEnum direction)
         => Entities.CreateBelt(position, direction);
 
-    private Entity CreateBeltItem(int2 position, DirectionEnum direction, float progress, ItemTypeEnum itemType)
+    private Entity CreateBeltItem(int2 position, DirectionEnum direction, float progress, ItemIndex itemType)
     {
         Entities.CreateBelt(position, direction);
         return Entities.CreateBeltItem(position, direction, progress, 0.0f, itemType);
@@ -74,14 +74,14 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
     {
         // 두 전용 슬롯에 합법적으로 보관한 잔여 스택이 새 레시피에서 어떻게 이동하는지 검사한다.
         var crafter = CreateCrafter(new int2(1, 0), recipeId: 13000005);
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Stick, 0);
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Stick, 0);
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Copper_Stick, 1);
-        Assert.AreEqual(2, InventoryTestUtility.Count(_entityManager, crafter, ItemTypeEnum.Iron_Stick));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemTypeEnum.Copper_Stick));
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Stick, 0);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Stick, 0);
+        Entities.CreateStoredItem(crafter, ItemIndex.Copper_Stick, 1);
+        Assert.AreEqual(2, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Stick));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Copper_Stick));
 
         // (0, 0) 벨트에서 (1, 0) Crafter로 향하는 아이템(새 레시피 재료인 Copper_Ore) 배치 (Progress = 1.0f)
-        var beltItem = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 1.0f, ItemTypeEnum.Copper_Ore);
+        var beltItem = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 1.0f, ItemIndex.Copper_Ore);
 
         SyncSpatialIndices();
 
@@ -96,14 +96,14 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         var storedBufferAfter = _entityManager.GetBuffer<StorageSlotElement>(crafter);
         Assert.AreEqual(1, storedBufferAfter.Length, "새 구리 레시피의 빈 입력 슬롯 하나를 유지한다.");
         Assert.AreEqual(0, storedBufferAfter[0].Quantity);
-        Assert.AreEqual(ItemTypeEnum.None, storedBufferAfter[0].ItemType);
+        Assert.AreEqual(ItemIndex.None, storedBufferAfter[0].ItemType);
         var productBuffer = _entityManager.GetBuffer<ProductSlotElement>(crafter);
         Assert.AreEqual(2, productBuffer.Length);
         Assert.AreEqual(1, productBuffer[0].SlotIndex);
-        Assert.AreEqual(ItemTypeEnum.Iron_Stick, productBuffer[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron_Stick, productBuffer[0].ItemType);
         Assert.AreEqual(2, productBuffer[0].Quantity);
         Assert.AreEqual(2, productBuffer[1].SlotIndex);
-        Assert.AreEqual(ItemTypeEnum.Copper_Stick, productBuffer[1].ItemType);
+        Assert.AreEqual(ItemIndex.Copper_Stick, productBuffer[1].ItemType);
         Assert.AreEqual(1, productBuffer[1].Quantity);
 
         var state = _entityManager.GetComponentData<CrafterState>(crafter);
@@ -114,8 +114,8 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         // Assert 2: StorageFilter는 Copper_Ore 허용으로 즉시 갱신되었는지 확인
         var filter = _entityManager.GetComponentData<StorageFilter>(crafter);
         Assert.AreEqual(StorageFilterMode.Whitelist, filter.Mode);
-        Assert.IsTrue(filter.IsItemAllowed(ItemTypeEnum.Copper_Ore));
-        Assert.IsFalse(filter.IsItemAllowed(ItemTypeEnum.Iron_Ore));
+        Assert.IsTrue(filter.IsItemAllowed(ItemIndex.Copper_Ore));
+        Assert.IsFalse(filter.IsItemAllowed(ItemIndex.Iron_Ore));
         Assert.IsFalse(_entityManager.Exists(reqEntity), "Recipe change request must be consumed.");
 
         // Act 2: Phase 2 BuildingDecisionGroup 실행 (BuildingItemInputDecisionSystem)
@@ -135,9 +135,9 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
             "Residual output must still block belt input after the recipe hold expires.");
     }
 
-    [TestCase(13000001, ItemTypeEnum.Iron_Ore)]
-    [TestCase(13000002, ItemTypeEnum.Copper_Ore)]
-    public void RecipeApplyWithEmptyInventoryHoldsBeltInputUntilNextCommand(int recipeId, ItemTypeEnum ingredient)
+    [TestCase(13000001, BuiltInItemEnum.Iron_Ore)]
+    [TestCase(13000002, BuiltInItemEnum.Copper_Ore)]
+    public void RecipeApplyWithEmptyInventoryHoldsBeltInputUntilNextCommand(int recipeId, BuiltInItemEnum ingredient)
     {
         var crafter = CreateCrafter(new int2(1, 0));
         var beltItem = CreateBeltItem(int2.zero, DirectionEnum.Right, 1, ingredient);
@@ -177,13 +177,13 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         _entityManager.SetComponentData(crafter, state);
 
         var filter = new StorageFilter(StorageFilterMode.Whitelist);
-        filter.Mask.Set((byte)ItemTypeEnum.Copper_Ore, true);
+        filter.Mask.Set((int)ItemIndex.Copper_Ore, true);
         _entityManager.SetComponentData(crafter, filter);
 
         var productBuffer = _entityManager.GetBuffer<ProductSlotElement>(crafter);
-        productBuffer.Add(new ProductSlotElement(1, ItemTypeEnum.Iron_Ore, 1));
+        productBuffer.Add(new ProductSlotElement(1, ItemIndex.Iron_Ore, 1));
 
-        var beltItem = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 1.0f, ItemTypeEnum.Copper_Ore);
+        var beltItem = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 1.0f, ItemIndex.Copper_Ore);
         SyncSpatialIndices();
 
         // 1. 출력 버퍼가 차 있는 동안 Decision은 WaitingForByproductOutput 유지를 결정
@@ -241,7 +241,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         before.Progress = .5f;
         before.IsCraftingActive = true;
         _entityManager.SetComponentData(crafter, before);
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore, 0);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore, 0);
 
         using var registry = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
         var recipes = _entityManager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity());
@@ -265,7 +265,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         _endCommandEcb.Update();
         Assert.IsFalse(_entityManager.Exists(request));
         Assert.AreEqual(before, _entityManager.GetComponentData<CrafterState>(crafter));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemTypeEnum.Iron_Ore));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Ore));
         Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
     }
 
@@ -277,7 +277,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         before.Progress = .5f;
         before.IsCraftingActive = true;
         _entityManager.SetComponentData(crafter, before);
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore, 0);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore, 0);
         _entityManager.AddComponent<PendingBuildingDemolition>(crafter);
         var request = _entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
         _entityManager.SetComponentData(request, new ChangeCrafterRecipeRequest(crafter, 13000002));
@@ -285,7 +285,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         _world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>().Update();
         var state = _entityManager.GetComponentData<CrafterState>(crafter);
         Assert.AreEqual(before.Progress, state.Progress);
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemTypeEnum.Iron_Ore));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Ore));
         Assert.AreEqual(before.SelectedRecipeId, state.SelectedRecipeId,
             $"progress={state.Progress}, active={state.IsCraftingActive}, productSlots={_entityManager.GetBuffer<ProductSlotElement>(crafter).Length}");
         Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));

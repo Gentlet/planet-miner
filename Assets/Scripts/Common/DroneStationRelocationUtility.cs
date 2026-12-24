@@ -21,7 +21,7 @@ public static class DroneStationRelocationUtility
     internal static bool BlocksCargoDelivery(EntityManager manager, in DroneTaskAssignment assignment)
     {
         if (!manager.HasComponent<PreparingStationDemolition>(assignment.Destination)) return false;
-        return assignment.ItemType != ItemTypeEnum.Drone ||
+        return assignment.ItemType != ItemIndex.Drone ||
             manager.GetComponentData<DroneCargoState>(assignment.Worker).Origin == DroneCargoOriginEnum.DemolitionRecovery;
     }
 
@@ -34,7 +34,7 @@ public static class DroneStationRelocationUtility
         var preparation = manager.GetComponentData<PreparingStationDemolition>(station);
         if (preparation.Started) return false;
         var assignment = manager.GetComponentData<DroneTaskAssignment>(assignmentEntity);
-        if (assignment.Destination != station || assignment.ItemType != ItemTypeEnum.Drone ||
+        if (assignment.Destination != station || assignment.ItemType != ItemIndex.Drone ||
             assignment.NextAction != DroneActionKindEnum.StoreCargo || DroneSchedulingUtility.IsTerminal(assignment.State)) return false;
         if (worker != Entity.Null && assignment.Worker != worker) return false;
         if (DroneSchedulingUtility.ReadAssignmentCargoQuantity(manager, assignment) <= 0) return false;
@@ -90,7 +90,7 @@ public static class DroneStationRelocationUtility
         if (manager.HasBuffer<DroneStationReservedSlotElement>(station) && !manager.GetBuffer<DroneStationReservedSlotElement>(station, true).IsEmpty) return false;
         foreach (var item in manager.GetBuffer<StorageSlotElement>(station, true))
         {
-            if (item.ItemType == ItemTypeEnum.Drone) return false;
+            if (item.ItemType == ItemIndex.Drone) return false;
         }
         if (manager.HasBuffer<DroneStationRelocationMemberElement>(preparation.Task))
         {

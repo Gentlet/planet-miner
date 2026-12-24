@@ -207,7 +207,7 @@ public class DroneMovementTests : EcsWorldTestFixture
             Storage(new int2(262147, 0), new int2(1), DirectionEnum.Up, 3);
             Entity destination = Storage(new int2(262150, 0), new int2(1), DirectionEnum.Up, 0);
             worker = Worker(start, 1f);
-            DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+            DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
             assignment = WaitForAssignment(worker);
         }
         else
@@ -365,7 +365,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity destination = Storage(new int2(8, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(float3.zero, 100f);
         Entity target = kind == DroneLogisticsTaskKindEnum.StorageImport ? destination : source;
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, ItemTypeEnum.Iron, 3);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, ItemIndex.Iron, 3);
         Entity assignment = WaitForAssignment(worker);
         float2 center = new float2(5.5f, 1f);
         float before = _entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge;
@@ -377,8 +377,8 @@ public class DroneMovementTests : EcsWorldTestFixture
         Assert.AreEqual(before - math.length(center), _entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge, 0.0001f);
         Assert.AreEqual(DroneTaskAssignmentStateEnum.AwaitingCollection, _entityManager.GetComponentData<DroneTaskAssignment>(assignment).State);
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, worker));
-        Assert.AreEqual(3, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemTypeEnum.Iron));
-        Assert.AreEqual(0, DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemTypeEnum.Iron));
+        Assert.AreEqual(3, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemIndex.Iron));
+        Assert.AreEqual(0, DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemIndex.Iron));
         Tick();
         var observation = _entityManager.GetComponentData<DroneWorkerObservation>(worker);
         float charge = _entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge;
@@ -400,7 +400,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity destination = Storage(new int2(8, 0), new int2(1), DirectionEnum.Up, 0);
         Entity worker = Worker(new float3(0.5f, 0.5f, 0), initialCharge);
         Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager,
-            DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+            DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         Entity assignment = WaitForAssignment(worker);
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, request, out var response));
         Tick(10f);
@@ -437,8 +437,8 @@ public class DroneMovementTests : EcsWorldTestFixture
         for (int i = 0; i < 30 && InventoryTestUtility.Count(_entityManager, worker) > 0; i++)
             Tick(1f);
 
-        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, station, ItemTypeEnum.Iron));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, backup, ItemTypeEnum.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, station, ItemIndex.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, backup, ItemIndex.Iron));
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, worker));
     }
 
@@ -459,7 +459,7 @@ public class DroneMovementTests : EcsWorldTestFixture
             source = stop;
             for (int i = 0; i < 3; i++)
             {
-                Entities.CreateStoredItem(source, ItemTypeEnum.Iron);
+                Entities.CreateStoredItem(source, ItemIndex.Iron);
             }
         }
         else
@@ -469,7 +469,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         }
         Entity destination = Storage(new int2(8, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(new float3(0.5f, 0.5f, 0), sourceIsStation ? 4f : 6f);
-        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         Entity assignment = WaitForAssignment(worker);
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, request, out var response));
         Tick(10f);
@@ -487,7 +487,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Assert.AreEqual(assignment, _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment);
         Assert.IsFalse(_entityManager.HasComponent<DroneDocked>(worker));
         // 충전 접속 전 일시적으로 슬롯이 찬 경우에도 실제 중단으로 바꾸지 않는다.
-        Entities.CreateStoredItem(stop, ItemTypeEnum.Iron, sourceIsStation ? 1 : 0);
+        Entities.CreateStoredItem(stop, ItemIndex.Iron, sourceIsStation ? 1 : 0);
         Tick();
         Assert.AreEqual(DroneActivityKind.WaitingForCharge, _entityManager.GetComponentData<DroneActivityState>(worker).Activity);
         Assert.AreEqual(stop, _entityManager.GetComponentData<DroneMovementState>(worker).ChargingStation);
@@ -500,7 +500,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Assert.AreEqual(new float3(sourcePoint, 0), _entityManager.GetComponentData<LocalTransform>(worker).Position);
         Assert.AreEqual(sourceIsStation ? 10f : 7f, _entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge, 0.0001f);
         Assert.AreEqual(DroneTaskAssignmentStateEnum.AwaitingCollection, _entityManager.GetComponentData<DroneTaskAssignment>(assignment).State);
-        Assert.AreEqual(3, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemTypeEnum.Iron));
+        Assert.AreEqual(3, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemIndex.Iron));
     }
 
     [Test]
@@ -516,7 +516,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity destination = Storage(new int2(-2, 3), new int2(1), DirectionEnum.Up, 0);
         Entity worker = Worker(new float3(0.5f, 0.5f, 0), 6f);
         DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport,
-            destination, ItemTypeEnum.Iron, 3);
+            destination, ItemIndex.Iron, 3);
 
         Entity assignment = WaitForAssignment(worker);
         Tick(10f);
@@ -525,7 +525,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Assert.AreEqual(new float3(3.5f, -3.5f, 0), _entityManager.GetComponentData<LocalTransform>(worker).Position);
         Assert.AreEqual(1f, _entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge, 0.0001f);
         Assert.AreEqual(DroneTaskAssignmentStateEnum.MovingToSource, _entityManager.GetComponentData<DroneTaskAssignment>(assignment).State);
-        Assert.AreEqual(3, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemTypeEnum.Iron));
+        Assert.AreEqual(3, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemIndex.Iron));
     }
 
     [Test]
@@ -557,11 +557,11 @@ public class DroneMovementTests : EcsWorldTestFixture
         });
         for (int i = 0; i < 3; i++)
         {
-            Entities.CreateStoredItem(source, ItemTypeEnum.Iron);
+            Entities.CreateStoredItem(source, ItemIndex.Iron);
         }
         Storage(new int2(3, 5), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(float3.zero, 100f);
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageExport, source, ItemTypeEnum.Iron, 3);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageExport, source, ItemIndex.Iron, 3);
         Entity assignment = WaitForAssignment(worker);
         Tick(0.6f);
         int2 cell = _entityManager.GetComponentData<GridPosition>(worker).Value;
@@ -577,7 +577,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Assert.AreEqual(97.6f, _entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge, 0.0001f);
         Tick(100f);
         Assert.AreEqual(DroneTaskAssignmentStateEnum.AwaitingCollection, _entityManager.GetComponentData<DroneTaskAssignment>(assignment).State);
-        Assert.AreEqual(3, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemTypeEnum.Iron));
+        Assert.AreEqual(3, DroneSchedulingUtility.CountInventory(_entityManager, source, ItemIndex.Iron));
     }
 
     [Test]
@@ -624,7 +624,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         _entityManager.SetComponentData(_station, new Storage(2));
         _entityManager.GetBuffer<StorageSlotElement>(_station).Resize(2, NativeArrayOptions.ClearMemory);
         _entityManager.AddComponentData(_station, new DroneStationStorage { DedicatedSlotCount = 1 });
-        InventoryTestUtility.Add(_entityManager, _station, ItemTypeEnum.Stone);
+        InventoryTestUtility.Add(_entityManager, _station, ItemIndex.Stone);
         var anchor = _entityManager.GetComponentData<GridPosition>(_station).Value;
         Entity receiver = Storage(anchor + new int2(60, 0), new int2(1), DirectionEnum.Up, 0);
         Entity worker = Worker(new float3((float2)anchor + 0.5f, 0f), 40f);
@@ -646,17 +646,17 @@ public class DroneMovementTests : EcsWorldTestFixture
     public void EnergyWaiting_PreservesCargo_AndDoesNotBlockAnotherFeasibleWorker()
     {
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemConfigElement));
-        int stack = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemTypeEnum.Iron);
+        int stack = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemIndex.Iron);
         for (int i = 0; i < stack; i++)
         {
-            Entities.CreateStoredItem(_station, ItemTypeEnum.Iron);
+            Entities.CreateStoredItem(_station, ItemIndex.Iron);
         }
         Storage(new int2(1, 0), new int2(1, 1), DirectionEnum.Up, 3);
         Entity destination = Storage(new int2(5, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity loaded = Worker(float3.zero, 1f);
         Entity assignment = RetargetingCargo(loaded, 1);
         Entity idle = Worker(float3.zero, 100f);
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         for (int i = 0; i < 4; i++)
         {
             Tick();
@@ -677,7 +677,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Storage(new int2(160, 0), new int2(1, 1), DirectionEnum.Up, 3);
         Entity destination = Storage(new int2(180, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(new float3(0.5f, 0.5f, 0), 100f);
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         WaitForAssignment(worker);
         using var query = _entityManager.CreateEntityQuery(typeof(DroneRouteEvaluationResult));
         using var results = query.ToComponentDataArray<DroneRouteEvaluationResult>(Allocator.Temp);
@@ -764,7 +764,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         var result = _entityManager.GetComponentData<DroneMovementResult>(worker);
         Assert.AreEqual(0f, _entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge);
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, worker));
-        Assert.AreEqual(0, DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemTypeEnum.Iron));
+        Assert.AreEqual(0, DroneSchedulingUtility.CountInventory(_entityManager, destination, ItemIndex.Iron));
         if (confirmedArrival)
         {
             // 이미 확정된 도착은 새 이동이 아니다. 행동 결과를 기다리며 같은 도착을 실패로 되돌리지 않는다.
@@ -788,7 +788,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity source = Storage(new int2(4, 0), new int2(1, 1), DirectionEnum.Up, 3);
         Entity destination = Storage(new int2(8, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(float3.zero, 100f);
-        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         WaitForAssignment(worker);
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, request, out var response));
         if (disabled)
@@ -818,14 +818,14 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity source = Storage(new int2(4, 0), new int2(1, 1), DirectionEnum.Up, 3);
         Entity destination = Storage(new int2(8, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(new float3(0.5f, 0.5f, 0), 100f);
-        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+        Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         Entity assignmentEntity = WaitForAssignment(worker);
         Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, request, out var response));
         // 이미 수집한 두 개만 드론 화물에 인계한 상태에서 방전을 재현한다.
         InventoryTestUtility.Take(_entityManager, source, 0, 2);
         _entityManager.SetComponentData(worker, new DroneCargoState
         {
-            Origin = DroneCargoOriginEnum.Supply, ItemType = ItemTypeEnum.Iron, Quantity = 2
+            Origin = DroneCargoOriginEnum.Supply, ItemType = ItemIndex.Iron, Quantity = 2
         });
         var assignment = _entityManager.GetComponentData<DroneTaskAssignment>(assignmentEntity);
         assignment.AssignedQuantity = 2;
@@ -873,10 +873,10 @@ public class DroneMovementTests : EcsWorldTestFixture
     public void DropSearch_UsesNearestExternalCell_AndArrivalDoesNotDropCargo()
     {
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemConfigElement));
-        int stack = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemTypeEnum.Iron);
+        int stack = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemIndex.Iron);
         for (int i = 0; i < stack; i++)
         {
-            Entities.CreateStoredItem(_station, ItemTypeEnum.Iron);
+            Entities.CreateStoredItem(_station, ItemIndex.Iron);
         }
         Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(GridPosition), typeof(BuildingFootprint), typeof(Direction));
         _entityManager.SetComponentData(site, new GridPosition(-1, -1));
@@ -906,7 +906,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity destination = Storage(new int2(8, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(float3.zero, 100f);
         Entity target = kind == DroneLogisticsTaskKindEnum.StorageImport ? destination : source;
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, ItemTypeEnum.Iron, 3);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, ItemIndex.Iron, 3);
         Entity assignmentEntity = WaitForAssignment(worker);
         var assignment = _entityManager.GetComponentData<DroneTaskAssignment>(assignmentEntity);
         using var originals = _entityManager.GetBuffer<StorageSlotElement>(source).ToNativeArray(Allocator.Temp);
@@ -971,7 +971,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity source = Storage(new int2(anchor), new int2(1), DirectionEnum.Up, 1);
         Entity destination = Storage(new int2(anchor + 2, anchor), new int2(1), DirectionEnum.Up, 0);
         Entity worker = Worker(start, 100f);
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 1);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 1);
         Entity assignment = WaitForAssignment(worker);
         _entityManager.SetComponentData(worker, new DroneBatteryState { CurrentCharge = 2.2010863f });
 
@@ -986,17 +986,17 @@ public class DroneMovementTests : EcsWorldTestFixture
         Assert.AreEqual(DroneTaskAssignmentStateEnum.AwaitingCollection, _entityManager.GetComponentData<DroneTaskAssignment>(assignment).State);
         Assert.AreEqual(collectionPoint, _entityManager.GetComponentData<LocalTransform>(worker).Position.xy);
         Assert.GreaterOrEqual(_entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge, math.distance(collectionPoint, deliveryPoint));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, source, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, source, ItemIndex.Iron));
 
         Tick(deltaTime);
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, worker, ItemTypeEnum.Iron));
-        for (int i = 0; i < 144 && InventoryTestUtility.Count(_entityManager, destination, ItemTypeEnum.Iron) == 0; i++)
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, worker, ItemIndex.Iron));
+        for (int i = 0; i < 144 && InventoryTestUtility.Count(_entityManager, destination, ItemIndex.Iron) == 0; i++)
         {
             Tick(deltaTime);
         }
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, destination, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, destination, ItemIndex.Iron));
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, worker));
-        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, source, ItemTypeEnum.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, source, ItemIndex.Iron));
     }
 
     [TestCase(DroneLogisticsTaskKindEnum.StorageImport, 0)]
@@ -1012,7 +1012,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity first = Worker(float3.zero, 100f);
         Entity second = Worker(new float3(0f, 1f, 0f), 100f);
         Entity target = kind == DroneLogisticsTaskKindEnum.StorageImport ? destination : source;
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, ItemTypeEnum.Iron, 5);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, ItemIndex.Iron, 5);
         Entity firstAssignment = WaitForAssignment(first);
         Entity secondAssignment = WaitForAssignment(second);
         Entity task = _entityManager.GetComponentData<DroneTaskAssignment>(firstAssignment).Task;
@@ -1025,7 +1025,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Tick(100f);
         var stock = _entityManager.GetBuffer<StorageSlotElement>(source);
         for (int slot = 0; slot < stock.Length; slot++) stock[slot] = default;
-        stock[0] = available > 0 ? new StorageSlotElement(ItemTypeEnum.Iron, available) : default;
+        stock[0] = available > 0 ? new StorageSlotElement(ItemIndex.Iron, available) : default;
         Tick(0f);
         Assert.AreEqual(available, InventoryTestUtility.Count(_entityManager, first));
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, second));
@@ -1053,7 +1053,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         if (recovery)
         {
             destination = Storage(new int2(8, 0), new int2(1, 1), DirectionEnum.Up, 0);
-            Entity item = Entities.CreateBeltItem(new int2(4, 0), DirectionEnum.Up, 0f, itemType: ItemTypeEnum.Iron);
+            Entity item = Entities.CreateBeltItem(new int2(4, 0), DirectionEnum.Up, 0f, itemType: ItemIndex.Iron);
             _entityManager.SetComponentEnabled<BeltMovementState>(item, false);
             _entityManager.AddComponent<DroneRecoveryPending>(item);
         }
@@ -1070,7 +1070,7 @@ public class DroneMovementTests : EcsWorldTestFixture
             _entityManager.SetComponentData(destination, new PlacementStamp(1, 0));
             InventoryTestUtility.Initialize(_entityManager, destination);
             _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(destination)
-                .Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 3));
+                .Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 3));
         }
         Entity worker = Worker(float3.zero, 100f);
         Entity assignment = WaitForAssignment(worker);
@@ -1099,7 +1099,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity source = Storage(new int2(4, 0), new int2(1, 1), DirectionEnum.Up, 3);
         Entity destination = Storage(new int2(8, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(float3.zero, 100f);
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         Entity assignmentEntity = WaitForAssignment(worker);
         Tick(100f);
         // 실제 도착 뒤 다음 Preparation의 관측을 먼저 준비한 외부 수행부 입력이다.
@@ -1132,7 +1132,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity source = Storage(new int2(4, 0), new int2(1, 1), DirectionEnum.Up, 3);
         Entity destination = Storage(new int2(8, 0), new int2(1, 1), DirectionEnum.Up, 0);
         Entity worker = Worker(float3.zero, 100f);
-        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+        DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         Entity assignment = WaitForAssignment(worker);
         Entity task = _entityManager.GetComponentData<DroneTaskAssignment>(assignment).Task;
         Tick(100f);
@@ -1160,7 +1160,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entities.CreateBelt(to, DirectionEnum.Up);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingSpatialSyncSystem>());
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BeltSpatialSyncSystem>());
-        Entity item = Entities.CreateBeltItem(from, DirectionEnum.Up, 0.9f, itemType: ItemTypeEnum.Iron);
+        Entity item = Entities.CreateBeltItem(from, DirectionEnum.Up, 0.9f, itemType: ItemIndex.Iron);
         _entityManager.AddComponent<DroneRecoveryPending>(item);
         SystemHandle beltMovement = _world.GetOrCreateSystem<BeltMovementExecutionSystem>();
         Simulation.UpdateAndComplete(beltMovement);
@@ -1198,7 +1198,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entities.CreateBelt(new int2(4, 1), DirectionEnum.Up);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingSpatialSyncSystem>());
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BeltSpatialSyncSystem>());
-        Entity item = Entities.CreateBeltItem(new int2(4, 0), DirectionEnum.Up, 0.9f, itemType: ItemTypeEnum.Iron);
+        Entity item = Entities.CreateBeltItem(new int2(4, 0), DirectionEnum.Up, 0.9f, itemType: ItemIndex.Iron);
         _entityManager.AddComponent<DroneRecoveryPending>(item);
         SystemHandle beltMovement = _world.GetOrCreateSystem<BeltMovementExecutionSystem>();
         Simulation.UpdateAndComplete(beltMovement);
@@ -1238,10 +1238,10 @@ public class DroneMovementTests : EcsWorldTestFixture
     private void Fill(Entity storage)
     {
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemConfigElement));
-        int maximum = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemTypeEnum.Iron);
+        int maximum = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemIndex.Iron);
         for (int i = 0; i < maximum; i++)
         {
-            Entities.CreateStoredItem(storage, ItemTypeEnum.Iron);
+            Entities.CreateStoredItem(storage, ItemIndex.Iron);
         }
     }
 
@@ -1264,16 +1264,16 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity item = Entity.Null;
         for (int i = 0; i < quantity; i++)
         {
-            Entities.CreateStoredItem(worker, ItemTypeEnum.Iron);
+            Entities.CreateStoredItem(worker, ItemIndex.Iron);
         }
         _entityManager.SetComponentData(worker, new DroneCargoState
         {
-            Origin = DroneCargoOriginEnum.Recovery, ItemType = ItemTypeEnum.Iron, Quantity = quantity
+            Origin = DroneCargoOriginEnum.Recovery, ItemType = ItemIndex.Iron, Quantity = quantity
         });
         Entity root = _entityManager.CreateEntity(typeof(DroneLogisticsTask));
         _entityManager.SetComponentData(root, new DroneLogisticsTask
         {
-            Kind = DroneLogisticsTaskKindEnum.WorldItemRecovery, State = DroneLogisticsTaskStateEnum.Closed, CreationSequence = 1, ItemType = ItemTypeEnum.Iron, Target = item
+            Kind = DroneLogisticsTaskKindEnum.WorldItemRecovery, State = DroneLogisticsTaskStateEnum.Closed, CreationSequence = 1, ItemType = ItemIndex.Iron, Target = item
         });
         using var sequences = _entityManager.CreateEntityQuery(typeof(DroneTaskSequence));
         _entityManager.SetComponentData(sequences.GetSingletonEntity(), new DroneTaskSequence
@@ -1283,7 +1283,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         Entity assignment = _entityManager.CreateEntity(typeof(DroneTaskAssignment));
         _entityManager.SetComponentData(assignment, new DroneTaskAssignment
         {
-            Worker = worker, Task = root, OriginalTaskCreationSequence = 1, Revision = 1, ItemType = ItemTypeEnum.Iron, State = DroneTaskAssignmentStateEnum.Retargeting
+            Worker = worker, Task = root, OriginalTaskCreationSequence = 1, Revision = 1, ItemType = ItemIndex.Iron, State = DroneTaskAssignmentStateEnum.Retargeting
         });
         _entityManager.SetComponentData(worker, new DroneWorkerAssignment
         {
@@ -1351,7 +1351,7 @@ public class DroneMovementTests : EcsWorldTestFixture
         InventoryTestUtility.Initialize(_entityManager, storage);
         for (int i = 0; i < quantity; i++)
         {
-            Entities.CreateStoredItem(storage, ItemTypeEnum.Iron);
+            Entities.CreateStoredItem(storage, ItemIndex.Iron);
         }
         return storage;
     }

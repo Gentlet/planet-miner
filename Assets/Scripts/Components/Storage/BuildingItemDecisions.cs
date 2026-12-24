@@ -54,7 +54,7 @@ public struct BuildingItemOutputDecision : IComponentData, IEnableableComponent
     /// <summary>
     /// 방출할 품목. 출발 버퍼 구분과 슬롯 번호는 별도 필드다.
     /// </summary>
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int SourceSlotIndex;
     public bool FromProduct;
 
@@ -63,7 +63,7 @@ public struct BuildingItemOutputDecision : IComponentData, IEnableableComponent
     /// </summary>
     public int2 TargetBeltPosition;
 
-    public BuildingItemOutputDecision(bool canOutput, ItemTypeEnum itemType, int2 targetBeltPosition)
+    public BuildingItemOutputDecision(bool canOutput, ItemIndex itemType, int2 targetBeltPosition)
     {
         CanOutput = canOutput;
         ItemType = itemType;

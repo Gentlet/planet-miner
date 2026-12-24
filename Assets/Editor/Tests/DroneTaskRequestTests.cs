@@ -68,7 +68,7 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         Entity request = DroneTaskRequestUtility.Submit(_entityManager, new DroneTaskRequest
         {
             Operation = DroneTaskRequestOperationEnum.Create, Kind = DroneLogisticsTaskKindEnum.WorldItemRecovery,
-            Target = item, ItemType = ItemTypeEnum.Iron, Area = DroneTransportAreaEnum.Product,
+            Target = item, ItemType = ItemIndex.Iron, Area = DroneTransportAreaEnum.Product,
             Purpose = DroneTransportPurposeEnum.ResearchRecovery
         });
         _game.Update();
@@ -94,15 +94,15 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         _entityManager.AddComponentData(site, new Direction(DirectionEnum.Up));
         _entityManager.AddComponentData(site, new PlacementStamp(1, 0));
         InventoryTestUtility.Initialize(_entityManager, site);
-        _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site).Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 10));
+        _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site).Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 10));
         return site;
     }
 
-    private Entity Create(Entity target, DroneLogisticsTaskKindEnum kind = DroneLogisticsTaskKindEnum.ConstructionSupply) => DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, ItemTypeEnum.Iron);
+    private Entity Create(Entity target, DroneLogisticsTaskKindEnum kind = DroneLogisticsTaskKindEnum.ConstructionSupply) => DroneTaskRequestUtility.SubmitCreate(_entityManager, kind, target, ItemIndex.Iron);
     private Entity WorldItem(int2 position)
     {
         Entity item = _entityManager.CreateEntity(typeof(ItemIdentity), typeof(GridPosition), typeof(LocalTransform));
-        _entityManager.SetComponentData(item, new ItemIdentity(ItemTypeEnum.Iron));
+        _entityManager.SetComponentData(item, new ItemIdentity(ItemIndex.Iron));
 
         _entityManager.SetComponentData(item, new GridPosition(position));
         _entityManager.SetComponentData(item, LocalTransform.FromPosition(new float3(position.x, position.y, 0)));
@@ -175,16 +175,16 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         Assert.AreEqual(0, TaskCount());
         Assert.IsTrue(ConstructionSupplyUi.TryFindBlockedSite(_entityManager, out var stoppedSite));
         Assert.AreEqual(site, stoppedSite);
-        Assert.IsTrue(ConstructionSupplyUi.IsBlocked(_entityManager, site, ItemTypeEnum.Iron));
-        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemTypeEnum.Copper));
-        Entity recreate = ConstructionSupplyUi.RequestResume(_entityManager, site, ItemTypeEnum.Iron);
+        Assert.IsTrue(ConstructionSupplyUi.IsBlocked(_entityManager, site, ItemIndex.Iron));
+        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemIndex.Copper));
+        Entity recreate = ConstructionSupplyUi.RequestResume(_entityManager, site, ItemIndex.Iron);
         Assert.AreNotEqual(Entity.Null, recreate);
-        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemTypeEnum.Iron));
-        Assert.IsTrue(ConstructionSupplyUi.IsBlocked(_entityManager, site, ItemTypeEnum.Iron));
+        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemIndex.Iron));
+        Assert.IsTrue(ConstructionSupplyUi.IsBlocked(_entityManager, site, ItemIndex.Iron));
         _game.Update();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Created, Result(recreate).Status);
         Assert.IsFalse(ConstructionSupplyUi.TryFindBlockedSite(_entityManager, out _));
-        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemTypeEnum.Iron));
+        Assert.AreEqual(Entity.Null, ConstructionSupplyUi.RequestResume(_entityManager, site, ItemIndex.Iron));
         Assert.AreEqual(1, TaskCount());
         Assert.AreEqual(0, _entityManager.GetBuffer<DroneTaskGenerationBlockElement>(_candidates).Length);
     }
@@ -226,7 +226,7 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         Entity site = Site();
         Entity task = Supply(site);
         Entity storage = Entities.CreateStorage(new int2(2, 0), new int2(1, 1), slotCount: 1);
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Iron, 0);
+        Entities.CreateStoredItem(storage, ItemIndex.Iron, 0);
         Entity capacity = _entityManager.CreateEntity(typeof(DroneCapacityState));
         _entityManager.SetComponentData(capacity, new DroneCapacityState { CarryingCapacity = 3 });
         Entity worker = _entityManager.CreateEntity(typeof(DroneWorker), typeof(DroneWorkerObservation), typeof(DroneWorkerAssignment), typeof(StorageSlotElement));
@@ -263,11 +263,11 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
             typeof(DroneWorkerAssignment), typeof(DroneCargoState), typeof(StorageSlotElement));
         _entityManager.SetComponentData(worker, new DroneWorkerObservation { Position = new float3(2, 0, 0), Revision = 1 });
         SetCargoOrigin(worker, DroneCargoOriginEnum.Supply);
-        Entities.CreateStoredItem(worker, ItemTypeEnum.Iron, 0);
+        Entities.CreateStoredItem(worker, ItemIndex.Iron, 0);
         Entity assignment = _entityManager.CreateEntity(typeof(DroneTaskAssignment));
         _entityManager.SetComponentData(assignment, new DroneTaskAssignment
         {
-            Worker = worker, ItemType = ItemTypeEnum.Iron, Revision = 1,
+            Worker = worker, ItemType = ItemIndex.Iron, Revision = 1,
             OriginalTaskCreationSequence = 1, State = DroneTaskAssignmentStateEnum.Retargeting
         });
         _entityManager.SetComponentData(worker, new DroneWorkerAssignment { Assignment = assignment });
@@ -305,7 +305,7 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         Entity worker = _entityManager.CreateEntity(typeof(DroneWorker), typeof(DroneWorkerObservation), typeof(DroneWorkerAssignment), typeof(StorageSlotElement));
         Entity source = Entities.CreateStorage(new int2(2, 0), new int2(1, 1), slotCount: 1);
         Entity assignment = _entityManager.CreateEntity(typeof(DroneTaskAssignment));
-        _entityManager.SetComponentData(assignment, new DroneTaskAssignment { Task = task, Worker = worker, Source = source, Destination = site, ItemType = ItemTypeEnum.Iron, Revision = 1, State = DroneTaskAssignmentStateEnum.MovingToSource, NextAction = DroneActionKindEnum.CollectFromStorage });
+        _entityManager.SetComponentData(assignment, new DroneTaskAssignment { Task = task, Worker = worker, Source = source, Destination = site, ItemType = ItemIndex.Iron, Revision = 1, State = DroneTaskAssignmentStateEnum.MovingToSource, NextAction = DroneActionKindEnum.CollectFromStorage });
         _entityManager.SetComponentData(worker, new DroneWorkerAssignment { Assignment = assignment });
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, task);
         _game.Update();
@@ -325,7 +325,7 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         Entity worker = _entityManager.CreateEntity(typeof(DroneWorker), typeof(DroneWorkerObservation),
             typeof(DroneWorkerAssignment), typeof(DroneCargoState), typeof(StorageSlotElement));
         Entity source = Entities.CreateStorage(new int2(2, 0), new int2(1, 1), slotCount: 1);
-        Entities.CreateStoredItem(source, ItemTypeEnum.Iron);
+        Entities.CreateStoredItem(source, ItemIndex.Iron);
         var requirements = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
         var row = requirements[0];
         row.ReservedQuantity = 1;
@@ -335,7 +335,7 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
             _entityManager.GetBuffer<DroneTaskPendingPublicationElement>(_candidates).Add(new DroneTaskPendingPublicationElement
             {
                 Candidate = new DroneTaskCandidateDecisionElement { Task = task, Worker = worker,
-                    Source = source, Destination = site, ItemType = ItemTypeEnum.Iron, Quantity = 1 },
+                    Source = source, Destination = site, ItemType = ItemIndex.Iron, Quantity = 1 },
                 Quantity = 1, CommittedQuantity = 1
             });
         }
@@ -343,11 +343,11 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         {
             Entity assignment = _entityManager.CreateEntity(typeof(DroneTaskAssignment), typeof(ConstructionSupplyReservation));
             _entityManager.SetComponentData(assignment, new DroneTaskAssignment { Task = task, Worker = worker,
-                Source = source, Destination = site, ItemType = ItemTypeEnum.Iron, Revision = 1,
+                Source = source, Destination = site, ItemType = ItemIndex.Iron, Revision = 1,
                 State = DroneTaskAssignmentStateEnum.MovingToSource, NextAction = DroneActionKindEnum.CollectFromStorage,
                 AssignedQuantity = 1, OriginalTaskCreationSequence = _entityManager.GetComponentData<DroneLogisticsTask>(task).CreationSequence });
             _entityManager.SetComponentData(assignment, new ConstructionSupplyReservation { Site = site,
-                ItemType = ItemTypeEnum.Iron, RemainingQuantity = 1 });
+                ItemType = ItemIndex.Iron, RemainingQuantity = 1 });
             _entityManager.SetComponentData(worker, new DroneWorkerAssignment { Assignment = assignment });
         }
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, task);
@@ -435,7 +435,7 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, task);
         _game.Update();
         Result(cancel);
-        _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site).Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Copper, 2));
+        _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site).Add(new ConstructionMaterialRequirementElement(ItemIndex.Copper, 2));
         _game.Update();
         Assert.AreEqual(1, TaskCount());
         _entityManager.DestroyEntity(site);
@@ -593,7 +593,7 @@ public class DroneTaskRequestTests : EcsWorldTestFixture
         Entity automaticRoot = FindRecoveryTask(item);
         Assert.AreNotEqual(Entity.Null, automaticRoot);
         Entity rejected = DroneTaskRequestUtility.SubmitCreate(_entityManager,
-            DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemTypeEnum.Copper);
+            DroneLogisticsTaskKindEnum.WorldItemRecovery, item, ItemIndex.Copper);
         _game.Update();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, Result(rejected).Status);
         CancelRecoverySite(site);

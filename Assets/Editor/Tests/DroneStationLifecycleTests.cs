@@ -27,7 +27,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
         _entityManager.SetComponentData(prefab, LocalTransform.FromPositionRotationScale(float3.zero, quaternion.identity, 0.5f));
         Entity items = TestPrefabDatabaseFactory.CreateItems(_entityManager);
         var itemPrefabs = _entityManager.GetBuffer<ItemPrefabElement>(items, true);
-        PrefabLookupUtility.TryGetItemPrefab(itemPrefabs, ItemTypeEnum.Drone, out Entity itemPrefab);
+        PrefabLookupUtility.TryGetItemPrefab(itemPrefabs, ItemIndex.Drone, out Entity itemPrefab);
         _itemMesh = new Mesh { name = "Station test item" };
         _entityManager.AddSharedComponent(itemPrefab, new RenderMeshArray(System.Array.Empty<Material>(), new[] { _itemMesh }));
         _entityManager.SetComponentData(itemPrefab, LocalTransform.FromPositionRotationScale(float3.zero, quaternion.identity, 0.2f));
@@ -127,7 +127,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
     [Test]
     public void StockActivationAndStore_PublishQuantityAndActorTogether()
     {
-        Entities.CreateStoredItem(_station, ItemTypeEnum.Drone, 2);
+        Entities.CreateStoredItem(_station, ItemIndex.Drone, 2);
         Entity first = DroneStationRequestUtility.Submit(_entityManager, Entity.Null, _station, DroneStationOperation.ActivateStored, 2);
         Entity duplicate = DroneStationRequestUtility.Submit(_entityManager, Entity.Null, _station, DroneStationOperation.ActivateStored, 2);
         RunStages(false);
@@ -153,7 +153,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
         _end.Update();
         Assert.AreEqual(DroneStationRequestStatus.Applied, Result(store));
         Assert.IsFalse(_entityManager.Exists(drone));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Drone));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Drone));
     }
 
     [TestCase(false, false)]
@@ -161,7 +161,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
     [TestCase(false, true)]
     public void Activation_PreservesRequestClassificationThroughReservation_AndPublishesAtCommit(bool automaticRequest, bool relocationRequest)
     {
-        Entities.CreateStoredItem(_station, ItemTypeEnum.Drone, 2);
+        Entities.CreateStoredItem(_station, ItemIndex.Drone, 2);
         Entity task = Entity.Null;
         if (relocationRequest)
         {
@@ -247,7 +247,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
         Entity drone = CreateWorker();
         if (condition == "battery") _entityManager.SetComponentData(drone, new DroneBatteryState { CurrentCharge = 99f });
         if (condition == "assignment") _entityManager.SetComponentData(drone, new DroneWorkerAssignment { Assignment = _entityManager.CreateEntity() });
-        if (condition == "cargo") Entities.CreateStoredItem(drone, ItemTypeEnum.Iron);
+        if (condition == "cargo") Entities.CreateStoredItem(drone, ItemIndex.Iron);
         if (condition == "moving" || condition == "charging" || condition == "waiting")
         {
             var activity = condition == "moving" ? DroneActivityKind.Moving : condition == "charging" ? DroneActivityKind.Charging : DroneActivityKind.WaitingForCharge;
@@ -281,7 +281,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
     {
         _entityManager.SetComponentData(_station, new Storage(2));
         _entityManager.GetBuffer<StorageSlotElement>(_station).Resize(2, NativeArrayOptions.ClearMemory);
-        for (int i = 0; i < 49; i++) Entities.CreateStoredItem(_station, ItemTypeEnum.Drone, 1);
+        for (int i = 0; i < 49; i++) Entities.CreateStoredItem(_station, ItemIndex.Drone, 1);
         Entity a = CreateWorker(); Entity b = CreateWorker();
         Entity ra = Submit(a, DroneStationOperation.Store);
         Entity rb = Submit(b, DroneStationOperation.Store);
@@ -305,7 +305,7 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
         RunStages();
         Assert.AreEqual(DroneStationRequestStatus.Applied, Result(dock));
         Assert.AreEqual(-1, _entityManager.GetComponentData<DroneDocked>(drone).SlotIndex);
-        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, _station, ItemTypeEnum.Drone));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Drone));
         Assert.AreEqual(1, _entityManager.GetBuffer<DockedDroneElement>(_station).Length);
         Assert.IsFalse(_entityManager.HasComponent<DisableRendering>(drone));
         Assert.IsFalse(DroneSchedulingUtility.IsIdleWorker(_entityManager, drone, 3));
@@ -357,11 +357,11 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
         Assert.AreEqual(2, _entityManager.GetComponentData<DroneStationDecision>(request).SlotIndex);
         if (spaceUsed)
         {
-            for (int i = 0; i < 50; i++) Entities.CreateStoredItem(_station, ItemTypeEnum.Drone, 2);
+            for (int i = 0; i < 50; i++) Entities.CreateStoredItem(_station, ItemIndex.Drone, 2);
         }
         else
         {
-            Entities.CreateStoredItem(drone, ItemTypeEnum.Iron);
+            Entities.CreateStoredItem(drone, ItemIndex.Iron);
         }
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneItemTransferExecutionSystem>());
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationLifecycleApplySystem>());

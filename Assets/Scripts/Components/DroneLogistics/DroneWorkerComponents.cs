@@ -69,7 +69,7 @@ public struct DroneWorkerAssignment : IComponentData
 /// </summary>
 public struct DroneCargoState : IComponentData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
     public bool BlockAutomaticRecoveryOnDrop;
     public DroneCargoOriginEnum Origin;

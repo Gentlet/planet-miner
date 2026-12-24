@@ -46,7 +46,7 @@ public partial struct DroneStationLifecycleReservationSystem : ISystem
                 Reserved = SystemAPI.GetBufferLookup<DroneStationReservedSlotElement>(true)
             },
             Items = SystemAPI.GetBufferLookup<StorageSlotElement>(true),
-            MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemTypeEnum.Drone)
+            MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemIndex.Drone)
         }.Schedule(JobHandle.CombineDependencies(state.Dependency, dependency));
         state.Dependency = JobHandle.CombineDependencies(requests.Dispose(handle), pending.Dispose(handle), actions.Dispose(handle));
     }
@@ -90,7 +90,7 @@ internal struct DroneStationLifecycleReservationJob : IJob
                 var key = new int3(request.Station.Index, request.Station.Version, request.SourceSlotIndex);
                 withdrawals.TryGetValue(key, out int used);
                 var slot = Items[request.Station][request.SourceSlotIndex];
-                decision.Approved = slot.ItemType == ItemTypeEnum.Drone && slot.Quantity > used;
+                decision.Approved = slot.ItemType == ItemIndex.Drone && slot.Quantity > used;
                 decision.SlotIndex = request.SourceSlotIndex;
                 if (decision.Approved) withdrawals[key] = used + 1;
                 else decision.Status = DroneStationRequestStatus.NoSpace;

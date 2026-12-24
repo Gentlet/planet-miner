@@ -50,7 +50,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             Workers = SystemAPI.GetComponentLookup<DroneWorker>(true), Transforms = SystemAPI.GetComponentLookup<LocalTransform>(true),
             Movements = SystemAPI.GetComponentLookup<DroneMovementDecision>(true),
             Maximum = SystemAPI.GetSingleton<DroneBatteryConfig>().MaximumCharge,
-            MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemTypeEnum.Drone),
+            MaximumStack = ItemRegistry.GetMaxStack(SystemAPI.GetSingletonBuffer<ItemConfigElement>(true), ItemIndex.Drone),
             Rate = SystemAPI.GetSingleton<DroneMovementConfig>().EnergyPerDistance, ECB = end.CreateCommandBuffer()
         }.Schedule(state.Dependency);
         end.AddJobHandleForProducer(handle);

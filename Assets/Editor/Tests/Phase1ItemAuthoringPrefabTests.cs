@@ -51,7 +51,7 @@ public class Phase1ItemAuthoringPrefabTests : EcsWorldTestFixture
             bool foundIronOre = false;
             for (int i = 0; i < authoring.Prefabs.Count; i++)
             {
-                if (authoring.Prefabs[i].Type == ItemTypeEnum.Iron_Ore)
+                if (authoring.Prefabs[i].Type == ItemIndex.Iron_Ore)
                 {
                     foundIronOre = true;
                     Assert.IsNotNull(authoring.Prefabs[i].Prefab, "프리팹 에셋 참조가 null이 아니어야 함");
@@ -82,7 +82,7 @@ public class Phase1ItemAuthoringPrefabTests : EcsWorldTestFixture
         var reqEntity = _entityManager.CreateEntity(typeof(SpawnItemRequest));
         _entityManager.SetComponentData(reqEntity, new SpawnItemRequest
         {
-            ItemType = ItemTypeEnum.Stone,
+            ItemType = ItemIndex.Stone,
             Position = new int2(3, 4),
             Destination = ItemSpawnDestination.World,
             TargetOwner = Entity.Null
@@ -105,17 +105,17 @@ public class Phase1ItemAuthoringPrefabTests : EcsWorldTestFixture
     public void ResourcesItemPrefabs_CoverEveryItemType_WithMatchingAuthoring()
     {
         var prefabs = Resources.LoadAll<GameObject>("Prefabs/Item");
-        var registered = new System.Collections.Generic.HashSet<ItemTypeEnum>();
+        var registered = new System.Collections.Generic.HashSet<ItemIndex>();
         foreach (var prefab in prefabs)
         {
             var authoring = prefab.GetComponent<ItemAuthoring>();
             Assert.IsNotNull(authoring, prefab.name);
-            Assert.AreNotEqual(ItemTypeEnum.None, authoring.Type, prefab.name);
+            Assert.AreNotEqual(BuiltInItemEnum.None, authoring.Type, prefab.name);
             Assert.IsTrue(registered.Add(authoring.Type), "Duplicate item authoring: " + prefab.name);
         }
-        foreach (ItemTypeEnum type in System.Enum.GetValues(typeof(ItemTypeEnum)))
+        foreach (BuiltInItemEnum type in System.Enum.GetValues(typeof(BuiltInItemEnum)))
         {
-            if (type == ItemTypeEnum.None)
+            if (type == ItemIndex.None)
             {
                 continue;
             }

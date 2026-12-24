@@ -93,7 +93,7 @@ internal sealed class BuildingInfoInventoryView
             }
             PlanetMinerUi.Show(tile, _showEmpty == null || _emptyExpanded || !unused);
             tile.EnableInClassList("pm-selection-tile--empty", unused && _showEmpty != null);
-            string description = data.Type == ItemTypeEnum.None ? null : $"{data.DisplayName} / {data.Quantity:0}개";
+            string description = data.Type == ItemIndex.None ? null : $"{data.DisplayName} / {data.Quantity:0}개";
             string value = data.Quantity > 0 ? $"{data.Quantity:0.##}" : null;
             if (data.MaximumStack > 0)
             {

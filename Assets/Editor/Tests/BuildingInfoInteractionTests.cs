@@ -108,7 +108,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         if (typeof(BuildingInfoController).GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller) == null)
             Invoke(controller, "OnEnable");
         _selection.SelectAt(Vector3.zero, int2.zero);
-        controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemTypeEnum.Iron, 1);
+        controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemIndex.Iron, 1);
         Entity request;
         using (var query = _entityManager.CreateEntityQuery(typeof(WorldUiRequestOwner))) request = query.GetSingletonEntity();
         var end = _world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
@@ -118,7 +118,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         Simulation.UpdateAndComplete(consumer);
         Assert.IsFalse(_entityManager.Exists(request));
         Assert.AreEqual("작업 요청을 처리할 수 없습니다.", controller.Feedback);
-        controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemTypeEnum.Iron, 1);
+        controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemIndex.Iron, 1);
         using (var query = _entityManager.CreateEntityQuery(typeof(WorldUiRequestOwner))) request = query.GetSingletonEntity();
         controller.enabled = false;
         if ((ulong)typeof(BuildingInfoController).GetField("_feedbackToken", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller) != 0)
@@ -141,8 +141,8 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         _entityManager.AddComponentData(crafter, new StorageFilter());
         _entityManager.AddComponentData(crafter, new CrafterState());
         InventoryTestUtility.Initialize(_entityManager, crafter);
-        _entityManager.AddBuffer<BuildingInputSlotElement>(crafter).Add(new BuildingInputSlotElement(ItemTypeEnum.Iron_Ore));
-        _entityManager.AddBuffer<ProductSlotElement>(crafter).Add(new ProductSlotElement(0, ItemTypeEnum.Iron, 2));
+        _entityManager.AddBuffer<BuildingInputSlotElement>(crafter).Add(new BuildingInputSlotElement(ItemIndex.Iron_Ore));
+        _entityManager.AddBuffer<ProductSlotElement>(crafter).Add(new ProductSlotElement(0, ItemIndex.Iron, 2));
         SetItemStackLimits(2);
         var (controller, view, panel) = PrepareDetailView(crafter);
         var direction = panel.Q<DropdownField>("transport-direction");
@@ -188,7 +188,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         quantity.value = 2;
         Assert.IsTrue(submit.enabledSelf);
         var products = _entityManager.GetBuffer<ProductSlotElement>(crafter);
-        products[0] = new ProductSlotElement(0, ItemTypeEnum.Copper, 2);
+        products[0] = new ProductSlotElement(0, ItemIndex.Copper, 2);
         controller.Refresh();
         CollectionAssert.AreEqual(new[] { "구리" }, item.choices);
         Assert.AreEqual(-1, item.index);
@@ -200,12 +200,12 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         Assert.IsTrue(submit.enabledSelf);
         Invoke(view, "SubmitTransport");
         Assert.AreEqual(2, requests.GetSingleton<DroneTaskRequest>().Quantity);
-        Assert.AreEqual(ItemTypeEnum.Copper, requests.GetSingleton<DroneTaskRequest>().ItemType);
+        Assert.AreEqual(ItemIndex.Copper, requests.GetSingleton<DroneTaskRequest>().ItemType);
         Entity task = _entityManager.CreateEntity(typeof(DroneLogisticsTask), typeof(DroneTransportRequirement), typeof(DroneTransportProgress));
         _entityManager.SetComponentData(task, new DroneLogisticsTask
         {
             Target = crafter, Kind = DroneLogisticsTaskKindEnum.StorageExport, Area = DroneTransportAreaEnum.Product,
-            ItemType = ItemTypeEnum.Copper, State = DroneLogisticsTaskStateEnum.Open
+            ItemType = ItemIndex.Copper, State = DroneLogisticsTaskStateEnum.Open
         });
         var end = _world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
         DroneTaskRequestUtility.RecordResult(end.CreateCommandBuffer(), requests.GetSingletonEntity(),
@@ -299,8 +299,8 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         _entityManager.AddComponentData(lab, new ResearchCycleState());
         InventoryTestUtility.Initialize(_entityManager, lab);
         var slots = _entityManager.AddBuffer<BuildingInputSlotElement>(lab);
-        slots.Add(new BuildingInputSlotElement(ItemTypeEnum.Iron));
-        slots.Add(new BuildingInputSlotElement(ItemTypeEnum.Copper));
+        slots.Add(new BuildingInputSlotElement(ItemIndex.Iron));
+        slots.Add(new BuildingInputSlotElement(ItemIndex.Copper));
         const int researchId = 14000001;
         Entity registry = _entityManager.CreateEntity(typeof(ResearchRegistry), typeof(ResearchState));
         _entityManager.SetComponentData(registry, new ResearchState { ActiveResearchId = researchId });
@@ -309,8 +309,8 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
             StableId = researchId, DisplayName = "연구", CycleDuration = 2f, IngredientCount = 2
         });
         var ingredients = _entityManager.AddBuffer<ResearchIngredientElement>(registry);
-        ingredients.Add(new ResearchIngredientElement { ItemType = ItemTypeEnum.Iron, Amount = 1 });
-        ingredients.Add(new ResearchIngredientElement { ItemType = ItemTypeEnum.Copper, Amount = 2 });
+        ingredients.Add(new ResearchIngredientElement { ItemType = ItemIndex.Iron, Amount = 1 });
+        ingredients.Add(new ResearchIngredientElement { ItemType = ItemIndex.Copper, Amount = 2 });
         _entityManager.AddBuffer<ResearchProgressElement>(registry).Add(new ResearchProgressElement { ResearchId = researchId });
         SetItemStackLimits(5);
         var (controller, view, panel) = PrepareDetailView(lab);
@@ -344,7 +344,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         Entity site = Building(0);
         _entityManager.AddComponentData(site, new ConstructionSite(TestBuildingIds.Storage));
         _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site)
-            .Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 3, deliveredQuantity: 1, reservedQuantity: 2));
+            .Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 3, deliveredQuantity: 1, reservedQuantity: 2));
         var controller = _object.AddComponent<BuildingInfoController>();
         if (typeof(BuildingInfoController).GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(controller) == null)
         {
@@ -526,7 +526,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
             Invoke(controller, "OnEnable");
         }
         Assert.IsTrue(_selection.SelectEntity(_world, first));
-        controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemTypeEnum.Iron, 1);
+        controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemIndex.Iron, 1);
         Entity request;
         using (var query = _entityManager.CreateEntityQuery(typeof(WorldUiRequestOwner)))
         {
@@ -555,7 +555,7 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
             Invoke(controller, "OnEnable");
         }
         Assert.IsTrue(_selection.SelectEntity(_world, target));
-        controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemTypeEnum.Iron, 1);
+        controller.RequestTransport(DroneLogisticsTaskKindEnum.StorageImport, DroneTransportAreaEnum.GeneralStorage, ItemIndex.Iron, 1);
         Entity request;
         using (var query = _entityManager.CreateEntityQuery(typeof(WorldUiRequestOwner)))
         {

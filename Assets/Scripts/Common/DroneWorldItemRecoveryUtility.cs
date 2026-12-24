@@ -21,7 +21,7 @@ public static class DroneWorldItemRecoveryUtility
         return IsReasonValid(manager, task, sites);
     }
 
-    public static bool IsFloorItem(EntityManager manager, Entity item, ItemTypeEnum type)
+    public static bool IsFloorItem(EntityManager manager, Entity item, ItemIndex type)
     {
         if (!DroneSchedulingUtility.IsWorldItem(manager, item, type))
         {

@@ -12,7 +12,7 @@ using Unity.Entities;
 public struct ConstructionSupplyReservation : IComponentData
 {
     public Entity Site;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public uint AssignmentRevision;
     public int RemainingQuantity;
 }

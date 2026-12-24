@@ -74,7 +74,7 @@ namespace PlanetMiner.Tests
             Assert.IsTrue(condition(), "Expected simulation state was not reached.");
         }
 
-        internal static Entity CreateLooseItem(World world, int2 cell, ItemTypeEnum type)
+        internal static Entity CreateLooseItem(World world, int2 cell, ItemIndex type)
         {
             var manager = world.EntityManager;
             using var query = manager.CreateEntityQuery(typeof(ItemPrefabDatabase), typeof(ItemPrefabElement));
@@ -96,7 +96,7 @@ namespace PlanetMiner.Tests
             end.Update();
         }
 
-        internal static int CountCargoTypeInStorage(EntityManager manager, Entity storage, ItemTypeEnum item)
+        internal static int CountCargoTypeInStorage(EntityManager manager, Entity storage, ItemIndex item)
         {
             int count = 0;
             foreach (var slot in manager.GetBuffer<StorageSlotElement>(storage, true))
@@ -135,15 +135,35 @@ namespace PlanetMiner.Tests
             Assert.Fail("Building definition missing");
         }
 
+        internal static void PlaceTunnel(EntityManager manager, int id, int2 start, int2 end)
+        {
+            var direction = new UndergroundSegment(start, end).Direction;
+            var first = new PlacementRequestCandidateElement(id, new int2(1), start, direction)
+                { IsEntrance = true, PartnerIndexPlusOne = 2 };
+            var second = new PlacementRequestCandidateElement(id, new int2(1), end, direction) { PartnerIndexPlusOne = 1 };
+            BuildingPlacementRequestUtility.Submit(manager, new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), new[] { first, second });
+        }
+
+        internal static void DeliverTunnelIron(EntityManager manager, int2 cell)
+        {
+            var materials = manager.GetBuffer<ConstructionMaterialRequirementElement>(At<ConstructionSite>(manager, cell));
+            Assert.AreEqual(1, materials.Length);
+            var iron = materials[0];
+            Assert.AreEqual(ItemIndex.Iron, iron.ItemType);
+            Assert.AreEqual(1, iron.RequiredQuantity);
+            iron.DeliveredQuantity = 1;
+            materials[0] = iron;
+        }
+
         internal static void SpawnBeltItem(EntityManager manager, int2 position, float progress = 0.3f, DirectionEnum entry = DirectionEnum.Up)
         {
             using var itemDb = manager.CreateEntityQuery(typeof(ItemPrefabDatabase), typeof(ItemPrefabElement));
             Assert.IsTrue(PrefabLookupUtility.TryGetItemPrefab(manager.GetBuffer<ItemPrefabElement>(itemDb.GetSingletonEntity(), true),
-                ItemTypeEnum.Iron, out Entity prefab));
+                ItemIndex.Iron, out Entity prefab));
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             try
             {
-                Entity item = ItemLifecycleUtility.SpawnPrefabItem(ref ecb, prefab, ItemTypeEnum.Iron, position);
+                Entity item = ItemLifecycleUtility.SpawnPrefabItem(ref ecb, prefab, ItemIndex.Iron, position);
                 ecb.SetComponent(item, new BeltMovementState(progress, entry));
                 ecb.AddComponent(item, new Direction(entry));
                 ecb.SetComponentEnabled<BeltMovementState>(item, true);
@@ -178,7 +198,7 @@ namespace PlanetMiner.Tests
             var storage = manager.GetBuffer<StorageSlotElement>(query.GetSingleton<GameBootstrapState>().MainFacility);
             for (int slot = 0; slot < storage.Length; slot++)
             {
-                if (storage[slot].ItemType == ItemTypeEnum.Drone)
+                if (storage[slot].ItemType == ItemIndex.Drone)
                 {
                     storage[slot] = default;
                 }

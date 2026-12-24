@@ -72,7 +72,7 @@ public sealed class BuildingInfoView : MonoBehaviour
     private BuildingInfoInventoryView _constructionMaterials;
     private Button _cancelConstruction;
     private VisualElement _resumeSupplies;
-    private readonly Dictionary<ItemTypeEnum, Button> _resumeButtons = new();
+    private readonly Dictionary<ItemIndex, Button> _resumeButtons = new();
     private Button _openResearch;
     private VisualElement _researchActions;
     private readonly List<Button> _researchImportButtons = new();
@@ -103,8 +103,8 @@ public sealed class BuildingInfoView : MonoBehaviour
     private readonly List<(Label Text, Button Cancel)> _taskRows = new();
     private readonly List<DroneTransportAreaEnum> _areas = new();
     private readonly List<DroneTransportAreaEnum> _availableAreas = new();
-    private readonly List<ItemTypeEnum> _transportItems = new();
-    private readonly List<ItemTypeEnum> _availableItems = new();
+    private readonly List<ItemIndex> _transportItems = new();
+    private readonly List<ItemIndex> _availableItems = new();
     private readonly List<(Label Status, ProgressBar Level)> _fluidMeters = new();
     private readonly Dictionary<DirectionEnum, Label> _routingPorts = new();
     private readonly Dictionary<Page, Button> _tabs = new();
@@ -984,7 +984,7 @@ public sealed class BuildingInfoView : MonoBehaviour
 
     private void OpenResearchImport(int index)
     {
-        if (_researchImportButtons[index].userData is not ValueTuple<ItemTypeEnum, int> shortage)
+        if (_researchImportButtons[index].userData is not ValueTuple<ItemIndex, int> shortage)
         {
             return;
         }
@@ -1106,7 +1106,7 @@ public sealed class BuildingInfoView : MonoBehaviour
         }
     }
 
-    private void RenderTransport(bool selectDefaults = false, DroneTransportAreaEnum? preferredArea = null, ItemTypeEnum? preferredItem = null)
+    private void RenderTransport(bool selectDefaults = false, DroneTransportAreaEnum? preferredArea = null, ItemIndex? preferredItem = null)
     {
         _updatingTransport = true;
         _availableAreas.Clear();

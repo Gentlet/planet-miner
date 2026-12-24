@@ -217,7 +217,7 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         Assert.AreEqual(0, _entityManager.GetBuffer<BuildingInputSlotElement>(crafter).Length);
         var filter = _entityManager.GetComponentData<StorageFilter>(crafter);
         Assert.AreEqual(StorageFilterMode.Whitelist, filter.Mode);
-        Assert.IsFalse(filter.IsItemAllowed(ItemTypeEnum.Iron_Ore));
+        Assert.IsFalse(filter.IsItemAllowed(ItemIndex.Iron_Ore));
 
         // 입력 보관 버퍼 및 출력 버퍼 모두 확인
         Assert.IsTrue(_entityManager.HasBuffer<StorageSlotElement>(crafter), "재료 보관용 StorageSlotElement 버퍼가 있어야 함");

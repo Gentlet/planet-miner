@@ -24,7 +24,7 @@ internal static class GameDroneBinaryLayout
 
     internal static void Fields(GameSnapshotArchive archive, ref DroneCargoState value)
     {
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.Value(ref value.Quantity);
         archive.Value(ref value.BlockAutomaticRecoveryOnDrop);
         archive.EnumValue(ref value.Origin);
@@ -80,7 +80,7 @@ internal static class GameDroneBinaryLayout
         archive.EnumValue(ref value.Kind);
         archive.EnumValue(ref value.State);
         archive.EntityReference(ref value.Target);
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.Value(ref value.CreationSequence);
         archive.EnumValue(ref value.Area);
         archive.EnumValue(ref value.Purpose);
@@ -121,7 +121,7 @@ internal static class GameDroneBinaryLayout
 
     internal static void Fields(GameSnapshotArchive archive, ref DroneDemolitionRefundElement value)
     {
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.Value(ref value.Quantity);
     }
 
@@ -164,7 +164,7 @@ internal static class GameDroneBinaryLayout
         archive.EntityReference(ref value.Destination);
         archive.EnumValue(ref value.SourceArea);
         archive.EnumValue(ref value.DestinationArea);
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.Value(ref value.AssignedQuantity);
         archive.Value(ref value.Revision);
         archive.Value(ref value.LastAppliedActionSequence);
@@ -176,7 +176,7 @@ internal static class GameDroneBinaryLayout
     internal static void Fields(GameSnapshotArchive archive, ref ConstructionSupplyReservation value)
     {
         archive.EntityReference(ref value.Site);
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.Value(ref value.AssignmentRevision);
         archive.Value(ref value.RemainingQuantity);
     }
@@ -251,7 +251,7 @@ internal static class GameDroneBinaryLayout
         archive.EnumValue(ref value.Operation);
         archive.EnumValue(ref value.Kind);
         archive.EntityReference(ref value.Target);
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.Value(ref value.Quantity);
         archive.EnumValue(ref value.Area);
         archive.EnumValue(ref value.Purpose);
@@ -317,7 +317,7 @@ internal static class GameDroneBinaryLayout
         archive.Value(ref value.MemberIndex);
         archive.Value(ref value.SlotIndex);
         archive.EntityReference(ref value.TransportWorker);
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.Value(ref value.Quantity);
     }
 
@@ -335,7 +335,7 @@ internal static class GameDroneBinaryLayout
     {
         archive.EnumValue(ref value.Kind);
         archive.EntityReference(ref value.Target);
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.EnumValue(ref value.Area);
         archive.EnumValue(ref value.Purpose);
     }
@@ -362,7 +362,7 @@ internal static class GameDroneBinaryLayout
         archive.EnumValue(ref value.SourceArea);
         archive.EnumValue(ref value.DestinationArea);
         archive.EntityReference(ref value.RouteRequest);
-        archive.EnumValue(ref value.ItemType);
+        archive.DroneItem(ref value.ItemType);
         archive.Value(ref value.WorkerObservationRevision);
         archive.Value(ref value.Quantity);
     }

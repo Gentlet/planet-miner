@@ -101,7 +101,7 @@ public class ResearchRewardTests : EcsWorldTestFixture
         work.Progress = 0.35f;
         work.IsCraftingActive = true;
         _entityManager.SetComponentData(crafter, work);
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore);
         ChangeRecipe(crafter, 13000003);
         Assert.AreEqual(13000001, _entityManager.GetComponentData<CrafterState>(crafter).SelectedRecipeId);
         Assert.AreEqual(0.35f, _entityManager.GetComponentData<CrafterState>(crafter).Progress);
@@ -118,7 +118,7 @@ public class ResearchRewardTests : EcsWorldTestFixture
     public void ExistingAndNewMiners_UseAdditiveSpeedWithoutChangingProgressBaseOrSupply()
     {
         Publish();
-        Entity resource = Entities.CreateResourceNode(int2.zero, ItemTypeEnum.Iron_Ore, 100);
+        Entity resource = Entities.CreateResourceNode(int2.zero, ItemIndex.Iron_Ore, 100);
         Entity first = Entities.CreateMiner(int2.zero, new int2(1), DirectionEnum.Up, 1f, 0.2f);
         Complete(14000001);
         Mine(first, resource);
@@ -243,9 +243,9 @@ public class ResearchRewardTests : EcsWorldTestFixture
             var itemConfigs = _entityManager.GetBuffer<ItemConfigElement>(items.GetSingletonEntity());
             for (int i = 0; i < itemConfigs.Length; i++)
             {
-                if (itemConfigs[i].ItemType == ItemTypeEnum.Drone)
+                if (itemConfigs[i].ItemType == ItemIndex.Drone)
                 {
-                    itemConfigs[i] = new ItemConfigElement(ItemTypeEnum.Drone, 7, itemConfigs[i].ItemId);
+                    itemConfigs[i] = new ItemConfigElement(ItemIndex.Drone, 7, itemConfigs[i].ItemId);
                 }
             }
         }
@@ -256,7 +256,7 @@ public class ResearchRewardTests : EcsWorldTestFixture
             int preservedDroneStack = 0;
             foreach (var itemConfig in itemConfigs)
             {
-                if (itemConfig.ItemType == ItemTypeEnum.Drone)
+                if (itemConfig.ItemType == ItemIndex.Drone)
                 {
                     preservedDroneStack = itemConfig.MaxStack;
                 }
@@ -266,7 +266,7 @@ public class ResearchRewardTests : EcsWorldTestFixture
         rig.SeedTransport(0, 0);
         Entity generator = rig.Spawn(TestBuildingIds.CoalGenerator, new int2(-6, 0));
         rig.Generators.Add(generator);
-        Entities.CreateStoredItem(generator, ItemTypeEnum.Coal, 0);
+        Entities.CreateStoredItem(generator, ItemIndex.Coal, 0);
         Entity building = rig.Spawn(TestBuildingIds.ResearchBuilding, new int2(8, 4));
         SubmitSplitterPlacement();
         rig.Tick();

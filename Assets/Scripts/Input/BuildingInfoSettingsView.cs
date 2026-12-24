@@ -35,12 +35,12 @@ internal sealed class BuildingInfoSettingsView
     private readonly List<BuildingInfoSlot> _output = new();
     private readonly List<BuildingInfoRecipeChoice> _recipeChoices = new();
     private readonly List<BuildingInfoItemTile> _recipeTiles = new();
-    private readonly List<ItemTypeEnum> _filterTypes = new();
+    private readonly List<ItemIndex> _filterTypes = new();
     private readonly List<BuildingInfoItemTile> _filterTiles = new();
     private bool _recipeOpen;
     private bool _filterOpen;
     private int _recipeDraft;
-    private FixedBitSet _filterDraft;
+    private ItemMask _filterDraft;
     private Button _editorEntry;
 
     public VisualElement Root { get; } = new();
@@ -446,9 +446,9 @@ internal sealed class BuildingInfoSettingsView
         _filterTypes.AddRange(_controller.ItemTypes);
         _filterTiles.Clear();
         _filterGrid.Clear();
-        foreach (ItemTypeEnum type in _filterTypes)
+        foreach (ItemIndex type in _filterTypes)
         {
-            var tile = new BuildingInfoItemTile(_catalog, () => SetFilterItem(type, !_filterDraft.IsSet((byte)type))) { name = $"filter-{type}" };
+            var tile = new BuildingInfoItemTile(_catalog, () => SetFilterItem(type, !_filterDraft.IsSet((int)type))) { name = $"filter-{type}" };
             tile.Show(type, null);
             tile.RegisterCallback<PointerDownEvent>(evt =>
             {
@@ -471,13 +471,13 @@ internal sealed class BuildingInfoSettingsView
         return true;
     }
 
-    private void SetFilterItem(ItemTypeEnum type, bool selected)
+    private void SetFilterItem(ItemIndex type, bool selected)
     {
         if (_filterMode.index == (int)StorageFilterMode.AllowAll)
         {
             return;
         }
-        _filterDraft.Set((byte)type, selected);
+        _filterDraft.Set((int)type, selected);
         RenderFilterSelection();
     }
 
@@ -487,7 +487,7 @@ internal sealed class BuildingInfoSettingsView
         _filterGrid.SetEnabled(usesList);
         for (int index = 0; index < _filterTiles.Count; index++)
         {
-            bool selected = usesList && _filterDraft.IsSet((byte)_filterTypes[index]);
+            bool selected = usesList && _filterDraft.IsSet((int)_filterTypes[index]);
             _filterTiles[index].SetSelected(selected);
         }
         var draft = DraftFilter;
@@ -532,7 +532,7 @@ internal sealed class BuildingInfoSettingsView
         }
         foreach (var item in _controller.ItemTypes)
         {
-            if (filter.Mask.IsSet((byte)item))
+            if (filter.Mask.IsSet((int)item))
             {
                 names.Add(BuildingInfoItemCatalog.GetName(item));
             }

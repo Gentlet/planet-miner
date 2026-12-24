@@ -58,7 +58,7 @@ public class ConstructionToolTests : EcsWorldTestFixture
     public void CopiedStorageFilter_IsReadyAtEndBuilding_AndFilterChangePreservesExistingStock()
     {
         var filter = new StorageFilter(StorageFilterMode.Whitelist);
-        filter.Mask.Set((byte)ItemTypeEnum.Copper, true);
+        filter.Mask.Set((int)ItemIndex.Copper, true);
         var candidate = Candidate(TestBuildingIds.Storage, int2.zero);
         candidate.Settings = new PlannedBuildingSettings { HasStorageFilter = true, Filter = filter };
         Submit(PlacementFlags.StrictAllOrNothing, candidate);
@@ -72,15 +72,15 @@ public class ConstructionToolTests : EcsWorldTestFixture
         Simulation.Playback(_endBuilding);
         Assert.IsFalse(_entityManager.Exists(site));
         Entity storage = At(int2.zero);
-        Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(storage).IsItemAllowed(ItemTypeEnum.Iron));
-        Assert.IsTrue(_entityManager.GetComponentData<StorageFilter>(storage).IsItemAllowed(ItemTypeEnum.Copper));
+        Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(storage).IsItemAllowed(ItemIndex.Iron));
+        Assert.IsTrue(_entityManager.GetComponentData<StorageFilter>(storage).IsItemAllowed(ItemIndex.Copper));
         BuildingSettingsUtility.Submit(_entityManager, storage, new PlannedBuildingSettings
         {
             HasStorageFilter = true, Filter = new StorageFilter(StorageFilterMode.AllowAll)
         });
         Run<StorageFilterCommandSystem>();
         Simulation.Playback(_endCommand);
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Iron);
+        Entities.CreateStoredItem(storage, ItemIndex.Iron);
         Run<BuildingSpatialSyncSystem>();
         Run<ItemSpatialSyncSystem>();
         var validation = _world.GetOrCreateSystemManaged<WorldInvariantValidationSystem>();
@@ -90,7 +90,7 @@ public class ConstructionToolTests : EcsWorldTestFixture
         BuildingSettingsUtility.Submit(_entityManager, storage, candidate.Settings);
         Run<StorageFilterCommandSystem>();
         Simulation.Playback(_endCommand);
-        Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(storage).IsItemAllowed(ItemTypeEnum.Iron));
+        Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(storage).IsItemAllowed(ItemIndex.Iron));
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage));
         Assert.Greater(InventoryTestUtility.Count(_entityManager, storage), 0);
         validation.Update();
@@ -492,17 +492,17 @@ public class ConstructionToolTests : EcsWorldTestFixture
             Entity donor = Spawn(TestBuildingIds.Storage, new int2(20, 20));
             Entity receiver = Spawn(TestBuildingIds.Storage, new int2(22, 20));
             var filter = new StorageFilter(StorageFilterMode.Whitelist);
-            filter.Mask.Set((byte)ItemTypeEnum.Copper, true);
+            filter.Mask.Set((int)ItemIndex.Copper, true);
             _entityManager.SetComponentData(donor, filter);
             var modifier = new WorldConstructionInput(default, true, 0);
             Frame(tools, new int2(20, 20), default, WorldPointerButtonStateEnum.Pressed, modifier);
             Frame(tools, new int2(22, 20), WorldPointerButtonStateEnum.Pressed, default, modifier);
             using var settingsOwners = _entityManager.CreateEntityQuery(typeof(WorldUiRequestOwner), typeof(ChangeStorageFilterRequest));
             Entity settingsRequest = settingsOwners.GetSingletonEntity();
-            Assert.IsTrue(_entityManager.GetComponentData<StorageFilter>(receiver).IsItemAllowed(ItemTypeEnum.Iron));
+            Assert.IsTrue(_entityManager.GetComponentData<StorageFilter>(receiver).IsItemAllowed(ItemIndex.Iron));
             Run<StorageFilterCommandSystem>();
             Simulation.Playback(_endCommand);
-            Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(receiver).IsItemAllowed(ItemTypeEnum.Iron));
+            Assert.IsFalse(_entityManager.GetComponentData<StorageFilter>(receiver).IsItemAllowed(ItemIndex.Iron));
             Assert.IsTrue(_entityManager.HasComponent<WorldUiBuildingCommandResult>(settingsRequest));
             Run<WorldUiRequestResultConsumptionSystem>();
             Assert.IsFalse(_entityManager.Exists(settingsRequest));
@@ -608,7 +608,7 @@ public class ConstructionToolTests : EcsWorldTestFixture
             World.DefaultGameObjectInjectionWorld = previous;
         }
         Entity other = DroneTaskRequestUtility.SubmitCreate(_entityManager,
-            DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemTypeEnum.None);
+            DroneLogisticsTaskKindEnum.BuildingDemolition, target, ItemIndex.None);
         Run<WorldUiRequestResultConsumptionSystem>();
         Assert.IsTrue(_entityManager.Exists(own));
         var end = _world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();

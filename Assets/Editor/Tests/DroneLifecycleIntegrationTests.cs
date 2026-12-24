@@ -119,7 +119,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         Entity collection = PerformCurrentAction(assignment);
 
         AssertResult(collection, DroneItemTransferStatusEnum.Completed, 1);
-        AssertStored(worker, new[] { ItemTypeEnum.Iron });
+        AssertStored(worker, new[] { ItemIndex.Iron });
         Assert.AreEqual(0, Stored(source).Length);
         Assert.AreEqual(1, Requirement(site).ReservedQuantity);
         Assert.AreEqual(0, Requirement(site).DeliveredQuantity);
@@ -131,7 +131,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         using (var registryQuery = _entityManager.CreateEntityQuery(ComponentType.ReadOnly<ItemRegistry>()))
         {
             var configs = _entityManager.GetBuffer<ItemConfigElement>(registryQuery.GetSingletonEntity());
-            configs[(int)ItemTypeEnum.Iron] = new ItemConfigElement(ItemTypeEnum.Iron, 2, configs[(int)ItemTypeEnum.Iron].ItemId);
+            configs[(int)ItemIndex.Iron] = new ItemConfigElement(ItemIndex.Iron, 2, configs[(int)ItemIndex.Iron].ItemId);
         }
         Entity item = CreateItem(Entity.Null, new int2(5, 0));
         CreateSite(new int2(5, 0), 1, 1);
@@ -145,13 +145,13 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         int2 outputCell = new int2(2, 0);
         Entities.CreateBelt(outputCell, DirectionEnum.Right);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BeltSpatialSyncSystem>());
-        _entityManager.AddComponentData(storage, new BuildingItemOutputDecision(true, ItemTypeEnum.Iron, outputCell));
+        _entityManager.AddComponentData(storage, new BuildingItemOutputDecision(true, ItemIndex.Iron, outputCell));
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(storage, true);
 
         Entity stored = PerformCurrentAction(assignment);
 
         AssertResult(stored, DroneItemTransferStatusEnum.Completed, 1);
-        AssertStored(storage, new[] { ItemTypeEnum.Iron, ItemTypeEnum.Iron });
+        AssertStored(storage, new[] { ItemIndex.Iron, ItemIndex.Iron });
         Assert.AreEqual(0, Stored(worker).Length);
         Entity outgoing = Query<ItemIdentity>()[0];
         Assert.AreEqual(outputCell, _entityManager.GetComponentData<GridPosition>(outgoing).Value);
@@ -172,7 +172,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         Entity assignment = WaitForInitialAssignment(worker, cancelledSite, source);
         Entity collectResult = PerformCurrentAction(assignment);
         AssertResult(collectResult, DroneItemTransferStatusEnum.Completed, 2);
-        ItemTypeEnum[] cargo = Stored(worker);
+        ItemIndex[] cargo = Stored(worker);
         Assert.AreEqual(2, cargo.Length);
         uint oldRevision = Assignment(assignment).Revision;
         Entity cancel = _entityManager.CreateEntity(typeof(CancelConstructionRequest));
@@ -236,21 +236,21 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.Exists(completingSite), "이번 드론 공급은 다음 건물 단계에서 완공에 반영한다.");
         Assert.AreEqual(1, Requirement(completingSite).DeliveredQuantity);
         Assert.AreEqual(0, Requirement(completingSite).ReservedQuantity);
-        AssertCargo(heldWorker, new[] { ItemTypeEnum.Iron }, DroneCargoOriginEnum.Supply);
+        AssertCargo(heldWorker, new[] { ItemIndex.Iron }, DroneCargoOriginEnum.Supply);
         Tick(); // 건물 종료 ECB에서 현장 삭제를 확정한 뒤 같은 틱 드론이 무효화를 판단한다.
         Assert.IsFalse(_entityManager.Exists(completingSite));
         Assert.IsTrue(HasCompletedStorageAt(new int2(10, 0)));
-        AssertCargo(heldWorker, new[] { ItemTypeEnum.Iron }, DroneCargoOriginEnum.Supply);
+        AssertCargo(heldWorker, new[] { ItemIndex.Iron }, DroneCargoOriginEnum.Supply);
         Assert.AreEqual(0, Reservation(heldAssignment).RemainingQuantity);
         Assert.AreEqual(DroneTaskAssignmentStateEnum.Retargeting, Assignment(heldAssignment).State);
 
         WaitForRetarget(heldAssignment, nextSite, DroneActionKindEnum.SupplyConstructionSite, 1);
         Assert.AreEqual(1, Requirement(nextSite).ReservedQuantity);
-        AssertCargo(heldWorker, new[] { ItemTypeEnum.Iron }, DroneCargoOriginEnum.Supply);
+        AssertCargo(heldWorker, new[] { ItemIndex.Iron }, DroneCargoOriginEnum.Supply);
         Entity supplied = PerformCurrentAction(heldAssignment);
 
         AssertResult(supplied, DroneItemTransferStatusEnum.Completed, 1);
-        AssertStored(nextSite, new[] { ItemTypeEnum.Iron });
+        AssertStored(nextSite, new[] { ItemIndex.Iron });
         Assert.AreEqual(1, Requirement(nextSite).DeliveredQuantity);
         Assert.AreEqual(0, Requirement(nextSite).ReservedQuantity);
         Assert.AreEqual(0, Reservation(heldAssignment).RemainingQuantity);
@@ -308,7 +308,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         Assert.AreEqual(DroneActionKindEnum.RecoverWorldItem, Assignment(assignment).NextAction);
         Entity recovered = PerformCurrentAction(assignment);
         AssertResult(recovered, DroneItemTransferStatusEnum.Completed, 1);
-        AssertCargo(worker, new[] { ItemTypeEnum.Iron }, DroneCargoOriginEnum.Recovery);
+        AssertCargo(worker, new[] { ItemIndex.Iron }, DroneCargoOriginEnum.Recovery);
         Assert.AreEqual(DroneActionKindEnum.StoreCargo, Assignment(assignment).NextAction);
         uint oldRevision = Assignment(assignment).Revision;
         Entity demolition = RequestDemolition(storage);
@@ -320,13 +320,13 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         FinishTickAfterCommand();
         Assert.IsFalse(_entityManager.Exists(storage));
         Assert.AreEqual(DroneTaskAssignmentStateEnum.Retargeting, Assignment(assignment).State);
-        AssertCargo(worker, new[] { ItemTypeEnum.Iron }, DroneCargoOriginEnum.Recovery);
+        AssertCargo(worker, new[] { ItemIndex.Iron }, DroneCargoOriginEnum.Recovery);
         WaitForRetarget(assignment, alternative, DroneActionKindEnum.StoreCargo, oldRevision);
         Assert.AreEqual(0, Requirement(clearanceSite).ReservedQuantity, "회수품을 필요 현장에 직접 공급하지 않는다.");
         Entity stored = PerformCurrentAction(assignment);
 
         AssertResult(stored, DroneItemTransferStatusEnum.Completed, 1);
-        AssertStored(alternative, new[] { ItemTypeEnum.Iron });
+        AssertStored(alternative, new[] { ItemIndex.Iron });
         Assert.AreEqual(0, Stored(worker).Length);
         Assert.AreEqual(Entity.Null, WorkerAssignment(worker));
         Assert.AreEqual(0, Requirement(clearanceSite).DeliveredQuantity);
@@ -472,7 +472,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         _entityManager.AddComponentData(site, new PlacementStamp(stamp, 0));
         InventoryTestUtility.Initialize(_entityManager, site);
         _entityManager.AddBuffer<ConstructionMaterialRequirementElement>(site).Add(
-            new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, required));
+            new ConstructionMaterialRequirementElement(ItemIndex.Iron, required));
         return site;
     }
 
@@ -508,12 +508,12 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         return worker;
     }
 
-    private void AddItem(Entity owner, int2 position) => InventoryTestUtility.Add(_entityManager, owner, ItemTypeEnum.Iron);
+    private void AddItem(Entity owner, int2 position) => InventoryTestUtility.Add(_entityManager, owner, ItemIndex.Iron);
 
     private Entity CreateItem(Entity owner, int2 position)
     {
         Entity item = _entityManager.CreateEntity();
-        _entityManager.AddComponentData(item, new ItemIdentity(ItemTypeEnum.Iron));
+        _entityManager.AddComponentData(item, new ItemIdentity(ItemIndex.Iron));
         _entityManager.AddComponentData(item, new GridPosition(position));
         _entityManager.AddComponentData(item, new Direction(DirectionEnum.Up));
         _entityManager.AddComponentData(item, LocalTransform.FromPosition(new float3(position.x, position.y, 0f)));
@@ -536,7 +536,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
             Task = task,
             OriginalTaskCreationSequence = _entityManager.GetComponentData<DroneLogisticsTask>(task).CreationSequence,
             Destination = site,
-            ItemType = ItemTypeEnum.Iron,
+            ItemType = ItemIndex.Iron,
             AssignedQuantity = 1,
             Revision = 1,
             State = DroneTaskAssignmentStateEnum.MovingToDestination,
@@ -545,7 +545,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         _entityManager.SetComponentData(entity, new ConstructionSupplyReservation
         {
             Site = site,
-            ItemType = ItemTypeEnum.Iron,
+            ItemType = ItemIndex.Iron,
             AssignmentRevision = 1,
             RemainingQuantity = 0
         });
@@ -575,13 +575,13 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         return false;
     }
 
-    private void AssertCargo(Entity worker, ItemTypeEnum[] expected, DroneCargoOriginEnum origin)
+    private void AssertCargo(Entity worker, ItemIndex[] expected, DroneCargoOriginEnum origin)
     {
         AssertStored(worker, expected);
         Assert.AreEqual(origin, _entityManager.GetComponentData<DroneCargoState>(worker).Origin);
     }
 
-    private void AssertStored(Entity owner, ItemTypeEnum[] expected) => CollectionAssert.AreEquivalent(expected, Stored(owner));
+    private void AssertStored(Entity owner, ItemIndex[] expected) => CollectionAssert.AreEquivalent(expected, Stored(owner));
 
     private void AssertResult(Entity entity, DroneItemTransferStatusEnum status, int quantity)
     {
@@ -592,7 +592,7 @@ public class DroneLifecycleIntegrationTests : EcsWorldTestFixture
         Assert.AreEqual(quantity, result.MovedQuantity);
     }
 
-    private ItemTypeEnum[] Stored(Entity owner) => InventoryTestUtility.Types(_entityManager, owner);
+    private ItemIndex[] Stored(Entity owner) => InventoryTestUtility.Types(_entityManager, owner);
 
     private Entity[] Query<T>() where T : unmanaged, IComponentData
     {

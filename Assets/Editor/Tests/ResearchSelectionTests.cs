@@ -80,8 +80,8 @@ public class ResearchSelectionTests : EcsWorldTestFixture
         Entity active = CreateCycle(14000001, 2f);
         Entity disabled = CreateCycle(14000001, 3f, true);
         Entity item = _entityManager.CreateEntity(typeof(ItemIdentity));
-        _entityManager.SetComponentData(item, new ItemIdentity(ItemTypeEnum.Iron));
-        _entityManager.AddBuffer<StorageSlotElement>(active).Add(new StorageSlotElement(ItemTypeEnum.Iron, 1));
+        _entityManager.SetComponentData(item, new ItemIdentity(ItemIndex.Iron));
+        _entityManager.AddBuffer<StorageSlotElement>(active).Add(new StorageSlotElement(ItemIndex.Iron, 1));
         Entity request = Submit(14000002);
         Simulation.UpdateAndComplete(_selection);
         AssertCycle(active, 14000001, 2f);

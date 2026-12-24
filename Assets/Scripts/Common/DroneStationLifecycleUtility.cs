@@ -121,7 +121,7 @@ internal struct DroneStationSlotLookup
             // 이관 Store는 이미 차감한 예약 한 개분을 사용한다. 일반 Store만 임시 점유량을 늘린다.
             if (promised < 0)
             {
-                slot.ItemType = ItemTypeEnum.Drone;
+                slot.ItemType = ItemIndex.Drone;
                 slot.Quantity++;
                 slots[range.Start + candidate] = slot;
             }

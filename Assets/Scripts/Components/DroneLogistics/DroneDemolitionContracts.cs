@@ -52,7 +52,7 @@ public struct DroneDemolitionProgress : IComponentData
 [InternalBufferCapacity(0)]
 public struct DroneDemolitionRefundElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
 }
 

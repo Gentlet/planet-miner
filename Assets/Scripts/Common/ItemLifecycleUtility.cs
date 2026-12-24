@@ -5,10 +5,10 @@ using Unity.Transforms;
 
 internal readonly struct InventoryReturn
 {
-    public readonly ItemTypeEnum ItemType;
+    public readonly ItemIndex ItemType;
     public readonly int Quantity;
 
-    public InventoryReturn(ItemTypeEnum itemType, int quantity)
+    public InventoryReturn(ItemIndex itemType, int quantity)
     {
         ItemType = itemType;
         Quantity = quantity;
@@ -22,7 +22,7 @@ public static class ItemLifecycleUtility
     public static Entity SpawnPrefabItem(
         ref EntityCommandBuffer ecb,
         Entity prefab,
-        ItemTypeEnum itemType,
+        ItemIndex itemType,
         int2 gridPosition)
     {
         var worldPosition = new float3(gridPosition.x, gridPosition.y, 0f);

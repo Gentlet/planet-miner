@@ -13,33 +13,33 @@ namespace PlanetMiner.Tests
             manager.AddBuffer<StorageSlotElement>(owner).Resize(size, NativeArrayOptions.ClearMemory);
         }
 
-        public static int Count(EntityManager manager, Entity owner, ItemTypeEnum type = ItemTypeEnum.None)
+        public static int Count(EntityManager manager, Entity owner, ItemIndex type = default)
         {
             if (manager.HasComponent<DroneCargoState>(owner))
             {
                 var cargo = manager.GetComponentData<DroneCargoState>(owner);
-                return type == ItemTypeEnum.None || cargo.ItemType == type ? cargo.Quantity : 0;
+                return type == ItemIndex.None || cargo.ItemType == type ? cargo.Quantity : 0;
             }
             if (manager.HasBuffer<StorageSlotElement>(owner))
             {
                 int count = 0;
                 foreach (var slot in manager.GetBuffer<StorageSlotElement>(owner, true))
-                    if (type == ItemTypeEnum.None || slot.ItemType == type) count += slot.Quantity;
+                    if (type == ItemIndex.None || slot.ItemType == type) count += slot.Quantity;
                 return count;
             }
             if (manager.HasBuffer<ConstructionMaterialRequirementElement>(owner))
             {
                 int count = 0;
                 foreach (var row in manager.GetBuffer<ConstructionMaterialRequirementElement>(owner, true))
-                    if (type == ItemTypeEnum.None || row.ItemType == type) count += row.DeliveredQuantity;
+                    if (type == ItemIndex.None || row.ItemType == type) count += row.DeliveredQuantity;
                 return count;
             }
             return 0;
         }
 
-        public static ItemTypeEnum[] Types(EntityManager manager, Entity owner)
+        public static ItemIndex[] Types(EntityManager manager, Entity owner)
         {
-            var types = new System.Collections.Generic.List<ItemTypeEnum>();
+            var types = new System.Collections.Generic.List<ItemIndex>();
             if (manager.HasComponent<DroneCargoState>(owner))
             {
                 var cargo = manager.GetComponentData<DroneCargoState>(owner);
@@ -58,7 +58,7 @@ namespace PlanetMiner.Tests
             return types.ToArray();
         }
 
-        public static void Add(EntityManager manager, Entity owner, ItemTypeEnum type, int index = 0, int quantity = 1)
+        public static void Add(EntityManager manager, Entity owner, ItemIndex type, int index = 0, int quantity = 1)
         {
             if (manager.HasComponent<DroneCargoState>(owner))
             {
@@ -95,7 +95,7 @@ namespace PlanetMiner.Tests
             manager.DestroyEntity(item);
         }
 
-        public static void AddProduct(EntityManager manager, Entity owner, int index, ItemTypeEnum type, int quantity = 1)
+        public static void AddProduct(EntityManager manager, Entity owner, int index, ItemIndex type, int quantity = 1)
         {
             var slots = manager.GetBuffer<ProductSlotElement>(owner);
             for (int at = 0; at <= slots.Length; at++)

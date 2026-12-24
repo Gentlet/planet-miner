@@ -35,6 +35,10 @@ internal sealed class ContentPackSet
 
     private readonly Dictionary<string, int> _ids = new(StringComparer.Ordinal);
     private readonly Dictionary<int, string> _keys = new();
+    // 기존 품목 다음부터 등록된 팩 품목만 연속으로 배정한다. 번호와 키의 왕복은 저장에서도 같은 순서를 따른다.
+    private readonly List<int> _itemIds = new();
+    private readonly Dictionary<int, ItemIndex> _itemTypes = new();
+    internal int ItemCount => _itemIds.Count;
     internal IReadOnlyList<Pack> Packs { get; }
     internal IReadOnlyList<string> Keys { get; }
 
@@ -50,8 +54,7 @@ internal sealed class ContentPackSet
         }
 
         // 기존 ECS API에서만 사용하는 종류별 번호다. 파일에는 키를 쓰고 매번 정렬된 키로 재구성한다.
-        int recipe = ((int)ContentKindEnum.Recipe + 1) * ConfigIdUtility.CategoryStride;
-        int research = ((int)ContentKindEnum.Research + 1) * ConfigIdUtility.CategoryStride;
+        var next = new Dictionary<ContentKindEnum, int>();
         foreach (string key in Keys)
         {
             string package = key?.Split(':')[0];
@@ -59,17 +62,47 @@ internal sealed class ContentPackSet
             {
                 throw new InvalidDataException($"잘못된 팩 콘텐츠 키 '{key}'");
             }
-            // 저장에서 읽은 키도 정의와 같은 문법을 적용한다. 두 종류 이외에는 생성자가 거부한다.
-            bool isRecipe = key.StartsWith(package + ":recipe/", StringComparison.Ordinal);
-            var kind = isRecipe ? ContentKindEnum.Recipe : ContentKindEnum.Research;
+            // 저장에서 읽은 키도 같은 문법으로 검증한다.
+            var kind = key.StartsWith(package + ":item/", StringComparison.Ordinal) ? ContentKindEnum.Item :
+                key.StartsWith(package + ":recipe/", StringComparison.Ordinal) ? ContentKindEnum.Recipe : ContentKindEnum.Research;
             _ = new ContentDefinition(package, kind, key, 0, "Mods");
-            int id = isRecipe ? --recipe : --research;
+            int id = next.GetValueOrDefault(kind, ((int)kind + 1) * ConfigIdUtility.CategoryStride) - 1;
+            next[kind] = id;
+            if (kind == ContentKindEnum.Item)
+            {
+                _itemIds.Add(id);
+                int index = ItemIndex.BuiltInCount + _itemIds.Count;
+                if (index >= ItemMask.Capacity)
+                {
+                    throw new InvalidDataException("팩 품목이 필터 용량을 초과합니다.");
+                }
+                _itemTypes.Add(id, (ItemIndex)index);
+            }
             if (!_ids.TryAdd(key, id))
             {
                 throw new InvalidDataException($"중복 팩 콘텐츠 키 '{key}'");
             }
             _keys.Add(id, key);
         }
+    }
+
+    internal ItemIndex ResolveItem(int id)
+    {
+        if (!_itemTypes.TryGetValue(id, out var type))
+        {
+            throw new InvalidDataException($"등록되지 않은 팩 품목 번호 {id}");
+        }
+        return type;
+    }
+
+    internal int ItemId(ItemIndex type)
+    {
+        int offset = type.Value - ItemIndex.BuiltInCount - 1;
+        if ((uint)offset >= (uint)_itemIds.Count)
+        {
+            throw new InvalidDataException($"등록되지 않은 팩 품목 인덱스 {type.Value}");
+        }
+        return _itemIds[offset];
     }
 
     internal int Resolve(string key, ContentKindEnum kind)

@@ -10,7 +10,7 @@ using Unity.Entities;
 /// </summary>
 public struct ResourceNode : IComponentData
 {
-    public ItemTypeEnum ResourceType;
+    public ItemIndex ResourceType;
     public int Amount;
     public int FluidId;
 
@@ -19,7 +19,7 @@ public struct ResourceNode : IComponentData
     // 노드는 광물 품목과 유체 ID 중 하나만 가지며 나머지 값은 0이다.
     public readonly int TileId => FluidId + (int)ResourceType;
 
-    public ResourceNode(ItemTypeEnum resourceType, int amount)
+    public ResourceNode(ItemIndex resourceType, int amount)
     {
         ResourceType = resourceType;
         Amount = amount;
@@ -28,7 +28,7 @@ public struct ResourceNode : IComponentData
 
     public ResourceNode(int fluidId)
     {
-        ResourceType = ItemTypeEnum.None;
+        ResourceType = ItemIndex.None;
         Amount = 0;
         FluidId = fluidId;
     }

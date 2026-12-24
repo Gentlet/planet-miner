@@ -6,7 +6,7 @@ using Unity.Transforms;
 
 internal readonly struct BuildingInfoSlot
 {
-    public readonly ItemTypeEnum Type;
+    public readonly ItemIndex Type;
     public readonly double Quantity;
     public readonly int FluidId;
     public readonly string FluidName;
@@ -17,7 +17,7 @@ internal readonly struct BuildingInfoSlot
     public readonly int MaximumStack;
     public readonly double RequiredQuantity;
 
-    public BuildingInfoSlot(ItemTypeEnum type, int quantity, int sourceIndex = -1, bool canActivateStored = false,
+    public BuildingInfoSlot(ItemIndex type, int quantity, int sourceIndex = -1, bool canActivateStored = false,
         int reservedQuantity = 0, int maximumStack = 0, int requiredQuantity = 0) : this()
     {
         Type = type;
@@ -42,13 +42,13 @@ internal readonly struct BuildingInfoSlot
 internal readonly struct BuildingInfoRecipeChoice
 {
     public readonly int Id;
-    public readonly ItemTypeEnum Output;
+    public readonly ItemIndex Output;
     public readonly float CraftTime;
     public readonly int FluidOutputId;
     public readonly string FluidOutputName;
     public string OutputName => FluidOutputName ?? BuildingInfoItemCatalog.GetName(Output);
 
-    public BuildingInfoRecipeChoice(in RecipeConfigElement recipe, ItemTypeEnum output, int fluidOutputId = 0, string fluidOutputName = null)
+    public BuildingInfoRecipeChoice(in RecipeConfigElement recipe, ItemIndex output, int fluidOutputId = 0, string fluidOutputName = null)
     {
         Id = recipe.Id;
         Output = output;
@@ -118,7 +118,7 @@ public sealed partial class BuildingInfoController
                 ? DroneStationRelocationUtility.CountReservedDrones(reservations, index) : 0;
             _itemStackLimits.TryGetValue(item.ItemType, out int maximumStack);
             var slot = new BuildingInfoSlot(item.ItemType, item.Quantity, index,
-                canActivateStored && index >= dedicatedStart && index < nonFuel && item.ItemType == ItemTypeEnum.Drone && item.Quantity > 0,
+                canActivateStored && index >= dedicatedStart && index < nonFuel && item.ItemType == ItemIndex.Drone && item.Quantity > 0,
                 reserved, maximumStack);
             if (index >= nonFuel)
             {
@@ -238,7 +238,7 @@ public sealed partial class BuildingInfoController
             else if (recipe.FluidOutputs.Length > 0)
             {
                 int fluidId = recipe.FluidOutputs[0].FluidId;
-                Recipes.Add(new BuildingInfoRecipeChoice(recipe, ItemTypeEnum.None, fluidId, ReadFluidName(manager, fluidId)));
+                Recipes.Add(new BuildingInfoRecipeChoice(recipe, ItemIndex.None, fluidId, ReadFluidName(manager, fluidId)));
             }
         }
     }

@@ -130,19 +130,19 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
 
         // Belt: 1x1, 속도 2.0, 자재 Iron 1개
         configBuffer.Add(TestEntityFactory.BuildingDefinition(TestBuildingIds.Belt, "Belt", 2.0f, 0, true, default, new int2(1, 1)));
-        matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Belt, ItemTypeEnum.Iron, 1));
+        matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Belt, ItemIndex.Iron, 1));
 
         // Miner: 2x2, 채굴속도 2.0, 자재 Iron 2개
         configBuffer.Add(TestEntityFactory.BuildingDefinition(TestBuildingIds.Miner, "Miner", 2.0f, 0, true, default, new int2(2, 2)));
-        matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Miner, ItemTypeEnum.Iron, 2));
+        matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Miner, ItemIndex.Iron, 2));
 
         // Storage: 1x1, 슬롯 4, 자재 Iron 3개
         configBuffer.Add(TestEntityFactory.BuildingDefinition(TestBuildingIds.Storage, "Storage", 0.0f, 4, true, default, new int2(1, 1)));
-        matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemTypeEnum.Iron, 3));
+        matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Storage, ItemIndex.Iron, 3));
 
         // Crafter: 2x2, 속도 2.0, 자재 Iron 4개
         configBuffer.Add(TestEntityFactory.BuildingDefinition(TestBuildingIds.Crafter, "Crafter", 2.0f, 0, true, default, new int2(2, 2)));
-        matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Crafter, ItemTypeEnum.Iron, 4));
+        matBuffer.Add(new BuildingConstructionMaterialElement(TestBuildingIds.Crafter, ItemIndex.Iron, 4));
     }
 
     private void RunSimulationTicks(int tickCount, float deltaTime = 0.05f)
@@ -166,7 +166,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
             });
     }
 
-    private void PrepareDeliveredMaterial(Entity site, ItemTypeEnum type)
+    private void PrepareDeliveredMaterial(Entity site, ItemIndex type)
     {
         var requirements = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
         int requirementIndex = -1;
@@ -211,7 +211,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
     {
         // 1. Arrange: (10, 10)에 철광석 노드 생성 및 공간 인덱스 선행 동기화
         int2 minerPos = new int2(10, 10);
-        Entities.CreateResourceNode(minerPos, ItemTypeEnum.Iron_Ore, 100);
+        Entities.CreateResourceNode(minerPos, ItemIndex.Iron_Ore, 100);
         RunSimulationTicks(1);
 
         // 2. Act: Miner 배치 요청 (2x2 크기)
@@ -240,8 +240,8 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         }
 
         // 3. Arrange: Miner 자재 Iron 2개가 도착한 현장 상태를 준비한다.
-        PrepareDeliveredMaterial(siteEntity, ItemTypeEnum.Iron);
-        PrepareDeliveredMaterial(siteEntity, ItemTypeEnum.Iron);
+        PrepareDeliveredMaterial(siteEntity, ItemIndex.Iron);
+        PrepareDeliveredMaterial(siteEntity, ItemIndex.Iron);
 
         // 1틱 실행 -> 완공 전환 (점유 공백 없이 Miner 스폰)
         RunSimulationTicks(1);
@@ -317,25 +317,25 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         RunSimulationTicks(1);
         using var miners = _entityManager.CreateEntityQuery(typeof(MinerState));
         Entity miner = miners.GetSingletonEntity();
-        Assert.IsTrue(InventorySlotUtility.TryAddProduct(_entityManager.GetBuffer<ProductSlotElement>(miner), 0, ItemTypeEnum.Iron_Ore, 1, 50));
-        Entities.CreateStoredItem(miner, ItemTypeEnum.Copper, 0);
+        Assert.IsTrue(InventorySlotUtility.TryAddProduct(_entityManager.GetBuffer<ProductSlotElement>(miner), 0, ItemIndex.Iron_Ore, 1, 50));
+        Entities.CreateStoredItem(miner, ItemIndex.Copper, 0);
 
         RunSimulationTicks(1);
         using var worldItems = _entityManager.CreateEntityQuery(typeof(ItemIdentity), typeof(GridPosition));
         Entity product = worldItems.GetSingletonEntity();
         Assert.IsTrue(_entityManager.IsComponentEnabled<BeltMovementState>(product));
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, _entityManager.GetComponentData<ItemIdentity>(product).Type);
+        Assert.AreEqual(ItemIndex.Iron_Ore, _entityManager.GetComponentData<ItemIdentity>(product).Type);
         Assert.AreEqual(outlet, _entityManager.GetComponentData<GridPosition>(product).Value);
         Assert.AreEqual(0, _entityManager.GetBuffer<ProductSlotElement>(miner).Length);
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, miner, ItemTypeEnum.Copper));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, miner, ItemIndex.Copper));
 
         _entityManager.SetComponentEnabled<DestroyItemRequest>(product, true);
         RunSimulationTicks(1);
         Entity storedItem = worldItems.GetSingletonEntity();
         Assert.IsTrue(_entityManager.IsComponentEnabled<BeltMovementState>(storedItem));
-        Assert.AreEqual(ItemTypeEnum.Copper, _entityManager.GetComponentData<ItemIdentity>(storedItem).Type);
+        Assert.AreEqual(ItemIndex.Copper, _entityManager.GetComponentData<ItemIdentity>(storedItem).Type);
         Assert.AreEqual(outlet, _entityManager.GetComponentData<GridPosition>(storedItem).Value);
-        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, miner, ItemTypeEnum.Copper));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, miner, ItemIndex.Copper));
         Assert.AreEqual(0, _invariantValidationSystem.TotalViolationCount);
     }
 
@@ -351,11 +351,11 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         var siteEntity = siteQuery.GetSingletonEntity();
 
         // 2. Arrange: 자재 1개만 도착한 현장 상태를 준비한다.
-        PrepareDeliveredMaterial(siteEntity, ItemTypeEnum.Iron);
+        PrepareDeliveredMaterial(siteEntity, ItemIndex.Iron);
         RunSimulationTicks(1);
 
         // 요구량 미충족 상태에서는 현장과 보관 자재가 유지된다.
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, siteEntity, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, siteEntity, ItemIndex.Iron));
 
         // 3. 취소와 같은 위치의 재배치를 함께 요청한다. 배치 검증은 이전 점유를 읽는다.
         Entity cancelRequest = RequestCancel(siteEntity);
@@ -470,7 +470,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         Assert.AreEqual(ConstructionSiteFlags.None, _entityManager.GetComponentData<ConstructionSite>(siteEntity).Flags, "바닥이 정리되었으므로 AwaitingItemClearance 플래그가 없어야 함");
 
         // 4. Arrange / Act: 신규 Belt 자재의 도착 상태를 준비한 뒤 완공한다.
-        PrepareDeliveredMaterial(siteEntity, ItemTypeEnum.Iron);
+        PrepareDeliveredMaterial(siteEntity, ItemIndex.Iron);
         RunSimulationTicks(1);
 
         // Assert: 완공된 Belt가 타일을 정상 점유
@@ -550,13 +550,13 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         PlacementStamp stamp = _entityManager.GetComponentData<PlacementStamp>(site);
         var requirements = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
         Assert.AreEqual(1, requirements.Length);
-        Assert.AreEqual(ItemTypeEnum.Copper, requirements[0].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, requirements[0].ItemType);
         Assert.AreEqual(3, requirements[0].RequiredQuantity);
-        PrepareDeliveredMaterial(site, ItemTypeEnum.Copper);
-        PrepareDeliveredMaterial(site, ItemTypeEnum.Copper);
+        PrepareDeliveredMaterial(site, ItemIndex.Copper);
+        PrepareDeliveredMaterial(site, ItemIndex.Copper);
         RunSimulationTicks(1);
         Assert.IsTrue(_entityManager.Exists(site), "해당 건물의 모든 자재가 도착해야 완공한다.");
-        PrepareDeliveredMaterial(site, ItemTypeEnum.Copper);
+        PrepareDeliveredMaterial(site, ItemIndex.Copper);
         RunSimulationTicks(1);
         Assert.IsFalse(_entityManager.Exists(site));
         var map = _entityManager.CreateEntityQuery(typeof(BuildingSpatialIndex)).GetSingleton<BuildingSpatialIndex>().Map;
@@ -593,7 +593,7 @@ public class Phase7EndToEndConstructionPipelineTests : EcsWorldTestFixture
         Entity root = refunds.GetSingletonEntity();
         var refund = _entityManager.GetBuffer<DroneDemolitionRefundElement>(root, true);
         Assert.AreEqual(1, refund.Length);
-        Assert.AreEqual(ItemTypeEnum.Copper, refund[0].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, refund[0].ItemType);
         Assert.AreEqual(3, refund[0].Quantity, "선택한 창고의 건설비 전량만 환급한다.");
         using var items = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         Assert.AreEqual(0, items.CalculateEntityCount());

@@ -16,7 +16,7 @@ public static class ResearchMaterialUtility
         slots.Clear();
         foreach (var item in items)
         {
-            if (item.ItemType == ItemTypeEnum.None)
+            if (item.ItemType == ItemIndex.None)
             {
                 continue;
             }

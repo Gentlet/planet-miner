@@ -78,8 +78,8 @@ internal static class ContentCatalogLoader
     {
         // 광맥 시드와 드론 저장은 기존 enum 번호를 소비한다.
         string name = (string)row["ItemType"];
-        if (!Enum.TryParse(name, out ItemTypeEnum type) || type == ItemTypeEnum.None ||
-            !Enum.IsDefined(typeof(ItemTypeEnum), type) || type.ToString() != name ||
+        if (!Enum.TryParse(name, out BuiltInItemEnum type) || type == BuiltInItemEnum.None ||
+            !Enum.IsDefined(typeof(BuiltInItemEnum), type) || type.ToString() != name ||
             (int)type != ConfigIdUtility.GetSequence(id))
         {
             throw new InvalidDataException($"{path}.{row.Path}: Invalid ItemType {name} for {id}.");

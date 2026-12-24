@@ -137,7 +137,7 @@ public static class DroneSchedulingUtility
         return (manager.GetComponentData<ConstructionSite>(site).Flags & ConstructionSiteFlags.Cancelled) == 0;
     }
 
-    public static bool IsWorldItem(EntityManager manager, Entity item, ItemTypeEnum type)
+    public static bool IsWorldItem(EntityManager manager, Entity item, ItemIndex type)
     {
         if (!IsActiveEntity(manager, item))
         {
@@ -150,7 +150,7 @@ public static class DroneSchedulingUtility
             return false;
         }
 
-        return type != ItemTypeEnum.None && manager.GetComponentData<ItemIdentity>(item).Type == type;
+        return type != ItemIndex.None && manager.GetComponentData<ItemIdentity>(item).Type == type;
     }
 
     public static bool HasDestroy(EntityManager manager, Entity item)
@@ -207,29 +207,30 @@ public static class DroneSchedulingUtility
         return cargo.Origin == DroneCargoOriginEnum.None && cargo.Quantity == 0 ? observation : default;
     }
 
-    public static int CountInventory(EntityManager manager, Entity storage, ItemTypeEnum type)
+    public static int CountInventory(EntityManager manager, Entity storage, ItemIndex type)
     {
         if (manager.HasComponent<PreparingStationDemolition>(storage) || !IsStorage(manager, storage))
             return 0;
         var slots = manager.GetBuffer<StorageSlotElement>(storage, true);
         int count = StationStorageUtility.NonFuelSlotCount(manager, storage, slots.Length);
-        int quantity = 0;
+        // 여러 슬롯의 실제 합은 Int32를 넘을 수 있으므로 한 작업이 표현할 수 있는 양만 반환한다.
+        long quantity = 0;
         for (int index = 0; index < count; index++)
         {
             if (slots[index].ItemType == type)
                 quantity += slots[index].Quantity;
         }
-        return quantity;
+        return (int)math.min(int.MaxValue, quantity);
     }
 
-    public static bool HasStorageSpace(EntityManager manager, Entity storage, ItemTypeEnum type, Entity registry)
+    public static bool HasStorageSpace(EntityManager manager, Entity storage, ItemIndex type, Entity registry)
     {
         if (manager.HasComponent<PreparingStationDemolition>(storage)) return false;
         return FindStorageSlot(manager, storage, type, registry) >= 0;
     }
 
     /// <summary>배정 후보와 실제 보관이 공유하는 필터·슬롯·MaxStack 계산. 보관 상태는 변경하지 않는다.</summary>
-    public static int FindStorageSlot(EntityManager manager, Entity storage, ItemTypeEnum type, Entity registry,
+    public static int FindStorageSlot(EntityManager manager, Entity storage, ItemIndex type, Entity registry,
         DroneTransportAreaEnum area = default, Entity worker = default)
     {
         var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
@@ -244,7 +245,7 @@ public static class DroneSchedulingUtility
         return -1;
     }
 
-    public static bool CanReceiveStorageItem(EntityManager manager, Entity storage, ItemTypeEnum type, Entity registry,
+    public static bool CanReceiveStorageItem(EntityManager manager, Entity storage, ItemIndex type, Entity registry,
         DroneTransportAreaEnum area = default)
     {
         var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
@@ -260,12 +261,12 @@ public static class DroneSchedulingUtility
     /// 현재 수납 공간을 계산한다. 철거 준비 중 드론 화물은 기존 납품 배정의 자격이 확인된 경우에만 계산한다.
     /// 신규 수요/예약 호출자는 배정 기본값을 사용해 기존 입고 차단을 유지한다.
     /// </summary>
-    public static int CountStorageSpace(EntityManager manager, Entity storage, ItemTypeEnum type, Entity registry, int limit,
+    public static int CountStorageSpace(EntityManager manager, Entity storage, ItemIndex type, Entity registry, int limit,
         DroneTransportAreaEnum area = default, bool generalOnly = false, Entity deliveryAssignment = default)
     {
         if (manager.HasComponent<PreparingStationDemolition>(storage))
         {
-            if (type != ItemTypeEnum.Drone ||
+            if (type != ItemIndex.Drone ||
                 !DroneStationRelocationUtility.CanReceiveCommittedDroneCargo(manager, storage, deliveryAssignment))
             {
                 return 0;
@@ -323,7 +324,7 @@ public static class DroneSchedulingUtility
             return task.CreationSequence != 0 &&
                 (task.State == DroneLogisticsTaskStateEnum.Open || task.State == DroneLogisticsTaskStateEnum.ExecutionConfirmed) &&
                 DroneDemolitionUtility.IsCurrentTask(manager, task);
-        if (task.State != DroneLogisticsTaskStateEnum.Open || task.CreationSequence == 0 || task.ItemType == ItemTypeEnum.None)
+        if (task.State != DroneLogisticsTaskStateEnum.Open || task.CreationSequence == 0 || task.ItemType == ItemIndex.None)
         {
             return false;
         }
@@ -375,7 +376,7 @@ public static class DroneSchedulingUtility
         if (assignment.NextAction == DroneActionKindEnum.CollectFromStorage || assignment.NextAction == DroneActionKindEnum.RecoverWorldItem)
         {
             if (manager.HasComponent<PreparingStationDemolition>(assignment.Destination)) return true;
-            if (assignment.NextAction == DroneActionKindEnum.CollectFromStorage && assignment.ItemType == ItemTypeEnum.Drone &&
+            if (assignment.NextAction == DroneActionKindEnum.CollectFromStorage && assignment.ItemType == ItemIndex.Drone &&
                 manager.HasComponent<PreparingStationDemolition>(assignment.Source)) return true;
         }
         if (manager.HasComponent<DroneMovementResult>(assignment.Worker))
@@ -414,7 +415,7 @@ public static class DroneSchedulingUtility
         {
             if (!manager.HasComponent<DroneLogisticsTask>(assignment.Task) ||
                 !IsTaskValid(manager, manager.GetComponentData<DroneLogisticsTask>(assignment.Task), sites)) return true;
-            if (assignment.ItemType == ItemTypeEnum.None) return false;
+            if (assignment.ItemType == ItemIndex.None) return false;
             if (registry == Entity.Null)
             {
                 using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ItemRegistry>(), ComponentType.ReadOnly<ItemConfigElement>());
@@ -527,7 +528,7 @@ public static class DroneSchedulingUtility
     /// 아직 해제되지 않은 무효 배정/미공개 예약의 수량을 제외해 다음 예약 가능량을 읽기 계산한다.
     /// Decision이 원본 합계를 선행 수정하지 않으며 실제 해제는 Reservation/Publish의 소유 경계가 담당한다.
     /// </summary>
-    public static int ProjectedRemaining(EntityManager manager, Entity site, ItemTypeEnum type,
+    public static int ProjectedRemaining(EntityManager manager, Entity site, ItemIndex type,
         NativeArray<Entity> assignments, NativeArray<Entity> sites, DynamicBuffer<DroneTaskPendingPublicationElement> pendingPublications)
     {
         int releasedQuantity = 0;

@@ -9,7 +9,7 @@ using Unity.Mathematics;
 /// </summary>
 public static class ConstructionSupplyReservationUtility
 {
-    public static int Remaining(EntityManager manager, Entity site, ItemTypeEnum type)
+    public static int Remaining(EntityManager manager, Entity site, ItemIndex type)
     {
         if (!DroneSchedulingUtility.IsSite(manager, site)) return 0;
         var rows = manager.GetBuffer<ConstructionMaterialRequirementElement>(site, true);
@@ -21,7 +21,7 @@ public static class ConstructionSupplyReservationUtility
         return remaining;
     }
 
-    public static int Reserve(EntityManager manager, Entity site, ItemTypeEnum type, int quantity)
+    public static int Reserve(EntityManager manager, Entity site, ItemIndex type, int quantity)
     {
         if (!DroneSchedulingUtility.IsSite(manager, site)) return 0;
         var rows = manager.GetBuffer<ConstructionMaterialRequirementElement>(site);
@@ -39,7 +39,7 @@ public static class ConstructionSupplyReservationUtility
     }
 
     /// <summary>현재 배정의 예약은 자신을 막지 않도록 제외하되 다른 배정의 예약/실제 도착량은 남긴 잔여 요구량.</summary>
-    public static int RemainingIncludingOwn(EntityManager manager, Entity site, ItemTypeEnum type, int ownQuantity)
+    public static int RemainingIncludingOwn(EntityManager manager, Entity site, ItemIndex type, int ownQuantity)
     {
         if (!DroneSchedulingUtility.IsSite(manager, site)) return 0;
         var rows = manager.GetBuffer<ConstructionMaterialRequirementElement>(site, true);
@@ -56,12 +56,12 @@ public static class ConstructionSupplyReservationUtility
         return math.max(0, required - delivered - math.max(0, reserved - ownQuantity));
     }
 
-    internal static int ReservedDeliveryLimit(EntityManager manager, Entity site, ItemTypeEnum type, int ownQuantity)
+    internal static int ReservedDeliveryLimit(EntityManager manager, Entity site, ItemIndex type, int ownQuantity)
     {
         return math.min(ownQuantity, RemainingIncludingOwn(manager, site, type, ownQuantity));
     }
 
-    public static void Release(EntityManager manager, Entity site, ItemTypeEnum type, int quantity)
+    public static void Release(EntityManager manager, Entity site, ItemIndex type, int quantity)
     {
         if (site == Entity.Null) return;
         if (!manager.HasBuffer<ConstructionMaterialRequirementElement>(site)) return;

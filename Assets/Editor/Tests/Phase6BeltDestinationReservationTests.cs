@@ -54,7 +54,7 @@ public class Phase6BeltDestinationReservationTests : EcsWorldTestFixture
         if (scenario != 3)
             _entityManager.AddComponentData(storage1, new PlacementStamp(10, scenario == 1 ? 8U : 0U, scenario == 1 ? 1UL : 0UL));
         var item1 = Entities.CreateBeltItem(new int2(0, 1), DirectionEnum.Down, progress: 0.0f);
-        _entityManager.SetComponentData(storage1, new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, new int2(0, 0)));
+        _entityManager.SetComponentData(storage1, new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, new int2(0, 0)));
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(storage1, true);
 
         // 다른 Tick / 같은 Tick의 뒤 접수 / 완전 동률 / 표식 누락을 비교한다.
@@ -62,7 +62,7 @@ public class Phase6BeltDestinationReservationTests : EcsWorldTestFixture
         if (scenario != 3)
             _entityManager.AddComponentData(storage2, new PlacementStamp(scenario == 0 ? 20UL : 10UL, 0, scenario == 1 ? 2UL : 0UL));
         var item2 = Entities.CreateBeltItem(new int2(0, -1), DirectionEnum.Up, progress: 0.0f);
-        _entityManager.SetComponentData(storage2, new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, new int2(0, 0)));
+        _entityManager.SetComponentData(storage2, new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, new int2(0, 0)));
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(storage2, true);
 
         SyncSpatialIndices();
@@ -108,8 +108,8 @@ public class Phase6BeltDestinationReservationTests : EcsWorldTestFixture
         // 실제 소유 버퍼를 구성해 거절 후 원본 보존과 승인 후 소유권 전환을 확인한다.
         var storage = Entities.CreateStorage(new int2(0, 1), new int2(1, 1));
         _entityManager.AddComponentData(storage, new PlacementStamp(tick: routingWins ? 20UL : 10UL, order: 0));
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Iron_Ore);
-        _entityManager.SetComponentData(storage, new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, new int2(0, 0)));
+        Entities.CreateStoredItem(storage, ItemIndex.Iron_Ore);
+        _entityManager.SetComponentData(storage, new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, new int2(0, 0)));
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(storage, true);
 
         SyncSpatialIndices();
@@ -148,8 +148,8 @@ public class Phase6BeltDestinationReservationTests : EcsWorldTestFixture
         Entities.CreateBeltItem(int2.zero, DirectionEnum.Right, progress: 0f);
 
         var storage = Entities.CreateStorage(new int2(0, 1), new int2(1, 1));
-        Entities.CreateStoredItem(storage, ItemTypeEnum.Iron_Ore);
-        _entityManager.SetComponentData(storage, new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, int2.zero));
+        Entities.CreateStoredItem(storage, ItemIndex.Iron_Ore);
+        _entityManager.SetComponentData(storage, new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, int2.zero));
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(storage, true);
 
         SyncSpatialIndices();
@@ -270,14 +270,14 @@ public class Phase6BeltDestinationReservationTests : EcsWorldTestFixture
 
             if (sourceType == TestBuildingIds.Storage)
             {
-                Entities.CreateStoredItem(source, ItemTypeEnum.Iron_Ore);
+                Entities.CreateStoredItem(source, ItemIndex.Iron_Ore);
                 return (source, Entity.Null, _world.GetOrCreateSystem<StorageItemOutputDecisionSystem>());
             }
 
             TestEntityFactory.SetBuildingIdentity(_entityManager, source, sourceType);
             
             _entityManager.AddBuffer<ProductSlotElement>(source)
-                .Add(new ProductSlotElement(0, ItemTypeEnum.Iron_Ore, 1));
+                .Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 1));
             return (source, Entity.Null, _world.GetOrCreateSystem<ProductItemOutputDecisionSystem>());
         }
 
@@ -309,7 +309,7 @@ public class Phase6BeltDestinationReservationTests : EcsWorldTestFixture
         {
             if (occupancy == TargetOccupancy.Stored)
             {
-                Entities.CreateStoredItem(storedOwner, ItemTypeEnum.Iron_Ore);
+                Entities.CreateStoredItem(storedOwner, ItemIndex.Iron_Ore);
                 continue;
             }
 

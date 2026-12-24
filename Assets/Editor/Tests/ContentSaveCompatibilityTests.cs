@@ -23,7 +23,7 @@ public class ContentSaveCompatibilityTests
         source.GetExistingSystemManaged<InitializationSystemGroup>().Update();
         BakedV2WorldTestUtility.Tick(source, 0.2f);
         var main = BakedV2WorldTestUtility.ReadSingleton<GameBootstrapState>(manager).MainFacility;
-        int iron = BakedV2WorldTestUtility.CountCargoTypeInStorage(manager, main, ItemTypeEnum.Iron);
+        int iron = BakedV2WorldTestUtility.CountCargoTypeInStorage(manager, main, ItemIndex.Iron);
         Assert.Greater(iron, 0);
 
         var scene = new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
@@ -56,7 +56,7 @@ public class ContentSaveCompatibilityTests
                 StringAssert.Contains("등록되지 않은 품목", error.Message);
             }
             Assert.AreSame(previous, World.DefaultGameObjectInjectionWorld);
-            Assert.AreEqual(iron, BakedV2WorldTestUtility.CountCargoTypeInStorage(manager, main, ItemTypeEnum.Iron));
+            Assert.AreEqual(iron, BakedV2WorldTestUtility.CountCargoTypeInStorage(manager, main, ItemIndex.Iron));
             CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
         }
         finally

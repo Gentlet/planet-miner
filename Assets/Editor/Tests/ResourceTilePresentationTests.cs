@@ -46,8 +46,8 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
     public void ResourceChildRendererUpdatesWhenNeighborChangesAcrossChunkEdge(bool fluidSource)
     {
         var center = new int2(ChunkUtility.ChunkSize - 1, 5);
-        var resource = fluidSource ? new ResourceNode(16000001) : new ResourceNode(ItemTypeEnum.Iron_Ore, 1);
-        var other = fluidSource ? new ResourceNode(16000003) : new ResourceNode(ItemTypeEnum.Copper_Ore, 1);
+        var resource = fluidSource ? new ResourceNode(16000001) : new ResourceNode(ItemIndex.Iron_Ore, 1);
+        var other = fluidSource ? new ResourceNode(16000003) : new ResourceNode(ItemIndex.Copper_Ore, 1);
         var root = AddNode(center, resource);
         Entity renderer = _entityManager.CreateEntity(typeof(MaterialMeshInfo));
         var links = _entityManager.AddBuffer<LinkedEntityGroup>(root);
@@ -148,7 +148,7 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
         _entityManager.SetComponentData(config, new ResourceGenerationSettings(seed));
         var sync = _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
         var presenter = _world.GetOrCreateSystemManaged<ResourceTilePresentationSystem>();
-        var iron = new ResourceNode(ItemTypeEnum.Iron_Ore, 1);
+        var iron = new ResourceNode(ItemIndex.Iron_Ore, 1);
         Entity root = AddNode(int2.zero, iron);
         Entity renderer = _entityManager.CreateEntity(typeof(MaterialMeshInfo));
         Entity replacement = _entityManager.CreateEntity(typeof(MaterialMeshInfo));
@@ -191,7 +191,7 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
         Assert.AreEqual(firstMaterial + ResourceTileSelector.Select(ResourceTileNeighbors.East, seed, int2.zero),
             SelectedMaterial(renderer));
 
-        _entityManager.SetComponentData(east, new ResourceNode(ItemTypeEnum.Copper_Ore, 1));
+        _entityManager.SetComponentData(east, new ResourceNode(ItemIndex.Copper_Ore, 1));
         UpdateTiles();
         Assert.AreEqual(isolated, SelectedMaterial(renderer));
 

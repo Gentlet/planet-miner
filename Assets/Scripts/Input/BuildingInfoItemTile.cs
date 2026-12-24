@@ -18,7 +18,7 @@ internal sealed class BuildingInfoItemCatalog
         public string TextureResourcePath = string.Empty;
     }
 
-    private readonly Dictionary<ItemTypeEnum, string> _paths = new();
+    private readonly Dictionary<ItemIndex, string> _paths = new();
     private Dictionary<int, string> _fluidPaths;
     private readonly Dictionary<string, Texture2D> _textures = new();
 
@@ -38,14 +38,30 @@ internal sealed class BuildingInfoItemCatalog
 
         foreach (var item in config.Items)
         {
-            if (Enum.TryParse(item.ItemType, out ItemTypeEnum type) && !string.IsNullOrEmpty(item.TextureResourcePath))
+            if (Enum.TryParse(item.ItemType, out BuiltInItemEnum type) && !string.IsNullOrEmpty(item.TextureResourcePath))
             {
                 _paths[type] = item.TextureResourcePath;
             }
         }
     }
 
-    public Texture2D GetTexture(ItemTypeEnum type) => _paths.TryGetValue(type, out var path) ? LoadTexture(path) : null;
+    // HUD는 활성 World만 표시한다. 후보 World의 데이터를 전역 캐시에 넣지 않는다.
+    private static PackItem ReadPackItem(ItemIndex type)
+    {
+        var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+        return world != null && world.IsCreated
+            ? world.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.FindItem(type)
+            : null;
+    }
+
+    public Texture2D GetTexture(ItemIndex type)
+    {
+        if (type.Value > ItemIndex.BuiltInCount)
+        {
+            type = ReadPackItem(type)?.Template ?? ItemIndex.None;
+        }
+        return _paths.TryGetValue(type, out var path) ? LoadTexture(path) : null;
+    }
 
     public Texture2D GetFluidTexture(int fluidId)
     {
@@ -63,19 +79,19 @@ internal sealed class BuildingInfoItemCatalog
         return texture;
     }
 
-    public static string GetName(ItemTypeEnum item) => item switch
+    public static string GetName(ItemIndex item) => item.Value switch
     {
-        ItemTypeEnum.Iron_Ore => "철광석",
-        ItemTypeEnum.Copper_Ore => "구리 광석",
-        ItemTypeEnum.Coal => "석탄",
-        ItemTypeEnum.Stone => "돌",
-        ItemTypeEnum.Iron => "철",
-        ItemTypeEnum.Copper => "구리",
-        ItemTypeEnum.Iron_Stick => "철 막대",
-        ItemTypeEnum.Copper_Stick => "구리 막대",
-        ItemTypeEnum.Drone => "드론",
-        ItemTypeEnum.None => "빈 칸",
-        _ => "품목 정보 준비 중"
+        (int)BuiltInItemEnum.Iron_Ore => "철광석",
+        (int)BuiltInItemEnum.Copper_Ore => "구리 광석",
+        (int)BuiltInItemEnum.Coal => "석탄",
+        (int)BuiltInItemEnum.Stone => "돌",
+        (int)BuiltInItemEnum.Iron => "철",
+        (int)BuiltInItemEnum.Copper => "구리",
+        (int)BuiltInItemEnum.Iron_Stick => "철 막대",
+        (int)BuiltInItemEnum.Copper_Stick => "구리 막대",
+        (int)BuiltInItemEnum.Drone => "드론",
+        (int)BuiltInItemEnum.None => "빈 칸",
+        _ => ReadPackItem(item)?.DisplayName ?? "품목 정보 준비 중"
     };
 }
 
@@ -105,9 +121,9 @@ internal sealed class BuildingInfoItemTile : Button
         PlanetMinerUi.AttachTooltip(this, () => tooltip);
     }
 
-    public void Show(ItemTypeEnum type, string value, string description = null, bool marked = false)
+    public void Show(ItemIndex type, string value, string description = null, bool marked = false)
     {
-        string label = type == ItemTypeEnum.None ? null : BuildingInfoItemCatalog.GetName(type);
+        string label = type == ItemIndex.None ? null : BuildingInfoItemCatalog.GetName(type);
         ShowTexture(_catalog.GetTexture(type), label, value, description, marked);
     }
 

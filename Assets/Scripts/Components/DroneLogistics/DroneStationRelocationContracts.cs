@@ -61,7 +61,7 @@ public struct DroneStationReservedSlotElement : IBufferElementData
     public int SlotIndex;
     // 아래 세 필드는 철거 화물에만 사용한다. 이관 멤버는 행 하나가 드론 한 개분이다.
     public Entity TransportWorker;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
 }
 

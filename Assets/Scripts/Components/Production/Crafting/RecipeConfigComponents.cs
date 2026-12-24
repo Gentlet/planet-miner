@@ -11,10 +11,10 @@ using Unity.Entities;
 [InternalBufferCapacity(0)]
 public struct RecipeIngredientElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Amount;
 
-    public RecipeIngredientElement(ItemTypeEnum itemType, int amount)
+    public RecipeIngredientElement(ItemIndex itemType, int amount)
     {
         ItemType = itemType;
         Amount = amount;
@@ -31,11 +31,11 @@ public struct RecipeIngredientElement : IBufferElementData
 [InternalBufferCapacity(0)]
 public struct RecipeOutputElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Amount;
     public bool IsByproduct;
 
-    public RecipeOutputElement(ItemTypeEnum itemType, int amount, bool isByproduct = false)
+    public RecipeOutputElement(ItemIndex itemType, int amount, bool isByproduct = false)
     {
         ItemType = itemType;
         Amount = amount;

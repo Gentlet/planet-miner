@@ -21,7 +21,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         var buffer = _entityManager.AddBuffer<ResourceGenerationConfigElement>(settingsEntity);
         // Iron_Ore
         buffer.Add(new ResourceGenerationConfigElement(
-            ItemTypeEnum.Iron_Ore,
+            ItemIndex.Iron_Ore,
             weight: 0.8f,
             minPatchRadius: 2,
             maxPatchRadius: GameConstants.MaxResourcePatchRadius,
@@ -30,7 +30,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
             maxAmount: 200));
         // Copper_Ore
         buffer.Add(new ResourceGenerationConfigElement(
-            ItemTypeEnum.Copper_Ore,
+            ItemIndex.Copper_Ore,
             weight: 0.6f,
             minPatchRadius: 2,
             maxPatchRadius: GameConstants.MaxResourcePatchRadius,
@@ -39,7 +39,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
             maxAmount: 150));
         // Coal
         buffer.Add(new ResourceGenerationConfigElement(
-            ItemTypeEnum.Coal,
+            ItemIndex.Coal,
             weight: 0.5f,
             minPatchRadius: 1,
             maxPatchRadius: GameConstants.MaxResourcePatchRadius,
@@ -48,7 +48,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
             maxAmount: 120));
         // Stone
         buffer.Add(new ResourceGenerationConfigElement(
-            ItemTypeEnum.Stone,
+            ItemIndex.Stone,
             weight: 0.7f,
             minPatchRadius: 2,
             maxPatchRadius: GameConstants.MaxResourcePatchRadius,
@@ -59,7 +59,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         Entity prefabDbEntity = _entityManager.CreateEntity(typeof(ResourcePrefabDatabase));
         var prefabBuffer = _entityManager.AddBuffer<ResourcePrefabElement>(prefabDbEntity);
 
-        ItemTypeEnum[] types = { ItemTypeEnum.Iron_Ore, ItemTypeEnum.Copper_Ore, ItemTypeEnum.Coal, ItemTypeEnum.Stone };
+        ItemIndex[] types = { ItemIndex.Iron_Ore, ItemIndex.Copper_Ore, ItemIndex.Coal, ItemIndex.Stone };
         foreach (var t in types)
         {
             var mockPrefab = _entityManager.CreateEntity(typeof(LocalTransform), typeof(ResourceNode));
@@ -89,7 +89,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         var entities1 = query.ToEntityArray(Allocator.Temp);
         Assert.Greater(entities1.Length, 0, "자원이 최소 1개 이상 생성되어야 합니다.");
 
-        var dict1 = new Dictionary<int2, (ItemTypeEnum Type, int Amount)>();
+        var dict1 = new Dictionary<int2, (ItemIndex Type, int Amount)>();
         for (int i = 0; i < entities1.Length; i++)
         {
             var pos = _entityManager.GetComponentData<GridPosition>(entities1[i]).Value;
@@ -193,7 +193,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
 
         var query = _entityManager.CreateEntityQuery(typeof(GridPosition), typeof(ResourceNode));
         var entitiesOrder1 = query.ToEntityArray(Allocator.Temp);
-        var order1Map = new Dictionary<int2, (ItemTypeEnum Type, int Amount)>();
+        var order1Map = new Dictionary<int2, (ItemIndex Type, int Amount)>();
         for (int i = 0; i < entitiesOrder1.Length; i++)
         {
             var pos = _entityManager.GetComponentData<GridPosition>(entitiesOrder1[i]).Value;
@@ -270,7 +270,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
 
         var buffer = _entityManager.GetBuffer<ResourceGenerationConfigElement>(settingsEntity);
         buffer.Add(new ResourceGenerationConfigElement(
-            ItemTypeEnum.Iron_Ore,
+            ItemIndex.Iron_Ore,
             weight: 1.0f,
             minPatchRadius: 2,
             maxPatchRadius: 2,
@@ -279,7 +279,7 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
             maxAmount: int.MaxValue - 1));
 
         var prefabBuffer = _entityManager.GetBuffer<ResourcePrefabElement>(prefabDbEntity);
-        prefabBuffer.Add(new ResourcePrefabElement(ItemTypeEnum.Iron_Ore, mockPrefab));
+        prefabBuffer.Add(new ResourcePrefabElement(ItemIndex.Iron_Ore, mockPrefab));
 
         var ecb = new EntityCommandBuffer(Allocator.Temp);
         Assert.DoesNotThrow(() =>
@@ -357,10 +357,10 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
 
         using var query = _entityManager.CreateEntityQuery(typeof(GridPosition), typeof(ResourceNode));
         using var entities = query.ToEntityArray(Allocator.Temp);
-        var types = new HashSet<ItemTypeEnum>();
+        var types = new HashSet<ItemIndex>();
         foreach (Entity entity in entities)
         {
-            ItemTypeEnum type = _entityManager.GetComponentData<ResourceNode>(entity).ResourceType;
+            ItemIndex type = _entityManager.GetComponentData<ResourceNode>(entity).ResourceType;
             types.Add(type);
             Assert.AreEqual($"Resource / {type.ToFixedString()}", _entityManager.GetName(entity));
         }

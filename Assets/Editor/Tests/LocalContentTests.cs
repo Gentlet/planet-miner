@@ -322,7 +322,7 @@ public class LocalContentTests
                 Assert.AreEqual(unlocked, node.Completed);
                 Assert.IsTrue(selection.SelectEntity(world, machine));
                 building.Refresh();
-                Assert.AreEqual(unlocked, building.Recipes.Any(r => r.Id == recipe && r.Output == ItemTypeEnum.Iron_Stick));
+                Assert.AreEqual(unlocked, building.Recipes.Any(r => r.Id == recipe && r.Output == ItemIndex.Iron_Stick));
             }
             finally
             {
@@ -341,7 +341,7 @@ public class LocalContentTests
     {
         foreach (var product in manager.GetBuffer<ProductSlotElement>(machine, true))
         {
-            if (product.ItemType == ItemTypeEnum.Iron_Stick && product.Quantity == 3)
+            if (product.ItemType == ItemIndex.Iron_Stick && product.Quantity == 3)
             {
                 return true;
             }
@@ -361,9 +361,9 @@ public class LocalContentTests
         var slots = manager.GetBuffer<BuildingInputSlotElement>(target, true);
         for (int i = 0; i < slots.Length; i++)
         {
-            if (slots[i].ItemType == ItemTypeEnum.Iron)
+            if (slots[i].ItemType == ItemIndex.Iron)
             {
-                InventoryTestUtility.Add(manager, target, ItemTypeEnum.Iron, i);
+                InventoryTestUtility.Add(manager, target, ItemIndex.Iron, i);
                 return;
             }
         }

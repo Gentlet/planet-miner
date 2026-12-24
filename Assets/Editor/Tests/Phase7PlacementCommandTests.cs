@@ -118,7 +118,7 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
         Assert.AreEqual(sites.GetSingletonEntity(), _buildingMap[int2.zero].Entity);
     }
 
-    private void SetupBuildingConfig(params (int type, float speed, int storage, bool unlocked, (ItemTypeEnum item, int qty)[] mats)[] configs)
+    private void SetupBuildingConfig(params (int type, float speed, int storage, bool unlocked, (ItemIndex item, int qty)[] mats)[] configs)
     {
         var entity = _entityManager.CreateEntity(
             typeof(BuildingConfig),
@@ -150,10 +150,10 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
             0.1f,
             0,
             true,
-            new[] { (ItemTypeEnum.Iron, 3) }));
+            new[] { (ItemIndex.Iron, 3) }));
 
         // 채굴기 배치에 필요한 자원 공간 인덱스 입력을 직접 준비한다.
-        Entity ore = Entities.CreateResourceNode(int2.zero, ItemTypeEnum.Iron_Ore, 1);
+        Entity ore = Entities.CreateResourceNode(int2.zero, ItemIndex.Iron_Ore, 1);
         _resourceMap.Add(int2.zero, ore);
 
         var req = CreatePlacementRequest(
@@ -182,7 +182,7 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
         // 2. 자재 요구량 버퍼 검증 (Iron 3개 요구, 0개 조달)
         var matBuffer = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(siteEntity);
         Assert.AreEqual(1, matBuffer.Length);
-        Assert.AreEqual(ItemTypeEnum.Iron, matBuffer[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, matBuffer[0].ItemType);
         Assert.AreEqual(3, matBuffer[0].RequiredQuantity);
         Assert.AreEqual(0, matBuffer[0].DeliveredQuantity);
         Assert.IsFalse(matBuffer[0].IsSatisfied);
@@ -252,7 +252,7 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
             1.0f,
             0,
             false,
-            new[] { (ItemTypeEnum.Iron, 3) }));
+            new[] { (ItemIndex.Iron, 3) }));
 
         var req = CreatePlacementRequest(
             PlacementFlags.StrictAllOrNothing,
@@ -590,8 +590,8 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
 
         Entity firstItem = Entities.CreateBeltItem(new int2(1, 0), DirectionEnum.Left, 0f);
         Entity laterItem = Entities.CreateBeltItem(new int2(-1, 0), DirectionEnum.Right, 0f);
-        _entityManager.SetComponentData(firstBuilding, new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, int2.zero));
-        _entityManager.SetComponentData(laterBuilding, new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, int2.zero));
+        _entityManager.SetComponentData(firstBuilding, new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, int2.zero));
+        _entityManager.SetComponentData(laterBuilding, new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, int2.zero));
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(firstBuilding, true);
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(laterBuilding, true);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BeltSpatialSyncSystem>());

@@ -11,7 +11,7 @@ using UnityEngine;
 public class ItemAuthoring : MonoBehaviour
 {
     [Tooltip("아이템 고유 식별 타입")]
-    public ItemTypeEnum Type;
+    public BuiltInItemEnum Type;
 
     /// <summary>Unity 베이킹 시 원형에 품목 식별 정보만 추가한다.</summary>
     public class ItemAuthoringBaker : Baker<ItemAuthoring>

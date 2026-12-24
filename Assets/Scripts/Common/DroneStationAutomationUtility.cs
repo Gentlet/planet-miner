@@ -44,7 +44,7 @@ internal static class DroneStationAutomationUtility
             _points = new NativeHashMap<Entity, TargetPoint>(16, Allocator.Temp);
         }
 
-        public int GetRecoverySpace(Entity storage, ItemTypeEnum type)
+        public int GetRecoverySpace(Entity storage, ItemIndex type)
         {
             var key = new int3(storage.Index, storage.Version, (int)type);
             if (!_recoverySpace.TryGetValue(key, out int space))

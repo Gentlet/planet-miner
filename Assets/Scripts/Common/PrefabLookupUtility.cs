@@ -52,7 +52,7 @@ public static class PrefabLookupUtility
 
     public static bool TryGetItemPrefab(
         in DynamicBuffer<ItemPrefabElement> buffer,
-        ItemTypeEnum type,
+        ItemIndex type,
         out Entity prefab)
     {
         for (int i = 0; i < buffer.Length; i++)

@@ -19,7 +19,7 @@ public static class BuildingConfigLoader
     public static bool TryLoadConfigFromResources(
         string resourcePath,
         out List<BuildingConfigElement> configs,
-        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
     {
         configs = null;
         materials = null;
@@ -72,7 +72,7 @@ public static class BuildingConfigLoader
         string buildingJson,
         string materialJson,
         out List<BuildingConfigElement> configs,
-        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
     {
         if (materialJson == null)
         {
@@ -129,7 +129,7 @@ public static class BuildingConfigLoader
     private static void DecodeTable(
         BuildingDefinitions table, List<ConstructionMaterialRow> materialRows,
         out List<BuildingConfigElement> configs,
-        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
+        out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemIndex> itemIds)
     {
         configs = new List<BuildingConfigElement>(table.Buildings.Count);
         materials = new List<BuildingConstructionMaterialElement>(materialRows.Count);
@@ -169,7 +169,7 @@ public static class BuildingConfigLoader
         }
     }
 
-    private static BuildingConfigElement DecodeBuilding(BuildingRow row, IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
+    private static BuildingConfigElement DecodeBuilding(BuildingRow row, IReadOnlyDictionary<int, ItemIndex> itemIds)
     {
         if (row.RequiredResearchId != 0 && !ConfigIdUtility.IsInCategory(row.RequiredResearchId, ConfigIdUtility.ResearchCategory))
         {
@@ -258,7 +258,7 @@ public static class BuildingConfigLoader
     }
 
     private static BuildingFuelStorageConfig DecodeFuelStorage(FuelStorageRow row, int buildingId,
-        IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
+        IReadOnlyDictionary<int, ItemIndex> itemIds)
     {
         var storage = new BuildingFuelStorageConfig { IsPresent = true, Slots = row.Slots, BeltOutput = row.BeltOutput };
         foreach (var fuel in row.Fuels)
@@ -543,7 +543,7 @@ public static class BuildingConfigLoader
             var pairedIds = new HashSet<int>();
             foreach (var config in configs)
                 if (config.Underground.Kind != UndergroundTransportKind.None) pairedIds.Add(config.BuildingId);
-            var materialKeys = new HashSet<(int BuildingId, ItemTypeEnum ItemType)>();
+            var materialKeys = new HashSet<(int BuildingId, ItemIndex ItemType)>();
             foreach (var material in materials)
             {
                 if (!ids.Contains(material.BuildingId))
@@ -551,7 +551,7 @@ public static class BuildingConfigLoader
                     Debug.LogError($"[BuildingConfigLoader] Construction material references undefined buildingId {material.BuildingId}.");
                     return false;
                 }
-                if (material.ItemType == ItemTypeEnum.None || !Enum.IsDefined(typeof(ItemTypeEnum), material.ItemType))
+                if (!material.ItemType.IsBuiltIn)
                 {
                     Debug.LogError("[BuildingConfigLoader] Construction material has an invalid item type.");
                     return false;
@@ -669,11 +669,10 @@ public static class BuildingConfigLoader
             return false;
         }
 
-        var itemTypes = new HashSet<ItemTypeEnum>();
+        var itemTypes = new HashSet<ItemIndex>();
         foreach (var fuel in fuels.Fuels)
         {
-            if (fuel.ItemType is ItemTypeEnum.None or ItemTypeEnum.Drone ||
-                (int)fuel.ItemType >= FixedBitSet.Capacity || !Enum.IsDefined(typeof(ItemTypeEnum), fuel.ItemType) ||
+            if (!fuel.ItemType.IsBuiltIn || fuel.ItemType == ItemIndex.Drone ||
                 !itemTypes.Add(fuel.ItemType) ||
                 !math.isfinite(fuel.EnergyPerItem) || fuel.EnergyPerItem <= 0f)
             {

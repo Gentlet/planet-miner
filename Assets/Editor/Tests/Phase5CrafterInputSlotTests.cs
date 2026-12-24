@@ -32,14 +32,14 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
     [TestCase(200, 2)]
     public void RequiredAmount_UsesMinimumWholeStacks(int amount, int expectedSlots)
     {
-        CreateInputs(100, 50, new RecipeIngredientElement(ItemTypeEnum.Iron, amount));
+        CreateInputs(100, 50, new RecipeIngredientElement(ItemIndex.Iron, amount));
 
         var slots = Calculate();
 
         Assert.AreEqual(expectedSlots, slots.Length);
         for (int i = 0; i < slots.Length; i++)
         {
-            Assert.AreEqual(ItemTypeEnum.Iron, slots[i].ItemType);
+            Assert.AreEqual(ItemIndex.Iron, slots[i].ItemType);
         }
     }
 
@@ -47,18 +47,18 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
     public void DuplicateIngredients_AreSummedBeforeRounding_AndGroupedByFirstAppearance()
     {
         CreateInputs(100, 50,
-            new RecipeIngredientElement(ItemTypeEnum.Copper, 30),
-            new RecipeIngredientElement(ItemTypeEnum.Iron, 20),
-            new RecipeIngredientElement(ItemTypeEnum.Copper, 80),
-            new RecipeIngredientElement(ItemTypeEnum.Iron, 20));
+            new RecipeIngredientElement(ItemIndex.Copper, 30),
+            new RecipeIngredientElement(ItemIndex.Iron, 20),
+            new RecipeIngredientElement(ItemIndex.Copper, 80),
+            new RecipeIngredientElement(ItemIndex.Iron, 20));
 
         var slots = Calculate();
 
         Assert.AreEqual(4, slots.Length);
-        Assert.AreEqual(ItemTypeEnum.Copper, slots[0].ItemType);
-        Assert.AreEqual(ItemTypeEnum.Copper, slots[1].ItemType);
-        Assert.AreEqual(ItemTypeEnum.Copper, slots[2].ItemType);
-        Assert.AreEqual(ItemTypeEnum.Iron, slots[3].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, slots[0].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, slots[1].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, slots[2].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, slots[3].ItemType);
         // 계산은 원본 레시피를 변경하지 않는다.
         var ingredients = _entityManager.GetBuffer<RecipeIngredientElement>(_recipe, true);
         Assert.AreEqual(30, ingredients[0].Amount);
@@ -69,36 +69,36 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
     public void DuplicateAmountAboveIntMaxValue_DoesNotOverflow()
     {
         CreateInputs(int.MaxValue, 50,
-            new RecipeIngredientElement(ItemTypeEnum.Iron, int.MaxValue),
-            new RecipeIngredientElement(ItemTypeEnum.Iron, int.MaxValue));
+            new RecipeIngredientElement(ItemIndex.Iron, int.MaxValue),
+            new RecipeIngredientElement(ItemIndex.Iron, int.MaxValue));
 
         var slots = Calculate();
 
         Assert.AreEqual(2, slots.Length);
-        Assert.AreEqual(ItemTypeEnum.Iron, slots[0].ItemType);
-        Assert.AreEqual(ItemTypeEnum.Iron, slots[1].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, slots[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, slots[1].ItemType);
     }
 
     [Test]
     public void ExactStorageSlotLimit_IsAccepted()
     {
         CreateInputs(100, 50,
-            new RecipeIngredientElement(ItemTypeEnum.Copper, 50),
-            new RecipeIngredientElement(ItemTypeEnum.Iron, 100 * (GameConstants.MaxStorageSlots - 1)));
+            new RecipeIngredientElement(ItemIndex.Copper, 50),
+            new RecipeIngredientElement(ItemIndex.Iron, 100 * (GameConstants.MaxStorageSlots - 1)));
 
         var slots = Calculate();
 
         Assert.AreEqual(GameConstants.MaxStorageSlots, slots.Length);
-        Assert.AreEqual(ItemTypeEnum.Copper, slots[0].ItemType);
-        Assert.AreEqual(ItemTypeEnum.Iron, slots[slots.Length - 1].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, slots[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, slots[slots.Length - 1].ItemType);
     }
 
     [Test]
     public void TotalSlotsAboveLimit_ReturnsNoPartialLayout()
     {
         CreateInputs(100, 50,
-            new RecipeIngredientElement(ItemTypeEnum.Copper, 50),
-            new RecipeIngredientElement(ItemTypeEnum.Iron, 100 * GameConstants.MaxStorageSlots));
+            new RecipeIngredientElement(ItemIndex.Copper, 50),
+            new RecipeIngredientElement(ItemIndex.Iron, 100 * GameConstants.MaxStorageSlots));
 
         AssertCalculationFails(BuildingInputSlotCalculationErrorEnum.SlotLimitExceeded);
     }
@@ -108,8 +108,8 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
     public void InvalidDuplicateAmount_IsNotHiddenByValidRows(int amount)
     {
         CreateInputs(100, 50,
-            new RecipeIngredientElement(ItemTypeEnum.Iron, 10),
-            new RecipeIngredientElement(ItemTypeEnum.Iron, amount));
+            new RecipeIngredientElement(ItemIndex.Iron, 10),
+            new RecipeIngredientElement(ItemIndex.Iron, amount));
 
         AssertCalculationFails(BuildingInputSlotCalculationErrorEnum.InvalidIngredientAmount);
     }
@@ -118,14 +118,14 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
     [TestCase(-1)]
     public void InvalidMaxStack_DoesNotUseRegistryDefault(int maxStack)
     {
-        CreateInputs(maxStack, 50, new RecipeIngredientElement(ItemTypeEnum.Iron, 1));
+        CreateInputs(maxStack, 50, new RecipeIngredientElement(ItemIndex.Iron, 1));
 
         AssertCalculationFails(BuildingInputSlotCalculationErrorEnum.InvalidMaxStack);
     }
 
-    [TestCase(ItemTypeEnum.None)]
-    [TestCase((ItemTypeEnum)255)]
-    public void UnregisteredIngredient_DoesNotUseRegistryDefault(ItemTypeEnum itemType)
+    [TestCase(BuiltInItemEnum.None)]
+    [TestCase((BuiltInItemEnum)255)]
+    public void UnregisteredIngredient_DoesNotUseRegistryDefault(BuiltInItemEnum itemType)
     {
         CreateInputs(100, 50, new RecipeIngredientElement(itemType, 1));
 
@@ -135,7 +135,7 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
     [Test]
     public void MismatchedRegistryEntry_IsRejected()
     {
-        CreateRecipe(new[] { new RecipeIngredientElement(ItemTypeEnum.Iron, 1) });
+        CreateRecipe(new[] { new RecipeIngredientElement(ItemIndex.Iron, 1) });
         CreateItems(100, 50, mismatchIronEntry: true);
 
         AssertCalculationFails(BuildingInputSlotCalculationErrorEnum.UnregisteredItemType);
@@ -145,8 +145,8 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
     public void CalculationRunsInsideBurstJob()
     {
         CreateInputs(100, 50,
-            new RecipeIngredientElement(ItemTypeEnum.Iron, 150),
-            new RecipeIngredientElement(ItemTypeEnum.Copper, 1));
+            new RecipeIngredientElement(ItemIndex.Iron, 150),
+            new RecipeIngredientElement(ItemIndex.Copper, 1));
         using var slots = new NativeReference<FixedList512Bytes<BuildingInputSlotElement>>(Allocator.TempJob);
         using var error = new NativeReference<BuildingInputSlotCalculationErrorEnum>(Allocator.TempJob);
 
@@ -160,9 +160,9 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
 
         Assert.AreEqual(BuildingInputSlotCalculationErrorEnum.None, error.Value);
         Assert.AreEqual(3, slots.Value.Length);
-        Assert.AreEqual(ItemTypeEnum.Iron, slots.Value[0].ItemType);
-        Assert.AreEqual(ItemTypeEnum.Iron, slots.Value[1].ItemType);
-        Assert.AreEqual(ItemTypeEnum.Copper, slots.Value[2].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, slots.Value[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, slots.Value[1].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, slots.Value[2].ItemType);
     }
 
     private FixedList512Bytes<BuildingInputSlotElement> Calculate()
@@ -211,16 +211,16 @@ public class Phase5CrafterInputSlotTests : EcsWorldTestFixture
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
         _items = registry.GetSingletonEntity();
         var entries = _entityManager.GetBuffer<ItemConfigElement>(_items);
-        var iron = entries[(int)ItemTypeEnum.Iron];
+        var iron = entries[(int)ItemIndex.Iron];
         iron.MaxStack = ironMaxStack;
         if (mismatchIronEntry)
         {
-            iron.ItemType = ItemTypeEnum.Copper;
+            iron.ItemType = ItemIndex.Copper;
         }
-        entries[(int)ItemTypeEnum.Iron] = iron;
-        var copper = entries[(int)ItemTypeEnum.Copper];
+        entries[(int)ItemIndex.Iron] = iron;
+        var copper = entries[(int)ItemIndex.Copper];
         copper.MaxStack = copperMaxStack;
-        entries[(int)ItemTypeEnum.Copper] = copper;
+        entries[(int)ItemIndex.Copper] = copper;
     }
 
     /// <summary>

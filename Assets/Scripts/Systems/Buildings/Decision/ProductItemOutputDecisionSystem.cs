@@ -101,7 +101,7 @@ public partial struct ProductItemOutputDecisionJob : IJobEntity
         }
 
         bool fromProduct = !productItems.IsEmpty;
-        ItemTypeEnum itemType;
+        ItemIndex itemType;
         int slotIndex;
         if (fromProduct)
         {

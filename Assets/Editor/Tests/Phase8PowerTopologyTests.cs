@@ -650,7 +650,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
     {
         EnablePowerSystems();
         Simulation.SetDeltaTime(10f);
-        Entities.CreateResourceNode(new int2(3, 2), ItemTypeEnum.Iron_Ore, 50);
+        Entities.CreateResourceNode(new int2(3, 2), ItemIndex.Iron_Ore, 50);
         SubmitPole(int2.zero, 1, TestBuildingIds.MainFacility);
         SubmitPole(new int2(4, 0), 2);
         SubmitParticipant(TestBuildingIds.Miner, new int2(3, 2));
@@ -743,7 +743,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
             config.ItemStorage.IsPresent = true;
             config.ItemStorage.Slots = 1;
             config.Power.Generation.FuelStorage.Slots = 2;
-            config.Power.Generation.FuelStorage.Fuels.Add(new BuildingFuelConfig(ItemTypeEnum.Stone, 1f));
+            config.Power.Generation.FuelStorage.Fuels.Add(new BuildingFuelConfig(ItemIndex.Stone, 1f));
             configs[i] = config;
         }
 
@@ -754,9 +754,9 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Entity generator = ParticipantAt(new int2(1, 0));
         Entity consumer = ParticipantAt(new int2(2, 0));
         var inventory = _entityManager.GetBuffer<StorageSlotElement>(generator);
-        inventory[0] = new StorageSlotElement(ItemTypeEnum.Coal, 5);
-        inventory[1] = new StorageSlotElement(ItemTypeEnum.Stone, 1);
-        inventory[2] = new StorageSlotElement(ItemTypeEnum.Coal, 2);
+        inventory[0] = new StorageSlotElement(ItemIndex.Coal, 5);
+        inventory[1] = new StorageSlotElement(ItemIndex.Stone, 1);
+        inventory[2] = new StorageSlotElement(ItemIndex.Coal, 2);
 
         PreparePowerInputs();
         SetDemand(consumer, 2f);
@@ -770,9 +770,9 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.AreEqual(599f, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy);
         Assert.AreEqual(600f, _entityManager.GetComponentData<FuelEnergyState>(generator).ActiveFuelCapacity);
         Assert.AreEqual(2f, Supply(consumer).AllocatedEnergy);
-        Assert.AreEqual(5, DroneTransportEndpointUtility.CountSource(_entityManager, generator, ItemTypeEnum.Coal,
+        Assert.AreEqual(5, DroneTransportEndpointUtility.CountSource(_entityManager, generator, ItemIndex.Coal,
             DroneTransportAreaEnum.GeneralStorage));
-        Assert.AreEqual(1, DroneTransportEndpointUtility.CountSource(_entityManager, generator, ItemTypeEnum.Coal,
+        Assert.AreEqual(1, DroneTransportEndpointUtility.CountSource(_entityManager, generator, ItemIndex.Coal,
             DroneTransportAreaEnum.Input));
     }
 
@@ -799,16 +799,16 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Entity generator = ParticipantAt(new int2(1, 0));
         using var itemsQuery = _entityManager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
         var itemConfigs = _entityManager.GetBuffer<ItemConfigElement>(itemsQuery.GetSingletonEntity(), true);
-        int maxStack = ItemRegistry.GetMaxStack(itemConfigs, ItemTypeEnum.Coal);
+        int maxStack = ItemRegistry.GetMaxStack(itemConfigs, ItemIndex.Coal);
         Assert.Greater(maxStack, 0);
         if (fullFuel)
         {
             var stored = _entityManager.GetBuffer<StorageSlotElement>(generator);
-            stored[1] = new StorageSlotElement(ItemTypeEnum.Coal, maxStack);
+            stored[1] = new StorageSlotElement(ItemIndex.Coal, maxStack);
         }
 
         Entities.CreateBelt(int2.zero, DirectionEnum.Right);
-        Entity incoming = Entities.CreateBeltItem(int2.zero, DirectionEnum.Right, 1f, itemType: ItemTypeEnum.Coal);
+        Entity incoming = Entities.CreateBeltItem(int2.zero, DirectionEnum.Right, 1f, itemType: ItemIndex.Coal);
         SyncStorageIndices();
         _simulation.Update();
 
@@ -931,8 +931,8 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Entity first = ParticipantAt(new int2(2, 0));
         Entity second = ParticipantAt(new int2(3, 0));
         Entity coal = _entityManager.CreateEntity(typeof(ItemIdentity), typeof(GridPosition));
-        _entityManager.SetComponentData(coal, new ItemIdentity(ItemTypeEnum.Coal));
-        InventoryTestUtility.Add(_entityManager, generator, ItemTypeEnum.Coal, 0);
+        _entityManager.SetComponentData(coal, new ItemIdentity(ItemIndex.Coal));
+        InventoryTestUtility.Add(_entityManager, generator, ItemIndex.Coal, 0);
         PreparePowerInputs();
         SetDemand(first, 0.3f);
         SetDemand(second, 0.7f);
@@ -989,7 +989,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
     public void PowerBudget_TopologyPreparationFailure_DoesNotPublishOrDiscardExistingConnections()
     {
         EnablePowerSystems();
-        Entities.CreateResourceNode(new int2(2, 0), ItemTypeEnum.Iron_Ore, 50);
+        Entities.CreateResourceNode(new int2(2, 0), ItemIndex.Iron_Ore, 50);
         SubmitPole(int2.zero, 1, TestBuildingIds.MainFacility);
         SubmitPole(new int2(1, 0), 2);
         SubmitParticipant(TestBuildingIds.Miner, new int2(2, 0));
@@ -1177,7 +1177,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
     public void PowerBudget_DisabledAndApprovedDemolition_StopSupplyWithoutSuppressingWorkDemand()
     {
         EnablePowerSystems();
-        Entities.CreateResourceNode(new int2(2, 0), ItemTypeEnum.Iron_Ore, 50);
+        Entities.CreateResourceNode(new int2(2, 0), ItemIndex.Iron_Ore, 50);
         SubmitPole(int2.zero, 1);
         SubmitParticipant(TestBuildingIds.CoalGenerator, new int2(1, 0));
         SubmitParticipant(TestBuildingIds.Miner, new int2(2, 0));
@@ -1215,7 +1215,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
     {
         EnablePowerSystems();
         EnableProductionAndStorage();
-        Entities.CreateResourceNode(new int2(3, 0), ItemTypeEnum.Iron_Ore, 50);
+        Entities.CreateResourceNode(new int2(3, 0), ItemIndex.Iron_Ore, 50);
         SubmitPole(new int2(0, -2), 1);
         SubmitParticipant(TestBuildingIds.CoalGenerator, new int2(1, 0));
         SubmitParticipant(TestBuildingIds.Miner, new int2(3, 0));
@@ -1224,12 +1224,12 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Entity miner = ParticipantAt(new int2(3, 0));
         for (int i = 0; i < previousCoalCount; i++)
         {
-            Entities.CreateStoredItem(generator, ItemTypeEnum.Coal);
+            Entities.CreateStoredItem(generator, ItemIndex.Coal);
         }
-        Assert.IsTrue(_entityManager.GetComponentData<FuelStorageSlots>(generator).Allows(ItemTypeEnum.Coal));
-        Assert.IsFalse(_entityManager.GetComponentData<FuelStorageSlots>(generator).Allows(ItemTypeEnum.Iron_Ore));
+        Assert.IsTrue(_entityManager.GetComponentData<FuelStorageSlots>(generator).Allows(ItemIndex.Coal));
+        Assert.IsFalse(_entityManager.GetComponentData<FuelStorageSlots>(generator).Allows(ItemIndex.Iron_Ore));
         Entities.CreateBelt(int2.zero, DirectionEnum.Right);
-        Entity incoming = Entities.CreateBeltItem(int2.zero, DirectionEnum.Right, 1f, itemType: ItemTypeEnum.Coal);
+        Entity incoming = Entities.CreateBeltItem(int2.zero, DirectionEnum.Right, 1f, itemType: ItemIndex.Coal);
         SyncStorageIndices();
 
         _simulation.Update();
@@ -1252,7 +1252,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
     {
         EnablePowerSystems();
         EnableProductionAndStorage();
-        Entities.CreateResourceNode(new int2(3, 0), ItemTypeEnum.Iron_Ore, 50);
+        Entities.CreateResourceNode(new int2(3, 0), ItemIndex.Iron_Ore, 50);
         SubmitPole(int2.zero, 1);
         SubmitParticipant(TestBuildingIds.CoalGenerator, new int2(1, 0));
         SubmitParticipant(TestBuildingIds.Miner, new int2(3, 0));
@@ -1298,8 +1298,8 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         _entityManager.SetComponentData(request, new ChangeCrafterRecipeRequest(crafter, 1));
         _simulation.Update();
         Assert.IsFalse(_entityManager.Exists(request));
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
-        Entities.CreateStoredItem(generator, ItemTypeEnum.Coal);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore);
+        Entities.CreateStoredItem(generator, ItemIndex.Coal);
 
         Simulation.SetDeltaTime(0f);
         for (int tick = 0; tick < 3; tick++)
@@ -1382,12 +1382,12 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         {
             Entity spawn = _entityManager.CreateEntity(typeof(SpawnItemRequest));
             _entityManager.SetComponentData(spawn,
-                new SpawnItemRequest(ItemTypeEnum.Iron, crafter, ItemSpawnDestination.Product));
+                new SpawnItemRequest(ItemIndex.Iron, crafter, ItemSpawnDestination.Product));
         }
         _simulation.Update();
         Assert.AreEqual(100, _entityManager.GetBuffer<ProductSlotElement>(crafter)[0].Quantity);
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore);
         _entityManager.SetComponentData(generator, new FuelEnergyState { RemainingEnergy = 20f });
 
         // 1초 제작에 필요한 20 에너지를 실제 Power/Building 그룹의 10틱으로 소비한다.
@@ -1439,7 +1439,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.AreEqual(0, _entityManager.GetBuffer<ProductResult>(crafter).Length);
         var completedProduct = _entityManager.GetBuffer<ProductSlotElement>(crafter)[0];
         Assert.AreEqual(100, completedProduct.Quantity);
-        Assert.AreEqual(ItemTypeEnum.Iron, completedProduct.ItemType);
+        Assert.AreEqual(ItemIndex.Iron, completedProduct.ItemType);
         Assert.AreEqual(0, completedProduct.SlotIndex);
 
         for (int tick = 0; tick < 3; tick++)
@@ -1477,7 +1477,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         _simulation.Update();
         Assert.IsFalse(_entityManager.Exists(request));
         // 레시피 변경의 기존 재료 반환 이후 공급한다. 변경 전 버퍼를 새 레시피 재료로 재사용하지 않는다.
-        Entities.CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore);
         _simulation.Update();
         Assert.IsTrue(_entityManager.IsComponentEnabled<PowerConsumer>(crafter));
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerGenerator>(generator));
@@ -1506,8 +1506,8 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         _simulation.Update();
         Entity generator = ParticipantAt(new int2(1, 0));
         Entity consumer = ParticipantAt(new int2(2, 0));
-        Entities.CreateStoredItem(generator, ItemTypeEnum.Coal);
-        Entities.CreateStoredItem(generator, ItemTypeEnum.Coal);
+        Entities.CreateStoredItem(generator, ItemIndex.Coal);
+        Entities.CreateStoredItem(generator, ItemIndex.Coal);
         PreparePowerInputs();
         SetDemand(consumer, 1f);
         ReservePower();
@@ -1517,7 +1517,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         RequestDemolition(generator);
         _simulation.Update();
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(generator));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, generator, ItemTypeEnum.Coal));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, generator, ItemIndex.Coal));
         Assert.AreEqual(599f, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy);
     }
 

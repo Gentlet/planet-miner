@@ -36,7 +36,7 @@ public static class DroneTaskCreationUtility
     public static Entity CreateBuildingDemolitionTask(EntityCommandBuffer ecb, Entity target, ref DroneTaskSequence sequence,
         bool stationDemolition = false)
     {
-        Entity task = CreateTask(ecb, target, ItemTypeEnum.None, DroneLogisticsTaskKindEnum.BuildingDemolition,
+        Entity task = CreateTask(ecb, target, ItemIndex.None, DroneLogisticsTaskKindEnum.BuildingDemolition,
             DroneRecoveryReasonEnum.None, ref sequence);
         ecb.AddComponent(task, new DroneDemolitionProgress());
         ecb.AddBuffer<DroneDemolitionRefundElement>(task);
@@ -56,7 +56,7 @@ public static class DroneTaskCreationUtility
     private static Entity CreateTask(
         EntityCommandBuffer ecb,
         Entity target,
-        ItemTypeEnum itemType,
+        ItemIndex itemType,
         DroneLogisticsTaskKindEnum kind,
         DroneRecoveryReasonEnum recoveryReason,
         ref DroneTaskSequence sequence,

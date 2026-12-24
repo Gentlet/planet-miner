@@ -19,7 +19,7 @@ public static class ResourceGenerationUtility
     /// <summary>
     /// 월드 시드, 후보 청크 좌표, 자원 종류를 조합한 결정론적 해시 시드를 생성합니다.
     /// </summary>
-    public static uint HashSeed(uint worldSeed, int2 chunkPosition, ItemTypeEnum type)
+    public static uint HashSeed(uint worldSeed, int2 chunkPosition, ItemIndex type)
     {
         uint hash = worldSeed == 0 ? 1u : worldSeed;
         hash ^= (uint)chunkPosition.x * 73856093u;
@@ -51,7 +51,7 @@ public static class ResourceGenerationUtility
     /// </summary>
     public static bool IsValidConfig(in ResourceGenerationConfigElement config)
     {
-        return (config.IsFluidSource || config.ResourceType > ItemTypeEnum.None) &&
+        return (config.IsFluidSource || config.ResourceType.Value > 0) &&
                config.Patch.IsEnabled &&
                ResourceGenerationConfigLookupUtility.IsPatchRadiusSupported(config.MinPatchRadius, config.MaxPatchRadius) &&
                (config.IsFluidSource || ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount));

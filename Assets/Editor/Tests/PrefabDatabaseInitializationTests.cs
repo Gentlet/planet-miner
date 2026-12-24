@@ -41,7 +41,7 @@ public class PrefabDatabaseInitializationTests : EcsWorldTestFixture
         _drones = TestPrefabDatabaseFactory.CreateDrones(_entityManager);
         Entity config = _entityManager.CreateEntity(typeof(ResourceGenerationSettings));
         _entityManager.AddBuffer<ResourceGenerationConfigElement>(config).Add(
-            new ResourceGenerationConfigElement(ItemTypeEnum.Iron_Ore, 1, 1, 1, 1, 1, 1));
+            new ResourceGenerationConfigElement(ItemIndex.Iron_Ore, 1, 1, 1, 1, 1, 1));
         Entities.PrepareSimulationConfiguration();
         Entities.PrepareBuildingConfiguration(TestBuildingIds.FixtureBuildingIds);
     }
@@ -137,7 +137,7 @@ public class PrefabDatabaseInitializationTests : EcsWorldTestFixture
         Entity prefab = _entityManager.GetBuffer<ItemPrefabElement>(_items)[0].Prefab;
         if (defect == 0) _entityManager.DestroyEntity(prefab);
         if (defect == 1) _entityManager.RemoveComponent<LocalTransform>(prefab);
-        if (defect == 2) _entityManager.SetComponentData(prefab, new ItemIdentity(ItemTypeEnum.None));
+        if (defect == 2) _entityManager.SetComponentData(prefab, new ItemIdentity(ItemIndex.None));
         AssertFailed();
     }
 
@@ -194,7 +194,7 @@ public class PrefabDatabaseInitializationTests : EcsWorldTestFixture
                 _entityManager.AddComponent<DroneDocked>(prefab);
                 break;
             case "itemState":
-                _entityManager.AddComponentData(prefab, new ItemIdentity(ItemTypeEnum.Drone));
+                _entityManager.AddComponentData(prefab, new ItemIdentity(ItemIndex.Drone));
                 break;
             case "disabled":
                 _entityManager.AddComponent<Disabled>(prefab);

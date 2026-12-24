@@ -9,10 +9,10 @@ using Unity.Entities;
 public struct ProductSlotElement : IBufferElementData
 {
     public int SlotIndex;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
 
-    public ProductSlotElement(int slotIndex, ItemTypeEnum itemType, int quantity)
+    public ProductSlotElement(int slotIndex, ItemIndex itemType, int quantity)
     {
         SlotIndex = slotIndex;
         ItemType = itemType;

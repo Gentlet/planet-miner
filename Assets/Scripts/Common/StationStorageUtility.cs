@@ -4,7 +4,7 @@ using Unity.Mathematics;
 /// <summary>일반 슬롯 뒤의 드론 전용 구간과 보관 자격을 공통 해석한다.</summary>
 public static class StationStorageUtility
 {
-    public static bool IsItemSlotAllowed(int slot, int total, int dedicated, ItemTypeEnum type)
+    public static bool IsItemSlotAllowed(int slot, int total, int dedicated, ItemIndex type)
     {
         if (slot < 0 || slot >= total)
         {
@@ -15,7 +15,7 @@ public static class StationStorageUtility
         {
             return true;
         }
-        return type == ItemTypeEnum.Drone ? slot >= general : slot < general;
+        return type == ItemIndex.Drone ? slot >= general : slot < general;
     }
 
     internal static bool IsDroneStorageSlot(int slot, int nonFuelCount, int dedicated) =>
@@ -38,9 +38,9 @@ public static class StationStorageUtility
         in DynamicBuffer<DroneStationReservedSlotElement> reservations, int slot, int maxStack,
         Entity relocationTask = default, int memberIndex = -1)
     {
-        int free = InventorySlotUtility.FreeQuantity(item, ItemTypeEnum.Drone, maxStack);
+        int free = InventorySlotUtility.FreeQuantity(item, ItemIndex.Drone, maxStack);
         return reservations.IsCreated && free > 0
-            ? DroneDemolitionStorageUtility.FreeQuantity(reservations, slot, ItemTypeEnum.Drone, free,
+            ? DroneDemolitionStorageUtility.FreeQuantity(reservations, slot, ItemIndex.Drone, free,
                 Entity.Null, relocationTask, memberIndex)
             : free;
     }
@@ -57,9 +57,9 @@ public static class StationStorageUtility
             ? manager.GetComponentData<DroneStationStorage>(storage).DedicatedSlotCount : 0;
     }
 
-    public static int SearchSlot(int index, int total, int dedicated, ItemTypeEnum type)
+    public static int SearchSlot(int index, int total, int dedicated, ItemIndex type)
     {
-        if (type != ItemTypeEnum.Drone || dedicated == 0)
+        if (type != ItemIndex.Drone || dedicated == 0)
         {
             return index;
         }
@@ -116,7 +116,7 @@ public static class StationStorageUtility
         internal int NonFuelSlotCount => StationStorageUtility.NonFuelSlotCount(_manager, _storage, SlotCount);
 
         // 보관처와 품목의 수령 자격을 확인한다. 슬롯 점유와 예약은 실제 여유를 읽을 때만 적용한다.
-        internal bool TryGetLimits(ItemTypeEnum type, Entity registry, DroneTransportAreaEnum area,
+        internal bool TryGetLimits(ItemIndex type, Entity registry, DroneTransportAreaEnum area,
             out int slots, out int maxStack)
         {
             slots = 0;
@@ -153,7 +153,7 @@ public static class StationStorageUtility
         }
 
         // 입력 전용 품목과 전용 구간은 빈 슬롯에도 적용한다. 포화 상태는 수령 자격을 바꾸지 않는다.
-        internal bool AcceptsItem(DroneTransportAreaEnum area, ItemTypeEnum type, int slot)
+        internal bool AcceptsItem(DroneTransportAreaEnum area, ItemIndex type, int slot)
         {
             if (area == DroneTransportAreaEnum.Input && _manager.HasComponent<FuelStorageSlots>(_storage))
             {
@@ -188,7 +188,7 @@ public static class StationStorageUtility
         }
 
         // 같은 슬롯 자격을 적용하되 점유량과 예약은 호출 시점의 값으로 계산한다.
-        internal int FreeQuantity(ItemTypeEnum type, int slot, int maxStack, Entity worker = default,
+        internal int FreeQuantity(ItemIndex type, int slot, int maxStack, Entity worker = default,
             DroneTransportAreaEnum area = default)
         {
             if (!AcceptsItem(area, type, slot)) return 0;

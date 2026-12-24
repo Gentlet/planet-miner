@@ -52,6 +52,40 @@ internal sealed class GameSnapshotArchive
         id = number;
     }
 
+    // 기존 드론은 품목 번호를 Int32로 기록했다. 외부 품목은 -1 뒤의 영구 키로 구분한다.
+    // 엔티티 참조만 재배치할 때는 저장용 변환이 일어나지 않는다.
+    internal void DroneItem(ref ItemIndex item)
+    {
+        if (_remap != null)
+        {
+            return;
+        }
+        int number = item.Value;
+        string key = null;
+        if (!Reading && item != ItemIndex.None && !item.IsBuiltIn)
+        {
+            if (Packs == null || !Packs.TryGetKey(Packs.ItemId(item), out key))
+            {
+                throw new InvalidDataException("드론 품목의 영구 키가 없습니다.");
+            }
+            number = -1;
+        }
+        Value(ref number);
+        if (number == -1 && Packs != null)
+        {
+            Value(ref key);
+            item = Packs.ResolveItem(Packs.Resolve(key, ContentKindEnum.Item));
+        }
+        else if ((uint)number <= ItemIndex.BuiltInCount)
+        {
+            item = (ItemIndex)number;
+        }
+        else
+        {
+            throw new InvalidDataException("저장한 드론 품목의 번호가 잘못되었습니다.");
+        }
+    }
+
     public bool Reading => _reader != null;
 
     public void Value(ref byte value)

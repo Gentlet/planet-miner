@@ -34,7 +34,7 @@ internal static class RuntimeEntityDebugNames
     }
 
     [Conditional("UNITY_EDITOR")]
-    internal static void SetItem(EntityCommandBuffer ecb, Entity entity, ItemTypeEnum type)
+    internal static void SetItem(EntityCommandBuffer ecb, Entity entity, ItemIndex type)
     {
         var name = (FixedString64Bytes)"Item / ";
         name.Append(type.ToFixedString());
@@ -53,35 +53,11 @@ internal static class RuntimeEntityDebugNames
             return;
         }
 
-        var names = MineralResourceNames.Values;
-        int index = (byte)node.ResourceType;
-        var name = index < names.Length ? names[index] : default;
-        ecb.SetName(entity, name.IsEmpty ? names[(byte)ItemTypeEnum.None] : name);
+        var mineralName = (FixedString64Bytes)"Resource / ";
+        mineralName.Append(node.ResourceType.ToFixedString());
+        ecb.SetName(entity, mineralName);
 #endif
     }
-
-#if UNITY_EDITOR
-    // 이름은 품목 열거값으로 결정된다. World나 로딩 순서에 의존하는 상태를 보관하지 않는다.
-    private static class MineralResourceNames
-    {
-        internal static readonly FixedString64Bytes[] Values = Build();
-
-        private static FixedString64Bytes[] Build()
-        {
-            var types = (ItemTypeEnum[])System.Enum.GetValues(typeof(ItemTypeEnum));
-            int maximum = 0;
-            foreach (var type in types) maximum = System.Math.Max(maximum, (byte)type);
-            var names = new FixedString64Bytes[maximum + 1];
-            foreach (var type in types)
-            {
-                var name = (FixedString64Bytes)"Resource / ";
-                name.Append(type.ToFixedString());
-                names[(byte)type] = name;
-            }
-            return names;
-        }
-    }
-#endif
 
     [Conditional("UNITY_EDITOR")]
     internal static void SetDrone(EntityCommandBuffer ecb, Entity entity)

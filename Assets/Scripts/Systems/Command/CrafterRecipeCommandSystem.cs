@@ -200,7 +200,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                 for (int slot = 0; slot < slots.Length; slot++)
                 {
                     inputSlots.Add(slots[slot]);
-                    filter.Mask.Set((byte)slots[slot].ItemType, true);
+                    filter.Mask.Set((int)slots[slot].ItemType, true);
                 }
                 _storageLookup[crafter] = new Storage(slots.Length);
                 _filterLookup[crafter] = filter;

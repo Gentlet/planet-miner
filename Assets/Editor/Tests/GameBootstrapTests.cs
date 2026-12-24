@@ -86,11 +86,11 @@ public class GameBootstrapTests : EcsWorldTestFixture
         Assert.AreEqual(0, Count<GameBootstrapRequest>());
         Assert.AreEqual(0, Count<ItemIdentity>());
         Assert.AreEqual(0, Count<DroneWorker>());
-        Assert.AreEqual(30, StoredCount(main, ItemTypeEnum.Iron));
-        Assert.AreEqual(30, StoredCount(main, ItemTypeEnum.Copper));
-        Assert.AreEqual(30, StoredCount(main, ItemTypeEnum.Iron_Stick));
-        Assert.AreEqual(30, StoredCount(main, ItemTypeEnum.Copper_Stick));
-        Assert.AreEqual(10, StoredCount(main, ItemTypeEnum.Drone));
+        Assert.AreEqual(30, StoredCount(main, ItemIndex.Iron));
+        Assert.AreEqual(30, StoredCount(main, ItemIndex.Copper));
+        Assert.AreEqual(30, StoredCount(main, ItemIndex.Iron_Stick));
+        Assert.AreEqual(30, StoredCount(main, ItemIndex.Copper_Stick));
+        Assert.AreEqual(10, StoredCount(main, ItemIndex.Drone));
         var droneSlots = new System.Collections.Generic.HashSet<int>();
         int dedicatedDrones = 0;
         var inventory = _entityManager.GetBuffer<StorageSlotElement>(main, true);
@@ -99,13 +99,13 @@ public class GameBootstrapTests : EcsWorldTestFixture
             var item = inventory[index];
             if (item.Quantity == 0) continue;
             Assert.IsTrue(StationStorageUtility.IsItemSlotAllowed(index, 55, 5, item.ItemType));
-            if (item.ItemType == ItemTypeEnum.Drone)
+            if (item.ItemType == ItemIndex.Drone)
             {
                 Assert.IsTrue(droneSlots.Add(index));
                 if (index >= 50) dedicatedDrones += item.Quantity;
             }
         }
-        int droneStack = ItemMaxStack(ItemTypeEnum.Drone);
+        int droneStack = ItemMaxStack(ItemIndex.Drone);
         Assert.AreEqual(1 + 9 / droneStack, droneSlots.Count);
         Assert.AreEqual(math.min(10, 5 * droneStack), dedicatedDrones);
         _initialization.Enabled = true;
@@ -173,7 +173,7 @@ public class GameBootstrapTests : EcsWorldTestFixture
     public void EmptyDefinition_CreatesOnlyMain_AndResourcesUnderTheFootprintArePreserved()
     {
         SetDefinitions("{\"items\":[]}");
-        Entity resource = Entities.CreateResourceNode(int2.zero, ItemTypeEnum.Iron_Ore, 200);
+        Entity resource = Entities.CreateResourceNode(int2.zero, ItemIndex.Iron_Ore, 200);
         _initialization.Update();
         _rig.Tick();
         Assert.AreEqual(MainFacility(), GetRecord().MainFacility);
@@ -278,7 +278,7 @@ public class GameBootstrapTests : EcsWorldTestFixture
     {
         SetMainConstructionFree();
         Entity spawn = _entityManager.CreateEntity();
-        _entityManager.AddComponentData(spawn, new SpawnItemRequest(ItemTypeEnum.Iron, new int2(20, 0)));
+        _entityManager.AddComponentData(spawn, new SpawnItemRequest(ItemIndex.Iron, new int2(20, 0)));
         _rig.Tick();
         using var worldItems = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         Entity item = worldItems.GetSingletonEntity();
@@ -314,10 +314,10 @@ public class GameBootstrapTests : EcsWorldTestFixture
     [TestCase(true)]
     public void InsufficientSpace_FailsBeforeAnyMainOrItemIsRecorded(bool exceedsDroneCapacity)
     {
-        int generalIronCapacity = 50 * ItemMaxStack(ItemTypeEnum.Iron);
+        int generalIronCapacity = 50 * ItemMaxStack(ItemIndex.Iron);
         if (exceedsDroneCapacity)
         {
-            int drones = 5 * ItemMaxStack(ItemTypeEnum.Drone) + 1;
+            int drones = 5 * ItemMaxStack(ItemIndex.Drone) + 1;
             SetDefinitions(
                 $"{{\"items\":[{{\"itemId\":12000009,\"quantity\":{drones}}}," +
                 "{\"itemId\":12000005,\"quantity\":1}]}");
@@ -340,19 +340,19 @@ public class GameBootstrapTests : EcsWorldTestFixture
     [Test]
     public void DroneStorage_FillsDedicatedSlotsAndLeavesGeneralSpaceForOtherItems()
     {
-        int drones = 5 * ItemMaxStack(ItemTypeEnum.Drone);
+        int drones = 5 * ItemMaxStack(ItemIndex.Drone);
         SetDefinitions($"{{\"items\":[{{\"itemId\":12000009,\"quantity\":{drones}}},{{\"itemId\":12000005,\"quantity\":1}}]}}");
         _initialization.Update();
         _rig.Tick();
         Entity main = MainFacility();
-        Assert.AreEqual(drones, StoredCount(main, ItemTypeEnum.Drone));
+        Assert.AreEqual(drones, StoredCount(main, ItemIndex.Drone));
         var rows = _entityManager.GetBuffer<StorageSlotElement>(main, true);
         int dedicated = 0;
         int general = 0;
         for (int index = 0; index < rows.Length; index++)
         {
             var row = rows[index];
-            if (row.ItemType != ItemTypeEnum.Drone)
+            if (row.ItemType != ItemIndex.Drone)
             {
                 continue;
             }
@@ -367,10 +367,10 @@ public class GameBootstrapTests : EcsWorldTestFixture
         }
         Assert.AreEqual(5, dedicated);
         Assert.AreEqual(0, general);
-        Assert.AreEqual(1, StoredCount(main, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, StoredCount(main, ItemIndex.Iron));
     }
 
-    private int ItemMaxStack(ItemTypeEnum itemType)
+    private int ItemMaxStack(ItemIndex itemType)
     {
         using var query = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
         var items = _entityManager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity(), true);
@@ -462,7 +462,7 @@ public class GameBootstrapTests : EcsWorldTestFixture
         Entity main = MainFacility();
         Entity destination = _rig.Spawn(TestBuildingIds.Storage, new int2(6, 0));
         Entity request = DroneTaskRequestUtility.SubmitCreate(_entityManager,
-            DroneLogisticsTaskKindEnum.StorageImport, destination, ItemTypeEnum.Iron, 3);
+            DroneLogisticsTaskKindEnum.StorageImport, destination, ItemIndex.Iron, 3);
         bool sawActivation = false;
         bool sawCharging = false;
         bool finished = false;
@@ -489,7 +489,7 @@ public class GameBootstrapTests : EcsWorldTestFixture
                 sawCharging |= _entityManager.HasComponent<DroneDocked>(drone) &&
                     _entityManager.GetComponentData<PowerSupplyResult>(main).AllocatedEnergy > 0f;
             }
-            if (sawActivation && StoredCount(destination, ItemTypeEnum.Iron) == 3 && Count<DroneWorker>() == 0)
+            if (sawActivation && StoredCount(destination, ItemIndex.Iron) == 3 && Count<DroneWorker>() == 0)
             {
                 finished = true;
                 break;
@@ -497,9 +497,9 @@ public class GameBootstrapTests : EcsWorldTestFixture
         }
         Assert.IsTrue(finished);
         Assert.IsTrue(sawCharging);
-        Assert.AreEqual(27, StoredCount(main, ItemTypeEnum.Iron));
+        Assert.AreEqual(27, StoredCount(main, ItemIndex.Iron));
         Assert.AreEqual(0, Count<ItemIdentity>());
-        Assert.AreEqual(10, StoredCount(main, ItemTypeEnum.Drone));
+        Assert.AreEqual(10, StoredCount(main, ItemIndex.Drone));
     }
 
     private void SetDefinitions(string json)
@@ -591,7 +591,7 @@ public class GameBootstrapTests : EcsWorldTestFixture
         return query.CalculateEntityCount();
     }
 
-    private int StoredCount(Entity owner, ItemTypeEnum type) => InventoryTestUtility.Count(_entityManager, owner, type);
+    private int StoredCount(Entity owner, ItemIndex type) => InventoryTestUtility.Count(_entityManager, owner, type);
 
     private static void ExpectApplyFailure()
     {

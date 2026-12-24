@@ -15,7 +15,7 @@ public static class ResearchRecoveryUtility
             manager.HasBuffer<ResearchRecoveryElement>(entity) && !manager.HasComponent<PendingBuildingDemolition>(entity);
     }
 
-    internal static int ReadSlotQuantity(DynamicBuffer<ResearchRecoveryElement> recovery, int slotIndex, ItemTypeEnum type)
+    internal static int ReadSlotQuantity(DynamicBuffer<ResearchRecoveryElement> recovery, int slotIndex, ItemIndex type)
     {
         foreach (var entry in recovery)
         {
@@ -24,7 +24,7 @@ public static class ResearchRecoveryUtility
         return 0;
     }
 
-    internal static void ConsumeSlot(DynamicBuffer<ResearchRecoveryElement> recovery, int slotIndex, ItemTypeEnum type, int quantity)
+    internal static void ConsumeSlot(DynamicBuffer<ResearchRecoveryElement> recovery, int slotIndex, ItemIndex type, int quantity)
     {
         for (int index = 0; index < recovery.Length; index++)
         {
@@ -37,7 +37,7 @@ public static class ResearchRecoveryUtility
         }
     }
 
-    public static int Count(EntityManager manager, Entity source, ItemTypeEnum type)
+    public static int Count(EntityManager manager, Entity source, ItemIndex type)
     {
         if (!IsSource(manager, source))
         {
@@ -46,7 +46,7 @@ public static class ResearchRecoveryUtility
         return CountValidatedSource(manager, source, type);
     }
 
-    internal static int CountValidatedSource(EntityManager manager, Entity source, ItemTypeEnum type)
+    internal static int CountValidatedSource(EntityManager manager, Entity source, ItemIndex type)
     {
         var read = new ValidatedSourceReadContext(manager, source);
         return read.Count(type);
@@ -80,18 +80,18 @@ public static class ResearchRecoveryUtility
             }
         }
 
-        internal int Count(ItemTypeEnum type)
+        internal int Count(ItemIndex type)
         {
-            int count = 0;
+            long count = 0;
             var storage = StoredItems;
             if (!_recovery.IsCreated) _recovery = _manager.GetBuffer<ResearchRecoveryElement>(_source, true);
             foreach (var entry in _recovery)
             {
-                if ((type == ItemTypeEnum.None || entry.ItemType == type) &&
+                if ((type == ItemIndex.None || entry.ItemType == type) &&
                     (uint)entry.SlotIndex < (uint)storage.Length && storage[entry.SlotIndex].ItemType == entry.ItemType)
                     count += Unity.Mathematics.math.min(entry.Quantity, storage[entry.SlotIndex].Quantity);
             }
-            return count;
+            return (int)Unity.Mathematics.math.min(int.MaxValue, count);
         }
     }
 

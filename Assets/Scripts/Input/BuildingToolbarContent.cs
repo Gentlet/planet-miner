@@ -31,8 +31,8 @@ internal sealed class BuildingToolbarContent
 
     private readonly Dictionary<int, Texture2D> _textures = new();
     private readonly Dictionary<int, List<BuildingConstructionMaterialElement>> _materials = new();
-    private readonly SortedDictionary<ItemTypeEnum, long> _total = new();
-    private readonly Dictionary<ItemTypeEnum, long> _stored = new();
+    private readonly SortedDictionary<ItemIndex, long> _total = new();
+    private readonly Dictionary<ItemIndex, long> _stored = new();
     private readonly Dictionary<int, string> _researchNames = new();
     private bool _materialsPublished;
     private bool _stockPublished;
@@ -279,7 +279,7 @@ internal sealed class BuildingToolbarContent
             return string.Empty;
         }
 
-        if (node.ResourceType == ItemTypeEnum.None || node.Amount <= 0)
+        if (node.ResourceType == ItemIndex.None || node.Amount <= 0)
         {
             return string.Empty;
         }

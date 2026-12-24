@@ -104,6 +104,18 @@ public partial class ItemConfigInitSystem : SystemBase
             }
 
             var items = ParseItems(jsonText);
+            var content = entityManager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+            if (content != null && content.Items.Count > 0)
+            {
+                if (!useDefaultResource)
+                {
+                    throw new InvalidOperationException("Cannot replace pack items.");
+                }
+                foreach (var item in content.Items)
+                {
+                    items.Add(item.Config);
+                }
+            }
             Entity registryEntity = entityManager.CreateEntity(typeof(ItemRegistry), typeof(ItemConfigElement));
             try
             {
@@ -138,7 +150,7 @@ public partial class ItemConfigInitSystem : SystemBase
     }
 
     /// <summary>같은 World에 게시된 ID를 설정 로드 동안만 사용하는 조회표로 복사한다.</summary>
-    public static IReadOnlyDictionary<int, ItemTypeEnum> ReadRegisteredItemIds(EntityManager manager)
+    public static IReadOnlyDictionary<int, ItemIndex> ReadRegisteredItemIds(EntityManager manager)
     {
         // 개별 등록 API만 쓰는 World에는 게시자가 없다. 제품 그룹이 있는 World는 검증 완료 전 조회를 거부한다.
         var owner = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
@@ -149,9 +161,9 @@ public partial class ItemConfigInitSystem : SystemBase
         return ReadRegisteredItemIds(manager, owner?.Catalog);
     }
 
-    internal static IReadOnlyDictionary<int, ItemTypeEnum> ReadRegisteredItemIds(EntityManager manager, ContentCatalog catalog)
+    internal static IReadOnlyDictionary<int, ItemIndex> ReadRegisteredItemIds(EntityManager manager, ContentCatalog catalog)
     {
-        var itemIds = new Dictionary<int, ItemTypeEnum>();
+        var itemIds = new Dictionary<int, ItemIndex>();
         using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ItemRegistry>());
         if (query.IsEmptyIgnoreFilter)
         {
@@ -164,6 +176,16 @@ public partial class ItemConfigInitSystem : SystemBase
         {
             if (item.ItemId != 0)
             {
+                if (!item.ItemType.IsBuiltIn && catalog != null)
+                {
+                    var packItem = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.FindItem(item.ItemType);
+                    if (packItem == null || packItem.Config.ItemId != item.ItemId || packItem.Config.MaxStack != item.MaxStack)
+                    {
+                        throw new InvalidOperationException($"ItemRegistry mismatch for pack item {item.ItemId}.");
+                    }
+                    itemIds.Add(item.ItemId, item.ItemType);
+                    continue;
+                }
                 if (catalog != null)
                 {
                     catalog.ResolveId(ContentKindEnum.Item, item.ItemId, "ItemRegistry");
@@ -178,7 +200,14 @@ public partial class ItemConfigInitSystem : SystemBase
         return itemIds;
     }
 
-    internal static ItemTypeEnum ResolveItemId(int itemId, IReadOnlyDictionary<int, ItemTypeEnum> itemIds)
+    internal static bool IsRegistered(EntityManager manager, ItemIndex item)
+    {
+        using var query = manager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
+        return query.CalculateEntityCount() == 1 &&
+            ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity(), true), item) > 0;
+    }
+
+    internal static ItemIndex ResolveItemId(int itemId, IReadOnlyDictionary<int, ItemIndex> itemIds)
     {
         if (itemIds == null)
         {
@@ -208,7 +237,7 @@ public partial class ItemConfigInitSystem : SystemBase
         {
             throw new ArgumentException("Item configuration requires an Items list.", nameof(jsonText));
         }
-        var itemsByType = new Dictionary<ItemTypeEnum, ItemConfigElement>();
+        var itemsByType = new Dictionary<ItemIndex, ItemConfigElement>();
         foreach (var item in data.Items)
         {
             if (item == null)
@@ -219,13 +248,13 @@ public partial class ItemConfigInitSystem : SystemBase
             {
                 throw new ArgumentException("Item configuration contains an empty item name.", nameof(jsonText));
             }
-            if (!Enum.TryParse<ItemTypeEnum>(item.ItemType, true, out var parsedType) ||
-                !Enum.IsDefined(typeof(ItemTypeEnum), parsedType) ||
+            if (!Enum.TryParse<BuiltInItemEnum>(item.ItemType, true, out var parsedType) ||
+                !Enum.IsDefined(typeof(BuiltInItemEnum), parsedType) ||
                 !string.Equals(item.ItemType.Trim(), parsedType.ToString(), StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException($"Unknown item name '{item.ItemType}'.", nameof(jsonText));
             }
-            if (parsedType == ItemTypeEnum.None)
+            if (parsedType == BuiltInItemEnum.None)
             {
                 throw new ArgumentException("None is not a configurable item.", nameof(jsonText));
             }
@@ -244,14 +273,14 @@ public partial class ItemConfigInitSystem : SystemBase
             }
         }
 
-        int count = Enum.GetValues(typeof(ItemTypeEnum)).Length;
+        int count = ItemIndex.BuiltInCount + 1;
         var items = new List<ItemConfigElement>(count);
         var missingItems = new List<string>();
         // None은 설정 항목이 아니다. 품목 번호와 버퍼 인덱스의 기존 대응을 위해 0번만 비워 둔다.
-        items.Add(new ItemConfigElement(ItemTypeEnum.None, 0, 0));
+        items.Add(new ItemConfigElement(ItemIndex.None, 0, 0));
         for (int i = 1; i < count; i++)
         {
-            var itemType = (ItemTypeEnum)i;
+            var itemType = (ItemIndex)i;
             if (!itemsByType.TryGetValue(itemType, out var item))
             {
                 missingItems.Add(itemType.ToString());
@@ -267,7 +296,7 @@ public partial class ItemConfigInitSystem : SystemBase
         return items;
     }
 
-    private static void ValidateMaxStack(ItemTypeEnum itemType, int maxStack)
+    private static void ValidateMaxStack(ItemIndex itemType, int maxStack)
     {
         if (maxStack <= 0)
         {
@@ -277,7 +306,7 @@ public partial class ItemConfigInitSystem : SystemBase
 
     private static void ValidateRegisteredItems(DynamicBuffer<ItemConfigElement> items)
     {
-        int count = Enum.GetValues(typeof(ItemTypeEnum)).Length;
+        int count = ItemIndex.BuiltInCount + 1;
         if (items.Length != count)
         {
             throw new ArgumentException("The pre-registered ItemRegistry is missing its indexed item definitions.");
@@ -286,11 +315,11 @@ public partial class ItemConfigInitSystem : SystemBase
         for (int i = 0; i < count; i++)
         {
             var item = items[i];
-            if (item.ItemType != (ItemTypeEnum)i)
+            if (item.ItemType != (ItemIndex)i)
             {
                 throw new ArgumentException($"The pre-registered ItemRegistry has an invalid item at index {i}.");
             }
-            if (item.ItemType == ItemTypeEnum.None)
+            if (item.ItemType == ItemIndex.None)
             {
                 if (item.MaxStack != 0 || item.ItemId != 0)
                 {

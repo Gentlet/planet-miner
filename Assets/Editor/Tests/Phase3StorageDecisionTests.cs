@@ -34,14 +34,14 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
     private Entity CreateStorage(int2 position, int2 size, DirectionEnum direction = DirectionEnum.Up, StorageFilter? filter = null)
         => Entities.CreateStorage(position, size, direction, slotCount: 8, filter: filter);
 
-    private void CreateStoredItem(Entity storageEntity, ItemTypeEnum itemType, int slotIndex)
+    private void CreateStoredItem(Entity storageEntity, ItemIndex itemType, int slotIndex)
         => Entities.CreateStoredItem(storageEntity, itemType, slotIndex);
 
     private Entity CreateBelt(int2 position, DirectionEnum direction, float speed = 2.0f)
         => Entities.CreateBelt(position, direction, speed);
 
-    private Entity CreateBeltItem(int2 position, DirectionEnum direction, float progress, ItemTypeEnum itemType = ItemTypeEnum.Iron_Ore)
-        => Entities.CreateBeltItem(position, direction, progress, 0.0f, itemType);
+    private Entity CreateBeltItem(int2 position, DirectionEnum direction, float progress, ItemIndex? itemType = null)
+        => Entities.CreateBeltItem(position, direction, progress, 0.0f, itemType ?? ItemIndex.Iron_Ore);
 
     private void SyncAllSpatialIndices()
     {
@@ -87,17 +87,17 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         _entityManager.GetBuffer<StorageSlotElement>(station).Resize(2, Unity.Collections.NativeArrayOptions.ClearMemory);
         _entityManager.AddComponentData(station, new DroneStationStorage { DedicatedSlotCount = 1 });
         _entityManager.AddBuffer<DockedDroneElement>(station);
-        for (int i = 0; i < storedDrones; i++) CreateStoredItem(station, ItemTypeEnum.Drone, 1);
-        CreateStoredItem(station, ItemTypeEnum.Iron, 0);
-        CreateStoredItem(station, ItemTypeEnum.Iron, 0);
+        for (int i = 0; i < storedDrones; i++) CreateStoredItem(station, ItemIndex.Drone, 1);
+        CreateStoredItem(station, ItemIndex.Iron, 0);
+        CreateStoredItem(station, ItemIndex.Iron, 0);
         CreateBelt(int2.zero, DirectionEnum.Right);
         CreateBelt(new int2(1, -1), DirectionEnum.Down);
-        Entity incoming = CreateBeltItem(int2.zero, DirectionEnum.Right, 1f, ItemTypeEnum.Drone);
+        Entity incoming = CreateBeltItem(int2.zero, DirectionEnum.Right, 1f, ItemIndex.Drone);
         RunDecisionPhase();
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingStorageInputReservationSystem>());
         Assert.AreEqual(admitted, _entityManager.IsComponentEnabled<BuildingItemInputDecision>(incoming));
         if (admitted) Assert.AreEqual(1, _entityManager.GetComponentData<BuildingItemInputDecision>(incoming).TargetSlotIndex);
-        Assert.AreEqual(ItemTypeEnum.Iron, _entityManager.GetComponentData<BuildingItemOutputDecision>(station).ItemType);
+        Assert.AreEqual(ItemIndex.Iron, _entityManager.GetComponentData<BuildingItemOutputDecision>(station).ItemType);
     }
 
     [Test]
@@ -109,9 +109,9 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         _entityManager.GetBuffer<StorageSlotElement>(station).Resize(2, Unity.Collections.NativeArrayOptions.ClearMemory);
         _entityManager.AddComponentData(station, new DroneStationStorage { DedicatedSlotCount = 1 });
         _entityManager.AddBuffer<DockedDroneElement>(station);
-        for (int i = 0; i < 100; i++) CreateStoredItem(station, ItemTypeEnum.Iron, 0);
+        for (int i = 0; i < 100; i++) CreateStoredItem(station, ItemIndex.Iron, 0);
         CreateBelt(int2.zero, DirectionEnum.Right);
-        Entity incoming = CreateBeltItem(int2.zero, DirectionEnum.Right, 1f, ItemTypeEnum.Copper);
+        Entity incoming = CreateBeltItem(int2.zero, DirectionEnum.Right, 1f, ItemIndex.Copper);
         RunDecisionPhase();
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingStorageInputReservationSystem>());
         Assert.IsFalse(_entityManager.IsComponentEnabled<BuildingItemInputDecision>(incoming));
@@ -125,7 +125,7 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         var storage = CreateStorage(new int2(1, 0), new int2(1, 1));
 
         // Item moving mid-belt at progress 0.6f
-        var item = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.6f, ItemTypeEnum.Iron_Ore);
+        var item = CreateBeltItem(new int2(0, 0), DirectionEnum.Right, 0.6f, ItemIndex.Iron_Ore);
 
         // 2. Act: Step 1 - mid-belt movement decision
         RunDecisionPhase();
@@ -157,8 +157,8 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         // Belt 1: (2, 0) pointing Right (East output)
         // Belt 2: (0, 2) pointing Up (North output)
         var storage = CreateStorage(new int2(0, 0), new int2(2, 2));
-        CreateStoredItem(storage, ItemTypeEnum.Iron_Ore, slotIndex: 0);
-        CreateStoredItem(storage, ItemTypeEnum.Copper_Ore, slotIndex: 1);
+        CreateStoredItem(storage, ItemIndex.Iron_Ore, slotIndex: 0);
+        CreateStoredItem(storage, ItemIndex.Copper_Ore, slotIndex: 1);
 
         CreateBelt(new int2(2, 0), DirectionEnum.Right);
         CreateBelt(new int2(0, 2), DirectionEnum.Up);
@@ -170,7 +170,7 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(storage));
         var outputDecision = _entityManager.GetComponentData<BuildingItemOutputDecision>(storage);
         Assert.IsTrue(outputDecision.CanOutput);
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, outputDecision.ItemType);
+        Assert.AreEqual(ItemIndex.Iron_Ore, outputDecision.ItemType);
         Assert.AreEqual(new int2(2, 0), outputDecision.TargetBeltPosition);
 
         // 3. Simulate Tick 2: Item 1 has been placed at entrance of Belt 1 (progress = 0.0f)
@@ -178,7 +178,7 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         var buffer = _entityManager.GetBuffer<StorageSlotElement>(storage);
         buffer[0] = default;
 
-        var worldItem1 = CreateBeltItem(new int2(2, 0), DirectionEnum.Right, 0.0f, ItemTypeEnum.Iron_Ore);
+        var worldItem1 = CreateBeltItem(new int2(2, 0), DirectionEnum.Right, 0.0f, ItemIndex.Iron_Ore);
 
         // Act: Tick 2 - Output decision for item 2
         RunDecisionPhase();
@@ -187,7 +187,7 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(storage));
         outputDecision = _entityManager.GetComponentData<BuildingItemOutputDecision>(storage);
         Assert.IsTrue(outputDecision.CanOutput);
-        Assert.AreEqual(ItemTypeEnum.Copper_Ore, outputDecision.ItemType);
+        Assert.AreEqual(ItemIndex.Copper_Ore, outputDecision.ItemType);
         Assert.AreEqual(new int2(0, 2), outputDecision.TargetBeltPosition, "Should naturally alternate to the second available belt.");
     }
 
@@ -198,16 +198,16 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         // Occupied cells: (1, 1), (2, 1), (1, 2), (2, 2).
         // Filter: Whitelist, only Iron_Ore allowed.
         var filter = new StorageFilter(StorageFilterMode.Whitelist);
-        filter.Mask.Set((byte)ItemTypeEnum.Iron_Ore, true);
+        filter.Mask.Set((int)ItemIndex.Iron_Ore, true);
         var storage = CreateStorage(new int2(1, 1), new int2(2, 2), filter: filter);
 
         // Inward belt 1: at (0, 1) pointing Right -> enters storage cell (1, 1) with Iron_Ore (Allowed)
         CreateBelt(new int2(0, 1), DirectionEnum.Right);
-        var allowedItem = CreateBeltItem(new int2(0, 1), DirectionEnum.Right, 1.0f, ItemTypeEnum.Iron_Ore);
+        var allowedItem = CreateBeltItem(new int2(0, 1), DirectionEnum.Right, 1.0f, ItemIndex.Iron_Ore);
 
         // Inward belt 2: at (1, 3) pointing Down -> enters storage cell (1, 2) with Coal (Blocked by filter)
         CreateBelt(new int2(1, 3), DirectionEnum.Down);
-        var blockedItem = CreateBeltItem(new int2(1, 3), DirectionEnum.Down, 1.0f, ItemTypeEnum.Coal);
+        var blockedItem = CreateBeltItem(new int2(1, 3), DirectionEnum.Down, 1.0f, ItemIndex.Coal);
 
         // 2. Act
         RunDecisionPhase();
@@ -229,7 +229,7 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
     {
         // 1. Arrange: Storage at (0, 0) with 1 item. Outward belt at (1, 0) pointing Right.
         var storage = CreateStorage(new int2(0, 0), new int2(1, 1));
-        CreateStoredItem(storage, ItemTypeEnum.Iron_Ore, slotIndex: 0);
+        CreateStoredItem(storage, ItemIndex.Iron_Ore, slotIndex: 0);
         CreateBelt(new int2(1, 0), DirectionEnum.Right);
 
         // Another world item on the belt is jamming the entrance (progress = 0.05f < 0.25f ItemSpacing)
@@ -249,7 +249,7 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(storage), "Output should resume when entrance is cleared.");
         var outputDecision = _entityManager.GetComponentData<BuildingItemOutputDecision>(storage);
         Assert.IsTrue(outputDecision.CanOutput);
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, outputDecision.ItemType);
+        Assert.AreEqual(ItemIndex.Iron_Ore, outputDecision.ItemType);
         Assert.AreEqual(new int2(1, 0), outputDecision.TargetBeltPosition);
     }
     [TestCase(false)]
@@ -260,9 +260,9 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         CreateGameplayPrefabDatabases();
         Entity building = CreateStorage(int2.zero, new int2(1, 1));
         if (product)
-            _entityManager.AddBuffer<ProductSlotElement>(building).Add(new ProductSlotElement(0, ItemTypeEnum.Iron, 1));
+            _entityManager.AddBuffer<ProductSlotElement>(building).Add(new ProductSlotElement(0, ItemIndex.Iron, 1));
         else
-            CreateStoredItem(building, ItemTypeEnum.Iron, 0);
+            CreateStoredItem(building, ItemIndex.Iron, 0);
         int2 cell = new int2(1, 0);
         Entity belt = CreateBelt(cell, DirectionEnum.Up);
         Entity item = CreateBeltItem(cell, DirectionEnum.Right, 1f);

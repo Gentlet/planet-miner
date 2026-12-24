@@ -88,7 +88,7 @@ public class BuildingDefinitionsTests : EcsWorldTestFixture
 
         string materialJson = Resources.Load<TextAsset>(BuildingConfigLoader.DefaultMaterialsResourcePath).text;
         Assert.IsTrue(BuildingConfigLoader.TryParseJson(tables.ToString(), materialJson, out _, out var materials, itemIds: RegisteredItemIds()));
-        Assert.AreEqual(1, materials.Find(row => row.BuildingId == TestBuildingIds.Belt && row.ItemType == ItemTypeEnum.Iron).Quantity);
-        Assert.AreEqual(10, materials.Find(row => row.BuildingId == TestBuildingIds.MainFacility && row.ItemType == ItemTypeEnum.Iron).Quantity);
+        Assert.AreEqual(1, materials.Find(row => row.BuildingId == TestBuildingIds.Belt && row.ItemType == ItemIndex.Iron).Quantity);
+        Assert.AreEqual(10, materials.Find(row => row.BuildingId == TestBuildingIds.MainFacility && row.ItemType == ItemIndex.Iron).Quantity);
     }
 }

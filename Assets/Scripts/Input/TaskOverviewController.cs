@@ -17,7 +17,7 @@ public sealed class TaskOverviewController : PeriodicWorldView
         public readonly ulong Sequence;
         public readonly DroneLogisticsTaskKindEnum Kind;
         public readonly DroneLogisticsTaskStateEnum State;
-        public readonly ItemTypeEnum Item;
+        public readonly ItemIndex Item;
         public readonly bool Settling;
         public readonly string Progress;
         public readonly string Target;

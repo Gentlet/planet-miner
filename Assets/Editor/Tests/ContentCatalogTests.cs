@@ -37,7 +37,7 @@ public class ContentCatalogTests : EcsWorldTestFixture
         int recipe = catalog.Resolve(ContentKindEnum.Recipe, "base:recipe/iron", "initial unlock");
         Assert.AreEqual(catalog[recipe].LegacyId, initial[0].RecipeId);
         int item = catalog.Resolve(ContentKindEnum.Item, "base:item/drone", "item");
-        Assert.AreEqual(ItemTypeEnum.Drone, RegisteredItemIds()[catalog[item].LegacyId]);
+        Assert.AreEqual(ItemIndex.Drone, RegisteredItemIds()[catalog[item].LegacyId]);
         group.Update();
         Assert.AreSame(catalog, owner.Catalog);
         Assert.IsFalse(owner.Enabled);
@@ -70,8 +70,8 @@ public class ContentCatalogTests : EcsWorldTestFixture
         using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
         var entity = registry.GetSingletonEntity();
         var rows = _entityManager.GetBuffer<ItemConfigElement>(entity);
-        var iron = rows[(int)ItemTypeEnum.Iron];
-        var copper = rows[(int)ItemTypeEnum.Copper];
+        var iron = rows[(int)ItemIndex.Iron];
+        var copper = rows[(int)ItemIndex.Copper];
         rows[(int)iron.ItemType] = new ItemConfigElement(iron.ItemType, iron.MaxStack, copper.ItemId);
         rows[(int)copper.ItemType] = new ItemConfigElement(copper.ItemType, copper.MaxStack, iron.ItemId);
         var owner = _world.GetOrCreateSystemManaged<ContentCatalogInitializationSystem>();

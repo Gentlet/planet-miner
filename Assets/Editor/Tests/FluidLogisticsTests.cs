@@ -450,9 +450,9 @@ public sealed class FluidLogisticsTests
         Assert.AreEqual(13000006, manager.GetComponentData<CrafterState>(steamCrafter).SelectedRecipeId);
         Assert.AreEqual(13000007, manager.GetComponentData<CrafterState>(ironCrafter).SelectedRecipeId);
         var ironInventory = manager.GetBuffer<StorageSlotElement>(ironCrafter);
-        ironInventory[0] = new StorageSlotElement(ItemTypeEnum.Iron, 8);
+        ironInventory[0] = new StorageSlotElement(ItemIndex.Iron, 8);
         TickUntil(world, () => manager.GetBuffer<ProductSlotElement>(ironCrafter).Length > 0);
-        Assert.AreEqual(ItemTypeEnum.Iron_Stick, manager.GetBuffer<ProductSlotElement>(ironCrafter)[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron_Stick, manager.GetBuffer<ProductSlotElement>(ironCrafter)[0].ItemType);
 
         var siteCell = new int2(6, 8);
         var waitingPipeCell = new int2(4, 8);
@@ -476,7 +476,7 @@ public sealed class FluidLogisticsTests
         using var fluidConfig = manager.CreateEntityQuery(typeof(FluidConfig));
         var fluidState = manager.GetComponentObject<FluidNetworkWorldState>(fluidConfig.GetSingletonEntity());
         ulong connectionOrder = fluidState.ConnectionOrders[(intake, waterPipe)];
-        DroneTaskRequestUtility.SubmitCreate(manager, DroneLogisticsTaskKindEnum.BuildingDemolition, intake, ItemTypeEnum.None);
+        DroneTaskRequestUtility.SubmitCreate(manager, DroneLogisticsTaskKindEnum.BuildingDemolition, intake, ItemIndex.None);
         TickUntil(world, () => manager.HasComponent<PendingBuildingDemolition>(intake) &&
             manager.GetComponentData<PendingBuildingDemolition>(intake).Task != Entity.Null);
         Assert.AreEqual(connectionOrder, fluidState.ConnectionOrders[(intake, waterPipe)]);

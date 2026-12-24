@@ -94,11 +94,11 @@ public class ContentCompatibilityTests : EcsWorldTestFixture
         GameWorldRestore.RestoreStorage(_entityManager, building, storage, ids,
             _entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true));
         var slot = _entityManager.GetBuffer<StorageSlotElement>(building)[0];
-        Assert.AreEqual(ItemTypeEnum.Iron, slot.ItemType);
+        Assert.AreEqual(ItemIndex.Iron, slot.ItemType);
         Assert.AreEqual(37, slot.Quantity);
         var filter = _entityManager.GetComponentData<StorageFilter>(building);
-        Assert.IsTrue(filter.IsItemAllowed(ItemTypeEnum.Iron));
-        Assert.IsFalse(filter.IsItemAllowed(ItemTypeEnum.Copper));
+        Assert.IsTrue(filter.IsItemAllowed(ItemIndex.Iron));
+        Assert.IsFalse(filter.IsItemAllowed(ItemIndex.Copper));
 
         TestPrefabDatabaseFactory.CreateDrones(_entityManager);
         _entityManager.CreateEntity(typeof(PrefabDatabaseReady));
@@ -108,11 +108,11 @@ public class ContentCompatibilityTests : EcsWorldTestFixture
         using var ecb = new EntityCommandBuffer(Allocator.Temp);
         GameDroneSave.Record(_entityManager, ecb, saved.DroneLogistics, new Dictionary<string, Entity>());
         ecb.Playback(_entityManager);
-        Assert.AreEqual(ItemTypeEnum.Copper, ReadSingle<DroneCargoState>().ItemType);
+        Assert.AreEqual(ItemIndex.Copper, ReadSingle<DroneCargoState>().ItemType);
         Assert.AreEqual(3, ReadSingle<DroneCargoState>().Quantity);
-        Assert.AreEqual(ItemTypeEnum.Copper, ReadSingle<DroneLogisticsTask>().ItemType);
-        Assert.AreEqual(ItemTypeEnum.Copper, ReadSingle<DroneTaskAssignment>().ItemType);
-        Assert.AreEqual(ItemTypeEnum.Copper, ReadSingle<ConstructionSupplyReservation>().ItemType);
+        Assert.AreEqual(ItemIndex.Copper, ReadSingle<DroneLogisticsTask>().ItemType);
+        Assert.AreEqual(ItemIndex.Copper, ReadSingle<DroneTaskAssignment>().ItemType);
+        Assert.AreEqual(ItemIndex.Copper, ReadSingle<ConstructionSupplyReservation>().ItemType);
         Assert.AreEqual(3, ReadSingle<ConstructionSupplyReservation>().RemainingQuantity);
     }
 

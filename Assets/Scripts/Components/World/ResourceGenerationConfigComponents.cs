@@ -29,7 +29,7 @@ public struct ResourcePatchSettings
 /// </summary>
 public struct ResourceGenerationConfigElement : IBufferElementData
 {
-    public ItemTypeEnum ResourceType;
+    public ItemIndex ResourceType;
     public int FluidId;
     public float Weight;
     public int MinPatchRadius;
@@ -45,7 +45,7 @@ public struct ResourceGenerationConfigElement : IBufferElementData
     public ResourcePatchSettings Patch => new(Weight, MinPatchRadius, MaxPatchRadius, CellFillChance);
 
     public ResourceGenerationConfigElement(
-        ItemTypeEnum resourceType,
+        ItemIndex resourceType,
         float weight,
         int minPatchRadius,
         int maxPatchRadius,

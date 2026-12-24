@@ -48,15 +48,15 @@ public class ResearchProductionTests : EcsWorldTestFixture
     {
         Entity building = Spawn(int2.zero);
         Select(14000001);
-        Store(building, ItemTypeEnum.Iron, 2);
-        Store(building, ItemTypeEnum.Copper, 1);
+        Store(building, ItemIndex.Iron, 2);
+        Store(building, ItemIndex.Copper, 1);
         Prepare();
         Grant(building, 1f);
         Execute();
         Assert.AreEqual(3, Stored(building));
-        Assert.AreEqual(2, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Copper));
-        Store(building, ItemTypeEnum.Copper, 1);
+        Assert.AreEqual(2, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Copper));
+        Store(building, ItemIndex.Copper, 1);
         Prepare();
         Grant(building, 0f);
         Execute();
@@ -252,8 +252,8 @@ public class ResearchProductionTests : EcsWorldTestFixture
         int recoverable = 0;
         foreach (var row in recovery) recoverable += row.Quantity;
         Assert.AreEqual(4, recoverable);
-        Assert.AreEqual(4, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron));
-        Assert.AreEqual(4, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Copper));
+        Assert.AreEqual(4, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Iron));
+        Assert.AreEqual(4, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Copper));
         var work = _entityManager.GetComponentData<ResearchWorkPreparation>(building);
         Assert.IsFalse(work.CanStartCycle);
         Assert.AreEqual(0, _entityManager.GetBuffer<ResearchInputLimitElement>(building).Length);
@@ -273,10 +273,10 @@ public class ResearchProductionTests : EcsWorldTestFixture
     {
         Entity building = Spawn(int2.zero);
         Select(14000001);
-        Store(building, ItemTypeEnum.Iron, 3);
+        Store(building, ItemIndex.Iron, 3);
         Prepare();
-        Entity first = Incoming(building, ItemTypeEnum.Iron);
-        Entity second = Incoming(building, ItemTypeEnum.Iron);
+        Entity first = Incoming(building, ItemIndex.Iron);
+        Entity second = Incoming(building, ItemIndex.Iron);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingStorageInputReservationSystem>());
         int approved = (_entityManager.GetComponentData<BuildingItemInputDecision>(first).TargetSlotIndex >= 0 ? 1 : 0) +
             (_entityManager.GetComponentData<BuildingItemInputDecision>(second).TargetSlotIndex >= 0 ? 1 : 0);
@@ -364,7 +364,7 @@ public class ResearchProductionTests : EcsWorldTestFixture
         Simulation.UpdateAndComplete(_execute);
     }
 
-    private Entity[] Store(Entity building, ItemTypeEnum type, int count)
+    private Entity[] Store(Entity building, ItemIndex type, int count)
     {
         int slot = -1;
         var slots = _entityManager.GetBuffer<BuildingInputSlotElement>(building, true);
@@ -387,11 +387,11 @@ public class ResearchProductionTests : EcsWorldTestFixture
 
     private void StoreBundle(Entity building, int amount)
     {
-        Store(building, ItemTypeEnum.Iron, amount);
-        Store(building, ItemTypeEnum.Copper, amount);
+        Store(building, ItemIndex.Iron, amount);
+        Store(building, ItemIndex.Copper, amount);
     }
 
-    private Entity Incoming(Entity building, ItemTypeEnum type)
+    private Entity Incoming(Entity building, ItemIndex type)
     {
         Entity item = Entities.CreateBeltItem(new int2(-1, 0), DirectionEnum.Right, 1f, itemType: type);
         _entityManager.SetComponentData(item, new BuildingItemInputDecision(building, true, -1));

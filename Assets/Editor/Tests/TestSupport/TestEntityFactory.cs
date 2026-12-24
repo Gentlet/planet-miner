@@ -149,7 +149,7 @@ namespace PlanetMiner.Tests
             {
                 power.Generation.FuelStorage.IsPresent = true;
                 power.Generation.FuelStorage.BeltOutput = true;
-                power.Generation.FuelStorage.Fuels.Add(new BuildingFuelConfig(ItemTypeEnum.Coal, coalEnergyPerItem.Value));
+                power.Generation.FuelStorage.Fuels.Add(new BuildingFuelConfig(ItemIndex.Coal, coalEnergyPerItem.Value));
             }
             return power;
         }
@@ -234,16 +234,16 @@ namespace PlanetMiner.Tests
                 Entity entity = _entityManager.CreateEntity(typeof(ItemRegistry), typeof(ItemConfigElement));
                 var buffer = _entityManager.GetBuffer<ItemConfigElement>(entity);
                 // 격리 구성의 명시적 데이터다. 제품 Init의 기본값/파일 로드를 대신 호출하지 않는다.
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.None, 0, 0));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Iron_Ore, 50, 12000001));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Copper_Ore, 50, 12000002));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Coal, 50, 12000003));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Stone, 50, 12000004));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Iron, 100, 12000005));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Copper, 100, 12000006));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Iron_Stick, 100, 12000007));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Copper_Stick, 100, 12000008));
-                buffer.Add(new ItemConfigElement(ItemTypeEnum.Drone, 1, 12000009));
+                buffer.Add(new ItemConfigElement(ItemIndex.None, 0, 0));
+                buffer.Add(new ItemConfigElement(ItemIndex.Iron_Ore, 50, 12000001));
+                buffer.Add(new ItemConfigElement(ItemIndex.Copper_Ore, 50, 12000002));
+                buffer.Add(new ItemConfigElement(ItemIndex.Coal, 50, 12000003));
+                buffer.Add(new ItemConfigElement(ItemIndex.Stone, 50, 12000004));
+                buffer.Add(new ItemConfigElement(ItemIndex.Iron, 100, 12000005));
+                buffer.Add(new ItemConfigElement(ItemIndex.Copper, 100, 12000006));
+                buffer.Add(new ItemConfigElement(ItemIndex.Iron_Stick, 100, 12000007));
+                buffer.Add(new ItemConfigElement(ItemIndex.Copper_Stick, 100, 12000008));
+                buffer.Add(new ItemConfigElement(ItemIndex.Drone, 1, 12000009));
             }
 
             using var recipes = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
@@ -255,8 +255,8 @@ namespace PlanetMiner.Tests
                 {
                     Id = 1, BuildingId = TestBuildingIds.Crafter, CraftTime = 1f, IngredientCount = 1, OutputCount = 1, IsUnlocked = true
                 });
-                _entityManager.GetBuffer<RecipeIngredientElement>(entity).Add(new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, 1));
-                _entityManager.GetBuffer<RecipeOutputElement>(entity).Add(new RecipeOutputElement(ItemTypeEnum.Iron, 1));
+                _entityManager.GetBuffer<RecipeIngredientElement>(entity).Add(new RecipeIngredientElement(ItemIndex.Iron_Ore, 1));
+                _entityManager.GetBuffer<RecipeOutputElement>(entity).Add(new RecipeOutputElement(ItemIndex.Iron, 1));
             }
 
             using var world = _entityManager.CreateEntityQuery(typeof(ResourceGenerationSettings));
@@ -265,7 +265,7 @@ namespace PlanetMiner.Tests
                 : world.GetSingletonEntity();
             if (!_entityManager.HasBuffer<ResourceGenerationConfigElement>(worldEntity))
                 _entityManager.AddBuffer<ResourceGenerationConfigElement>(worldEntity).Add(
-                    new ResourceGenerationConfigElement(ItemTypeEnum.Iron_Ore, 1f, 1, 1, 1f, 1, 1));
+                    new ResourceGenerationConfigElement(ItemIndex.Iron_Ore, 1f, 1, 1, 1f, 1, 1));
             if (!_entityManager.HasComponent<FloorGenerationSettings>(worldEntity))
                 _entityManager.AddComponentData(worldEntity, new FloorGenerationSettings
                 {
@@ -302,7 +302,7 @@ namespace PlanetMiner.Tests
 
         public Entity CreateResourceNode(
             int2 position,
-            ItemTypeEnum resourceType,
+            ItemIndex resourceType,
             int amount)
         {
             var entity = _entityManager.CreateEntity(
@@ -341,8 +341,9 @@ namespace PlanetMiner.Tests
             DirectionEnum direction,
             float progress,
             float plannedProgress = 0.0f,
-            ItemTypeEnum itemType = ItemTypeEnum.Iron_Ore)
+            ItemIndex? itemType = null)
         {
+            var actualType = itemType ?? ItemIndex.Iron_Ore;
             var entity = _entityManager.CreateEntity(
                 typeof(ItemIdentity),
 
@@ -354,7 +355,7 @@ namespace PlanetMiner.Tests
                 typeof(BuildingItemInputDecision),
                 typeof(DestroyItemRequest));
 
-            _entityManager.SetComponentData(entity, new ItemIdentity(itemType));
+            _entityManager.SetComponentData(entity, new ItemIdentity(actualType));
 
             _entityManager.SetComponentData(entity, new GridPosition(position));
             _entityManager.SetComponentData(entity, new Direction(direction));
@@ -397,7 +398,7 @@ namespace PlanetMiner.Tests
             _entityManager.SetComponentData(entity, new Storage(slotCount));
             _entityManager.SetComponentData(
                 entity,
-                new BuildingItemOutputDecision(false, ItemTypeEnum.None, int2.zero));
+                new BuildingItemOutputDecision(false, ItemIndex.None, int2.zero));
             _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(entity, false);
 
             InventoryTestUtility.Initialize(_entityManager, entity);
@@ -450,7 +451,7 @@ namespace PlanetMiner.Tests
             _entityManager.SetComponentData(entity, new Direction(direction));
             _entityManager.SetComponentData(
                 entity,
-                new BuildingItemOutputDecision(false, ItemTypeEnum.None, int2.zero));
+                new BuildingItemOutputDecision(false, ItemIndex.None, int2.zero));
             _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(entity, false);
             _entityManager.SetComponentData(entity, new MinerState(miningSpeed, progress));
             _entityManager.SetComponentData(entity, new MinerDecision(false, Entity.Null));
@@ -503,7 +504,7 @@ namespace PlanetMiner.Tests
             var recipeFilter = new StorageFilter(StorageFilterMode.Whitelist);
             for (int i = 0; i < slots.Length; i++)
             {
-                recipeFilter.Mask.Set((byte)slots[i].ItemType, true);
+                recipeFilter.Mask.Set((int)slots[i].ItemType, true);
             }
             _entityManager.SetComponentData(entity, filter ?? recipeFilter);
 
@@ -558,7 +559,7 @@ namespace PlanetMiner.Tests
         /// <summary>
         /// 창고, 투입부 또는 수행자에 초기 수량을 준비한다.
         /// </summary>
-        public void CreateStoredItem(Entity owner, ItemTypeEnum itemType, int slotIndex = 0)
+        public void CreateStoredItem(Entity owner, ItemIndex itemType, int slotIndex = 0)
         {
             InventoryTestUtility.Add(_entityManager, owner, itemType, slotIndex);
         }

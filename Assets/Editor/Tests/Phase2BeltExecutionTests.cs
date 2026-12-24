@@ -32,8 +32,8 @@ public class Phase2BeltExecutionTests : EcsWorldTestFixture
     private Entity CreateBelt(int2 position, DirectionEnum direction, float speed = 2.0f)
         => Entities.CreateBelt(position, direction, speed);
 
-    private Entity CreateBeltItem(int2 position, float progress, float plannedProgress = 0.0f, ItemTypeEnum itemType = ItemTypeEnum.Iron_Ore)
-        => Entities.CreateBeltItem(position, DirectionEnum.Right, progress, plannedProgress, itemType);
+    private Entity CreateBeltItem(int2 position, float progress, float plannedProgress = 0.0f, ItemIndex? itemType = null)
+        => Entities.CreateBeltItem(position, DirectionEnum.Right, progress, plannedProgress, itemType ?? ItemIndex.Iron_Ore);
 
     private void SyncSpatialIndices()
     {

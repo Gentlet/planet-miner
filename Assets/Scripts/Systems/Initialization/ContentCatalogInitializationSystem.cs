@@ -9,6 +9,13 @@ public partial class ContentCatalogInitializationSystem : SystemBase
     private WorldContent _content;
     internal ContentCatalog Catalog => _content?.Catalog;
     internal ContentPackSet Packs => _content?.Packs;
+    internal System.Collections.Generic.IReadOnlyList<PackItem> Items => _content?.Items ?? Array.Empty<PackItem>();
+    internal PackItem FindItem(ItemIndex item)
+    {
+        int offset = item.Value - ItemIndex.BuiltInCount - 1;
+        return (uint)offset < (uint)Items.Count ? Items[offset] : null;
+    }
+
     internal RecipeConfigData Recipes => _content?.Recipes;
     internal ResearchConfigData Research => _content?.Research;
     internal string FailureReason { get; private set; }
@@ -42,7 +49,10 @@ public partial class ContentCatalogInitializationSystem : SystemBase
                 }
             }
             // 사전 등록 품목이 같은 번호를 다른 품목으로 해석하면 뒤의 레시피와 저장 복원도 달라진다.
-            ItemConfigInitSystem.ReadRegisteredItemIds(EntityManager, content.Catalog);
+            if (ItemConfigInitSystem.ReadRegisteredItemIds(EntityManager, content.Catalog).Count > 0 && content.Items.Count != 0)
+            {
+                throw new InvalidOperationException("팩 품목과 사전 등록 품목을 함께 사용할 수 없습니다.");
+            }
             _content = content;
         }
         catch (Exception error)

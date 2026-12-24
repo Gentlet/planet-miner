@@ -118,7 +118,7 @@ public partial struct BuildingItemOutputApplyJob : IJobEntity
         ECB.SetComponent(item, LocalTransform.FromPosition(BeltPathUtility.Position(position, 0f, belt.Direction, belt.Direction)));
     }
 
-    private bool TryReadOutputPrefab(ItemTypeEnum type, out Entity prefab)
+    private bool TryReadOutputPrefab(ItemIndex type, out Entity prefab)
     {
         prefab = Entity.Null;
         if (PrefabDatabase == Entity.Null) return false;

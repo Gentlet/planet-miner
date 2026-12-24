@@ -29,13 +29,13 @@ public class ResourcePrefabDatabaseAuthoring : MonoBehaviour
     [System.Serializable]
     public struct ResourcePrefabEntry
     {
-        public ItemTypeEnum Type;
+        public BuiltInItemEnum Type;
         public int FluidId;
         public GameObject Prefab;
 
         public int TileId => FluidId != 0 ? FluidId : (int)Type;
 
-        public ResourcePrefabEntry(ItemTypeEnum type, GameObject prefab)
+        public ResourcePrefabEntry(BuiltInItemEnum type, GameObject prefab)
         {
             Type = type;
             FluidId = 0;
@@ -74,7 +74,7 @@ public class ResourcePrefabDatabaseAuthoring : MonoBehaviour
         foreach (var prefab in loadedPrefabs)
         {
             string normalizedName = prefab.name.Trim().Replace(" ", "_");
-            if (Enum.TryParse<ItemTypeEnum>(normalizedName, true, out var itemType) && itemType != ItemTypeEnum.None)
+            if (Enum.TryParse<BuiltInItemEnum>(normalizedName, true, out var itemType) && itemType != BuiltInItemEnum.None)
             {
                 yield return new ResourcePrefabEntry(itemType, prefab);
             }

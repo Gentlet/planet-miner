@@ -48,6 +48,6 @@ public struct DroneInventoryWithdrawalElement : IBufferElementData
     public Entity Owner;
     public bool Product;
     public int SlotIndex;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Remaining;
 }

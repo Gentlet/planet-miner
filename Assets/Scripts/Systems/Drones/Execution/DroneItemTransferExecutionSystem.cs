@@ -53,7 +53,7 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
             var slots = manager.GetBuffer<StorageSlotElement>(request.Station, true);
             if ((uint)request.SourceSlotIndex >= (uint)slots.Length) continue;
             var slot = slots[request.SourceSlotIndex];
-            if (slot.ItemType == ItemTypeEnum.Drone)
+            if (slot.ItemType == ItemIndex.Drone)
                 DroneItemTransferUtility.CaptureWithdrawal(withdrawals, withdrawalRows, request.Station, false,
                     request.SourceSlotIndex, slot.ItemType, slot.Quantity);
         }
@@ -167,8 +167,8 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         if (limit <= 0) return 0;
         var task = manager.GetComponentData<DroneLogisticsTask>(assignment.Task);
         Entity source = assignment.Source;
-        ItemTypeEnum type = assignment.ItemType;
-        if (type == ItemTypeEnum.Drone && manager.HasComponent<PreparingStationDemolition>(source)) return 0;
+        ItemIndex type = assignment.ItemType;
+        if (type == ItemIndex.Drone && manager.HasComponent<PreparingStationDemolition>(source)) return 0;
         bool product = assignment.SourceArea == DroneTransportAreaEnum.Product;
         int planned = 0;
         if (product)
@@ -209,8 +209,8 @@ public partial struct DroneItemTransferExecutionSystem : ISystem
         DynamicBuffer<DroneItemTransferSlotDecisionElement> snapshot, int wanted, Entity deliveryAssignment)
     {
         Entity storage = assignment.Destination;
-        ItemTypeEnum type = assignment.ItemType;
-        if (type == ItemTypeEnum.Drone && manager.HasComponent<PreparingStationDemolition>(storage) &&
+        ItemIndex type = assignment.ItemType;
+        if (type == ItemIndex.Drone && manager.HasComponent<PreparingStationDemolition>(storage) &&
             !DroneStationRelocationUtility.CanReceiveCommittedDroneCargo(manager, storage, deliveryAssignment)) return 0;
         var storageRead = StationStorageUtility.StorageReadContext.Create(manager, storage);
         if (!storageRead.TryGetLimits(type, registry, assignment.DestinationArea, out int slotCount, out int maxStack))

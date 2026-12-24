@@ -38,7 +38,7 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
         _endStateApplyEcb = _world.GetOrCreateSystemManaged<EndBuildingEntityCommandBufferSystem>();
     }
 
-    private Entity CreateResourceNode(int2 position, ItemTypeEnum resourceType, int amount)
+    private Entity CreateResourceNode(int2 position, ItemIndex resourceType, int amount)
         => Entities.CreateResourceNode(position, resourceType, amount);
 
     private Entity CreateMiner(int2 position, int2 size, DirectionEnum direction, float miningSpeed = 1.0f, float progress = 0.0f)
@@ -99,10 +99,10 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
         Assert.IsFalse(decisionNoRes.CanMine);
 
         // Case B: 자원은 있으나 내부 버퍼가 이미 꽉 참 (1스택 한도 = 50개)
-        CreateResourceNode(new int2(20, 20), ItemTypeEnum.Iron_Ore, 50);
+        CreateResourceNode(new int2(20, 20), ItemIndex.Iron_Ore, 50);
         var minerFull = CreateMiner(new int2(20, 20), new int2(1, 1), DirectionEnum.Up, 1.0f);
         var prodBuffer = _entityManager.GetBuffer<ProductSlotElement>(minerFull);
-        prodBuffer.Add(new ProductSlotElement(0, ItemTypeEnum.Iron_Ore, 50));
+        prodBuffer.Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 50));
 
         SyncAllSpatialIndices();
         _world.GetOrCreateSystem<MinerWorkPreparationSystem>().Update(_world.Unmanaged);
@@ -119,7 +119,7 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
         var configEntity = _entityManager.CreateEntity(typeof(ResourceConfig));
         _entityManager.SetComponentData(configEntity, new ResourceConfig(isResourceInfinite: true));
 
-        var resEntity = CreateResourceNode(new int2(10, 10), ItemTypeEnum.Copper_Ore, 5);
+        var resEntity = CreateResourceNode(new int2(10, 10), ItemIndex.Copper_Ore, 5);
         var minerEntity = CreateMiner(new int2(10, 10), new int2(1, 1), DirectionEnum.Up, miningSpeed: 1.0f, progress: 0.95f);
 
         SyncAllSpatialIndices();
@@ -137,12 +137,12 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
     [Test]
     public void Test08_MinerDecision_DifferentProductType_BlocksUntilBufferIsEmpty()
     {
-        CreateResourceNode(new int2(10, 10), ItemTypeEnum.Copper_Ore, 50);
+        CreateResourceNode(new int2(10, 10), ItemIndex.Copper_Ore, 50);
         var minerEntity = CreateMiner(new int2(10, 10), new int2(1, 1), DirectionEnum.Up, 1.0f);
 
         var productBuffer = _entityManager.GetBuffer<ProductSlotElement>(minerEntity);
         var dummyIron = _entityManager.CreateEntity(typeof(ItemIdentity));
-        productBuffer.Add(new ProductSlotElement(0, ItemTypeEnum.Iron_Ore, 1));
+        productBuffer.Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 1));
 
         SyncAllSpatialIndices();
         _world.GetOrCreateSystem<MinerWorkPreparationSystem>().Update(_world.Unmanaged);
@@ -164,7 +164,7 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
     [Test]
     public void Test09_ProductResult_StateApplyFillsLastStackSlotWithoutOverflowOrDuplicateConsumption()
     {
-        CreateResourceNode(new int2(10, 10), ItemTypeEnum.Iron_Ore, 10);
+        CreateResourceNode(new int2(10, 10), ItemIndex.Iron_Ore, 10);
         var minerEntity = CreateMiner(
             new int2(10, 10),
             new int2(1, 1),
@@ -173,7 +173,7 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
             progress: 0.95f);
 
         var productBuffer = _entityManager.GetBuffer<ProductSlotElement>(minerEntity);
-        productBuffer.Add(new ProductSlotElement(0, ItemTypeEnum.Iron_Ore, 49));
+        productBuffer.Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 49));
 
         SyncAllSpatialIndices();
         _world.GetOrCreateSystem<MinerWorkPreparationSystem>().Update(_world.Unmanaged);
@@ -194,7 +194,7 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
         productBuffer = _entityManager.GetBuffer<ProductSlotElement>(minerEntity);
         Assert.AreEqual(0, productResults.Length, "ProductResult must be consumed during StateApply.");
         Assert.AreEqual(1, productBuffer.Length);
-        var fullStack = new ProductSlotElement(0, ItemTypeEnum.Iron_Ore, 50);
+        var fullStack = new ProductSlotElement(0, ItemIndex.Iron_Ore, 50);
         Assert.AreEqual(fullStack, productBuffer[0], "StateApply should fill the stack to its maximum quantity.");
 
         // 소비된 ProductResult를 다시 처리해 중복 아이템을 생성금지.
@@ -216,7 +216,7 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
     public void Test10_MinerExecution_LargeDeltaTime_ClampsToMaxSimulationDeltaTime()
     {
         // Arrange: 채굴 속도 1.0f, 초기 진행도 0.0f
-        CreateResourceNode(new int2(5, 5), ItemTypeEnum.Iron_Ore, 100);
+        CreateResourceNode(new int2(5, 5), ItemIndex.Iron_Ore, 100);
         var minerEntity = CreateMiner(
             new int2(5, 5),
             new int2(1, 1),

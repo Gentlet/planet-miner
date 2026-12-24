@@ -228,11 +228,11 @@ internal static class GameWorldCapture
     internal static void CaptureFilter(StorageFilter filter, SavedStorageFilter saved, DynamicBuffer<ItemConfigElement> items)
     {
         saved.FilterMode = filter.Mode;
-        for (int index = 0; index < FixedBitSet.Capacity; index++)
+        for (int index = 0; index < ItemMask.Capacity; index++)
         {
-            if (filter.Mask.IsSet((byte)index))
+            if (filter.Mask.IsSet((int)index))
             {
-                saved.FilterItemIds.Add(ReadItemId(items, (ItemTypeEnum)index));
+                saved.FilterItemIds.Add(ReadItemId(items, (ItemIndex)index));
             }
         }
     }
@@ -367,7 +367,7 @@ internal static class GameWorldCapture
         return builder.WithAll<T>().WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build(manager);
     }
 
-    internal static int ReadItemId(DynamicBuffer<ItemConfigElement> items, ItemTypeEnum itemType)
+    internal static int ReadItemId(DynamicBuffer<ItemConfigElement> items, ItemIndex itemType)
     {
         if (ItemRegistry.GetMaxStack(items, itemType) <= 0)
         {

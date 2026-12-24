@@ -166,7 +166,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
 
         // 1. 하부 자원 탐색 (다중 타일 시 좌하단 (0,0)부터 순회하여 첫 번째 유효 자원 선택)
         Entity targetResource = Entity.Null;
-        ItemTypeEnum resourceType = ItemTypeEnum.None;
+        ItemIndex resourceType = ItemIndex.None;
         bool foundResource = false;
 
         for (int y = 0; y < effectiveSize.y && !foundResource; y++)
@@ -188,7 +188,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
 
         // 2. 내부 출력 버퍼(ProductSlotElement) 여유 공간 확인 (1스택 한도)
         int maxStack = 0;
-        if (resourceType != ItemTypeEnum.None && registryRead.ItemConfigLookup.TryRead(ItemConfigLookup, ItemRegistryEntity, out var itemConfigs))
+        if (resourceType != ItemIndex.None && registryRead.ItemConfigLookup.TryRead(ItemConfigLookup, ItemRegistryEntity, out var itemConfigs))
         {
             maxStack = ItemRegistry.GetMaxStack(itemConfigs, resourceType);
         }

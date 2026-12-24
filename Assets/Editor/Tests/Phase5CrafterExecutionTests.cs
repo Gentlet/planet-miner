@@ -46,7 +46,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         return crafter;
     }
 
-    private void CreateStoredItem(Entity owner, ItemTypeEnum itemType, int slotIndex = 0)
+    private void CreateStoredItem(Entity owner, ItemIndex itemType, int slotIndex = 0)
         => Entities.CreateStoredItem(owner, itemType, slotIndex);
 
     private void RunDecisionPhase()
@@ -93,7 +93,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
     {
         RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
         var crafter = CreateCrafter(recipeId: 13000001);
-        CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        CreateStoredItem(crafter, ItemIndex.Iron_Ore);
 
         RunDecisionPhase();
 
@@ -145,7 +145,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
     {
         RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
         Entity crafter = CreateCrafter();
-        CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        CreateStoredItem(crafter, ItemIndex.Iron_Ore);
         RunDecisionPhase();
         var previous = _entityManager.GetComponentData<CrafterDecision>(crafter);
         Assert.IsTrue(previous.CanStartCraft);
@@ -157,7 +157,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         }
         else
         {
-            _entityManager.GetBuffer<ProductResult>(crafter).Add(new ProductResult(ItemTypeEnum.Iron));
+            _entityManager.GetBuffer<ProductResult>(crafter).Add(new ProductResult(ItemIndex.Iron));
         }
 
         RunDecisionPhase();
@@ -179,11 +179,11 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         // 기본 드론 레시피: Iron_Stick 2 + Copper_Stick 2. 뒤 재료 부족 시 앞 재료도 보존한다.
         RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
         Entity crafter = CreateCrafter(recipeId: 13000005);
-        CreateStoredItem(crafter, ItemTypeEnum.Iron_Stick);
-        CreateStoredItem(crafter, ItemTypeEnum.Iron_Stick);
+        CreateStoredItem(crafter, ItemIndex.Iron_Stick);
+        CreateStoredItem(crafter, ItemIndex.Iron_Stick);
         for (int i = 0; i < copperAmount; i++)
         {
-            CreateStoredItem(crafter, ItemTypeEnum.Copper_Stick, 1);
+            CreateStoredItem(crafter, ItemIndex.Copper_Stick, 1);
         }
 
         RunDecisionPhase();
@@ -208,9 +208,9 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         Assert.AreEqual(canStart ? 0.025f : 0.0f, state.Progress, 0.0001f);
         Assert.AreEqual(remainingAmount, InventoryTestUtility.Count(_entityManager, crafter));
 
-        Assert.AreEqual(canStart ? 0 : 2, InventoryTestUtility.Count(_entityManager, crafter, ItemTypeEnum.Iron_Stick));
+        Assert.AreEqual(canStart ? 0 : 2, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Stick));
         Assert.AreEqual(canStart ? copperAmount - 2 : copperAmount,
-            InventoryTestUtility.Count(_entityManager, crafter, ItemTypeEnum.Copper_Stick));
+            InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Copper_Stick));
         RunStateApplyPhase();
         Assert.AreEqual(canStart ? CrafterStatusEnum.Crafting : CrafterStatusEnum.WaitingForInput,
             _entityManager.GetComponentData<CrafterState>(crafter).Status);
@@ -242,8 +242,8 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.ParseJson(customJson, RegisteredItemIds()));
 
         var crafter = CreateCrafter(recipeId: 10);
-        CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
-        CreateStoredItem(crafter, ItemTypeEnum.Iron_Ore);
+        CreateStoredItem(crafter, ItemIndex.Iron_Ore);
+        CreateStoredItem(crafter, ItemIndex.Iron_Ore);
         return crafter;
     }
 
@@ -268,15 +268,15 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         Assert.AreEqual(3, productBuffer.Length, "ProductBuffer must contain 3 outputs (1 primary + 2 byproducts).");
 
         // Slot 0: Iron (Primary)
-        Assert.AreEqual(ItemTypeEnum.Iron, productBuffer[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, productBuffer[0].ItemType);
         Assert.AreEqual(0, productBuffer[0].SlotIndex);
 
         // Slot 1: Stone (Byproduct 1)
-        Assert.AreEqual(ItemTypeEnum.Stone, productBuffer[1].ItemType);
+        Assert.AreEqual(ItemIndex.Stone, productBuffer[1].ItemType);
         Assert.AreEqual(1, productBuffer[1].SlotIndex);
 
         // Slot 2: Copper (Byproduct 2)
-        Assert.AreEqual(ItemTypeEnum.Copper, productBuffer[2].ItemType);
+        Assert.AreEqual(ItemIndex.Copper, productBuffer[2].ItemType);
         Assert.AreEqual(2, productBuffer[2].SlotIndex);
 
         // 상태 리셋 확인
@@ -297,9 +297,9 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         Assert.AreEqual(1.0f, stateMid.Progress, 0.0001f);
 
         int maxStack = ItemRegistry.GetMaxStack(
-            _entityManager.GetBuffer<ItemConfigElement>(_itemConfig, true), ItemTypeEnum.Copper);
+            _entityManager.GetBuffer<ItemConfigElement>(_itemConfig, true), ItemIndex.Copper);
         // 2. 부산품2(Slot 2: Copper)만 MaxStack만큼 채움 (Slot 0, 1은 여유 공간 있음)
-        InventoryTestUtility.AddProduct(_entityManager, crafter, 2, ItemTypeEnum.Copper, maxStack);
+        InventoryTestUtility.AddProduct(_entityManager, crafter, 2, ItemIndex.Copper, maxStack);
 
         // 3. Decision Phase 실행: All-or-Nothing 정책에 의해 Slot 2 만석으로 인해 배출 거부 확인
         RunDecisionPhase();
@@ -325,7 +325,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         Assert.AreEqual(maxStack, productBuffer[0].Quantity);
 
         // 4. Slot 2에서 1개 제거하여 공간 확보 후 재검사
-        productBuffer[0] = new ProductSlotElement(2, ItemTypeEnum.Copper, maxStack - 1);
+        productBuffer[0] = new ProductSlotElement(2, ItemIndex.Copper, maxStack - 1);
 
         RunDecisionPhase();
         var decisionResume = _entityManager.GetComponentData<CrafterDecision>(crafter);
@@ -352,7 +352,7 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         Simulation.SetDeltaTime(0f);
         if (initiallyFull)
         {
-            _entityManager.GetBuffer<ProductSlotElement>(crafter).Add(new ProductSlotElement(0, ItemTypeEnum.Iron, 100));
+            _entityManager.GetBuffer<ProductSlotElement>(crafter).Add(new ProductSlotElement(0, ItemIndex.Iron, 100));
             RunDecisionPhase();
             RunExecutionPhase(0f);
             RunStateApplyPhase();

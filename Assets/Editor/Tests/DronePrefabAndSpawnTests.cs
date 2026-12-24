@@ -73,7 +73,7 @@ public class DronePrefabAndSpawnTests : EcsWorldTestFixture
         _endSimulation.Update();
         Assert.AreEqual(25f, _entityManager.GetComponentData<DroneBatteryState>(root).CurrentCharge);
 
-        Entities.CreateStoredItem(root, ItemTypeEnum.Iron, 0);
+        Entities.CreateStoredItem(root, ItemIndex.Iron, 0);
         var repeat = _endSimulation.CreateCommandBuffer();
         Assert.IsFalse(DroneSpawnUtility.TryInitializeWorkerRole(_entityManager, ref repeat,
             root, new float3(99, 99, 0), 100f, out error));
@@ -81,7 +81,7 @@ public class DronePrefabAndSpawnTests : EcsWorldTestFixture
         _endSimulation.Update();
         Assert.AreEqual(new float3(3, 4, 0), _entityManager.GetComponentData<LocalTransform>(root).Position);
         Assert.AreEqual(25f, _entityManager.GetComponentData<DroneBatteryState>(root).CurrentCharge);
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, root, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, root, ItemIndex.Iron));
         using var workers = _entityManager.CreateEntityQuery(typeof(DroneWorker));
         Assert.AreEqual(root, workers.GetSingletonEntity());
     }
@@ -93,7 +93,7 @@ public class DronePrefabAndSpawnTests : EcsWorldTestFixture
     public void RejectedCreation_RecordsNoCommands_AndPreservesExistingItem(string fault)
     {
         Entity source = _entityManager.CreateEntity(typeof(ItemIdentity), typeof(LocalTransform));
-        _entityManager.SetComponentData(source, new ItemIdentity(ItemTypeEnum.Drone));
+        _entityManager.SetComponentData(source, new ItemIdentity(ItemIndex.Drone));
 
         _entityManager.SetComponentData(source, LocalTransform.Identity);
         float3 position = float3.zero;
@@ -124,7 +124,7 @@ public class DronePrefabAndSpawnTests : EcsWorldTestFixture
         Assert.IsNotEmpty(roleError);
         _endSimulation.Update();
         Assert.IsTrue(_entityManager.Exists(source));
-        Assert.AreEqual(ItemTypeEnum.Drone, _entityManager.GetComponentData<ItemIdentity>(source).Type);
+        Assert.AreEqual(ItemIndex.Drone, _entityManager.GetComponentData<ItemIdentity>(source).Type);
         Assert.IsTrue(_entityManager.HasComponent<ItemIdentity>(source));
         Assert.AreEqual(float3.zero, _entityManager.GetComponentData<LocalTransform>(source).Position);
         using var workers = _entityManager.CreateEntityQuery(typeof(DroneWorker));

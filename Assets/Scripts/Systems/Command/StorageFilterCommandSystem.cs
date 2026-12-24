@@ -48,7 +48,7 @@ internal struct ApplyStorageFiltersJob : Unity.Jobs.IJob
     [ReadOnly] public ComponentLookup<Prefab> Prefabs;
     [ReadOnly] public ComponentLookup<PendingBuildingDemolition> Demolition;
     [ReadOnly] public ComponentLookup<WorldUiRequestOwner> UiOwners;
-    public FixedBitSet RegisteredItems;
+    public ItemMask RegisteredItems;
     public EntityCommandBuffer ECB;
 
     private struct Entry : System.IComparable<Entry>

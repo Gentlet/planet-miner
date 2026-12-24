@@ -17,7 +17,7 @@ internal sealed class FactoryInventoryView
         public readonly Label Disclosure = PlanetMinerUi.Text(string.Empty, "overview-item-disclosure", "inventory-location-disclosure");
         public readonly Button Toggle;
 
-        public ItemRow(BuildingInfoItemCatalog catalog, ItemTypeEnum type, Action onToggle)
+        public ItemRow(BuildingInfoItemCatalog catalog, ItemIndex type, Action onToggle)
         {
             Root.AddToClassList("overview-item-row");
             Toggle = PlanetMinerUi.Button(string.Empty, onToggle, "overview-item-toggle", "inventory-item-" + type);
@@ -50,16 +50,16 @@ internal sealed class FactoryInventoryView
     }
 
     private readonly BuildingInfoItemCatalog _catalog = new();
-    private readonly Dictionary<ItemTypeEnum, long> _totals = new();
+    private readonly Dictionary<ItemIndex, long> _totals = new();
     private readonly Dictionary<Entity, long> _locations = new();
-    private readonly List<ItemTypeEnum> _types = new();
-    private readonly Dictionary<ItemTypeEnum, ItemRow> _rows = new();
+    private readonly List<ItemIndex> _types = new();
+    private readonly Dictionary<ItemIndex, ItemRow> _rows = new();
     private readonly List<Entity> _orderedLocations = new();
     private readonly List<LocationRow> _locationRows = new();
     private readonly OverviewTargetFocus _focus;
     private readonly WorldSelectionController _selection;
     private World _world;
-    private ItemTypeEnum _expanded;
+    private ItemIndex _expanded;
     private readonly Label _empty;
     private readonly Label _capacity;
     private readonly Label _feedback;
@@ -128,7 +128,7 @@ internal sealed class FactoryInventoryView
         if (!ReferenceEquals(_world, world))
         {
             _world = world;
-            _expanded = ItemTypeEnum.None;
+            _expanded = ItemIndex.None;
             _feedback.text = string.Empty;
         }
         if (world == null || !world.IsCreated)
@@ -144,12 +144,12 @@ internal sealed class FactoryInventoryView
             totalSlots == 0 ? "일반 보관 칸이 없습니다." : "일반 보관 중인 품목이 없습니다.");
     }
 
-    internal static void ReadStoredItems(EntityManager manager, Dictionary<ItemTypeEnum, long> totals,
+    internal static void ReadStoredItems(EntityManager manager, Dictionary<ItemIndex, long> totals,
         out long usedSlots, out long totalSlots) => ReadStoredItems(manager, totals, out usedSlots, out totalSlots,
-        ItemTypeEnum.None, null);
+        ItemIndex.None, null);
 
-    internal static void ReadStoredItems(EntityManager manager, Dictionary<ItemTypeEnum, long> totals,
-        out long usedSlots, out long totalSlots, ItemTypeEnum locationType, Dictionary<Entity, long> locations)
+    internal static void ReadStoredItems(EntityManager manager, Dictionary<ItemIndex, long> totals,
+        out long usedSlots, out long totalSlots, ItemIndex locationType, Dictionary<Entity, long> locations)
     {
         usedSlots = 0;
         totalSlots = 0;
@@ -174,7 +174,7 @@ internal sealed class FactoryInventoryView
             for (int index = start; index < end; index++)
             {
                 var slot = slots[index];
-                if (slot.ItemType == ItemTypeEnum.None || slot.Quantity <= 0)
+                if (slot.ItemType == ItemIndex.None || slot.Quantity <= 0)
                 {
                     continue;
                 }
@@ -213,7 +213,7 @@ internal sealed class FactoryInventoryView
         PlanetMinerUi.Show(_feedback, !string.IsNullOrEmpty(_feedback.text));
         _types.Clear();
         string query = _search.value?.Trim();
-        foreach (ItemTypeEnum type in _totals.Keys)
+        foreach (ItemIndex type in _totals.Keys)
         {
             if (string.IsNullOrEmpty(query) || BuildingInfoItemCatalog.GetName(type).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
             {
@@ -232,7 +232,7 @@ internal sealed class FactoryInventoryView
         bool hasLocations = _types.Contains(_expanded) && _locations.Count > 0;
         PlanetMinerUi.Show(_locationsPanel, hasLocations);
         VisualElement previous = null;
-        foreach (ItemTypeEnum type in _types)
+        foreach (ItemIndex type in _types)
         {
             if (!_rows.TryGetValue(type, out var row))
             {
@@ -264,7 +264,7 @@ internal sealed class FactoryInventoryView
         }
     }
 
-    private int CompareItems(ItemTypeEnum left, ItemTypeEnum right)
+    private int CompareItems(ItemIndex left, ItemIndex right)
     {
         int quantity = _sort.index switch
         {
@@ -276,9 +276,9 @@ internal sealed class FactoryInventoryView
             BuildingInfoItemCatalog.GetName(left), BuildingInfoItemCatalog.GetName(right));
     }
 
-    private void ToggleItem(ItemTypeEnum type)
+    private void ToggleItem(ItemIndex type)
     {
-        _expanded = _expanded == type ? ItemTypeEnum.None : type;
+        _expanded = _expanded == type ? ItemIndex.None : type;
         _locationContents.scrollOffset = Vector2.zero;
         _feedback.text = string.Empty;
         Refresh();
@@ -333,7 +333,7 @@ internal sealed class FactoryInventoryView
     private void MoveToLocation(Entity store)
     {
         World world = _world;
-        ItemTypeEnum type = _expanded;
+        ItemIndex type = _expanded;
         if (!IsLocationCurrent(world, store, type))
         {
             ShowFeedback("이 위치에서 품목을 찾을 수 없습니다.");
@@ -353,10 +353,10 @@ internal sealed class FactoryInventoryView
         Refresh();
     }
 
-    private static bool IsLocationCurrent(World world, Entity store, ItemTypeEnum type)
+    private static bool IsLocationCurrent(World world, Entity store, ItemIndex type)
     {
         if (world == null || !world.IsCreated || !ReferenceEquals(world, World.DefaultGameObjectInjectionWorld) ||
-            type == ItemTypeEnum.None)
+            type == ItemIndex.None)
         {
             return false;
         }

@@ -93,7 +93,7 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
         tracker.Map.Add(new int2(-1, -1));
         tracker.Map.Add(new int2(0, -1));
         Entity resource = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
-        _entityManager.SetComponentData(resource, new ResourceNode(ItemTypeEnum.Iron_Ore, 42));
+        _entityManager.SetComponentData(resource, new ResourceNode(ItemIndex.Iron_Ore, 42));
         _cameraObject.transform.position = new Vector3(-0.5f, -12.5f, -10f);
         Invoke("Refresh");
 

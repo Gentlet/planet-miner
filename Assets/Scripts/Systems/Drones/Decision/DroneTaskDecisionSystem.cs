@@ -269,7 +269,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
 
             uint observed = manager.GetComponentData<DroneWorkerObservation>(assignment.Worker).Revision;
             if (!DroneDemolitionUtility.CanConfirm(manager, assignments[a], assignment.Revision, observed)) continue;
-            if (assignment.ItemType != ItemTypeEnum.None &&
+            if (assignment.ItemType != ItemIndex.None &&
                 !DroneDemolitionUtility.CanReachRefundStorage(manager, assignment.Worker, assignment.Source,
                     assignment.Destination, arrived: true))
             {
@@ -585,7 +585,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
             }
         }
 
-        public readonly int RemainingSupply(Entity site, ItemTypeEnum type) =>
+        public readonly int RemainingSupply(Entity site, ItemIndex type) =>
             DroneSchedulingUtility.ProjectedRemaining(Manager, site, type, Assignments, Sites, PendingPublications);
     }
 
@@ -616,7 +616,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
             _recoverySpaces = new NativeHashMap<int3, bool>(16, Allocator.Temp);
         }
 
-        public bool HasRecoverySpace(Entity storage, ItemTypeEnum type)
+        public bool HasRecoverySpace(Entity storage, ItemIndex type)
         {
             var key = new int3(storage.Index, storage.Version, (int)type);
             if (!_recoverySpaces.TryGetValue(key, out bool hasSpace))
@@ -676,12 +676,12 @@ public partial struct DroneTaskDecisionSystem : ISystem
     private readonly struct TransportEndpointReadKey : IEquatable<TransportEndpointReadKey>
     {
         private readonly Entity _owner;
-        private readonly ItemTypeEnum _itemType;
+        private readonly ItemIndex _itemType;
         private readonly DroneTransportAreaEnum _area;
         private readonly DroneTransportPurposeEnum _purpose;
         private readonly int _wanted;
 
-        public TransportEndpointReadKey(Entity owner, ItemTypeEnum itemType, DroneTransportAreaEnum area,
+        public TransportEndpointReadKey(Entity owner, ItemIndex itemType, DroneTransportAreaEnum area,
             DroneTransportPurposeEnum purpose, int wanted)
         {
             _owner = owner;
@@ -1002,7 +1002,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
     }
 
     private Entity FindSupplyTask(EntityManager manager, NativeArray<Entity> tasks, NativeArray<TaskReadSnapshot> taskReads,
-        Entity site, ItemTypeEnum type, ref DroneTaskRequestDecisionUtility.CancellationReadContext cancellations)
+        Entity site, ItemIndex type, ref DroneTaskRequestDecisionUtility.CancellationReadContext cancellations)
     {
         for (int i = 0; i < tasks.Length; i++)
         {
@@ -1179,9 +1179,9 @@ public partial struct DroneTaskDecisionSystem : ISystem
         AppendDemolitionExports(tasks, decisions, root, building, area, quantities);
     }
 
-    private static void AddDemolitionQuantity(NativeHashMap<int, int> quantities, ItemTypeEnum type, int amount)
+    private static void AddDemolitionQuantity(NativeHashMap<int, int> quantities, ItemIndex type, int amount)
     {
-        if (type == ItemTypeEnum.None || amount <= 0)
+        if (type == ItemIndex.None || amount <= 0)
             return;
         quantities.TryGetValue((int)type, out int previous);
         quantities[(int)type] = (int)math.min(int.MaxValue, (long)previous + amount);
@@ -1201,7 +1201,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
             if (!exists)
                 decisions.Add(new DroneTaskCreationDecisionElement
                 {
-                    Kind = DroneLogisticsTaskKindEnum.StorageExport, Target = building, ItemType = (ItemTypeEnum)item,
+                    Kind = DroneLogisticsTaskKindEnum.StorageExport, Target = building, ItemType = (ItemIndex)item,
                     Area = area, Purpose = DroneTransportPurposeEnum.DemolitionRecovery,
                     DemolitionRoot = root, Quantity = quantities[item]
                 });
@@ -1287,7 +1287,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
             for (int row = 0; row < requirements.Length; row++)
             {
                 var requirement = requirements[row];
-                if (requirement.ItemType == ItemTypeEnum.None || requirement.IsSatisfied)
+                if (requirement.ItemType == ItemIndex.None || requirement.IsSatisfied)
                 {
                     continue;
                 }

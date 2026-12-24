@@ -75,7 +75,7 @@ namespace PlanetMiner.Config
     {
         public const string DefaultResourcePath = "Config/CrafterRecipeConfig";
 
-        public static RecipeConfigData LoadFromResources(string resourcePath = DefaultResourcePath, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+        public static RecipeConfigData LoadFromResources(string resourcePath = DefaultResourcePath, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
         {
             var textAsset = Resources.Load<TextAsset>(resourcePath);
             if (textAsset == null)
@@ -88,7 +88,7 @@ namespace PlanetMiner.Config
             return config;
         }
 
-        public static RecipeConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+        public static RecipeConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
         {
             if (string.IsNullOrWhiteSpace(json))
             {
@@ -140,7 +140,7 @@ namespace PlanetMiner.Config
                         {
                             throw new ArgumentException($"Recipe {entry.id} contains a null ingredient.", nameof(json));
                         }
-                        ItemTypeEnum itemType = ItemConfigInitSystem.ResolveItemId(ingredient.itemId, itemIds);
+                        ItemIndex itemType = ItemConfigInitSystem.ResolveItemId(ingredient.itemId, itemIds);
                         if (ingredient.amount < int.MinValue || ingredient.amount > int.MaxValue)
                         {
                             throw new ArgumentException($"Recipe {entry.id} ingredient '{itemType}' amount {ingredient.amount} is outside the Int32 range.", nameof(json));
@@ -153,7 +153,7 @@ namespace PlanetMiner.Config
                 // 각 레시피의 출력 슬롯 0은 주생산품이며, 이후 슬롯은 JSON 순서의 부산물이다.
                 if (hasPrimaryItem || recipe.FluidOutputs.Length == 0)
                 {
-                    ItemTypeEnum primaryType = ItemConfigInitSystem.ResolveItemId(entry.outputItemId, itemIds);
+                    ItemIndex primaryType = ItemConfigInitSystem.ResolveItemId(entry.outputItemId, itemIds);
                     config.Outputs.Add(new RecipeOutputElement(primaryType, entry.outputAmount));
                 }
                 else if (recipe.OutputCount != 0)
@@ -168,7 +168,7 @@ namespace PlanetMiner.Config
                         {
                             throw new ArgumentException($"Recipe {entry.id} contains a null byproduct.", nameof(json));
                         }
-                        ItemTypeEnum itemType = ItemConfigInitSystem.ResolveItemId(output.itemId, itemIds);
+                        ItemIndex itemType = ItemConfigInitSystem.ResolveItemId(output.itemId, itemIds);
                         config.Outputs.Add(new RecipeOutputElement(itemType, output.amount, true));
                     }
                 }
@@ -237,22 +237,22 @@ namespace PlanetMiner.Config
         public static RecipeConfigData CreateDefaultConfig()
         {
             var config = new RecipeConfigData();
-            AddDefaultRecipe(config, 13000001, 1.0f, ItemTypeEnum.Iron,
-                new RecipeIngredientElement(ItemTypeEnum.Iron_Ore, 1));
-            AddDefaultRecipe(config, 13000002, 1.0f, ItemTypeEnum.Copper,
-                new RecipeIngredientElement(ItemTypeEnum.Copper_Ore, 1));
-            AddDefaultRecipe(config, 13000003, 1.5f, ItemTypeEnum.Iron_Stick,
-                new RecipeIngredientElement(ItemTypeEnum.Iron, 2));
-            AddDefaultRecipe(config, 13000004, 1.5f, ItemTypeEnum.Copper_Stick,
-                new RecipeIngredientElement(ItemTypeEnum.Copper, 2));
-            AddDefaultRecipe(config, 13000005, 4.0f, ItemTypeEnum.Drone,
-                new RecipeIngredientElement(ItemTypeEnum.Iron_Stick, 2),
-                new RecipeIngredientElement(ItemTypeEnum.Copper_Stick, 2));
+            AddDefaultRecipe(config, 13000001, 1.0f, ItemIndex.Iron,
+                new RecipeIngredientElement(ItemIndex.Iron_Ore, 1));
+            AddDefaultRecipe(config, 13000002, 1.0f, ItemIndex.Copper,
+                new RecipeIngredientElement(ItemIndex.Copper_Ore, 1));
+            AddDefaultRecipe(config, 13000003, 1.5f, ItemIndex.Iron_Stick,
+                new RecipeIngredientElement(ItemIndex.Iron, 2));
+            AddDefaultRecipe(config, 13000004, 1.5f, ItemIndex.Copper_Stick,
+                new RecipeIngredientElement(ItemIndex.Copper, 2));
+            AddDefaultRecipe(config, 13000005, 4.0f, ItemIndex.Drone,
+                new RecipeIngredientElement(ItemIndex.Iron_Stick, 2),
+                new RecipeIngredientElement(ItemIndex.Copper_Stick, 2));
             return config;
         }
 
         private static void AddDefaultRecipe(
-            RecipeConfigData config, int id, float craftTime, ItemTypeEnum outputType,
+            RecipeConfigData config, int id, float craftTime, ItemIndex outputType,
             params RecipeIngredientElement[] ingredients)
         {
             config.Recipes.Add(new RecipeConfigElement
@@ -338,6 +338,13 @@ namespace PlanetMiner.Config
                 throw new ArgumentException("Recipe outputs require a single published item registry.");
             }
             var items = manager.GetBuffer<ItemConfigElement>(itemsQuery.GetSingletonEntity(), true);
+            foreach (var ingredient in config.Ingredients)
+            {
+                if (ItemRegistry.GetMaxStack(items, ingredient.ItemType) <= 0)
+                {
+                    throw new ArgumentException($"Recipe ingredient {ingredient.ItemType} is not registered.");
+                }
+            }
             foreach (var output in config.Outputs)
             {
                 int maximum = ItemRegistry.GetMaxStack(items, output.ItemType);
@@ -388,10 +395,10 @@ namespace PlanetMiner.Config
                 ValidateRecipeRange(recipe, config.Ingredients.Count, config.Outputs.Count);
                 ValidateFluidAmounts(recipe.Id, recipe.FluidIngredients);
                 ValidateFluidAmounts(recipe.Id, recipe.FluidOutputs);
-                var ingredientTypes = new HashSet<ItemTypeEnum>();
+                var ingredientTypes = new HashSet<ItemIndex>();
                 for (int ingredientIndex = 0; ingredientIndex < recipe.IngredientCount; ingredientIndex++)
                 {
-                    ItemTypeEnum ingredientType = config.Ingredients[recipe.IngredientStart + ingredientIndex].ItemType;
+                    ItemIndex ingredientType = config.Ingredients[recipe.IngredientStart + ingredientIndex].ItemType;
                     if (!ingredientTypes.Add(ingredientType))
                     {
                         throw new ArgumentException($"Recipe {recipe.Id} contains duplicate ingredient '{ingredientType}'.", "config");
@@ -499,13 +506,13 @@ namespace PlanetMiner.Config
             }
         }
 
-        private static void ValidateItemType(ItemTypeEnum itemType, string role)
+        private static void ValidateItemType(ItemIndex itemType, string role)
         {
-            if (itemType == ItemTypeEnum.None)
+            if (itemType == ItemIndex.None)
             {
                 throw new ArgumentException($"{role} cannot use None as an item.", "config");
             }
-            if (!Enum.IsDefined(typeof(ItemTypeEnum), itemType))
+            if ((uint)itemType.Value >= ItemMask.Capacity)
             {
                 throw new ArgumentException($"{role} has an undefined item type '{(int)itemType}'.", "config");
             }

@@ -194,7 +194,7 @@ public partial struct CrafterDecisionJob : IJobChunk
         for (int outIdx = 0; outIdx < recipe.OutputCount; outIdx++)
         {
             var output = outputs[recipe.OutputStart + outIdx];
-            if (output.ItemType == ItemTypeEnum.None || output.Amount <= 0)
+            if (output.ItemType == ItemIndex.None || output.Amount <= 0)
             {
                 continue;
             }

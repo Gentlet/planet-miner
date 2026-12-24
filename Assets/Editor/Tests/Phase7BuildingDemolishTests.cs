@@ -83,20 +83,20 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         return belt;
     }
 
-    private void CreateStoredItem(Entity owner, ItemTypeEnum type)
+    private void CreateStoredItem(Entity owner, ItemIndex type)
     {
         if (!_entityManager.HasComponent<Storage>(owner))
             _entityManager.AddComponentData(owner, new Storage(1));
         InventoryTestUtility.Add(_entityManager, owner, type);
     }
 
-    private void CreateProductItem(Entity owner, ItemTypeEnum type)
+    private void CreateProductItem(Entity owner, ItemIndex type)
     {
         if (!_entityManager.HasBuffer<ProductSlotElement>(owner)) _entityManager.AddBuffer<ProductSlotElement>(owner);
         InventoryTestUtility.AddProduct(_entityManager, owner, 0, type);
     }
 
-    private Entity SetupBuildingConfigWithMaterials(int type, ItemTypeEnum materialType, int quantity)
+    private Entity SetupBuildingConfigWithMaterials(int type, ItemIndex materialType, int quantity)
     {
         var configEntity = _entityManager.CreateEntity();
         _entityManager.AddComponentData(configEntity, new BuildingConfig());
@@ -113,8 +113,8 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
     {
         int2 pos = new int2(10, 10);
         Entity building = CreateBuilding(TestBuildingIds.Crafter, pos, size: new int2(2, 2));
-        CreateStoredItem(building, ItemTypeEnum.Iron);
-        CreateProductItem(building, ItemTypeEnum.Copper);
+        CreateStoredItem(building, ItemIndex.Iron);
+        CreateProductItem(building, ItemIndex.Copper);
 
         Entity request = RequestDemolish(building);
         RunDemolishPhase();
@@ -122,7 +122,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.Exists(building));
         Assert.IsTrue(_entityManager.HasComponent<DroneTaskRequest>(request));
         Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(building));
-        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemTypeEnum.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Iron));
         Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(building)[0].Quantity);
         using var world = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         Assert.AreEqual(0, world.CalculateEntityCount());
@@ -136,7 +136,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         int2 incomingPosition = new int2(9, 10);
         Entity storage = Entities.CreateStorage(buildingPosition, new int2(1, 1), slotCount: 1);
         Entity sourceBelt = CreateOperatingBelt(incomingPosition, DirectionEnum.Right);
-        Entity item = Entities.CreateBeltItem(incomingPosition, DirectionEnum.Right, 1.0f, itemType: ItemTypeEnum.Iron);
+        Entity item = Entities.CreateBeltItem(incomingPosition, DirectionEnum.Right, 1.0f, itemType: ItemIndex.Iron);
         _entityManager.AddComponent<DestroyItemRequest>(item);
         _entityManager.SetComponentEnabled<DestroyItemRequest>(item, false);
         _entityManager.SetComponentData(item, new BuildingItemInputDecision(storage, true, 0));
@@ -185,7 +185,7 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
     [Test]
     public void Test03_ConstructionCostIsNotPublishedBeforeTheCrewArrives()
     {
-        SetupBuildingConfigWithMaterials(TestBuildingIds.Belt, ItemTypeEnum.Iron, 3);
+        SetupBuildingConfigWithMaterials(TestBuildingIds.Belt, ItemIndex.Iron, 3);
         Entity belt = CreateOperatingBelt(new int2(3, 4), DirectionEnum.Right);
 
         Entity request = RequestDemolish(belt);
@@ -251,9 +251,9 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         Entity belt = CreateOperatingBelt(position, DirectionEnum.Right);
         using var database = _entityManager.CreateEntityQuery(typeof(ItemPrefabDatabase), typeof(ItemPrefabElement));
         var prefabs = _entityManager.GetBuffer<ItemPrefabElement>(database.GetSingletonEntity(), true);
-        Assert.IsTrue(PrefabLookupUtility.TryGetItemPrefab(prefabs, ItemTypeEnum.Iron, out var prefab));
+        Assert.IsTrue(PrefabLookupUtility.TryGetItemPrefab(prefabs, ItemIndex.Iron, out var prefab));
         var spawn = _endCommand.CreateCommandBuffer();
-        ItemLifecycleUtility.SpawnPrefabItem(ref spawn, prefab, ItemTypeEnum.Iron, position);
+        ItemLifecycleUtility.SpawnPrefabItem(ref spawn, prefab, ItemIndex.Iron, position);
         Simulation.Playback(_endCommand);
         using var items = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         Entity looseItem = items.GetSingletonEntity();
@@ -358,17 +358,17 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         int2 storagePosition = new int2(30, 30);
         Entity storage = Entities.CreateStorage(storagePosition, new int2(1, 1));
         Entity storageOutputBelt = CreateOperatingBelt(new int2(31, 30), DirectionEnum.Right);
-        CreateStoredItem(storage, ItemTypeEnum.Iron);
+        CreateStoredItem(storage, ItemIndex.Iron);
         _entityManager.SetComponentData(storage,
-            new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, new int2(31, 30)));
+            new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, new int2(31, 30)));
         _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(storage, true);
 
         int2 productPosition = new int2(40, 40);
         Entity producer = CreateBuilding(TestBuildingIds.Crafter, productPosition);
         Entity productOutputBelt = CreateOperatingBelt(new int2(41, 40), DirectionEnum.Right);
-        CreateProductItem(producer, ItemTypeEnum.Copper);
+        CreateProductItem(producer, ItemIndex.Copper);
         _entityManager.AddComponentData(producer,
-            new BuildingItemOutputDecision(true, ItemTypeEnum.Iron_Ore, new int2(41, 40)));
+            new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, new int2(41, 40)));
 
 
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BeltSpatialSyncSystem>());
@@ -409,14 +409,14 @@ public class Phase7BuildingDemolishTests : EcsWorldTestFixture
         Assert.AreEqual(demolishOwners, _entityManager.Exists(targetBelt));
         if (!demolishOwners)
         {
-            Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemTypeEnum.Iron));
+            Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemIndex.Iron));
             Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(producer)[0].Quantity);
         }
         else
         {
             Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(storage));
             Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(producer));
-            Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemTypeEnum.Iron));
+            Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, storage, ItemIndex.Iron));
             Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(producer)[0].Quantity);
         }
     }

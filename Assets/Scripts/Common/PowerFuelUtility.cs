@@ -52,7 +52,7 @@ public static class PowerFuelUtility
         return true;
     }
 
-    private static float ReadEnergyPerItem(in BuildingConfigElement config, ItemTypeEnum itemType)
+    private static float ReadEnergyPerItem(in BuildingConfigElement config, ItemIndex itemType)
     {
         for (int i = 0; i < config.Power.Generation.FuelStorage.Fuels.Length; i++)
         {

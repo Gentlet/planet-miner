@@ -3,25 +3,24 @@ using Unity.Entities;
 
 public static class BuildingSettingsUtility
 {
-    public static bool IsValidFilter(in StorageFilter filter, in FixedBitSet registeredItems)
+    public static bool IsValidFilter(in StorageFilter filter, in ItemMask registeredItems)
     {
         if (filter.Mode != StorageFilterMode.AllowAll && filter.Mode != StorageFilterMode.Whitelist &&
             filter.Mode != StorageFilterMode.Blacklist)
         {
             return false;
         }
-        return (filter.Mask.Part0 & ~registeredItems.Part0) == 0 &&
-            (filter.Mask.Part1 & ~registeredItems.Part1) == 0;
+        return filter.Mask.IsSubsetOf(registeredItems);
     }
 
-    public static FixedBitSet RegisteredItems(DynamicBuffer<ItemConfigElement> items)
+    public static ItemMask RegisteredItems(DynamicBuffer<ItemConfigElement> items)
     {
-        FixedBitSet mask = default;
+        ItemMask mask = default;
         foreach (var item in items)
         {
-            if (item.ItemType != ItemTypeEnum.None)
+            if (item.ItemType != ItemIndex.None)
             {
-                mask.Set((byte)item.ItemType, true);
+                mask.Set((int)item.ItemType, true);
             }
         }
         return mask;
@@ -82,7 +81,7 @@ public static class BuildingSettingsUtility
         private DynamicBuffer<FluidDefinitionElement> _fluids;
         private bool _itemMaskRead;
         private bool _hasItemMask;
-        private FixedBitSet _itemMask;
+        private ItemMask _itemMask;
 
         internal SettingsReadContext(EntityManager manager)
         {
@@ -121,7 +120,7 @@ public static class BuildingSettingsUtility
             return _fluids.IsCreated && FluidConfigLoader.TryGetDefinition(_fluids, fluidId, out _);
         }
 
-        internal bool TryReadItemMask(out FixedBitSet mask)
+        internal bool TryReadItemMask(out ItemMask mask)
         {
             if (!_itemMaskRead)
             {

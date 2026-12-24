@@ -11,10 +11,10 @@ public struct StartingItemConfig : IComponentData
 [InternalBufferCapacity(0)]
 public struct StartingItemConfigElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Quantity;
 
-    public StartingItemConfigElement(ItemTypeEnum itemType, int quantity)
+    public StartingItemConfigElement(ItemIndex itemType, int quantity)
     {
         ItemType = itemType;
         Quantity = quantity;

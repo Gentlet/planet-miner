@@ -11,10 +11,10 @@ using Unity.Entities;
 public struct ItemConfigElement : IBufferElementData
 {
     public int ItemId;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int MaxStack;
 
-    public ItemConfigElement(ItemTypeEnum itemType, int maxStack, int itemId)
+    public ItemConfigElement(ItemIndex itemType, int maxStack, int itemId)
     {
         ItemId = itemId;
         ItemType = itemType;
@@ -32,10 +32,10 @@ public struct ItemConfigElement : IBufferElementData
 /// </summary>
 public struct ItemRegistry : IComponentData
 {
-    public static int GetMaxStack(DynamicBuffer<ItemConfigElement> items, ItemTypeEnum itemType)
+    public static int GetMaxStack(DynamicBuffer<ItemConfigElement> items, ItemIndex itemType)
     {
         int index = (int)itemType;
-        if (itemType == ItemTypeEnum.None || index >= items.Length)
+        if (itemType == ItemIndex.None || (uint)index >= (uint)items.Length)
         {
             return 0;
         }

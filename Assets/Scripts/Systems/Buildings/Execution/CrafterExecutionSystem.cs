@@ -187,7 +187,7 @@ public partial struct CrafterExecutionJob : IJobChunk
         for (int outIdx = 0; outIdx < recipe.OutputCount; outIdx++)
         {
             var output = outputs[recipe.OutputStart + outIdx];
-            if (output.ItemType != ItemTypeEnum.None && output.Amount > 0)
+            if (output.ItemType != ItemIndex.None && output.Amount > 0)
             {
                 productResults.Add(new ProductResult(output.ItemType, output.Amount, slotIndex: outIdx));
             }

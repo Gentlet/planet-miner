@@ -23,7 +23,7 @@ public struct UndergroundEndpoint : IComponentData
 // 입구가 도착 순서와 품목을 소유한다. Distance는 입구 중심부터 이동한 칸 수다.
 public struct UndergroundBeltCargo : IBufferElementData
 {
-    public ItemTypeEnum Type;
+    public ItemIndex Type;
     public double Distance;
 }
 

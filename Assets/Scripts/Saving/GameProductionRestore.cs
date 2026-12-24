@@ -9,7 +9,7 @@ internal sealed class GameProductionRestore
 {
     private readonly EntityManager _manager;
     private readonly DynamicBuffer<ItemConfigElement> _items;
-    private readonly IReadOnlyDictionary<int, ItemTypeEnum> _itemTypes;
+    private readonly IReadOnlyDictionary<int, ItemIndex> _itemTypes;
     private readonly DynamicBuffer<RecipeConfigElement> _recipes;
     private readonly DynamicBuffer<RecipeIngredientElement> _recipeIngredients;
     private readonly DynamicBuffer<ResearchDefinitionElement> _researchDefinitions;
@@ -17,7 +17,7 @@ internal sealed class GameProductionRestore
     private readonly int _activeResearchId;
 
     public GameProductionRestore(EntityManager manager, DynamicBuffer<ItemConfigElement> items,
-        IReadOnlyDictionary<int, ItemTypeEnum> itemTypes)
+        IReadOnlyDictionary<int, ItemIndex> itemTypes)
     {
         _manager = manager;
         _items = items;
@@ -207,7 +207,7 @@ internal sealed class GameProductionRestore
             {
                 throw new InvalidDataException("생산품 슬롯 기록이 비어 있습니다.");
             }
-            ItemTypeEnum type = GameWorldRestore.ResolveItem(entry.ItemId, _itemTypes);
+            ItemIndex type = GameWorldRestore.ResolveItem(entry.ItemId, _itemTypes);
             if (entry.Slot <= previousSlot || entry.Quantity <= 0 || entry.Quantity > ItemRegistry.GetMaxStack(_items, type))
             {
                 throw new InvalidDataException("생산품 슬롯 번호 또는 수량이 유효하지 않습니다.");
@@ -232,7 +232,7 @@ internal sealed class GameProductionRestore
             {
                 throw new InvalidDataException("연구 회수 슬롯 기록이 비어 있습니다.");
             }
-            ItemTypeEnum type = GameWorldRestore.ResolveItem(entry.ItemId, _itemTypes);
+            ItemIndex type = GameWorldRestore.ResolveItem(entry.ItemId, _itemTypes);
             if ((uint)entry.Slot >= (uint)slots.Length || slots[entry.Slot].ItemType != type ||
                 entry.Quantity <= 0 || entry.Quantity > slots[entry.Slot].Quantity)
             {

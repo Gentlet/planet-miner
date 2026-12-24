@@ -11,11 +11,11 @@ using Unity.Entities;
 [InternalBufferCapacity(4)]
 public struct ProductResult : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Count;
     public int SlotIndex;
 
-    public ProductResult(ItemTypeEnum itemType, int count = 1, int slotIndex = 0)
+    public ProductResult(ItemIndex itemType, int count = 1, int slotIndex = 0)
     {
         ItemType = itemType;
         Count = count;

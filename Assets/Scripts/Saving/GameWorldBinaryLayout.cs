@@ -35,7 +35,7 @@ internal static class GameWorldBinaryLayout
     internal static void Fields(GameSnapshotArchive archive, ref SavedResourceNode value)
     {
         archive.Cell(ref value.Cell);
-        archive.Value(ref value.ItemId);
+        archive.ContentId(ref value.ItemId, ContentKindEnum.Item);
         archive.Value(ref value.RemainingAmount);
     }
 
@@ -62,7 +62,7 @@ internal static class GameWorldBinaryLayout
     internal static void Fields(GameSnapshotArchive archive, ref SavedStorageFilter value)
     {
         archive.EnumValue(ref value.FilterMode);
-        archive.List(ref value.FilterItemIds, (GameSnapshotArchive item, ref int entry) => item.Value(ref entry));
+        archive.List(ref value.FilterItemIds, (GameSnapshotArchive item, ref int entry) => item.ContentId(ref entry, ContentKindEnum.Item));
     }
 
     internal static void Fields(GameSnapshotArchive archive, ref SavedStorage value)
@@ -75,7 +75,7 @@ internal static class GameWorldBinaryLayout
     internal static void Fields(GameSnapshotArchive archive, ref SavedStorageSlot value)
     {
         archive.Value(ref value.Slot);
-        archive.Value(ref value.ItemId);
+        archive.ContentId(ref value.ItemId, ContentKindEnum.Item);
         archive.Value(ref value.Quantity);
     }
 
@@ -90,7 +90,7 @@ internal static class GameWorldBinaryLayout
     {
         archive.Value(ref value.Id);
         archive.Cell(ref value.Cell);
-        archive.Value(ref value.ItemId);
+        archive.ContentId(ref value.ItemId, ContentKindEnum.Item);
         archive.Maybe(ref value.BeltProgress, (GameSnapshotArchive item, ref float entry) => item.Value(ref entry));
         archive.Maybe(ref value.Direction, (GameSnapshotArchive item, ref DirectionEnum entry) => item.EnumValue(ref entry));
     }
@@ -155,7 +155,7 @@ internal static class GameWorldBinaryLayout
 
     internal static void Fields(GameSnapshotArchive archive, ref SavedConstructionMaterial value)
     {
-        archive.Value(ref value.ItemId);
+        archive.ContentId(ref value.ItemId, ContentKindEnum.Item);
         archive.Value(ref value.RequiredQuantity);
         archive.Value(ref value.DeliveredQuantity);
         archive.Value(ref value.ReservedQuantity);

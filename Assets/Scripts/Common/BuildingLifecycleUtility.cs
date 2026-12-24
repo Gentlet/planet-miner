@@ -312,7 +312,7 @@ public static class BuildingLifecycleUtility
             var fuel = new FuelStorageSlots { Start = nonFuelSlots, Count = fuelConfig.Slots, BeltOutput = fuelConfig.BeltOutput };
             foreach (var definition in fuelConfig.Fuels)
             {
-                fuel.AllowedItems.Set((byte)definition.ItemType, true);
+                fuel.AllowedItems.Set((int)definition.ItemType, true);
             }
             ecb.AddComponent(building, fuel);
         }

@@ -126,7 +126,7 @@ public partial struct ValidateBuildingDemolitionJob : IJobEntity
     public void Execute(ref DroneTaskRequest request)
     {
         if (request.Kind != DroneLogisticsTaskKindEnum.BuildingDemolition ||
-            request.Operation != DroneTaskRequestOperationEnum.Create || request.ItemType != ItemTypeEnum.None ||
+            request.Operation != DroneTaskRequestOperationEnum.Create || request.ItemType != ItemIndex.None ||
             request.Quantity != 0) return;
         Entity target = request.Target;
         if (Ends.TryGetComponent(target, out var end) && !end.IsEntrance)

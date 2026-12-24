@@ -28,10 +28,10 @@ public class ItemPrefabDatabaseAuthoring : MonoBehaviour
     [System.Serializable]
     public struct ItemPrefabEntry
     {
-        public ItemTypeEnum Type;
+        public BuiltInItemEnum Type;
         public GameObject Prefab;
 
-        public ItemPrefabEntry(ItemTypeEnum type, GameObject prefab)
+        public ItemPrefabEntry(BuiltInItemEnum type, GameObject prefab)
         {
             Type = type;
             Prefab = prefab;
@@ -62,7 +62,7 @@ public class ItemPrefabDatabaseAuthoring : MonoBehaviour
                 continue;
             }
 
-            if (entry.Type != ItemTypeEnum.None)
+            if (entry.Type != BuiltInItemEnum.None)
             {
                 yield return entry;
             }
@@ -80,7 +80,7 @@ public class ItemPrefabDatabaseAuthoring : MonoBehaviour
         foreach (var prefab in loadedPrefabs)
         {
             string normalizedName = prefab.name.Replace(" Item", "").Trim().Replace(" ", "_");
-            if (Enum.TryParse<ItemTypeEnum>(normalizedName, true, out var itemType) && itemType != ItemTypeEnum.None)
+            if (Enum.TryParse<BuiltInItemEnum>(normalizedName, true, out var itemType) && itemType != BuiltInItemEnum.None)
             {
                 yield return new ItemPrefabEntry(itemType, prefab);
             }

@@ -43,7 +43,7 @@ public partial struct DroneFlightDecisionSystem : ISystem
         var stations = new NativeList<DroneFlightStation>(Allocator.TempJob);
         var sites = new NativeList<DroneFlightSite>(Allocator.TempJob);
         int maximumStack = SystemAPI.TryGetSingletonBuffer<ItemConfigElement>(out var items, true)
-            ? ItemRegistry.GetMaxStack(items, ItemTypeEnum.Drone) : 0;
+            ? ItemRegistry.GetMaxStack(items, ItemIndex.Drone) : 0;
         int stationCount = _stations.CalculateEntityCountWithoutFiltering();
         var config = SystemAPI.GetSingleton<DroneMovementConfig>();
         // 생성 Job 한 곳에서 채운 후 의존성이 연결된 두 Reader가 같은 스냅샷을 읽는다.
@@ -135,7 +135,7 @@ public partial struct DroneFlightDecisionSystem : ISystem
     private static bool IsCollecting(in DroneTaskAssignment assignment) =>
         assignment.NextAction == DroneActionKindEnum.CollectFromStorage ||
         assignment.NextAction == DroneActionKindEnum.RecoverWorldItem ||
-        (assignment.NextAction == DroneActionKindEnum.DemolishBuilding && assignment.ItemType != ItemTypeEnum.None);
+        (assignment.NextAction == DroneActionKindEnum.DemolishBuilding && assignment.ItemType != ItemIndex.None);
 
     private static float ReturnCharge(UnsafeParallelHashMap<Entity, float> charges, Entity destination) =>
         charges.IsCreated && charges.TryGetValue(destination, out float charge) ? charge : 0f;

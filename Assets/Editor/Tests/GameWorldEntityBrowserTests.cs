@@ -31,7 +31,7 @@ public sealed class GameWorldEntityBrowserTests
             var itemCell = new int2(4, 4);
             var updatedCell = new int2(4, 5);
             var beltCell = new int2(8, 8);
-            Entity iron = CreateLooseItem(source, itemCell, ItemTypeEnum.Iron);
+            Entity iron = CreateLooseItem(source, itemCell, ItemIndex.Iron);
             SpawnBuilding(manager, TestBuildingIds.Belt, beltCell, DirectionEnum.Up);
             Tick(source);
 

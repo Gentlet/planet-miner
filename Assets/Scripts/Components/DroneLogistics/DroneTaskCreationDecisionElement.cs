@@ -14,7 +14,7 @@ public struct DroneTaskCreationDecisionElement : IBufferElementData
     public DroneLogisticsTaskKindEnum Kind;
     public Entity Target;
     public Entity DemolitionRoot;
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public DroneRecoveryReasonEnum RecoveryReason;
     public int Quantity;
     public DroneTransportAreaEnum Area;

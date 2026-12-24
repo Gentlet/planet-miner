@@ -68,7 +68,7 @@ public struct ResearchPrerequisiteElement : IBufferElementData
 [InternalBufferCapacity(0)]
 public struct ResearchIngredientElement : IBufferElementData
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int Amount;
 }
 

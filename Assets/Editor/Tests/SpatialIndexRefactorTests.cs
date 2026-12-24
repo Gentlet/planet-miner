@@ -100,7 +100,7 @@ public class SpatialIndexRefactorTests : EcsWorldTestFixture
         using var resources = _entityManager.CreateEntityQuery(typeof(ResourceSpatialIndex));
         var map = resources.GetSingleton<ResourceSpatialIndex>().Map;
         var resource = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
-        _entityManager.SetComponentData(resource, new ResourceNode(ItemTypeEnum.Iron, 1));
+        _entityManager.SetComponentData(resource, new ResourceNode(ItemIndex.Iron, 1));
         _entityManager.SetComponentData(resource, new GridPosition(int2.zero));
         map.Add(int2.zero, resource);
 
@@ -148,7 +148,7 @@ public class SpatialIndexRefactorTests : EcsWorldTestFixture
         using var resources = _entityManager.CreateEntityQuery(typeof(ResourceSpatialIndex));
         var map = resources.GetSingleton<ResourceSpatialIndex>().Map;
         var resource = _entityManager.CreateEntity(typeof(ResourceNode), typeof(GridPosition));
-        _entityManager.SetComponentData(resource, new ResourceNode(ItemTypeEnum.Iron, 1));
+        _entityManager.SetComponentData(resource, new ResourceNode(ItemIndex.Iron, 1));
         _entityManager.SetComponentData(resource, new GridPosition(int2.zero));
         map.Add(new int2(1, 0), resource);
 
@@ -178,7 +178,7 @@ public class SpatialIndexRefactorTests : EcsWorldTestFixture
         Assert.AreEqual(resource, found);
         var indexWriter = indexes.GetSingleton<ResourceSpatialIndexFence>().State.GetReaderDependency();
 
-        _entityManager.SetComponentData(resource, new ResourceNode(ItemTypeEnum.Stone, 3));
+        _entityManager.SetComponentData(resource, new ResourceNode(ItemIndex.Stone, 3));
         Simulation.UpdateAndComplete(sync);
         Assert.AreEqual(indexWriter, indexes.GetSingleton<ResourceSpatialIndexFence>().State.GetReaderDependency());
 

@@ -22,7 +22,7 @@ public static class ResearchConfigLoader
 {
     public const string DefaultResourcePath = "Config/ResearchConfig";
 
-    public static ResearchConfigData LoadFromResources(string resourcePath = DefaultResourcePath, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+    public static ResearchConfigData LoadFromResources(string resourcePath = DefaultResourcePath, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
     {
         var asset = Resources.Load<TextAsset>(resourcePath);
         if (asset == null)
@@ -33,7 +33,7 @@ public static class ResearchConfigLoader
         return ParseJson(asset.text, itemIds);
     }
 
-    public static ResearchConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemTypeEnum> itemIds = null)
+    public static ResearchConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -76,7 +76,7 @@ public static class ResearchConfigLoader
             foreach (var ingredient in RequireArray(entry, "ingredients"))
             {
                 var ingredientEntry = RequireObject(ingredient, "ingredient");
-                ItemTypeEnum itemType = ItemConfigInitSystem.ResolveItemId(ReadInteger(ingredientEntry["itemId"], "ingredient itemId"), itemIds);
+                ItemIndex itemType = ItemConfigInitSystem.ResolveItemId(ReadInteger(ingredientEntry["itemId"], "ingredient itemId"), itemIds);
                 data.Ingredients.Add(new ResearchIngredientElement
                 {
                     ItemType = itemType,
@@ -318,11 +318,11 @@ public static class ResearchConfigLoader
 
     private static void ValidateIngredients(ResearchConfigData data, ResearchDefinitionElement definition)
     {
-        var itemTypes = new HashSet<ItemTypeEnum>();
+        var itemTypes = new HashSet<ItemIndex>();
         for (int i = 0; i < definition.IngredientCount; i++)
         {
             var ingredient = data.Ingredients[definition.IngredientStart + i];
-            if (!Enum.IsDefined(typeof(ItemTypeEnum), ingredient.ItemType) || ingredient.ItemType == ItemTypeEnum.None ||
+            if (ingredient.ItemType.Value <= 0 || ingredient.ItemType.Value >= ItemMask.Capacity ||
                 ingredient.Amount <= 0 || ingredient.Amount > int.MaxValue / 2 || !itemTypes.Add(ingredient.ItemType))
             {
                 throw new ArgumentException($"Research '{definition.StableId}' has an invalid or duplicate ingredient or an unrepresentable two-cycle amount.");
@@ -382,7 +382,7 @@ public static class ResearchConfigLoader
         {
             recipeIds.Add(recipe.Id);
         }
-        var itemTypes = new HashSet<ItemTypeEnum>();
+        var itemTypes = new HashSet<ItemIndex>();
         foreach (var item in items)
         {
             itemTypes.Add(item.ItemType);

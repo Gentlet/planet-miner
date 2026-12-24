@@ -24,13 +24,13 @@ public enum ItemSpawnDestination : byte
 /// </summary>
 public struct SpawnItemRequest : IRequestComponent, IEnableableComponent
 {
-    public ItemTypeEnum ItemType;
+    public ItemIndex ItemType;
     public int2 Position;                     // 월드 스폰 위치 (월드 아이템 기준)
     public Entity TargetOwner;                // 스폰 대상 소유 건물 (Storage/Product 기준)
     public ItemSpawnDestination Destination;  // 스폰 목적지 (World, Storage, Product)
     public int TargetSlotIndex;               // 건물 적재 시 대상 슬롯 번호 (기본: 0)
 
-    public SpawnItemRequest(ItemTypeEnum itemType, int2 position)
+    public SpawnItemRequest(ItemIndex itemType, int2 position)
     {
         ItemType = itemType;
         Position = position;
@@ -39,7 +39,7 @@ public struct SpawnItemRequest : IRequestComponent, IEnableableComponent
         TargetSlotIndex = 0;
     }
 
-    public SpawnItemRequest(ItemTypeEnum itemType, Entity targetOwner, ItemSpawnDestination destination, int targetSlotIndex = 0)
+    public SpawnItemRequest(ItemIndex itemType, Entity targetOwner, ItemSpawnDestination destination, int targetSlotIndex = 0)
     {
         ItemType = itemType;
         Position = int2.zero;
@@ -48,7 +48,7 @@ public struct SpawnItemRequest : IRequestComponent, IEnableableComponent
         TargetSlotIndex = targetSlotIndex;
     }
 
-    public SpawnItemRequest(ItemTypeEnum itemType, int2 position, Entity targetOwner, ItemSpawnDestination destination, int targetSlotIndex = 0)
+    public SpawnItemRequest(ItemIndex itemType, int2 position, Entity targetOwner, ItemSpawnDestination destination, int targetSlotIndex = 0)
     {
         ItemType = itemType;
         Position = position;

@@ -39,7 +39,7 @@ public static class BeltEntryUtility
         for (int i = 0; i < end; i++)
         {
             var item = items[i];
-            if (item.Quantity > 0 && (!hasDroneStorage || item.ItemType != ItemTypeEnum.Drone))
+            if (item.Quantity > 0 && (!hasDroneStorage || item.ItemType != ItemIndex.Drone))
             {
                 return i;
             }

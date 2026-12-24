@@ -49,7 +49,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         var reqEntity = _entityManager.CreateEntity(typeof(SpawnItemRequest));
         _entityManager.SetComponentData(reqEntity, new SpawnItemRequest
         {
-            ItemType = ItemTypeEnum.Iron_Ore,
+            ItemType = ItemIndex.Iron_Ore,
             Position = new int2(10, 20),
             TargetOwner = Entity.Null
         });
@@ -65,7 +65,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         Assert.AreEqual(1, query.CalculateEntityCount(), "Exactly 1 item entity should be created.");
 
         var item = query.GetSingletonEntity();
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, _entityManager.GetComponentData<ItemIdentity>(item).Type);
+        Assert.AreEqual(ItemIndex.Iron_Ore, _entityManager.GetComponentData<ItemIdentity>(item).Type);
         Assert.AreEqual(new int2(10, 20), _entityManager.GetComponentData<GridPosition>(item).Value);
         Assert.IsTrue(_entityManager.HasComponent<ItemIdentity>(item));
         Assert.IsFalse(_entityManager.IsComponentEnabled<DestroyItemRequest>(item));
@@ -84,7 +84,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         var reqEntity = _entityManager.CreateEntity(typeof(SpawnItemRequest));
         _entityManager.SetComponentData(reqEntity, new SpawnItemRequest
         {
-            ItemType = ItemTypeEnum.Coal,
+            ItemType = ItemIndex.Coal,
             Position = new int2(1, 1),
             TargetOwner = Entity.Null
         });
@@ -111,7 +111,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         var reqEntity = _entityManager.CreateEntity(typeof(SpawnItemRequest));
         _entityManager.SetComponentData(reqEntity, new SpawnItemRequest
         {
-            ItemType = ItemTypeEnum.Copper,
+            ItemType = ItemIndex.Copper,
             Position = new int2(30, 30),
             TargetOwner = Entity.Null
         });
@@ -143,7 +143,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         // Act: Storage 목적지로 스폰 요청
         var reqEntity = _entityManager.CreateEntity(typeof(SpawnItemRequest));
         _entityManager.SetComponentData(reqEntity, new SpawnItemRequest(
-            ItemTypeEnum.Iron_Ore,
+            ItemIndex.Iron_Ore,
             building,
             ItemSpawnDestination.Storage,
             targetSlotIndex: 2
@@ -158,7 +158,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         var productBuffer = _entityManager.GetBuffer<ProductSlotElement>(building);
 
         Assert.AreEqual(4, storedBuffer.Length);
-        Assert.AreEqual(ItemTypeEnum.Iron_Ore, storedBuffer[2].ItemType);
+        Assert.AreEqual(ItemIndex.Iron_Ore, storedBuffer[2].ItemType);
         Assert.AreEqual(1, storedBuffer[2].Quantity);
         Assert.IsTrue(productBuffer.IsEmpty);
         using var worldItems = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
@@ -177,7 +177,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         // Act: Product 목적지로 스폰 요청
         var reqEntity = _entityManager.CreateEntity(typeof(SpawnItemRequest));
         _entityManager.SetComponentData(reqEntity, new SpawnItemRequest(
-            ItemTypeEnum.Iron,
+            ItemIndex.Iron,
             building,
             ItemSpawnDestination.Product,
             targetSlotIndex: 0
@@ -192,7 +192,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         var productBuffer = _entityManager.GetBuffer<ProductSlotElement>(building);
 
         Assert.AreEqual(1, productBuffer.Length, "Item must be appended to ProductSlotElement.");
-        Assert.AreEqual(ItemTypeEnum.Iron, productBuffer[0].ItemType);
+        Assert.AreEqual(ItemIndex.Iron, productBuffer[0].ItemType);
         Assert.AreEqual(0, productBuffer[0].SlotIndex);
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, building), "StorageSlotElement must remain empty.");
     }
@@ -206,7 +206,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         // Act: Storage 버퍼가 없는 엔티티에 Storage 스폰 요청
         var reqEntity = _entityManager.CreateEntity(typeof(SpawnItemRequest));
         _entityManager.SetComponentData(reqEntity, new SpawnItemRequest(
-            ItemTypeEnum.Copper_Ore,
+            ItemIndex.Copper_Ore,
             emptyBuilding,
             ItemSpawnDestination.Storage,
             targetSlotIndex: 0
@@ -227,12 +227,12 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
         for (int count = 0; count < 60; count++)
         {
             var request = _entityManager.CreateEntity();
-            _entityManager.AddComponentData(request, new SpawnItemRequest(ItemTypeEnum.Iron_Ore, storage, ItemSpawnDestination.Storage));
+            _entityManager.AddComponentData(request, new SpawnItemRequest(ItemIndex.Iron_Ore, storage, ItemSpawnDestination.Storage));
         }
         UpdateStateApplyPhase();
         UpdateSynchronizationPhase();
 
-        Assert.AreEqual(50, InventoryTestUtility.Count(_entityManager, storage, ItemTypeEnum.Iron_Ore));
+        Assert.AreEqual(50, InventoryTestUtility.Count(_entityManager, storage, ItemIndex.Iron_Ore));
         using var worldItems = _entityManager.CreateEntityQuery(typeof(ItemIdentity));
         Assert.AreEqual(0, worldItems.CalculateEntityCount());
         Assert.AreEqual(0, _invariantValidationSystem.TotalViolationCount);
@@ -243,7 +243,7 @@ public class Phase1ItemIntegrationTests : EcsWorldTestFixture
     {
         var storage = Entities.CreateStorage(int2.zero, new int2(1), slotCount: 1);
         var slots = _entityManager.GetBuffer<StorageSlotElement>(storage);
-        slots[0] = new StorageSlotElement(ItemTypeEnum.Iron_Ore, 51);
+        slots[0] = new StorageSlotElement(ItemIndex.Iron_Ore, 51);
         UpdateSynchronizationPhase();
         Assert.Greater(_invariantValidationSystem.TotalViolationCount, 0);
     }

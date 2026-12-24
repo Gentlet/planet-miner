@@ -63,7 +63,7 @@ public class Phase7ConstructionCompletionTests : EcsWorldTestFixture
         // 1. Crafter 공사 현장: Iron 2개 요구 중 1개만 도착
         var site = CreateSite(TestBuildingIds.Crafter, new int2(0, 0), DirectionEnum.Up, new int2(2, 2));
         var reqBuffer = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
-        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 2, deliveredQuantity: 1));
+        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 2, deliveredQuantity: 1));
 
 
         // 2. 파이프라인 실행
@@ -89,11 +89,11 @@ public class Phase7ConstructionCompletionTests : EcsWorldTestFixture
             flags: ConstructionSiteFlags.AwaitingItemClearance);
 
         var reqBuffer = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
-        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 1, deliveredQuantity: 1));
+        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 1, deliveredQuantity: 1));
 
         // 현재 실물이 차단 원본이며 플래그는 완공 시스템이 매번 갱신한다.
         Entity floorItem = _entityManager.CreateEntity(typeof(ItemIdentity), typeof(GridPosition));
-        _entityManager.SetComponentData(floorItem, new ItemIdentity(ItemTypeEnum.Iron));
+        _entityManager.SetComponentData(floorItem, new ItemIdentity(ItemIndex.Iron));
 
         _entityManager.SetComponentData(floorItem, new GridPosition(new int2(3, 3)));
 
@@ -121,8 +121,8 @@ public class Phase7ConstructionCompletionTests : EcsWorldTestFixture
         // 1. Crafter: Iron 2개, Copper 1개 요구
         var site = CreateSite(TestBuildingIds.Crafter, new int2(2, 2), DirectionEnum.Down, new int2(2, 2));
         var reqBuffer = _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site);
-        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 2, deliveredQuantity: 2));
-        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemTypeEnum.Copper, 1, deliveredQuantity: 0));
+        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemIndex.Iron, 2, deliveredQuantity: 2));
+        reqBuffer.Add(new ConstructionMaterialRequirementElement(ItemIndex.Copper, 1, deliveredQuantity: 0));
 
 
         // 2. Iron만 충족된 상태에서 실행 -> 완공 대기
@@ -203,7 +203,7 @@ public class Phase7ConstructionCompletionTests : EcsWorldTestFixture
 
         Entity site = CreateSite(TestBuildingIds.Miner, new int2(4, 6));
         _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(site).Add(
-            new ConstructionMaterialRequirementElement(ItemTypeEnum.Iron, 2, deliveredQuantity: 2));
+            new ConstructionMaterialRequirementElement(ItemIndex.Iron, 2, deliveredQuantity: 2));
 
         var group = _world.GetOrCreateSystemManaged<GameSimulationGroup>();
         var building = _world.GetOrCreateSystemManaged<BuildingSimulationGroup>();

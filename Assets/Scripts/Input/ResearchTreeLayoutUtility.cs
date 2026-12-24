@@ -4,11 +4,11 @@ using System.Collections.Generic;
 /// <summary>연구 정의의 DAG를 화면에만 배치한다. 선행 완료나 실제 활성 연구를 변경하지 않는다.</summary>
 public readonly struct ResearchUiMaterial
 {
-    public readonly ItemTypeEnum Type;
+    public readonly ItemIndex Type;
     public readonly int PerCycle;
     public readonly double PlannedTotal;
 
-    public ResearchUiMaterial(ItemTypeEnum type, int perCycle, double plannedTotal)
+    public ResearchUiMaterial(ItemIndex type, int perCycle, double plannedTotal)
     {
         Type = type;
         PerCycle = perCycle;

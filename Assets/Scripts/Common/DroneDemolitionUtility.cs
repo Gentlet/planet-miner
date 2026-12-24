@@ -81,14 +81,14 @@ public static class DroneDemolitionUtility
     }
 
     // 빈 슬롯이나 수행자 하나는 한 품목에만 쓴다. 기존 품목의 대안을 찾아 옮길 때 같은 품목은 다시 방문하지 않는다.
-    internal static bool TryMatchRefundUnit(ItemTypeEnum type, NativeArray<FixedBitSet> choices,
-        NativeArray<ItemTypeEnum> owners, ref FixedBitSet visited)
+    internal static bool TryMatchRefundUnit(ItemIndex type, NativeArray<ItemMask> choices,
+        NativeArray<ItemIndex> owners, ref ItemMask visited)
     {
-        if (visited.IsSet((byte)type)) return false;
-        visited.Set((byte)type, true);
+        if (visited.IsSet((int)type)) return false;
+        visited.Set((int)type, true);
         for (int i = 0; i < choices.Length; i++)
         {
-            if (owners[i] == ItemTypeEnum.None && choices[i].IsSet((byte)type))
+            if (owners[i] == ItemIndex.None && choices[i].IsSet((int)type))
             {
                 owners[i] = type;
                 return true;
@@ -96,7 +96,7 @@ public static class DroneDemolitionUtility
         }
         for (int i = 0; i < choices.Length; i++)
         {
-            if (choices[i].IsSet((byte)type) && TryMatchRefundUnit(owners[i], choices, owners, ref visited))
+            if (choices[i].IsSet((int)type) && TryMatchRefundUnit(owners[i], choices, owners, ref visited))
             {
                 owners[i] = type;
                 return true;
@@ -125,7 +125,7 @@ public static class DroneDemolitionUtility
         if (request.Worker != candidate.Worker || request.Source != candidate.Source ||
             request.Destination != candidate.Destination ||
             request.WorkerObservationRevision != candidate.WorkerObservationRevision) return 0;
-        if (candidate.ItemType == ItemTypeEnum.None)
+        if (candidate.ItemType == ItemIndex.None)
             return candidate.Destination == task.Target && request.Kind == DroneRouteKindEnum.DirectToBuilding ? 1 : 0;
         if (candidate.Source != task.Target || request.DemolitionRoot != candidate.Task) return 0;
         int quantity = math.min(candidate.Quantity, capacity);
@@ -239,7 +239,7 @@ public static class DroneDemolitionUtility
                 DroneSchedulingUtility.IsTerminal(assignment.State)) continue;
             members++;
             if (!CanReceiveAtSite(manager, entity, assignment, task.Target)) return false;
-            if (assignment.ItemType == ItemTypeEnum.None)
+            if (assignment.ItemType == ItemIndex.None)
             {
                 if (remaining.Length != 0 || assignment.Destination != task.Target) return false;
                 continue;

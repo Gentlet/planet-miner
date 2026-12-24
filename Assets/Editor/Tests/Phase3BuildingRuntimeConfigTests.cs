@@ -18,11 +18,11 @@ public class Phase3BuildingRuntimeConfigTests : EcsWorldTestFixture
         PrepareProductFluidDefinitions();
     }
 
-    [TestCase(ItemTypeEnum.None, 1)]
-    [TestCase((ItemTypeEnum)255, 1)]
-    [TestCase(ItemTypeEnum.Iron, 0)]
-    [TestCase(ItemTypeEnum.Iron, -1)]
-    public void InvalidConstructionMaterial_PublicationRejectsAndPreregisteredInitStops(ItemTypeEnum itemType, int quantity)
+    [TestCase(BuiltInItemEnum.None, 1)]
+    [TestCase((BuiltInItemEnum)255, 1)]
+    [TestCase(BuiltInItemEnum.Iron, 0)]
+    [TestCase(BuiltInItemEnum.Iron, -1)]
+    public void InvalidConstructionMaterial_PublicationRejectsAndPreregisteredInitStops(BuiltInItemEnum itemType, int quantity)
     {
         Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(
             BuildingConfigLoader.DefaultResourcePath, out var configs, out var materials, itemIds: RegisteredItemIds()));
@@ -53,7 +53,7 @@ public class Phase3BuildingRuntimeConfigTests : EcsWorldTestFixture
         Assert.AreEqual(entity, query.GetSingletonEntity());
         var preservedMaterials = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity);
         Assert.AreEqual(materials.Count, preservedMaterials.Length);
-        Assert.AreEqual(itemType, preservedMaterials[0].ItemType);
+        Assert.AreEqual((int)itemType, preservedMaterials[0].ItemType.Value);
         Assert.AreEqual(quantity, preservedMaterials[0].Quantity);
     }
 

@@ -121,7 +121,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
     /// <summary>이번 Reservation Job에서 승인한 슬롯 품목/수량의 임시 집계. 컴포넌트나 영속 재고로 게시하지 않는다.</summary>
     public struct PendingSlot
     {
-        public ItemTypeEnum ItemType;
+        public ItemIndex ItemType;
         public int Count;
     }
 
@@ -193,7 +193,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
             }
         }
 
-        ItemTypeEnum itemType = itemIdentity.Type;
+        ItemIndex itemType = itemIdentity.Type;
         int maxStack = 0;
         if (hasItemConfig)
         {
@@ -211,7 +211,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
         // FixedList512Bytes를 사용하여 unsafe 코드 없이 스택 기반 O(1) 슬롯 점유 집계 (GameConstants.MaxStorageSlots 상한 준수)
         int safeSlotCount = math.min(slotCount, GameConstants.MaxStorageSlots);
         var slotOccupancy = new FixedList512Bytes<int>();
-        var slotTypes = new FixedList512Bytes<ItemTypeEnum>();
+        var slotTypes = new FixedList512Bytes<ItemIndex>();
 
         for (int slot = 0; slot < safeSlotCount; slot++)
         {
@@ -243,7 +243,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
                 if (reserved.SlotIndex >= 0 && reserved.SlotIndex < safeSlotCount)
                 {
                     int slot = reserved.SlotIndex;
-                    ItemTypeEnum reservedType = DroneDemolitionStorageUtility.ReservedType(reserved);
+                    ItemIndex reservedType = DroneDemolitionStorageUtility.ReservedType(reserved);
                     int quantity = DroneDemolitionStorageUtility.ReservedQuantity(reserved);
                     slotOccupancy[slot] = reservedType == itemType
                         ? math.min(maxStack, slotOccupancy[slot] + quantity) : maxStack;
@@ -263,7 +263,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
                     break;
                 }
             }
-            int quantity = 0;
+            long quantity = 0;
             for (int i = 0; i < safeSlotCount; i++)
             {
                 if (slotTypes[i] == itemType)
@@ -315,9 +315,9 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
             inputDecisionEnabled.ValueRW = false;
         }
     }
-    private static int FindSlot(int start, int end, int dedicated, ItemTypeEnum itemType, int maxStack,
+    private static int FindSlot(int start, int end, int dedicated, ItemIndex itemType, int maxStack,
         in DynamicBuffer<BuildingInputSlotElement> inputs, bool hasInputs,
-        in FixedList512Bytes<int> quantities, in FixedList512Bytes<ItemTypeEnum> itemTypes)
+        in FixedList512Bytes<int> quantities, in FixedList512Bytes<ItemIndex> itemTypes)
     {
         int firstEmpty = -1;
         for (int slot = start; slot < end; slot++)

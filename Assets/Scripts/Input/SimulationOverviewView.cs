@@ -166,7 +166,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
             _group.text = groupTitle;
             PlanetMinerUi.Show(_group, !string.IsNullOrEmpty(groupTitle));
             string kind = TaskOverviewController.KindName(row.Kind);
-            _title.text = row.Item == ItemTypeEnum.None ? kind : $"{kind} / {BuildingInfoItemCatalog.GetName(row.Item)}";
+            _title.text = row.Item == ItemIndex.None ? kind : $"{kind} / {BuildingInfoItemCatalog.GetName(row.Item)}";
             _state.text = row.Status;
             _state.EnableInClassList("pm-warning", row.Settling);
             _progress.text = row.Progress;
