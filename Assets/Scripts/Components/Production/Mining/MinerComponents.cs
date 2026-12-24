@@ -12,11 +12,14 @@ using Unity.Mathematics;
 public struct MinerState : IComponentData
 {
     public float MiningSpeed; // 초당 채굴 진행도 누적 계수 (예: 1.0f -> 1초에 1회 채굴 완료)
-    public float Progress;    // 미처리 누적 작업량. 출력/자원 조건으로 실행이 막히면 기존 값을 유지한다.
+    // 한 번에 처리할 수 없는 고속 채굴 잔량에서도 1회 차감이 사라지지 않도록 누적한다.
+    public double Progress;    // 미처리 누적 작업량. 출력/자원 조건으로 실행이 막히면 기존 값을 유지한다.
+    internal double WorkRemainder; // 현재 작업에 속한 미반영 소수분. 작업을 초기화할 때 함께 지운다.
 
     public MinerState(float miningSpeed, float progress = 0.0f)
     {
         MiningSpeed = miningSpeed;
         Progress = progress;
+        WorkRemainder = 0d;
     }
 }

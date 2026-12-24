@@ -46,7 +46,7 @@ internal static class PackFields
         token.Type == JTokenType.Integer && int.TryParse(token.ToString(), out int n)
             ? n : throw new InvalidDataException($"{token.Path} / 정수 필요");
 
-    // 제작 실행의 최소 시간과 일치시킨다. 속도 1, 240Hz, 전력 0.1%에서도 한 틱이 float 진행값에 더해지는 범위로 제한한다.
+    // 제작 실행의 최소 시간과 동일하다. 1분을 넘는 연구는 여러 주기로 나누어 정의한다.
     internal static float Duration(JToken token) => NumberInRange(token, 0.01, 60);
     internal static float Positive(JToken token) => NumberInRange(token, 0.001, 1000000);
 

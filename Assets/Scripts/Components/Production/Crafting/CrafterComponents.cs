@@ -28,7 +28,9 @@ public struct CrafterState : IComponentData
 {
     public int SelectedRecipeId; // 현재 지정된 레시피 ID
     public int ActiveRecipeId;   // 생성/레시피 변경 때 SelectedRecipeId와 함께 기록하는 값. 현재 실행 경로에서는 읽지 않는다.
-    public float Progress;       // 0.0f ~ 1.0f
+    // 부분 전력과 저속 팩 조합에서도 선소비한 묶음의 진행을 계속 누적한다.
+    public double Progress;       // 0~1
+    internal double WorkRemainder; // 현재 작업에 속한 미반영 소수분. 작업을 초기화할 때 함께 지운다.
     public float Speed;          // 제작 기본 속도 배율 (기본 1.0f)
     public CrafterStatusEnum Status;
     public bool IsCraftingActive; // 재료를 선소비하고 제작이 진행 중인 상태인지 여부
@@ -38,6 +40,7 @@ public struct CrafterState : IComponentData
         SelectedRecipeId = selectedRecipeId;
         ActiveRecipeId = selectedRecipeId;
         Progress = 0.0f;
+        WorkRemainder = 0d;
         Speed = speed;
         Status = selectedRecipeId > 0 ? CrafterStatusEnum.Idle : CrafterStatusEnum.NoRecipe;
         IsCraftingActive = false;

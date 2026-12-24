@@ -101,12 +101,22 @@ public partial struct MinerExecutionJob : IJobEntity
 
         // 2. 채굴 진행도 누적
         float poweredDeltaTime = DeltaTime * decision.PowerTimeRatio;
-        state.Progress += ResearchRewardUtility.EffectiveSpeed(state.MiningSpeed, SpeedBonus) * poweredDeltaTime;
+        float step = ResearchRewardUtility.EffectiveSpeed(state.MiningSpeed, SpeedBonus) * poweredDeltaTime;
+        // 미처리 진행도(Progress)가 1 이상이면 기존 작업의 차감이 필요하므로 정밀 누적한다.
+        state.Progress = PowerFrameUtility.AccumulateWork(state.Progress, step, ref state.WorkRemainder,
+            state.Progress < 1d && decision.PowerTimeRatio >= 1f);
 
         // 3. 채굴 완료(Progress >= 1.0f) 시 같은 프레임 StateApply에서 소비할 생산 결과 기록
         if (state.Progress >= 1.0f)
         {
-            state.Progress = math.max(0.0f, state.Progress - 1.0f);
+            // 다음 Decision이 무전력으로 처리할 수 있는 잔량도 보정한 값으로 공개한다.
+            state.Progress = PowerFrameUtility.AccumulateWork(state.Progress, -1f, ref state.WorkRemainder,
+                preserveCadence: false);
+            if (state.Progress < 0d)
+            {
+                state.Progress = 0d;
+                state.WorkRemainder = 0d;
+            }
 
             productResults.Add(new ProductResult(resNode.ResourceType, count: 1, slotIndex: 0));
 

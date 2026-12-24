@@ -242,21 +242,22 @@ internal static class GameWorldCapture
         var production = new SavedProduction();
         if (manager.HasComponent<MinerState>(entity))
         {
-            production.MiningProgress = manager.GetComponentData<MinerState>(entity).Progress;
+            var miner = manager.GetComponentData<MinerState>(entity);
+            production.MiningProgress = ToStoredWork(miner.Progress, miner.WorkRemainder);
         }
         if (manager.HasComponent<CrafterState>(entity))
         {
             var state = manager.GetComponentData<CrafterState>(entity);
             production.Crafting = new SavedCrafting
             {
-                RecipeId = state.SelectedRecipeId, Progress = state.Progress,
+                RecipeId = state.SelectedRecipeId, Progress = ToStoredWork(state.Progress, state.WorkRemainder),
                 IsActive = state.IsCraftingActive, Status = state.Status
             };
         }
         if (manager.HasComponent<FuelEnergyState>(entity))
         {
             var fuel = manager.GetComponentData<FuelEnergyState>(entity);
-            production.RemainingFuelEnergy = fuel.RemainingEnergy;
+            production.RemainingFuelEnergy = ToStoredFloat(fuel.RemainingEnergy, fuel.EnergyRemainder);
             production.ActiveFuelCapacity = fuel.ActiveFuelCapacity;
         }
         if (manager.HasComponent<ResearchCycleState>(entity))
@@ -264,7 +265,7 @@ internal static class GameWorldCapture
             var cycle = manager.GetComponentData<ResearchCycleState>(entity);
             var savedCycle = new SavedResearchCycle
             {
-                ResearchId = cycle.ResearchId, ElapsedTime = cycle.ElapsedTime,
+                ResearchId = cycle.ResearchId, ElapsedTime = ToStoredWork(cycle.ElapsedTime, cycle.WorkRemainder),
                 InputConfigured = manager.IsComponentEnabled<ResearchInputConfigured>(entity)
             };
             foreach (var recovery in manager.GetBuffer<ResearchRecoveryElement>(entity, true))
@@ -326,6 +327,21 @@ internal static class GameWorldCapture
             return GameUndergroundSave.CapturePipeDirection(manager, entity, origin);
         }
         return DirectionEnum.Up;
+    }
+
+    // 표시 진행도와 보정한 실제 작업량 중 작은 값을 써서 미완료 작업이 저장으로 완료되지 않게 한다.
+    internal static float ToStoredWork(double progress, double remainder) =>
+        ToStoredFloat(progress, Math.Min(remainder, 0d));
+
+    // 스키마 15/16의 단정밀도 필드는 캡처 시 한 번만 내림한다. 완료 직전의 연구가 완료 시간으로 저장되지 않는다.
+    internal static float ToStoredFloat(double amount, double remainder)
+    {
+        double value = PowerFrameUtility.AvailableAmount(amount, remainder);
+        if (!double.IsFinite(value) || value < 0d || value > float.MaxValue)
+        {
+            throw new InvalidOperationException("저장할 진행도 또는 연료 잔량이 유효하지 않습니다.");
+        }
+        return PowerFrameUtility.RoundEnergyDown(value, float.MaxValue);
     }
 
     private static void ValidateSupportedState(EntityManager manager)

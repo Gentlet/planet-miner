@@ -159,7 +159,7 @@ public sealed partial class BuildingInfoController
         SelectedRecipeUsesFluid = RecipeUsesFluid(manager, SelectedRecipe);
         CanEditRecipe = BuildingSettingsUtility.IsEditableCrafter(manager, building);
         bool demolition = manager.HasComponent<PendingBuildingDemolition>(building);
-        CraftingProgress = state.IsCraftingActive && !demolition ? state.Progress : null;
+        CraftingProgress = state.IsCraftingActive && !demolition ? (float)state.Progress : null;
         CraftingStatus = demolition ? "철거 대기 / 제작 중단" : state.Status switch
         {
             CrafterStatusEnum.NoRecipe => "레시피 미선택",
@@ -249,7 +249,7 @@ public sealed partial class BuildingInfoController
             }
             else if (hasNode && ReadPowerRatio(manager, miner) is > 0f)
             {
-                MiningProgress = manager.GetComponentData<MinerState>(miner).Progress;
+                MiningProgress = (float)manager.GetComponentData<MinerState>(miner).Progress;
             }
             ReadWorkPowerStatus(manager, miner);
         }
@@ -290,8 +290,7 @@ public sealed partial class BuildingInfoController
             var grid = BuildingInfoPowerGrid.Read(_world, entity);
             FuelGenerationSummary = ReadFuelGeneration(manager, entity, grid);
             if (grid.HasPowerSample && grid.IsConnected && manager.HasBuffer<PowerFuelSpend>(entity) &&
-                manager.HasComponent<PowerGeneratorSupplyPlan>(entity) && manager.IsComponentEnabled<PowerGeneratorSupplyPlan>(entity) &&
-                manager.GetComponentData<PowerGeneratorSupplyPlan>(entity).ConvertedFuelCapacity > 0f)
+                manager.HasComponent<PowerGeneratorSupplyPlan>(entity) && manager.IsComponentEnabled<PowerGeneratorSupplyPlan>(entity))
             {
                 foreach (var spend in manager.GetBuffer<PowerFuelSpend>(entity, true))
                 {

@@ -82,6 +82,108 @@ public class PackItemTests
     }
 
     [Test]
+    public void LargeFuelUnitLosesOnlyTheSmallAllocatedShare()
+    {
+        using var world = new World("Fuel precision");
+        var manager = world.EntityManager;
+        var generator = manager.CreateEntity(typeof(StorageSlotElement));
+        var slots = manager.GetBuffer<StorageSlotElement>(generator);
+        var type = (ItemIndex)260;
+        slots.Add(new StorageSlotElement(type, 1));
+        var range = new FuelStorageSlots { Start = 0, Count = 1 };
+        var config = new BuildingConfigElement();
+        config.Power.Generation.FuelStorage.Fuels.Add(new BuildingFuelConfig(type, 1000000f));
+        const float requested = 0.001f / 60;
+        Assert.IsTrue(PowerFuelUtility.TryPlan(default, requested, slots, range, config, out var spend, out var fuel));
+        Assert.AreEqual(1, spend.Length);
+        Assert.AreEqual(1000000d - requested, fuel.RemainingEnergy, 1e-9d);
+        Assert.IsTrue(PowerFuelUtility.TryPlan(fuel, requested, slots, range, config, out spend, out var remaining));
+        Assert.AreEqual(0, spend.Length);
+        Assert.AreEqual(1000000d - 2d * requested, remaining.RemainingEnergy, 1e-9d);
+
+        // 저정격 발전기의 한 틱 지분이 double의 반 ULP보다 작아도 누적 소비를 잃지 않는다.
+        const float fraction = 1.66666e-11f;
+        fuel = new FuelEnergyState { RemainingEnergy = 1000000d, ActiveFuelCapacity = 1000000f };
+        for (int i = 0; i < 200; i++)
+        {
+            Assert.IsTrue(PowerFuelUtility.TryPlan(fuel, fraction, slots, range, config, out spend, out remaining));
+            Assert.AreEqual(0, spend.Length);
+            fuel = remaining;
+        }
+        Assert.Less(fuel.RemainingEnergy, 1000000d);
+        Assert.AreEqual(1000000d - 200d * fraction, fuel.RemainingEnergy);
+    }
+
+    [Test]
+    public void ExactDepletionChecksTheOutstandingChargeBeforePublishingPower()
+    {
+        using var world = new World("Fuel balance");
+        var manager = world.EntityManager;
+        var owner = manager.CreateEntity(typeof(StorageSlotElement));
+        var slots = manager.GetBuffer<StorageSlotElement>(owner);
+        slots.Add(default);
+        var range = new FuelStorageSlots { Count = 1 };
+        var config = new BuildingConfigElement();
+        config.Power.Generation.FuelStorage.Fuels.Add(new BuildingFuelConfig(ItemIndex.Coal, 9f));
+        var fuel = new FuelEnergyState { RemainingEnergy = 9d, EnergyRemainder = -1e-16d, ActiveFuelCapacity = 9f };
+        Assert.Less(PowerFuelUtility.CountAvailable(fuel, slots, range, config), 9d);
+        Assert.Less(GameWorldCapture.ToStoredFloat(fuel.RemainingEnergy, fuel.EnergyRemainder), 9f);
+        Assert.IsFalse(PowerFuelUtility.TryPlan(fuel, 9f, slots, range, config, out _, out _));
+        slots[0] = new StorageSlotElement(ItemIndex.Coal, 1);
+        Assert.IsTrue(PowerFuelUtility.TryPlan(fuel, 9f, slots, range, config, out var spends, out var next));
+        Assert.AreEqual(1, spends[0].Quantity);
+        Assert.AreEqual(9d, next.RemainingEnergy);
+        Assert.AreEqual(-1e-16d, next.EnergyRemainder);
+    }
+
+    [Test]
+    public void VerySmallPowerShareIsRetainedAcrossTicksButNotCreditedBySaving()
+    {
+        const float step = (1f / 240) * 0.0000000005f * 0.001f / 60;
+        double progress = 0.75;
+        double remainder = 0;
+        for (int i = 0; i < 256; i++)
+        {
+            progress = PowerFrameUtility.AccumulateWork(progress, step, ref remainder, preserveCadence: false);
+        }
+        Assert.Greater(progress, 0.75);
+        Assert.AreEqual(0.75 + 256d * step, progress);
+        Assert.AreEqual(0.75f, GameWorldCapture.ToStoredFloat(progress, remainder));
+        Assert.Less(GameWorldCapture.ToStoredFloat(1d, -1e-18), 1f);
+    }
+
+    [TestCase(30f, 60f)]
+    [TestCase(4f, 500f)]
+    public void LongRecipesAtFullPowerKeepTheirCompletionTick(float duration, float frequency)
+    {
+        float step = (1f / frequency) / duration;
+        float expected = 0f;
+        double actual = 0d;
+        double remainder = 0d;
+        for (int i = 0; expected < 1f && i < 3000; i++)
+        {
+            expected += step;
+            actual = PowerFrameUtility.AccumulateWork(actual, step, ref remainder, preserveCadence: true);
+            Assert.AreEqual(expected >= 1f, actual >= 1d);
+        }
+        Assert.GreaterOrEqual(actual, 1d);
+    }
+
+    [Test]
+    public void NegativeRemainderDoesNotCreditAnUnfinishedCycle()
+    {
+        double threshold = 0.2f;
+        double previous = BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(threshold) - 1);
+        float gap = (float)(threshold - previous);
+        double remainder = 0;
+        double next = PowerFrameUtility.AccumulateWork(previous, gap * 0.75f, ref remainder, preserveCadence: false);
+        Assert.Less(next, threshold);
+        Assert.AreEqual(gap * 0.75d, remainder);
+        Assert.AreEqual(threshold, PowerFrameUtility.AccumulateWork(next, gap * 0.25f, ref remainder, preserveCadence: false));
+        Assert.AreEqual(0d, remainder);
+    }
+
+    [Test]
     public void MaskDoesNotWrapAtItsLastBit()
     {
         ItemMask mask = default;

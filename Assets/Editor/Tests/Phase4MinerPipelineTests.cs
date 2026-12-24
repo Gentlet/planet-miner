@@ -114,6 +114,61 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void StoppingPowerDoesNotMineAnExtraItemFromRoundedWork()
+    {
+        var cell = new int2(10, 10);
+        var node = CreateResourceNode(cell, ItemIndex.Iron_Ore, 8);
+        var miner = CreateMiner(cell, new int2(1), DirectionEnum.Up, 15f);
+        SyncAllSpatialIndices();
+        var preparation = _world.GetOrCreateSystem<MinerWorkPreparationSystem>();
+        void TickMiner(float delta)
+        {
+            Simulation.SetDeltaTime(delta);
+            Simulation.UpdateAndComplete(preparation);
+            Simulation.UpdateAndComplete(_minerDecisionHandle);
+            Simulation.UpdateAndComplete(_minerExecutionHandle);
+            RunStateApplyPhase();
+        }
+
+        double budget = 0d;
+        for (int i = 0; i < 29; i++)
+        {
+            TickMiner(1f / 909f);
+            budget += 15f * (1f / 909f);
+        }
+        const float shortTick = 0.0014301419723778963f;
+        TickMiner(shortTick);
+        TickMiner(0.1f);
+        budget += 15f * shortTick + (double)(15f * 0.1f);
+        Assert.That(budget, Is.InRange(1.9999999d, 1.999999999d));
+        Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(miner)[0].Quantity);
+        Assert.AreEqual(budget - 1d, _entityManager.GetComponentData<MinerState>(miner).Progress);
+        _entityManager.SetComponentData(miner, default(PowerSupplyResult));
+        TickMiner(0.1f);
+        Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(miner)[0].Quantity);
+        Assert.AreEqual(7, _entityManager.GetComponentData<ResourceNode>(node).Amount);
+        Assert.AreEqual(budget - 1d, _entityManager.GetComponentData<MinerState>(miner).Progress);
+    }
+
+    [Test]
+    public void LargeAccruedWorkConsumesOneUnitEvenWithoutNewPower()
+    {
+        var cell = new int2(10, 10);
+        CreateResourceNode(cell, ItemIndex.Iron_Ore, 8);
+        const int initial = 1 << 25;
+        var miner = CreateMiner(cell, new int2(1), DirectionEnum.Up, 1000000f, initial);
+        _entityManager.SetComponentData(miner, default(PowerSupplyResult));
+        SyncAllSpatialIndices();
+        _world.GetOrCreateSystem<MinerWorkPreparationSystem>().Update(_world.Unmanaged);
+        _minerDecisionHandle.Update(_world.Unmanaged);
+        Simulation.SetDeltaTime(0.1f);
+        Simulation.UpdateAndComplete(_minerExecutionHandle);
+        RunStateApplyPhase();
+        Assert.AreEqual((double)initial - 1d, _entityManager.GetComponentData<MinerState>(miner).Progress);
+        Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(miner)[0].Quantity);
+    }
+
+    [Test]
     public void Test05_InfiniteResourceMode_DoesNotDecrementAmount()
     {
         var configEntity = _entityManager.CreateEntity(typeof(ResourceConfig));

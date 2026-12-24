@@ -18,6 +18,8 @@ public partial struct ResearchExecutionSystem : ISystem
     {
         state.Dependency = new ExecuteResearchJob
         {
+            // Decision이 PoweredTime을 계산한 것과 같은 상한으로 완전 공급 여부를 구분한다.
+            FullPowerTime = Unity.Mathematics.math.min(SystemAPI.Time.DeltaTime, GameConstants.MaxSimulationDeltaTime),
             ResearchCycleStateHandle = SystemAPI.GetComponentTypeHandle<ResearchCycleState>(false),
             ResearchWorkPreparationHandle = SystemAPI.GetComponentTypeHandle<ResearchWorkPreparation>(true),
             ResearchDecisionHandle = SystemAPI.GetComponentTypeHandle<ResearchDecision>(true),
@@ -35,6 +37,7 @@ public partial struct ResearchExecutionSystem : ISystem
 [BurstCompile]
 internal partial struct ExecuteResearchJob : IJobChunk
 {
+    public float FullPowerTime;
     public ComponentTypeHandle<ResearchCycleState> ResearchCycleStateHandle;
     [ReadOnly] public ComponentTypeHandle<ResearchWorkPreparation> ResearchWorkPreparationHandle;
     [ReadOnly] public ComponentTypeHandle<ResearchDecision> ResearchDecisionHandle;
@@ -105,7 +108,8 @@ internal partial struct ExecuteResearchJob : IJobChunk
         }
         if (decision.CanAdvance)
         {
-            cycle.ElapsedTime += decision.PoweredTime * preparation.Speed;
+            cycle.ElapsedTime = PowerFrameUtility.AccumulateWork(cycle.ElapsedTime,
+                decision.PoweredTime * preparation.Speed, ref cycle.WorkRemainder, decision.PoweredTime >= FullPowerTime);
         }
         if (cycle.ElapsedTime < definition.CycleDuration)
         {

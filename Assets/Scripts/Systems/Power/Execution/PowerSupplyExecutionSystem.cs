@@ -110,13 +110,12 @@ internal struct ValidatePowerConsumptionJob : IJob
                 configs = ConfigLookup[ConfigEntity];
             }
             var plan = Plans[generator];
-            float remaining = Fuel[generator].RemainingEnergy;
+            var remaining = Fuel[generator];
             if (!BuildingConfigLookupUtility.TryGetConfig(configs, type.BuildingId, out var config) ||
-                plan.AllocatedEnergy > plan.AvailableEnergy || remaining != plan.ExpectedFuelEnergy ||
+                plan.AllocatedEnergy > plan.AvailableEnergy || !remaining.Matches(plan.ExpectedFuel) ||
                 !FuelSpends.TryGetBuffer(generator, out var spends) ||
                 !PowerFuelUtility.TryPlan(remaining, plan.AllocatedEnergy, Stored[generator], range, config,
-                    out var expected, out var after, out var convertedCapacity) || after != plan.RemainingEnergyAfterConsumption ||
-                convertedCapacity != plan.ConvertedFuelCapacity ||
+                    out var expected, out var after) || !after.Matches(plan.PlannedFuel) ||
                 spends.Length != expected.Length)
             {
                 PowerValidationUtility.Fail(Validation, "[PowerSupplyExecutionSystem] Invalid fuel consumption plan or item.");
@@ -168,13 +167,7 @@ internal struct CommitPowerSupplyJob : IJob
             var stored = Stored[generator];
             foreach (var spend in FuelSpends[generator])
                 InventorySlotUtility.Take(stored, spend.Slot, spend.ItemType, spend.Quantity);
-            var fuel = Fuel[generator];
-            fuel.RemainingEnergy = plan.RemainingEnergyAfterConsumption;
-            if (plan.ConvertedFuelCapacity > 0f)
-            {
-                fuel.ActiveFuelCapacity = plan.ConvertedFuelCapacity;
-            }
-            Fuel[generator] = fuel;
+            Fuel[generator] = plan.PlannedFuel;
         }
         foreach (Entity consumer in Consumers)
         {

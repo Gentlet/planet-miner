@@ -66,6 +66,63 @@ public class ResearchProductionTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void LowSpeedResearchAccumulatesSmallPowerShare()
+    {
+        Entity building = Spawn(int2.zero);
+        Select(14000001);
+        StoreBundle(building, 2);
+        Tick(building, 1f);
+        var cycle = Cycle(building);
+        Assert.AreEqual(14000001, cycle.ResearchId);
+        cycle.ElapsedTime = 0.125d;
+        _entityManager.SetComponentData(building, cycle);
+        Prepare();
+        var preparation = _entityManager.GetComponentData<ResearchWorkPreparation>(building);
+        preparation.Speed = 0.001f;
+        _entityManager.SetComponentData(building, preparation);
+        Grant(building, 0.001f);
+        Simulation.SetDeltaTime(1f / 240f);
+        Simulation.UpdateAndComplete(_decide);
+        Simulation.UpdateAndComplete(_execute);
+        Commit();
+        Assert.Greater(Cycle(building).ElapsedTime, 0.125d);
+        Assert.Less(Cycle(building).ElapsedTime, 0.12500001d);
+        Assert.AreEqual(0, Stored(building));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void NearCompletionRequiresTheFullRemainingPowerBudget(bool almostEnough)
+    {
+        Entity building = Spawn(int2.zero);
+        Select(14000001);
+        StoreBundle(building, 2);
+        Tick(building, 1f);
+        var cycle = Cycle(building);
+        cycle.ElapsedTime = math.asfloat(math.asint(0.2f) - 1);
+        _entityManager.SetComponentData(building, cycle);
+        const float delta = 1f / 16f;
+        float exactShare = (float)(0.2f - cycle.ElapsedTime) / delta;
+        float share = almostEnough ? math.asfloat(math.asint(exactShare) - 1) : 0.001f / 8000f;
+        for (int i = 0; i < 2; i++)
+        {
+            Prepare();
+            Grant(building, share);
+            Simulation.SetDeltaTime(delta);
+            Simulation.UpdateAndComplete(_decide);
+            Simulation.UpdateAndComplete(_execute);
+            Commit();
+            if (i == 0)
+            {
+                Assert.AreEqual(cycle.ElapsedTime + delta * share, Cycle(building).ElapsedTime);
+                Assert.AreEqual(0d, Progress().Progress);
+            }
+        }
+        Assert.AreEqual(10d, Progress().Progress);
+        Assert.AreEqual(0, Cycle(building).ResearchId);
+    }
+
+    [Test]
     public void ExistingCyclePausesAtZeroPowerAndUsesFractionalSupply()
     {
         Entity building = Spawn(int2.zero);

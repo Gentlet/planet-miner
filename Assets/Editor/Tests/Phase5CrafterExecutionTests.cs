@@ -89,6 +89,30 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void SmallPowerShareAdvancesAnAlreadyPaidSlowRecipe()
+    {
+        var registry = RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
+        var crafter = CreateCrafter(speed: 0.001f);
+        var recipes = _entityManager.GetBuffer<RecipeConfigElement>(registry);
+        var recipe = recipes[0];
+        Assert.AreEqual(13000001, recipe.Id);
+        recipe.CraftTime = 60;
+        recipes[0] = recipe;
+        var state = _entityManager.GetComponentData<CrafterState>(crafter);
+        state.IsCraftingActive = true;
+        state.Progress = 0.5d;
+        _entityManager.SetComponentData(crafter, state);
+        _entityManager.SetComponentData(crafter, new PowerDemand { RequestedEnergy = 1 });
+        _entityManager.SetComponentData(crafter, new PowerSupplyResult { SupplyRatio = 0.001f, AllocatedEnergy = 0.001f });
+        RunDecisionPhase();
+        RunExecutionPhase(1f / 240f);
+        var after = _entityManager.GetComponentData<CrafterState>(crafter);
+        Assert.Greater(after.Progress, 0.5d);
+        Assert.Less(after.Progress, 0.500000001d);
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, crafter));
+    }
+
+    [Test]
     public void Test02_DisabledCrafterDecision_IsExcludedFromExecution()
     {
         RecipeInitSystem.InitializeRecipeRegistry(_entityManager);
@@ -245,6 +269,61 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
         CreateStoredItem(crafter, ItemIndex.Iron_Ore);
         CreateStoredItem(crafter, ItemIndex.Iron_Ore);
         return crafter;
+    }
+
+    [Test]
+    public void FullSupplyAtSixtyHertzPreservesTheExistingCompletionTick()
+    {
+        var crafter = CreateCrafterWithByproducts();
+        const float delta = 1f / 60f;
+        float expected = 0f;
+        for (int i = 0; i < 60; i++)
+        {
+            RunDecisionPhase();
+            RunExecutionPhase(delta);
+            RunStatusApplyPhase();
+            expected += delta;
+        }
+        Assert.Less(expected, 1f);
+        var state = _entityManager.GetComponentData<CrafterState>(crafter);
+        Assert.AreEqual((double)expected, state.Progress);
+        Assert.Greater(state.WorkRemainder, 0d);
+        Assert.AreEqual(expected, GameWorldCapture.ToStoredWork(state.Progress, state.WorkRemainder));
+        RunDecisionPhase();
+        Assert.IsFalse(_entityManager.GetComponentData<CrafterDecision>(crafter).CanProduceOutput);
+        RunExecutionPhase(delta);
+        RunStatusApplyPhase();
+        RunDecisionPhase();
+        Assert.IsTrue(_entityManager.GetComponentData<CrafterDecision>(crafter).CanProduceOutput);
+    }
+
+    [Test]
+    public void TransitionToPartialPowerAccountsForEarlierFullPowerRounding()
+    {
+        var crafter = CreateCrafterWithByproducts();
+        double budget = 0;
+        for (int i = 0; i < 10; i++)
+        {
+            float delta = i == 9 ? 0.09999985f : 0.1f;
+            RunDecisionPhase();
+            RunExecutionPhase(delta);
+            RunStatusApplyPhase();
+            budget += delta;
+        }
+        var before = _entityManager.GetComponentData<CrafterState>(crafter);
+        Assert.Greater(before.Progress, budget);
+        Assert.LessOrEqual(GameWorldCapture.ToStoredWork(before.Progress, before.WorkRemainder), budget);
+        const float share = 1f / (1 << 20);
+        _entityManager.SetComponentData(crafter, new PowerDemand { RequestedEnergy = 1f });
+        _entityManager.SetComponentData(crafter, new PowerSupplyResult { SupplyRatio = share, AllocatedEnergy = share });
+        RunDecisionPhase();
+        RunExecutionPhase(1f / 16f);
+        RunStatusApplyPhase();
+        budget += share / 16f;
+        Assert.Less(budget, 1d);
+        Assert.AreEqual(budget, _entityManager.GetComponentData<CrafterState>(crafter).Progress);
+        RunDecisionPhase();
+        Assert.IsFalse(_entityManager.GetComponentData<CrafterDecision>(crafter).CanProduceOutput);
     }
 
     [Test]

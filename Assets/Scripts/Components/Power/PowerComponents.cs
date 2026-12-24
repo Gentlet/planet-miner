@@ -22,7 +22,13 @@ public struct PowerGridConnection : IComponentData
 /// <summary>연료 종류·소비처에 독립적인 영속 에너지 잔량. 연료 처리 소유자가 관리하고 연료 실물 수량은 StorageSlotElement가 소유한다.</summary>
 public struct FuelEnergyState : IComponentData
 {
-    public float RemainingEnergy;
+    // 큰 연료 단위에서 작은 공급량을 매 틱 차감할 때 잔량을 단정밀도로 반복 내림하지 않는다.
+    public double RemainingEnergy;
+    internal double EnergyRemainder; // 직전 배정에서 잔량에 표현할 수 없었던 차감분까지 포함한다.
+
+    internal readonly bool Matches(in FuelEnergyState expected) => RemainingEnergy == expected.RemainingEnergy &&
+        EnergyRemainder == expected.EnergyRemainder && ActiveFuelCapacity == expected.ActiveFuelCapacity;
+
     // Execution이 새 연료를 변환한 뒤 갱신한다. HUD가 마지막 연료 한 개의 기준 에너지로 사용한다.
     public float ActiveFuelCapacity;
 }
@@ -45,10 +51,9 @@ public struct PowerGeneratorSupplyPlan : IComponentData, IEnableableComponent
 {
     public float AvailableEnergy;
     public float AllocatedEnergy;
-    public float ExpectedFuelEnergy;
-    public float RemainingEnergyAfterConsumption;
-    // Reservation이 계획한 마지막 변환 연료의 에너지. Execution이 실제 차감 전에 대조한다.
-    public float ConvertedFuelCapacity;
+    // Reservation이 잔량, 미반영분과 기준 용량을 함께 계획한다. Execution에서 대조한 뒤 한 번만 교체한다.
+    public FuelEnergyState ExpectedFuel;
+    public FuelEnergyState PlannedFuel;
 }
 
 

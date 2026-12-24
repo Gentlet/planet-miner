@@ -44,7 +44,7 @@ public static class ResearchStatusTextUtility
             bool cycleMatchesActiveResearch = cycle.ResearchId == active;
             if (cycleMatchesActiveResearch && definition.CycleDuration > 0f)
             {
-                progress = cycle.ElapsedTime / definition.CycleDuration;
+                progress = (float)(cycle.ElapsedTime / definition.CycleDuration);
                 text.AppendLine($"이 시설의 주기 진행  {cycle.ElapsedTime:0.##} / {definition.CycleDuration:0.##}초");
             }
             bool materialsReady = true;

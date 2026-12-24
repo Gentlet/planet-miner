@@ -171,6 +171,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
 
                 // 1. 제작 진행도 리셋
                 crafterState.Progress = 0.0f;
+                crafterState.WorkRemainder = 0d;
                 crafterState.IsCraftingActive = false;
 
                 int nextOutputSlot = productItems.IsEmpty ? 1 : productItems[productItems.Length - 1].SlotIndex + 1;

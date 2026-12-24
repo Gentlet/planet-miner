@@ -160,13 +160,16 @@ public partial struct CrafterExecutionJob : IJobChunk
 
             state.IsCraftingActive = true;
             state.Progress = 0.0f;
+            state.WorkRemainder = 0d;
         }
 
         if (state.IsCraftingActive && decision.CanAdvance && poweredDeltaTime > 0f)
         {
             float craftTime = math.max(0.01f, recipe.CraftTime);
-            float deltaProgress = (poweredDeltaTime * ResearchRewardUtility.EffectiveSpeed(state.Speed, SpeedBonus)) / craftTime;
-            state.Progress = math.min(1.0f, state.Progress + deltaProgress);
+            float step = poweredDeltaTime * ResearchRewardUtility.EffectiveSpeed(state.Speed, SpeedBonus) / craftTime;
+            state.Progress = math.min(1d, PowerFrameUtility.AccumulateWork(state.Progress, step, ref state.WorkRemainder,
+                decision.PowerTimeRatio >= 1f));
+            if (state.Progress >= 1d) state.WorkRemainder = 0d;
         }
 
         // 현재 Decision이 승인한 완료 묶음만 기록한다. 미정산 결과를 덮어쓰지 않는다.
@@ -195,5 +198,6 @@ public partial struct CrafterExecutionJob : IJobChunk
 
         state.IsCraftingActive = false;
         state.Progress = 0.0f;
+        state.WorkRemainder = 0d;
     }
 }

@@ -103,7 +103,9 @@ public struct ResearchProgressElement : IBufferElementData
 public struct ResearchCycleState : IComponentData
 {
     public int ResearchId;
-    public float ElapsedTime;
+    // 매우 작은 전력 배정량도 진행 중인 주기에 더할 수 있어야 한다.
+    public double ElapsedTime;
+    internal double WorkRemainder; // 현재 작업에 속한 미반영 소수분. 작업을 초기화할 때 함께 지운다.
 }
 
 public enum ResearchCycleResetReasonEnum : byte

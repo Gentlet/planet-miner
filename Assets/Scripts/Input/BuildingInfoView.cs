@@ -551,7 +551,7 @@ public sealed class BuildingInfoView : MonoBehaviour
         }
 
         float capacity = fuel.Value.ActiveFuelCapacity;
-        float remaining = fuel.Value.RemainingEnergy;
+        float remaining = (float)fuel.Value.RemainingEnergy;
         bool hasActiveFuel = capacity > 0f && remaining > 0f;
         string status = hasActiveFuel ? _controller.FuelGenerationSummary : $"{_controller.FuelGenerationSummary} / 활성 연료 없음";
         RenderStatus(_fuelSummary, status, _controller.FuelTone);

@@ -46,6 +46,68 @@ public class LocalContentTests
 
     private WorldContent Load() => LocalContentLoader.Load(ContentCatalogLoader.ReadResource, _mods);
 
+    [UnityTest]
+    public IEnumerator LowGenerationDoesNotRoundEachResearchTickUpToOneFloatStep()
+    {
+        var data = JObject.Parse(_sample);
+        data["researches"][0]["cycleDuration"] = 1;
+        var buildings = new JArray();
+        data["buildings"] = buildings;
+        void Add(string name, string template, string features)
+        {
+            buildings.Add(new JObject
+            {
+                ["id"] = "ironworks:building/" + name, ["displayName"] = name,
+                ["template"] = "base:building/" + template, ["footprint"] = new JArray(1, 1),
+                ["features"] = JObject.Parse(features),
+                ["materials"] = new JArray(new JObject { ["item"] = "base:item/iron", ["amount"] = 1 })
+            });
+        }
+        Add("lab", "research_building", "{research:{speed:1},workPower:{maximumConsumption:2000}}");
+        Add("small", "power_pole", "{powerGrid:{supplyRange:3,connectionRange:1},powerGeneration:{maximumGeneration:0.001}}");
+        Add("large", "coal_generator", "{powerGeneration:{maximumGeneration:2000}}");
+        Install("power", data.ToString());
+        using var world = CreateWorld("Low power research");
+        var catalog = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsNotNull(catalog.Packs, catalog.FailureReason);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+
+        var manager = world.EntityManager;
+        int Id(string name) => catalog.Packs.Resolve("ironworks:building/" + name, ContentKindEnum.Building);
+        SpawnBuilding(manager, Id("small"), new int2(11, 4), DirectionEnum.Up);
+        SpawnBuilding(manager, Id("large"), new int2(10, 4), DirectionEnum.Up);
+        SpawnBuilding(manager, Id("lab"), new int2(12, 4), DirectionEnum.Up);
+        Tick(world);
+        Tick(world);
+        var lab = At<BuildingIdentity>(manager, new int2(12, 4));
+        var large = At<BuildingIdentity>(manager, new int2(10, 4));
+        SupplyIron(manager, lab);
+        ResearchSelectionRequestUtility.Submit(manager, catalog.Packs.Resolve(Research, ContentKindEnum.Research));
+        const float delta = 1f / 16f;
+        for (int i = 0; i < 12; i++)
+        {
+            Tick(world, delta);
+        }
+
+        double start = manager.GetComponentData<ResearchCycleState>(lab).ElapsedTime;
+        Assert.That(start, Is.InRange(0.74999d, 0.75001d));
+        manager.AddComponent<Disabled>(large);
+        double budget = 0;
+        for (int i = 0; i < 64; i++)
+        {
+            Tick(world, delta);
+            var supply = manager.GetComponentData<PowerSupplyResult>(lab);
+            var demand = manager.GetComponentData<PowerDemand>(lab);
+            budget += delta * math.min(supply.AllocatedEnergy / demand.RequestedEnergy, supply.SupplyRatio);
+        }
+        Assert.That(budget, Is.EqualTo(0.000002d).Within(1e-12));
+        double actual = manager.GetComponentData<ResearchCycleState>(lab).ElapsedTime - start;
+        Assert.That(actual, Is.EqualTo(budget).Within(1e-12));
+        AssertWorldIsValid(world);
+    }
+
     [Test]
     public void LongestAllowedCycleAdvancesAtLowPower()
     {

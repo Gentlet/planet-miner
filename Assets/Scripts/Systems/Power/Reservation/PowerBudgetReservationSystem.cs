@@ -148,10 +148,10 @@ internal struct AllocatePowerBudgetsJob : IJob
                 if (!configs.IsCreated)
                     configs = ConfigLookup[ConfigEntity];
                 spends.Clear();
-                plan.ExpectedFuelEnergy = FuelLookup[generator].RemainingEnergy;
+                plan.ExpectedFuel = FuelLookup[generator];
                 if (BuildingConfigLookupUtility.TryGetConfig(configs, Identities[generator].BuildingId, out var config) &&
-                    PowerFuelUtility.TryPlan(plan.ExpectedFuelEnergy, plan.AllocatedEnergy, Stored[generator],
-                        fuelSlots, config, out var planned, out plan.RemainingEnergyAfterConsumption, out plan.ConvertedFuelCapacity))
+                    PowerFuelUtility.TryPlan(plan.ExpectedFuel, plan.AllocatedEnergy, Stored[generator],
+                        fuelSlots, config, out var planned, out plan.PlannedFuel))
                 {
                     foreach (var spend in planned)
                         spends.Add(spend);

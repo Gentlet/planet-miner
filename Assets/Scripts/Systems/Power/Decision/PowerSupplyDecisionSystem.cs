@@ -96,7 +96,7 @@ internal struct PreparePowerAvailabilityJob : IJobChunk
             if (!StoredLookup.TryGetBuffer(entity, out var stored) ||
                 range.Start < 0 || range.Count <= 0 || range.Count > stored.Length - range.Start)
                 return;
-            double energy = PowerFuelUtility.CountAvailable(FuelLookup[entity].RemainingEnergy, stored, range, config);
+            double energy = PowerFuelUtility.CountAvailable(FuelLookup[entity], stored, range, config);
             plan.AvailableEnergy = PowerFrameUtility.RoundEnergyDown(System.Math.Min(maximumEnergy, energy), maximumEnergy);
         }
         available.ValueRW = plan.AvailableEnergy > 0f;
