@@ -8,6 +8,7 @@ using Unity.Mathematics;
 /// <summary>소비 전력 수요를 초기화하고 채굴/제작/연구의 전력 외 작업 자격과 드론 충전 부족분으로 작성한다. 공급 여부로 작업 자격을 지우지 않는다.</summary>
 [UpdateInGroup(typeof(SimulationPreparationGroup))]
 [UpdateAfter(typeof(MinerWorkPreparationSystem))]
+[UpdateAfter(typeof(GroundCollectionPreparationSystem))]
 [UpdateAfter(typeof(CrafterWorkPreparationSystem))]
 [UpdateAfter(typeof(ResearchWorkPreparationSystem))]
 public partial struct BuildingPowerDemandPreparationSystem : ISystem
@@ -36,6 +37,7 @@ public partial struct BuildingPowerDemandPreparationSystem : ISystem
             IdentityHandle = SystemAPI.GetComponentTypeHandle<BuildingIdentity>(true),
             Validation = validationOwner.Validation, ConfigEntity = configEntity,
             ConfigLookup = SystemAPI.GetBufferLookup<BuildingConfigElement>(true),
+            GroundCandidates = SystemAPI.GetBufferLookup<GroundCollectionCandidate>(true),
             MinerLookup = SystemAPI.GetComponentLookup<MinerWorkPreparation>(true),
             CrafterLookup = SystemAPI.GetComponentLookup<CrafterWorkPreparation>(true),
             ResearchLookup = SystemAPI.GetComponentLookup<ResearchWorkPreparation>(true),
@@ -86,6 +88,7 @@ internal partial struct PrepareBuildingPowerDemandJob : IJobChunk
     [ReadOnly] public NativeReference<PowerValidationResult> Validation;
     public Entity ConfigEntity;
     [ReadOnly] public BufferLookup<BuildingConfigElement> ConfigLookup;
+    [ReadOnly] public BufferLookup<GroundCollectionCandidate> GroundCandidates;
     [ReadOnly] public ComponentLookup<MinerWorkPreparation> MinerLookup;
     [ReadOnly] public ComponentLookup<CrafterWorkPreparation> CrafterLookup;
     [ReadOnly] public ComponentLookup<ResearchWorkPreparation> ResearchLookup;
@@ -130,6 +133,10 @@ internal partial struct PrepareBuildingPowerDemandJob : IJobChunk
         else if (PumpLookup.TryGetComponent(entity, out var pumpPreparation))
         {
             canWork = pumpPreparation.CanTransfer;
+        }
+        else if (GroundCandidates.TryGetBuffer(entity, out var candidates))
+        {
+            canWork = !candidates.IsEmpty;
         }
         if (ChargingLookup.TryGetBuffer(entity, out var chargingPlan))
         {

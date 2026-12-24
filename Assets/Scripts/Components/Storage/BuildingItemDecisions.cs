@@ -3,9 +3,9 @@ using Unity.Entities;
 using Unity.Mathematics;
 
 /// <summary>
-/// 역할·목적: 벨트 끝 월드 아이템의 건물 입고 후보와 슬롯 예약 결과를 전달하는 enableable 판단이다.
+/// 벨트 끝 또는 자동 수집 대상 월드 아이템의 건물 입고 후보와 슬롯 예약 결과를 전달하는 enableable 판단이다.
 /// 부착 엔티티: 건물이 아니라 입고를 시도하는 아이템 실물 엔티티다.
-/// 생성: ItemLifecycleUtility가 비활성으로 준비하고 BuildingItemInputDecisionSystem(Decision)이 대상·입고 자격을 작성한다.
+/// 생성: ItemLifecycleUtility가 비활성으로 준비하고 BuildingItemInputDecisionSystem이 초기화하고 벨트 입고를 제안한다. ReserveCollectedItemsJob은 바닥 실물과 저장 슬롯을 함께 승인한다.
 /// 이용: BuildingStorageInputReservationSystem이 슬롯 경합을 중재한다. 입고에 성공하면 BuildingItemStorageApplySystem이 슬롯 수량을 늘리고 실물의 삭제 요청을 활성화한다.
 /// ItemLifecycleApplySystem이 기록한 실물 삭제는 EndBuilding에서 공개된다.
 /// 제거: Apply 후 즉시 비활성화하며 컴포넌트는 실물 삭제까지 유지한다. TargetSlotIndex=-1은 미배정이다.

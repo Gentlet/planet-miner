@@ -603,6 +603,35 @@ public sealed class PackFluidTests
         return cell;
     }
 
+    [UnityTest]
+    public IEnumerator CombinedPacksCreateWorkingIntakeOnExternalSource()
+    {
+        foreach (var name in new[] { "automation", "foundry", "ironworks", "volcanic" })
+        {
+            string folder = Directory.CreateDirectory(Path.Combine(_mods, name)).FullName;
+            foreach (string file in Directory.GetFiles(Path.Combine("Examples/Mods", name)))
+            {
+                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+            }
+        }
+        using var world = CreateWorld("Local mod set");
+        var catalog = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsNotNull(catalog.Packs, catalog.FailureReason);
+        Assert.AreEqual(5, catalog.Packs.Packs.Count);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        int brine = catalog.Packs.Resolve(Brine, ContentKindEnum.Fluid);
+        int intake = catalog.Packs.Resolve("saltworks:building/intake", ContentKindEnum.Building);
+        var manager = world.EntityManager;
+        var cell = FindSource(manager, brine);
+        SpawnBuilding(manager, intake, cell, DirectionEnum.Up);
+        Tick(world);
+        var building = At<FluidBuilding>(manager, cell);
+        TickUntil(world, () => FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(building), brine, FluidInventoryMode.Output) > 0);
+        AssertWorldIsValid(world);
+    }
+
     private static void Supply(EntityManager manager, Entity target, ItemIndex item)
     {
         var slots = manager.GetBuffer<BuildingInputSlotElement>(target, true);

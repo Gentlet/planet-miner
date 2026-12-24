@@ -21,6 +21,34 @@ internal static class PackBehaviorLoader
                 throw new InvalidDataException($"{first.Path} / produce는 제작 기능이 필요합니다.");
             result.Action = BuildingActionEnum.Produce;
         }
+        else if (kind == "scanGround")
+        {
+            if (features.Count != 2 || features["itemStorage"] == null || features["workPower"] == null)
+                throw new InvalidDataException($"{first.Path} / 수집기는 itemStorage와 workPower만 사용합니다.");
+            RequireFields(first, "type", "radius", "order?");
+            result.Action = BuildingActionEnum.Collect;
+            result.Radius = InRange(first["radius"], 1, GameConstants.ChunkSize);
+            string order = first["order"] == null ? "nearest" : RequireString(first["order"]);
+            result.FarthestFirst = order switch
+            {
+                "nearest" => false,
+                "farthest" => true,
+                _ => throw new InvalidDataException($"{first.Path}.order / nearest 또는 farthest 필요")
+            };
+            if (next < actions.Count && RequireString(ObjectValue(actions[next])["type"]) == "filterItems")
+            {
+                ReadFilter(ObjectValue(actions[next++]), loader, ref result);
+            }
+            if (next >= actions.Count)
+                throw new InvalidDataException($"{actions.Path} / collect 누락");
+            var collect = ObjectValue(actions[next++]);
+            RequireFields(collect, "type", "limit");
+            if (RequireString(collect["type"]) != "collect")
+                throw new InvalidDataException($"{collect.Path} / collect 필요");
+            result.Limit = InRange(collect["limit"], 1, GameConstants.MaxStorageSlots);
+            // 수집은 실물을 한 번에 옮긴다. powerAtLeast로 별도 하한을 정하지 않으면 전량 공급이 필요하다.
+            result.MinimumPowerRatio = 1f;
+        }
         else
         {
             throw new InvalidDataException($"{first.Path} / 지원하지 않는 행동 {kind}");
@@ -33,6 +61,30 @@ internal static class PackBehaviorLoader
             ReadConditions(ArrayField(row, "when"), loader, ref result);
         }
         return result;
+    }
+
+    private static void ReadFilter(JObject filter, LocalContentLoader loader, ref BuildingBehavior result)
+    {
+        RequireFields(filter, "type", "mode?", "items");
+        string mode = filter["mode"] == null ? "include" : RequireString(filter["mode"]);
+        result.ExcludeListed = mode switch
+        {
+            "include" => false,
+            "exclude" => true,
+            _ => throw new InvalidDataException($"{filter.Path}.mode / include 또는 exclude 필요")
+        };
+        var items = ArrayField(filter, "items");
+        if (items.Count == 0 || items.Count > result.Items.Capacity)
+            throw new InvalidDataException($"{items.Path} / 품목 1~{result.Items.Capacity}개 필요");
+        foreach (var key in items)
+        {
+            var item = loader.Item(key);
+            for (int i = 0; i < result.Items.Length; i++)
+            {
+                if (result.Items[i] == item) throw new InvalidDataException($"{key.Path} / 중복 필터 품목");
+            }
+            result.Items.Add(item);
+        }
     }
 
     private static void ReadConditions(JArray conditions, LocalContentLoader loader, ref BuildingBehavior result)

@@ -13,7 +13,7 @@
 
 `PowerConsumer` 활성은 양수 요청이다. `PowerDemand`, `PowerGeneratorSupplyPlan`, `PowerSupplyReservation` 활성은 각 단계의 준비 완료이며 정상적인 에너지 0도 포함한다.
 
-조건부 제작기의 재고 조건은 Preparation에서 수요 계산 전에 확인한다. [모드 전력 조건](../LocalMods.md#건물-행동-정의)은 EndPower 이후 Building 판단에만 쓰며, 착수 거절로 전력 배정을 되돌리지 않는다. 실제 배정량이 양수인 소비자는 공개된 망 공통 공급률 `PowerSupplyResult.SupplyRatio`로 착수 하한을 검사한다. 진행 시간은 공통 공급률과 개별 배정량/요청량 중 작은 비율을 따른다.
+수집기 후보와 조건부 제작기의 재고 조건은 Preparation에서 수요 계산 전에 확인한다. [모드 전력 조건](../LocalMods.md#건물-행동-정의)은 EndPower 이후 Building 판단에만 쓰며, 수집 경합이나 착수 거절로 전력 배정을 되돌리지 않는다. 실제 배정량이 양수인 소비자는 공개된 망 공통 공급률 `PowerSupplyResult.SupplyRatio`로 착수 하한을 검사한다. 진행 시간은 공통 공급률과 개별 배정량/요청량 중 작은 비율을 따른다.
 
 ## 연결과 계산
 

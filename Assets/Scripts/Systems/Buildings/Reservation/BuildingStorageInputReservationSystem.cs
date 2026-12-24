@@ -1,16 +1,14 @@
 using Unity.Burst;
 using Unity.Burst.Intrinsics;
 using Unity.Collections;
-using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using Unity.Entities;
 using Unity.Mathematics;
 
 /// <summary>
-/// 역할·목적: Reservation에서 같은 틱 건물 입고 후보의 저장 슬롯 경합을 중재한다.
-/// 입력·생성자: BuildingItemInputDecisionSystem의 활성 후보, 기존 StorageSlotElement와 입력 전용 슬롯/품목 스택 한도.
-/// 출력·소유권: 허용 결정의 TargetSlotIndex 또는 거부/비활성 상태만 쓴다. 저장 실물 버퍼는 변경하지 않는다.
-/// 이번 Job의 PendingAdditions로 앞서 승인한 품목/수량을 합산하여 같은 빈 슬롯의 중복 사용을 막는다. 영속 예약이 아니다.
-/// 이용·정리: BuildingItemStorageApplySystem이 승인 슬롯에 입고한다. 임시 집계는 Job 완료 후 해제하며 ECB 기록은 없다.
+/// 벨트 입고와 자동 수집이 같은 저장 슬롯을 중복 사용하지 않도록 순차로 중재한다.
+/// 기존 벨트 입고를 먼저 확정하고 남은 공간에 수집기별 정렬 순서를 적용한다.
+/// 두 예약 Job은 PendingAdditions를 공유한다. 실제 저장량과 실물 삭제 요청은 BuildingItemStorageApplySystem이 반영한다.
 /// </summary>
 [UpdateInGroup(typeof(BuildingReservationGroup))]
 [BurstCompile]
@@ -22,6 +20,7 @@ public partial struct BuildingStorageInputReservationSystem : ISystem
     private BufferLookup<BuildingInputSlotElement> _inputSlotLookup;
     private BufferLookup<ItemConfigElement> _itemConfigLookup;
     private EntityQuery _inputQuery;
+    private EntityQuery _collectors;
     private EntityQuery _itemRegistryQuery;
 
     [BurstCompile]
@@ -34,6 +33,10 @@ public partial struct BuildingStorageInputReservationSystem : ISystem
         _itemConfigLookup = state.GetBufferLookup<ItemConfigElement>(true);
         _itemRegistryQuery = state.GetEntityQuery(ComponentType.ReadOnly<ItemRegistry>());
 
+        _collectors = SystemAPI.QueryBuilder()
+            .WithAll<GridPosition, GroundCollectionCandidate, GroundCollectionDecision>()
+            .WithNone<PendingBuildingDemolition>()
+            .Build();
         _inputQuery = SystemAPI.QueryBuilder()
             .WithAllRW<BuildingItemInputDecision>()
             .WithAll<ItemIdentity>()
@@ -58,13 +61,11 @@ public partial struct BuildingStorageInputReservationSystem : ISystem
         int requestCount = _inputQuery.CalculateEntityCount();
         int initialCapacity = math.max(64, requestCount);
 
-        // 프레임 내 예약 품목과 수량을 함께 유지하여 새 슬롯의 잔여 용량도 재사용한다.
-        var pendingAdditions = new NativeParallelHashMap<int2, BuildingStorageInputReservationJob.PendingSlot>(initialCapacity, Allocator.TempJob);
+        // 이번 틱의 벨트 요청 수를 초기 용량으로 삼고 추가 수집 슬롯은 단일 Writer가 필요할 때 늘린다.
+        var pendingAdditions = new NativeParallelHashMap<int2, BuildingInputSlotReservations.PendingSlot>(initialCapacity, Allocator.TempJob);
 
-        var job = new BuildingStorageInputReservationJob
+        var slots = new BuildingInputSlotReservations
         {
-            BuildingItemInputDecisionHandle = SystemAPI.GetComponentTypeHandle<BuildingItemInputDecision>(false),
-            ItemIdentityHandle = SystemAPI.GetComponentTypeHandle<ItemIdentity>(true),
             StorageLookup = _storageLookup,
             StorageFilters = SystemAPI.GetComponentLookup<StorageFilter>(true),
             FuelSlots = SystemAPI.GetComponentLookup<FuelStorageSlots>(true),
@@ -79,46 +80,61 @@ public partial struct BuildingStorageInputReservationSystem : ISystem
             PendingAdditions = pendingAdditions
         };
 
-        // 단일 워커 스레드로 직렬 비동기 스케줄링: 레이스 컨디션 없이 메인 스레드 오프로딩
-        var jobHandle = job.Schedule(_inputQuery, state.Dependency);
-        pendingAdditions.Dispose(jobHandle);
+        var reserved = new BuildingStorageInputReservationJob
+        {
+            Decisions = SystemAPI.GetComponentTypeHandle<BuildingItemInputDecision>(false),
+            Identities = SystemAPI.GetComponentTypeHandle<ItemIdentity>(true),
+            Slots = slots
+        }.Schedule(_inputQuery, state.Dependency);
 
-        state.Dependency = jobHandle;
+        if (!_collectors.IsEmptyIgnoreFilter)
+        {
+            var order = new NativeList<CollectorOrder>(Allocator.TempJob);
+            var gathered = new GatherCollectorOrderJob { Collectors = order }.Schedule(_collectors, state.Dependency);
+            var collected = new ReserveCollectedItemsJob
+            {
+                Collectors = order,
+                Candidates = SystemAPI.GetBufferLookup<GroundCollectionCandidate>(true),
+                Decisions = SystemAPI.GetComponentLookup<BuildingItemInputDecision>(),
+                Slots = slots
+            }.Schedule(JobHandle.CombineDependencies(reserved, gathered));
+            reserved = order.Dispose(collected);
+        }
+        state.Dependency = pendingAdditions.Dispose(reserved);
     }
 }
 
-/// <summary>
-/// 각 아이템의 창고 슬롯 배정과 경합을 순차 처리하는 단일 워커 Burst Job.
-/// </summary>
+/// <summary>벨트가 제안한 실물의 입고를 기존 순서로 중재한다.</summary>
 [BurstCompile]
-public partial struct BuildingStorageInputReservationJob : IJobChunk
+internal struct BuildingStorageInputReservationJob : IJobChunk
 {
-    public ComponentTypeHandle<BuildingItemInputDecision> BuildingItemInputDecisionHandle;
-    [ReadOnly] public ComponentTypeHandle<ItemIdentity> ItemIdentityHandle;
-
-    private struct RegistryReadContext
-    {
-        public RegistryBufferReadCache<ItemConfigElement> ItemConfigLookup;
-    }
+    public ComponentTypeHandle<BuildingItemInputDecision> Decisions;
+    [ReadOnly] public ComponentTypeHandle<ItemIdentity> Identities;
+    public BuildingInputSlotReservations Slots;
 
     public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
     {
-        var buildingItemInputDecisionValues = chunk.GetNativeArray(ref BuildingItemInputDecisionHandle);
-        var buildingItemInputDecisionEnabled = chunk.GetEnabledMask(ref BuildingItemInputDecisionHandle);
-        var itemIdentityValues = chunk.GetNativeArray(ref ItemIdentityHandle);
-        var registryRead = new RegistryReadContext();
+        var decisions = chunk.GetNativeArray(ref Decisions);
+        var enabled = chunk.GetEnabledMask(ref Decisions);
+        var items = chunk.GetNativeArray(ref Identities);
+        var registry = new RegistryBufferReadCache<ItemConfigElement>();
         var enumerator = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
         while (enumerator.NextEntityIndex(out int index))
         {
-            var inputDecisionRef = new RefRW<BuildingItemInputDecision>(buildingItemInputDecisionValues, index);
-            var itemIdentityValue = itemIdentityValues[index];
-            ExecuteEntity(ref inputDecisionRef.ValueRW,
-                buildingItemInputDecisionEnabled.GetEnabledRefRW<BuildingItemInputDecision>(index),
-                in itemIdentityValue, ref registryRead);
+            var decision = decisions[index];
+            if (!decision.CanDeposit || decision.TargetSlotIndex != -1) continue;
+            decision.TargetSlotIndex = Slots.Reserve(decision.TargetBuilding, items[index].Type, ref registry);
+            decision.CanDeposit = decision.TargetSlotIndex >= 0;
+            decisions[index] = decision;
+            if (!decision.CanDeposit) enabled[index] = false;
         }
     }
+}
 
-    /// <summary>이번 Reservation Job에서 승인한 슬롯 품목/수량의 임시 집계. 컴포넌트나 영속 재고로 게시하지 않는다.</summary>
+/// <summary>현재 재고, 드론 예약과 앞서 승인한 입고량을 합산해 실물 한 개가 들어갈 슬롯을 찾는다.</summary>
+internal struct BuildingInputSlotReservations
+{
+    /// <summary>벨트와 수집기 예약에서만 공유하는 이번 틱의 슬롯별 입고량이다.</summary>
     public struct PendingSlot
     {
         public ItemIndex ItemType;
@@ -148,24 +164,12 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
 
     public NativeParallelHashMap<int2, PendingSlot> PendingAdditions;
 
-    private void ExecuteEntity(
-        ref BuildingItemInputDecision inputDecision,
-        EnabledRefRW<BuildingItemInputDecision> inputDecisionEnabled,
-        in ItemIdentity itemIdentity, ref RegistryReadContext registryRead)
+    public int Reserve(Entity building, ItemIndex itemType, ref RegistryBufferReadCache<ItemConfigElement> registry)
     {
-        if (!inputDecision.CanDeposit || inputDecision.TargetSlotIndex != -1)
-        {
-            return;
-        }
-
-        Entity building = inputDecision.TargetBuilding;
         if (!StorageLookup.TryGetComponent(building, out var storage) ||
             !StoredBufferLookup.TryGetBuffer(building, out var storedBuffer))
         {
-            inputDecision.CanDeposit = false;
-            inputDecision.TargetSlotIndex = -1;
-            inputDecisionEnabled.ValueRW = false;
-            return;
+            return -1;
         }
 
         int slotCount = storage.SlotCount;
@@ -173,27 +177,20 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
             ? stationStorage.DedicatedSlotCount : 0;
         if (slotCount <= 0 || storedBuffer.Length != slotCount)
         {
-            inputDecision.CanDeposit = false;
-            inputDecision.TargetSlotIndex = -1;
-            inputDecisionEnabled.ValueRW = false;
-            return;
+            return -1;
         }
 
         bool hasInputSlots = InputSlotLookup.TryGetBuffer(building, out var inputSlots);
-        bool hasItemConfig = registryRead.ItemConfigLookup.TryRead(ItemConfigLookup, ItemRegistryEntity, out var itemConfigs);
+        bool hasItemConfig = registry.TryRead(ItemConfigLookup, ItemRegistryEntity, out var itemConfigs);
         if (hasInputSlots)
         {
             if (inputSlots.Length != slotCount || slotCount > GameConstants.MaxStorageSlots ||
                 !hasItemConfig)
             {
-                inputDecision.CanDeposit = false;
-                inputDecision.TargetSlotIndex = -1;
-                inputDecisionEnabled.ValueRW = false;
-                return;
+                return -1;
             }
         }
 
-        ItemIndex itemType = itemIdentity.Type;
         int maxStack = 0;
         if (hasItemConfig)
         {
@@ -202,10 +199,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
         // 빈 슬롯도 한 개의 실물을 수용할 양수 한도가 필요하다. 설정 부재를 기본값으로 보충하지 않는다.
         if (maxStack <= 0)
         {
-            inputDecision.CanDeposit = false;
-            inputDecision.TargetSlotIndex = -1;
-            inputDecisionEnabled.ValueRW = false;
-            return;
+            return -1;
         }
 
         // FixedList512Bytes를 사용하여 unsafe 코드 없이 스택 기반 O(1) 슬롯 점유 집계 (GameConstants.MaxStorageSlots 상한 준수)
@@ -219,7 +213,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
             slotTypes.Add(storedBuffer[slot].ItemType);
         }
 
-        // 저장 버퍼는 입고 전이므로 같은 Job에서 먼저 승인된 후보의 품목/수량을 합산해야 한다.
+        // 재고에는 아직 반영되지 않은 이번 틱의 앞선 예약을 슬롯별로 합산한다.
         for (int s = 0; s < safeSlotCount; s++)
         {
             if (PendingAdditions.TryGetValue(new int2(building.Index, s), out var pending))
@@ -231,10 +225,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
 
         if (PreparingLookup.HasComponent(building))
         {
-            inputDecision.CanDeposit = false;
-            inputDecision.TargetSlotIndex = -1;
-            inputDecisionEnabled.ValueRW = false;
-            return;
+            return -1;
         }
         if (ReservedLookup.TryGetBuffer(building, out var reservedSlots))
         {
@@ -273,10 +264,7 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
             }
             if (quantity >= maximum)
             {
-                inputDecision.CanDeposit = false;
-                inputDecision.TargetSlotIndex = -1;
-                inputDecisionEnabled.ValueRW = false;
-                return;
+                return -1;
             }
         }
 
@@ -294,27 +282,13 @@ public partial struct BuildingStorageInputReservationJob : IJobChunk
                 inputSlots, hasInputSlots, slotOccupancy, slotTypes);
         }
 
-        if (targetSlot != -1)
-        {
-            // 배정 성공
-            inputDecision.TargetSlotIndex = targetSlot;
-
-            var slotKey = new int2(building.Index, targetSlot);
-            PendingAdditions.TryGetValue(slotKey, out var pending);
-            PendingAdditions[slotKey] = new PendingSlot
-            {
-                ItemType = itemType,
-                Count = pending.Count + 1
-            };
-        }
-        else
-        {
-            // 배정 실패: 만석으로 이번 프레임 입고 불발
-            inputDecision.CanDeposit = false;
-            inputDecision.TargetSlotIndex = -1;
-            inputDecisionEnabled.ValueRW = false;
-        }
+        if (targetSlot == -1) return -1;
+        var slotKey = new int2(building.Index, targetSlot);
+        PendingAdditions.TryGetValue(slotKey, out var previous);
+        PendingAdditions[slotKey] = new PendingSlot { ItemType = itemType, Count = previous.Count + 1 };
+        return targetSlot;
     }
+
     private static int FindSlot(int start, int end, int dedicated, ItemIndex itemType, int maxStack,
         in DynamicBuffer<BuildingInputSlotElement> inputs, bool hasInputs,
         in FixedList512Bytes<int> quantities, in FixedList512Bytes<ItemIndex> itemTypes)

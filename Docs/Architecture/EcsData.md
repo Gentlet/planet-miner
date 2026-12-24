@@ -8,6 +8,8 @@
 - ECB 기록은 실제 Playback 뒤 보인다. Deferred Entity는 같은 ECB의 기록에서만 remap한다. 구조 변경 전후 `DynamicBuffer`를 보관하지 말고 필요한 값을 복사하거나 다시 가져온다. [공개 경계](Simulation.md)
 - `ISystem.OnUpdate`는 `SystemAPI.Get*Lookup` 캐시를 쓴다. 일반 유틸리티가 받는 Lookup은 호출 시스템이 생성/보관하고 사용 전 `Update(ref state)` 한다. RO/RW, JobHandle, Fence 등록은 별도다.
 
+[자동 수집](../Systems/ItemLogistics.md#바닥-수집)의 범위/조건/행동은 건물 생성과 복원에서 `BuildingBehavior` 값으로 구성한다. 후보 버퍼와 결정은 해당 건물 수명 안에서 생성하며 영속 재고가 아니다. 탐색 Job은 품목/벨트 인덱스의 Fence에 Reader로 등록하고 드론 보호 목록은 탐색이 끝난 뒤 해제한다.
+
 ## 인덱스와 Job
 
 `Assets/Scripts/Systems/Synchronization`의 `BeltSpatialSyncSystem`, `BuildingSpatialSyncSystem`, `ItemSpatialSyncSystem`, `ResourceSpatialSyncSystem`, `PowerGridConnectionSyncSystem`, `DroneStationSpatialSyncSystem`이 각 맵과 Fence의 수명 소유자다. 공개 ECS가 원본이며 현재 구조 변경은 마지막 Synchronization 전까지 인덱스에 즉시 반영되지 않는다.

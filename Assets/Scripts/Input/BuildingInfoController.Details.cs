@@ -153,12 +153,29 @@ public sealed partial class BuildingInfoController
 
     private void ReadBehavior(EntityManager manager, Entity entity, in BuildingBehavior behavior)
     {
+        bool collector = behavior.Action == BuildingActionEnum.Collect;
+        if (collector)
+        {
+            string order = behavior.FarthestFirst ? "먼 순서" : "가까운 순서";
+            _text.AppendLine($"바닥 수집 / 반경 {behavior.Radius}칸 / {order} / 틱당 최대 {behavior.Limit}개");
+            if (behavior.Items.Length > 0)
+            {
+                _text.Append(behavior.ExcludeListed ? "제외 품목 / " : "허용 품목 / ");
+                for (int i = 0; i < behavior.Items.Length; i++)
+                {
+                    if (i > 0) _text.Append(", ");
+                    _text.Append(BuildingInfoItemCatalog.GetName(behavior.Items[i]));
+                }
+                _text.AppendLine();
+            }
+            ReadWorkPowerStatus(manager, entity);
+        }
         // 화면에서는 마지막 틱에 확정된 수량을 보여 준다. 착수 시점의 판단은 Preparation이 담당한다.
         var stored = manager.GetBuffer<StorageSlotElement>(entity, true);
-        var products = manager.GetBuffer<ProductSlotElement>(entity, true);
+        var products = collector ? default : manager.GetBuffer<ProductSlotElement>(entity, true);
         foreach (var condition in behavior.Conditions)
         {
-            string location = condition.Output ? "산출" : "입력";
+            string location = condition.Output ? "산출" : collector ? "보관" : "입력";
             string comparison = condition.Below ? "미만" : "이상";
             long count = condition.Count(stored, products);
             string status = condition.Matches(count) ? "충족" : "미충족";
@@ -168,7 +185,7 @@ public sealed partial class BuildingInfoController
         {
             _text.AppendLine($"최소 전력 공급률 {behavior.MinimumPowerRatio:P1}");
         }
-        CompleteSection("behavior", "제작 착수 조건");
+        CompleteSection("behavior", collector ? "자동 수집 조건" : "제작 착수 조건");
     }
 
     private void ReadCraftingStatus(EntityManager manager, Entity building)

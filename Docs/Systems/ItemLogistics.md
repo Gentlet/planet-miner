@@ -14,6 +14,12 @@
 - 허용 연료의 벨트 입고는 연료함을 먼저 예약하고, 자리가 없으면 필터에 맞는 일반 슬롯을 찾는다. 연료함 벨트 출고는 해당 테이블의 `beltOutput`을 따른다.
 - `StorageItemOutputDecisionSystem`과 `ProductItemOutputDecisionSystem`은 외향 벨트 입구 여유를 검사한다. 채굴기는 생산품 우선, 생산품이 비었을 때 보관품을 선택한다. 입고 실물 삭제/출고 실물 생성은 EndBuilding에 확정한다. 공통 스폰은 `ItemLifecycleUtility`를 사용한다.
 
+## 바닥 수집
+
+- `GroundCollectionPreparationSystem`은 기존 ItemSpatialIndex와 BeltSpatialIndex의 Reader다. 열린 드론 회수 작업/배정/회수 요청을 보호하고 비활성 벨트도 제외한다. 재고 조건, 수집 범위, 품목 필터, 저장 여유를 통과한 바닥 실물만 대상 버퍼에 넣는다.
+- `GroundCollectionDecisionSystem`은 EndPower에서 확정된 전력을 확인하고 탐색 순서와 요청 수를 정한다. 거리 동률은 셀 y/x, 품목, 실물 순이다. `BuildingStorageInputReservationSystem`은 기존 벨트 입고를 먼저 배정한다.
+- `ReserveCollectedItemsJob`은 같은 슬롯별 입고량을 이어받아 수집기 원점 y/x 순서로 경합을 중재한다. 각 수집기의 후보 순서대로 남은 공간과 바닥 실물을 함께 승인한다. 거부된 수량은 같은 틱에 다른 후보로 대체하지 않는다. `BuildingItemStorageApplySystem`만 저장량과 실물 삭제 요청을 갱신하고 삭제는 EndBuilding에 공개된다. 수집 후보와 판단은 저장하지 않으며 다음 틱 다시 만든다. [행동 작성](../LocalMods.md#건물-행동-정의)
+
 ## 이동과 경합
 
 - `BeltMovementDecisionSystem`이 현재/다음 셀의 실물 간격, 연결, 수용량과 이동량을 정한다. `BeltMovementExecutionSystem`이 격자/진행도/진입 방향/시각 위치를 반영한다. `BeltMovementState`는 enableable 실제 이동, `BeltMovementDecision`은 틱 계획이다. 플레이어가 바닥에 둔 아이템은 이전 진행도만으로 벨트 이동에 들어가지 않는다.

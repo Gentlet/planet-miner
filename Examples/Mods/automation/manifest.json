@@ -1,0 +1,134 @@
+{
+  "format": 1,
+  "id": "automation",
+  "version": "1.0.0",
+  "title": "자동 수집과 조건부 생산",
+  "description": "동부품 조립기와 철/구리 자동 수집기를 추가합니다.",
+  "buildings": [
+    {
+      "id": "automation:building/collector",
+      "displayName": "바닥 수집기",
+      "template": "base:building/storage",
+      "materials": [
+        {
+          "item": "base:item/iron",
+          "amount": 2
+        }
+      ],
+      "features": {
+        "itemStorage": {
+          "slots": 4,
+          "filterEditable": true
+        },
+        "workPower": {
+          "maximumConsumption": 5
+        }
+      },
+      "behavior": {
+        "when": [
+          {
+            "type": "powerAtLeast",
+            "ratio": 0.5
+          },
+          {
+            "type": "storedBelow",
+            "item": "base:item/iron",
+            "amount": 10
+          }
+        ],
+        "actions": [
+          {
+            "type": "scanGround",
+            "radius": 4,
+            "order": "nearest"
+          },
+          {
+            "type": "filterItems",
+            "mode": "include",
+            "items": [
+              "base:item/iron",
+              "base:item/copper"
+            ]
+          },
+          {
+            "type": "collect",
+            "limit": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "automation:building/press",
+      "displayName": "조건부 조립기",
+      "template": "base:building/crafter",
+      "materials": [
+        {
+          "item": "base:item/iron",
+          "amount": 3
+        }
+      ],
+      "requiredResearch": "automation:research/control",
+      "behavior": {
+        "when": [
+          {
+            "type": "storedAtLeast",
+            "item": "base:item/copper",
+            "amount": 3
+          },
+          {
+            "type": "outputBelow",
+            "item": "base:item/copper_stick",
+            "amount": 4
+          },
+          {
+            "type": "powerAtLeast",
+            "ratio": 0.75
+          }
+        ],
+        "actions": [
+          {
+            "type": "produce"
+          }
+        ]
+      }
+    }
+  ],
+  "recipes": [
+    {
+      "id": "automation:recipe/rod",
+      "building": "automation:building/press",
+      "craftTime": 1,
+      "ingredients": [
+        {
+          "item": "base:item/copper",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "base:item/copper_stick",
+        "amount": 2
+      }
+    }
+  ],
+  "researches": [
+    {
+      "id": "automation:research/control",
+      "displayName": "재고 제어",
+      "description": "조건부 조립기와 구리 막대 조립법을 해금합니다.",
+      "prerequisites": [],
+      "ingredients": [
+        {
+          "item": "base:item/iron",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 1,
+      "progressPerCycle": 1,
+      "requiredProgress": 1,
+      "unlocks": [
+        "automation:building/press",
+        "automation:recipe/rod"
+      ]
+    }
+  ]
+}

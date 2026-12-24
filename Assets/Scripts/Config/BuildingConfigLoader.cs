@@ -605,12 +605,15 @@ public static class BuildingConfigLoader
         bool storage = config.ItemStorage.IsPresent;
         var power = config.Power;
         var fuels = power.Generation.FuelStorage;
-        if (config.Behavior.Action == BuildingActionEnum.Produce && !config.Crafting.IsPresent)
+        bool collector = config.Behavior.Action == BuildingActionEnum.Collect;
+        if (collector && (!storage || station || fuels.IsPresent || config.Fluid.Role != FluidBuildingRole.None ||
+            config.Behavior.Radius <= 0 || config.Behavior.Limit <= 0) ||
+            config.Behavior.Action == BuildingActionEnum.Produce && !config.Crafting.IsPresent)
         {
             reason = "Invalid target for building behavior.";
             return false;
         }
-        int workerCount = (config.Mining.IsPresent ? 1 : 0) + (config.Crafting.IsPresent ? 1 : 0) +
+        int workerCount = (collector ? 1 : 0) + (config.Mining.IsPresent ? 1 : 0) + (config.Crafting.IsPresent ? 1 : 0) +
             (config.Research.IsPresent ? 1 : 0) + (config.Fluid.Role == FluidBuildingRole.Pump ? 1 : 0);
         bool worker = workerCount != 0;
         bool belt = config.BeltTransport.IsPresent;

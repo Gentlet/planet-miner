@@ -207,6 +207,11 @@ public static class BuildingLifecycleUtility
         if (config.Behavior.Action != BuildingActionEnum.None)
         {
             ecb.AddComponent(building, config.Behavior);
+            if (config.Behavior.Action == BuildingActionEnum.Collect)
+            {
+                ecb.AddBuffer<GroundCollectionCandidate>(building);
+                ecb.AddComponent<GroundCollectionDecision>(building);
+            }
         }
         if (config.Fluid.Role != FluidBuildingRole.None)
         {

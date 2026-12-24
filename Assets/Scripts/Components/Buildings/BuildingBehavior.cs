@@ -1,10 +1,12 @@
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 
 internal enum BuildingActionEnum : byte
 {
     None,
-    Produce = 2
+    Collect,
+    Produce
 }
 
 internal enum BuildingStockCheckEnum : byte
@@ -43,8 +45,23 @@ internal struct BuildingBehavior : IComponentData
     internal BuildingActionEnum Action;
     internal FixedList64Bytes<BuildingStockCheck> Conditions;
     internal float MinimumPowerRatio;
+    internal int Radius;
+    internal int Limit;
+    internal bool FarthestFirst;
+    internal bool ExcludeListed;
+    internal FixedList64Bytes<ItemIndex> Items;
 
-    // Preparation에서 입출고 전 재고를 읽는다. 진행 중인 제작 묶음은 재검사하지 않는다.
+    internal bool Accepts(ItemIndex item)
+    {
+        if (Items.Length == 0) return true;
+        for (int i = 0; i < Items.Length; i++)
+        {
+            if (Items[i] == item) return !ExcludeListed;
+        }
+        return ExcludeListed;
+    }
+
+    // Preparation에서 입출고 전 재고를 읽는다. 수집기는 출력 조건이 없으며 진행 중인 제작 묶음은 재검사하지 않는다.
     internal bool Matches(in DynamicBuffer<StorageSlotElement> stored, in DynamicBuffer<ProductSlotElement> products)
     {
         for (int i = 0; i < Conditions.Length; i++)
@@ -54,4 +71,29 @@ internal struct BuildingBehavior : IComponentData
         }
         return true;
     }
+}
+
+/// <summary>Preparation이 수집할 수 있는 기존 실물만 기록한다. 이번 틱의 예약 자체는 입고 결정과 슬롯 중재가 소유한다.</summary>
+[InternalBufferCapacity(0)]
+internal struct GroundCollectionCandidate : IBufferElementData, System.IComparable<GroundCollectionCandidate>
+{
+    internal Entity Item;
+    internal int2 Cell;
+    internal ItemIndex Type;
+    internal int DistanceOrder;
+
+    public int CompareTo(GroundCollectionCandidate other)
+    {
+        int order = DistanceOrder.CompareTo(other.DistanceOrder);
+        if (order == 0) order = Cell.y.CompareTo(other.Cell.y);
+        if (order == 0) order = Cell.x.CompareTo(other.Cell.x);
+        if (order == 0) order = Type.Value.CompareTo(other.Type.Value);
+        return order != 0 ? order : Item.CompareTo(other.Item);
+    }
+}
+
+/// <summary>전력 확정 뒤 Decision이 정한 이번 틱의 최대 요청 수다. Reservation에서만 읽고 실물을 수정하지 않는다.</summary>
+internal struct GroundCollectionDecision : IComponentData
+{
+    internal int Limit;
 }
