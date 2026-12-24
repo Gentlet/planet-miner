@@ -11,13 +11,20 @@
 ./Tools/TableBuilder/build-tables.bat --check
 ```
 
-`--check`는 원본과 JSON 9개의 일치 여부를 검사한다. 스크립트의 성공/실패와 종료 코드를 확인한다. `Tools/TableBuilder`에서 직접 실행하려면 다음을 사용한다.
+`--check`는 원본과 JSON 10개(기존 설정 9개와 ContentCatalog.json)의 일치 여부를 검사한다. 스크립트의 성공/실패와 종료 코드를 확인한다. `Tools/TableBuilder`에서 직접 실행하려면 다음을 사용한다.
 
 ```powershell
 dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../../Assets/Resources/Config'
 ```
 
 건물 정의/자재만 내보내는 도구 호출은 `dotnet run --project ./TableBuilder.csproj -- ./Tables/BuildingDefinitions.xml '../../Assets/Resources/Config/BuildingDefinitions.json'`이다. 사용자 지정 파일명에는 대응하는 `.BuildingConstructionMaterials.json`을 만든다. 레시피 제작처/연구 해금/취수기/유체를 함께 바꾸는 경우 `--all`로 연결된 설정을 함께 갱신한다.
+
+## 콘텐츠 키
+
+- 건물/품목/레시피/연구/바이옴/유체의 정의 행에 `key`를 한 번 선언한다. 형식은 `패키지:종류/이름`이다. 패키지와 이름은 소문자 ASCII 영문으로 시작하고 이후 소문자 영문, 숫자, 밑줄만 허용한다. `base`는 기본 팩 전용이다. 종류는 `building`, `item`, `recipe`, `research`, `biome`, `fluid` 중 하나다. 중복 키/숫자 ID, 다른 종류의 참조와 미등록 참조를 거부한다.
+- 예를 들어 품목에 `key="base:item/iron_ore" itemId="12000001"`을 선언하면 레시피 재료에 `itemId="base:item/iron_ore"` 또는 `itemId="12000001"`을 쓸 수 있다. 레시피와 연구의 참조 필드는 정의 수집 후 기존 숫자로 해석한다. 나머지 참조는 기존 숫자 형식을 유지한다.
+- `--all`은 XML 9개에서 기존 설정 JSON과 [ContentCatalog.json](../../Assets/Resources/Config/ContentCatalog.json)을 함께 생성한다. 생성 파일을 따로 편집하지 않는다. 매핑 변경에는 전체 생성을 사용한다. 기본 이름으로 건물만 출력할 때 같은 폴더에 기존 매핑이 있으면 관련 정의의 추가/삭제/재할당을 차단한다. 별도 이름의 건물 미리보기는 매핑을 배포하지 않는다.
+- 스키마 15의 42개 기본 바인딩(건물 17, 품목 9, 레시피 7, 연구 4, 바이옴 3, 유체 2)은 `ContentCatalog.ValidateLegacyBindings`에서 ID/키/품목 종류로 만든 검증값을 확인한다. 바이옴 `15000003`은 결번이다. 발급한 ID를 재사용하지 않는다. 이후 추가한 정의의 삭제/재할당은 같은 폴더의 기존 매핑과 대조한다. 새 출력 폴더에서는 추가 정의의 과거 이력을 알 수 없다. [런타임 공개](../../Docs/Architecture/Startup.md#콘텐츠-식별)
 
 ## 원본 편집 기준
 

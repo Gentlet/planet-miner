@@ -6,6 +6,7 @@
 | --- | --- |
 | 게임 틱, 단계 배치, 공개, Fatal | [실행 경계](Architecture/Simulation.md) |
 | 요청 수명, 원본, 공유 인덱스/Fence | [ECS 데이터 계약](Architecture/EcsData.md) |
+| 콘텐츠 영구 키/기존 숫자 ID/World 인덱스 | [콘텐츠 식별](Architecture/Startup.md#콘텐츠-식별) |
 | 설정 게시/프리팹/주 시설/초기 지급 | [시작 및 생성](Architecture/Startup.md) |
 | 저장, 복원, 시작 화면 | [슬롯과 호환](Systems/SaveLoad.md#슬롯과-호환) / [스냅샷과 공개](Systems/SaveLoad.md#스냅샷과-공개) |
 | 청크, 자원/유체원, 바닥과 자원 표시 | [월드와 청크](Systems/World.md) |

@@ -31,6 +31,30 @@ function Assert-OutputsEqual {
 }
 
 $cases = @(
+    @{ Name = 'duplicate permanent key'; Table = 'ItemConfig'; Expected = 'first at'; Edit = {
+        param($xml)
+        $xml.SelectNodes('/ItemConfig/Item')[1].SetAttribute('key', 'base:item/iron_ore')
+    } },
+    @{ Name = 'invalid key'; Table = 'ResearchConfig'; Expected = 'Invalid key'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Research').SetAttribute('key', 'base:research/Upper')
+    } },
+    @{ Name = 'wrong namespace'; Table = 'FluidConfig'; Expected = 'Invalid key'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Fluid').SetAttribute('key', 'mod:fluid/water')
+    } },
+    @{ Name = 'wrong reference kind'; Table = 'ResearchConfig'; Expected = 'Expected Recipe'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//RecipeUnlock').SetAttribute('recipeId', 'base:item/iron')
+    } },
+    @{ Name = 'unresolved item key'; Table = 'CrafterRecipeConfig'; Expected = 'Ingredient.itemId'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Ingredient').SetAttribute('itemId', 'base:item/unknown')
+    } },
+    @{ Name = 'reserved biome number'; Table = 'WorldGenerationConfig'; Expected = '15000003'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Biome[@biomeId="15000004"]').SetAttribute('biomeId', '15000003')
+    } },
     @{ Name = 'underground pair refund overflow'; Table = 'BuildingConstructionMaterials'; Expected = 'pair refund'; Edit = {
         param($xml)
         $xml.SelectSingleNode('//Material[@buildingId="11000016"]').SetAttribute('quantity', '1073741824')
@@ -60,7 +84,7 @@ $cases = @(
         param($xml)
         $xml.SelectSingleNode('//Fluid').SetAttribute('textureResourcePath', 'Sprites/Fluid/Water.png')
     } },
-    @{ Name = 'unknown fluid ingredient'; Table = 'CrafterRecipeConfig'; Expected = 'Unknown fluidId'; Edit = {
+    @{ Name = 'unknown fluid ingredient'; Table = 'CrafterRecipeConfig'; Expected = 'Unknown Fluid reference'; Edit = {
         param($xml)
         $xml.SelectSingleNode('//FluidIngredients/Fluid').SetAttribute('fluidId', '16099999')
     } },
@@ -166,7 +190,7 @@ $cases = @(
     } },
     @{ Name = 'recipe exceeds crafter input slots'; Table = 'CrafterRecipeConfig'; Expected = 'requires 121 input slots'; Edit = {
         param($xml)
-        $xml.SelectSingleNode('/CrafterRecipeConfig/Recipe[@id="13000001"]/Ingredients/Ingredient[@itemId="12000001"]').SetAttribute('amount', '6001')
+        $xml.SelectSingleNode('/CrafterRecipeConfig/Recipe[@id="13000001"]/Ingredients/Ingredient[@itemId="base:item/iron_ore"]').SetAttribute('amount', '6001')
     } },
     @{ Name = 'unknown research recipe'; Table = 'ResearchConfig'; Edit = {
         param($xml)
@@ -252,7 +276,7 @@ $slotBoundaries = @(
     } },
     @{ Name = 'recipe exactly fills input slots'; Table = 'CrafterRecipeConfig'; Edit = {
         param($xml)
-        $xml.SelectSingleNode('/CrafterRecipeConfig/Recipe[@id="13000001"]/Ingredients/Ingredient[@itemId="12000001"]').SetAttribute('amount', '6000')
+        $xml.SelectSingleNode('/CrafterRecipeConfig/Recipe[@id="13000001"]/Ingredients/Ingredient[@itemId="base:item/iron_ore"]').SetAttribute('amount', '6000')
     } }
 )
 
@@ -265,9 +289,18 @@ try {
 
     $message = dotnet $tool --all $inputs $outputs 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Generating all configurations failed. $message" }
+    $names += 'ContentCatalog'
     foreach ($name in $names) {
         $baseline[$name] = [IO.File]::ReadAllText((Join-Path $outputs "$name.json"))
     }
+    $catalog = $baseline['ContentCatalog'] | ConvertFrom-Json
+    if ($catalog.entries.Count -ne 42) { throw 'Expected all 42 base content definitions.' }
+    $recipePath = Join-Path $inputs 'CrafterRecipeConfig.xml'
+    $recipeSource = [IO.File]::ReadAllText($recipePath)
+    [IO.File]::WriteAllText($recipePath, $recipeSource.Replace('base:item/iron_ore', '12000001'))
+    $message = dotnet $tool --all $inputs $outputs --check 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Numeric item reference changed an output. $message" }
+    [IO.File]::WriteAllText($recipePath, $recipeSource)
     $generatedBuildings = $baseline['BuildingDefinitions'] | ConvertFrom-Json
     $generatedItems = $baseline['ItemConfig'] | ConvertFrom-Json
     $belt = $generatedBuildings.buildingDefinitions | Where-Object buildingId -eq 11000001

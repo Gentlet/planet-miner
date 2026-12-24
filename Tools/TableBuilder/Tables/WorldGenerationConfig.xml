@@ -14,21 +14,21 @@
       <Variant spriteResourcePath="Sprites/Floor/GroundTransition03" weight="1.0" />
     </TransitionFloorVariants>
     <Biomes>
-      <Biome selectionWeight="1.0" name="Grass" biomeId="15000001">
+      <Biome selectionWeight="1.0" name="Grass" biomeId="15000001" key="base:biome/grass">
         <FloorVariants>
           <Variant spriteResourcePath="Sprites/Floor/GroundGrass" weight="1.0" />
           <Variant spriteResourcePath="Sprites/Floor/GroundGrass02" weight="1.0" />
           <Variant spriteResourcePath="Sprites/Floor/GroundGrass03" weight="1.0" />
         </FloorVariants>
       </Biome>
-      <Biome selectionWeight="1.0" name="Sand" biomeId="15000002">
+      <Biome selectionWeight="1.0" name="Sand" biomeId="15000002" key="base:biome/sand">
         <FloorVariants>
           <Variant spriteResourcePath="Sprites/Floor/GroundDirt" weight="1.0" />
           <Variant spriteResourcePath="Sprites/Floor/GroundDirt02" weight="1.0" />
           <Variant spriteResourcePath="Sprites/Floor/GroundDirt03" weight="1.0" />
         </FloorVariants>
       </Biome>
-      <Biome selectionWeight="1.0" name="RedDirt" biomeId="15000004">
+      <Biome selectionWeight="1.0" name="RedDirt" biomeId="15000004" key="base:biome/red_dirt">
         <FloorVariants>
           <Variant spriteResourcePath="Sprites/Floor/GroundTransition01" weight="1.0" />
           <Variant spriteResourcePath="Sprites/Floor/GroundTransition02" weight="1.0" />

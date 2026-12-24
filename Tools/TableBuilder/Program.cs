@@ -12,13 +12,13 @@ internal static partial class Program
     private const int MaxFuelTypes = 63;
     private const float MaxBeltSpeed = 7.5f;
     private const int DisplayNameCapacity = 125;
-    private const int IdStride = 100000;
-    private const int BuildingCategory = 110;
-    private const int ItemCategory = 120;
-    private const int RecipeCategory = 130;
-    private const int ResearchCategory = 140;
-    private const int BiomeCategory = 150;
-    private const int FluidCategory = 160;
+    private const int IdStride = ConfigIdUtility.CategoryStride;
+    private const int BuildingCategory = ConfigIdUtility.BuildingCategory;
+    private const int ItemCategory = ConfigIdUtility.ItemCategory;
+    private const int RecipeCategory = ConfigIdUtility.RecipeCategory;
+    private const int ResearchCategory = ConfigIdUtility.ResearchCategory;
+    private const int BiomeCategory = ConfigIdUtility.FloorBiomeCategory;
+    private const int FluidCategory = ConfigIdUtility.FluidCategory;
 
 
     private static readonly HashSet<string> ItemTypes =
@@ -54,9 +54,16 @@ internal static partial class Program
             string materialsPath = Path.Combine(tableDirectory, "BuildingConstructionMaterials.xml");
             XElement buildingDefinitions = ReadTable(buildingPath, "BuildingDefinitions");
             XElement materialTable = ReadTable(materialsPath, "BuildingConstructionMaterials");
-            var fluids = ReadFluidConfig(ReadTable(Path.Combine(tableDirectory, "FluidConfig.xml"), "FluidConfig", "GameConfigs.xsd"));
-            var items = ReadItemDefinitions(ReadTable(Path.Combine(tableDirectory, "ItemConfig.xml"), "ItemConfig", "GameConfigs.xsd"));
-            XElement researchTable = ReadTable(Path.Combine(tableDirectory, "ResearchConfig.xml"), "ResearchConfig", "GameConfigs.xsd");
+            XElement ReadConfig(string name) => ReadTable(Path.Combine(tableDirectory, name + ".xml"), name, "GameConfigs.xsd");
+            XElement fluidTable = ReadConfig("FluidConfig");
+            XElement itemTable = ReadConfig("ItemConfig");
+            XElement researchTable = ReadConfig("ResearchConfig");
+            XElement? recipeTable = allConfigs ? ReadConfig("CrafterRecipeConfig") : null;
+            XElement? worldTable = allConfigs ? ReadConfig("WorldGenerationConfig") : null;
+            var catalog = BuildCatalog(buildingDefinitions, itemTable, fluidTable, researchTable, recipeTable, worldTable);
+            var fluids = ReadFluidConfig(fluidTable);
+            var items = ReadItemDefinitions(itemTable);
+            ResolveReferences(catalog, researchTable, recipeTable);
             var researchIds = new HashSet<int>();
             foreach (var row in researchTable.Element("Researches")!.Elements("Research"))
             {
@@ -80,6 +87,10 @@ internal static partial class Program
                 : Path.GetFullPath(args[inputIndex + 1]);
             string outputDirectory = Path.GetDirectoryName(buildingOutput)!;
             string buildingName = Path.GetFileNameWithoutExtension(buildingOutput);
+            if (string.Equals(buildingName, "ContentCatalog", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("ContentCatalog is reserved for the identity mapping.");
+            }
             if (string.Equals(buildingName, "BuildingConstructionMaterials", StringComparison.OrdinalIgnoreCase) ||
                 buildingName.EndsWith(".BuildingConstructionMaterials", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("BuildingConstructionMaterials is reserved for the material output filename.");
@@ -96,16 +107,26 @@ internal static partial class Program
             };
             if (allConfigs)
             {
-                foreach (var config in ReadGameConfigs(tableDirectory, buildings, items, researchTable, fluids))
+                foreach (var config in ReadGameConfigs(tableDirectory, buildings, items, researchTable, fluids, recipeTable!, worldTable!))
                 {
                     outputs.Add(Path.Combine(outputDirectory, config.Key), FormatJson(config.Value, jsonOptions));
                 }
+                catalog.ValidateLegacyBindings(items.ToDictionary(pair => pair.Key, pair => pair.Value.ItemType));
+                outputs.Add(Path.Combine(outputDirectory, "ContentCatalog.json"), FormatJson(new
+                {
+                    entries = Enumerable.Range(1, catalog.Count).Select(index => new
+                    {
+                        key = catalog[index].Key,
+                        legacyId = catalog[index].LegacyId
+                    })
+                }, jsonOptions));
             }
             int[] intakeFluidIds = !allConfigs && isRuntimeBuildingOutput
                 ? buildingDefinitions.Descendants("WaterIntake").Select(row => (int)row.Attribute("fluidId")!).Distinct().ToArray()
                 : [];
             var standaloneCrafterIds = !allConfigs && isRuntimeBuildingOutput ? CraftingBuildingIds(buildings) : null;
-            WriteOrCheckOutputs(outputDirectory, outputs, checkOnly, intakeFluidIds, standaloneCrafterIds);
+            WriteOrCheckOutputs(outputDirectory, outputs, checkOnly, intakeFluidIds, standaloneCrafterIds,
+                isRuntimeBuildingOutput ? catalog : null);
             Console.WriteLine($"Validated {buildings.Count} buildings and {buildingConstructionMaterials.Count} construction materials.");
             if (allConfigs)
             {
@@ -139,7 +160,8 @@ internal static partial class Program
         }
         catch (Exception error) when (error is XmlException or XmlSchemaValidationException)
         {
-            throw new InvalidDataException($"{path}: {error.Message}", error);
+            int line = error is XmlException xml ? xml.LineNumber : ((XmlSchemaException)error).LineNumber;
+            throw new InvalidDataException($"{path}, line {line}: {error.Message}", error);
         }
     }
 
@@ -373,7 +395,7 @@ internal static partial class Program
     }
 
     private static void WriteOrCheckOutputs(string directory, Dictionary<string, string> outputs, bool checkOnly,
-        int[] intakeFluidIds, IReadOnlySet<int>? standaloneCrafterIds)
+        int[] intakeFluidIds, IReadOnlySet<int>? standaloneCrafterIds, ContentCatalog? catalog)
     {
         string directoryKey = OperatingSystem.IsWindows() ? directory.ToUpperInvariant() : directory;
         using var outputMutex = new Mutex(false, $"PlanetMinerTableBuilder-{HashText(directoryKey)}");
@@ -406,6 +428,11 @@ internal static partial class Program
                 {
                     ValidateIntakeFluidOutput(fluidPath, intakeFluidIds);
                 }
+            }
+
+            if (catalog != null)
+            {
+                ValidateExistingCatalog(directory, catalog, standaloneCrafterIds != null);
             }
 
             var changed = new List<KeyValuePair<string, string>>();

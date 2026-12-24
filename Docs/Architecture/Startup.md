@@ -1,5 +1,13 @@
 # 제품 시작과 런타임 생성
 
+## 콘텐츠 식별
+
+- [TableBuilder의 정의와 참조](../../Tools/TableBuilder/README.md#콘텐츠-키)가 영구 키와 기존 숫자 ID를 연결한다. 예를 들어 `base:item/iron_ore`의 호환 ID는 `12000001`이다. 표시명/텍스처 경로/번역이나 Steam 게시 번호는 식별에 참여하지 않는다.
+- `ContentCatalogInitializationSystem`이 각 World의 `InitializationSystemGroup`에서 OrderFirst로 실행된다. `ContentCatalogLoader`가 기본 팩의 생성 매핑과 정의를 일대일로 대조하고 ID 참조와 기존 품목 번호를 검사한다. 사전 등록된 품목의 ID와 종류도 비교한다. 성공 시 시스템이 소유하는 불변 `Catalog`를 한 번 공개한다. 오류 시 표를 게시하지 않고 공통 Fatal을 기록한다. 사전 등록 상태는 제거하지 않는다. 각 Config Init의 구조/게임 규칙 검사와 프리팹 Ready 검사는 별도로 유지한다.
+- `ContentCatalog.Resolve`와 `ResolveId`의 반환값은 이 World에서 키를 ordinal 순서로 정렬한 1부터 시작하는 인덱스다. 0은 실제 콘텐츠에 할당하지 않는다. 이 순서로 XML 행, 연구 해금 순서, 자원 배치 우선순위나 ECS 버퍼를 재배열하지 않는다. 팩이 달라지면 같은 인덱스의 의미가 바뀔 수 있다.
+- 레시피/연구/월드 설정 및 [복원](../Systems/SaveLoad.md#슬롯과-호환)은 현재 World의 `ItemConfigInitSystem.ReadRegisteredItemIds`를 거쳐 기존 품목 버퍼를 읽는다. UI도 기존 숫자 ID와 레지스트리를 사용한다. 틱/Job/ECB와 저장 데이터에는 새 인덱스나 키 문자열을 넣지 않는다. 게시자가 있는 World는 표 공개 전 품목 ID 조회를 거부한다. 게시자가 없는 격리 World의 개별 등록 API는 기존 품목 버퍼를 직접 사용한다.
+- 실제 입력은 기본 팩뿐이다. 다른 네임스페이스의 동명 키와 순서 독립성은 메모리 내 조회표에서 검사한다. 외부 팩 검색/활성화, 동적 품목과 필터 확장, 외부 프리팹, Steam 등록은 지원하지 않는다.
+
 ## 장면과 게시
 
 - 빌드 진입은 `Assets/Scenes/V2 Test Scene.unity`다. `ProjectSettings/EditorBuildSettings.asset`과 Windows 빌드 프로필을 함께 확인한다. 메인 장면은 `Assets/Scenes/V2 Test Scene/sub.unity`를 로드한다. Editor Play Mode Start Scene은 Editor별 설정이다.

@@ -11,12 +11,13 @@ internal static partial class Program
 
     private static Dictionary<string, object> ReadGameConfigs(
         string tableDirectory, IReadOnlyList<Dictionary<string, object>> buildings,
-        IReadOnlyDictionary<int, ItemDefinition> items, XElement researchTable, FluidTable fluids)
+        IReadOnlyDictionary<int, ItemDefinition> items, XElement researchTable, FluidTable fluids,
+        XElement recipeTable, XElement worldTable)
     {
         XElement Read(string name) => ReadTable(Path.Combine(tableDirectory, name + ".xml"), name, "GameConfigs.xsd");
 
         var recipeIds = new HashSet<int>();
-        var recipes = ReadRecipes(Read("CrafterRecipeConfig"), items, recipeIds, fluids, CraftingBuildingIds(buildings));
+        var recipes = ReadRecipes(recipeTable, items, recipeIds, fluids, CraftingBuildingIds(buildings));
         var bootstrap = buildings.Select(building => (Dictionary<string, object>)building["features"])
             .Single(features => features.TryGetValue("placement", out var placement) &&
                 JsonSerializer.SerializeToElement(placement).GetProperty("mode").GetString() == "BootstrapOnly");
@@ -40,7 +41,7 @@ internal static partial class Program
             ["CrafterRecipeConfig.json"] = recipes,
             ["ResearchConfig.json"] = ReadResearch(researchTable, items, recipeIds, buildings),
             ["DroneConfig.json"] = ReadDrone(Read("DroneConfig")),
-            ["WorldGenerationConfig.json"] = ReadWorldGeneration(Read("WorldGenerationConfig"), items, fluids),
+            ["WorldGenerationConfig.json"] = ReadWorldGeneration(worldTable, items, fluids),
             ["FluidConfig.json"] = CreateFluidConfigOutput(fluids)
         };
     }
@@ -236,6 +237,11 @@ internal static partial class Program
             }
             recipes.Add(recipe);
         }
+        return new { recipes };
+    }
+
+    private static void ValidateRequiredRecipeIds(XElement table, HashSet<int> recipeIds)
+    {
         for (int id = RecipeCategory * IdStride + 1; id <= RecipeCategory * IdStride + 5; id++)
         {
             if (!recipeIds.Contains(id))
@@ -243,7 +249,6 @@ internal static partial class Program
                 throw Invalid(table, $"Missing required recipe ID {id}.");
             }
         }
-        return new { recipes };
     }
 
     private static void ValidateOutputQuantity(XElement row, int amount, ItemDefinition item)

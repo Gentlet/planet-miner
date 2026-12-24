@@ -1,0 +1,172 @@
+{
+  "entries": [
+    {
+      "key": "base:biome/grass",
+      "legacyId": 15000001
+    },
+    {
+      "key": "base:biome/red_dirt",
+      "legacyId": 15000004
+    },
+    {
+      "key": "base:biome/sand",
+      "legacyId": 15000002
+    },
+    {
+      "key": "base:building/belt",
+      "legacyId": 11000001
+    },
+    {
+      "key": "base:building/coal_generator",
+      "legacyId": 11000008
+    },
+    {
+      "key": "base:building/crafter",
+      "legacyId": 11000003
+    },
+    {
+      "key": "base:building/drone_station",
+      "legacyId": 11000009
+    },
+    {
+      "key": "base:building/fluid_pipe",
+      "legacyId": 11000012
+    },
+    {
+      "key": "base:building/fluid_pump",
+      "legacyId": 11000013
+    },
+    {
+      "key": "base:building/fluid_tank",
+      "legacyId": 11000014
+    },
+    {
+      "key": "base:building/main_facility",
+      "legacyId": 11000011
+    },
+    {
+      "key": "base:building/merger",
+      "legacyId": 11000007
+    },
+    {
+      "key": "base:building/miner",
+      "legacyId": 11000002
+    },
+    {
+      "key": "base:building/power_pole",
+      "legacyId": 11000005
+    },
+    {
+      "key": "base:building/research_building",
+      "legacyId": 11000010
+    },
+    {
+      "key": "base:building/splitter",
+      "legacyId": 11000006
+    },
+    {
+      "key": "base:building/storage",
+      "legacyId": 11000004
+    },
+    {
+      "key": "base:building/underground_belt",
+      "legacyId": 11000016
+    },
+    {
+      "key": "base:building/underground_pipe",
+      "legacyId": 11000017
+    },
+    {
+      "key": "base:building/water_intake",
+      "legacyId": 11000015
+    },
+    {
+      "key": "base:fluid/steam",
+      "legacyId": 16000002
+    },
+    {
+      "key": "base:fluid/water",
+      "legacyId": 16000001
+    },
+    {
+      "key": "base:item/coal",
+      "legacyId": 12000003
+    },
+    {
+      "key": "base:item/copper",
+      "legacyId": 12000006
+    },
+    {
+      "key": "base:item/copper_ore",
+      "legacyId": 12000002
+    },
+    {
+      "key": "base:item/copper_stick",
+      "legacyId": 12000008
+    },
+    {
+      "key": "base:item/drone",
+      "legacyId": 12000009
+    },
+    {
+      "key": "base:item/iron",
+      "legacyId": 12000005
+    },
+    {
+      "key": "base:item/iron_ore",
+      "legacyId": 12000001
+    },
+    {
+      "key": "base:item/iron_stick",
+      "legacyId": 12000007
+    },
+    {
+      "key": "base:item/stone",
+      "legacyId": 12000004
+    },
+    {
+      "key": "base:recipe/copper",
+      "legacyId": 13000002
+    },
+    {
+      "key": "base:recipe/copper_stick",
+      "legacyId": 13000004
+    },
+    {
+      "key": "base:recipe/drone",
+      "legacyId": 13000005
+    },
+    {
+      "key": "base:recipe/iron",
+      "legacyId": 13000001
+    },
+    {
+      "key": "base:recipe/iron_stick",
+      "legacyId": 13000003
+    },
+    {
+      "key": "base:recipe/steam",
+      "legacyId": 13000006
+    },
+    {
+      "key": "base:recipe/steam_iron_stick",
+      "legacyId": 13000007
+    },
+    {
+      "key": "base:research/coal_power",
+      "legacyId": 14000003
+    },
+    {
+      "key": "base:research/drone_logistics",
+      "legacyId": 14000004
+    },
+    {
+      "key": "base:research/logistics_distribution",
+      "legacyId": 14000001
+    },
+    {
+      "key": "base:research/material_processing",
+      "legacyId": 14000002
+    }
+  ]
+}

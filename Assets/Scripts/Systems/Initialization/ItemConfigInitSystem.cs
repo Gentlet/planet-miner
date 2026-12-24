@@ -140,6 +140,17 @@ public partial class ItemConfigInitSystem : SystemBase
     /// <summary>같은 World에 게시된 ID를 설정 로드 동안만 사용하는 조회표로 복사한다.</summary>
     public static IReadOnlyDictionary<int, ItemTypeEnum> ReadRegisteredItemIds(EntityManager manager)
     {
+        // 개별 등록 API만 쓰는 World에는 게시자가 없다. 제품 그룹이 있는 World는 검증 완료 전 조회를 거부한다.
+        var owner = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        if (owner != null && owner.Catalog == null)
+        {
+            throw new InvalidOperationException("Content catalog is not ready.");
+        }
+        return ReadRegisteredItemIds(manager, owner?.Catalog);
+    }
+
+    internal static IReadOnlyDictionary<int, ItemTypeEnum> ReadRegisteredItemIds(EntityManager manager, ContentCatalog catalog)
+    {
         var itemIds = new Dictionary<int, ItemTypeEnum>();
         using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ItemRegistry>());
         if (query.IsEmptyIgnoreFilter)
@@ -147,11 +158,20 @@ public partial class ItemConfigInitSystem : SystemBase
             return itemIds;
         }
 
+        // 레시피/연구와 복원은 현재 World가 검증한 ID를 기존 품목 버퍼에 연결한다.
         var items = manager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity(), true);
         foreach (var item in items)
         {
             if (item.ItemId != 0)
             {
+                if (catalog != null)
+                {
+                    catalog.ResolveId(ContentKindEnum.Item, item.ItemId, "ItemRegistry");
+                    if (ConfigIdUtility.GetSequence(item.ItemId) != (int)item.ItemType)
+                    {
+                        throw new InvalidOperationException($"ItemRegistry mismatch for {item.ItemId} and {item.ItemType}.");
+                    }
+                }
                 itemIds.Add(item.ItemId, item.ItemType);
             }
         }

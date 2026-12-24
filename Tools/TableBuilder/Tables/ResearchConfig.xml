@@ -1,62 +1,62 @@
 <?xml version='1.0' encoding='utf-8'?>
 <ResearchConfig>
   <InitiallyUnlockedRecipes>
-    <Recipe id="13000001" />
-    <Recipe id="13000002" />
-    <Recipe id="13000006" />
-    <Recipe id="13000007" />
+    <Recipe id="base:recipe/iron" />
+    <Recipe id="base:recipe/copper" />
+    <Recipe id="base:recipe/steam" />
+    <Recipe id="base:recipe/steam_iron_stick" />
   </InitiallyUnlockedRecipes>
   <Researches>
-    <Research displayName="물류 분배" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000001">
+    <Research displayName="물류 분배" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000001" key="base:research/logistics_distribution">
       <Description>물류 흐름을 나누고 합치는 기초 설비를 해금합니다.</Description>
       <Prerequisites />
       <Ingredients>
-        <Ingredient amount="1" itemId="12000005" />
-        <Ingredient amount="1" itemId="12000006" />
+        <Ingredient amount="1" itemId="base:item/iron" />
+        <Ingredient amount="1" itemId="base:item/copper" />
       </Ingredients>
       <Rewards>
-        <BuildingUnlock buildingId="11000006" />
-        <BuildingUnlock buildingId="11000007" />
+        <BuildingUnlock buildingId="base:building/splitter" />
+        <BuildingUnlock buildingId="base:building/merger" />
       </Rewards>
     </Research>
-    <Research displayName="소재 가공" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000002">
+    <Research displayName="소재 가공" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000002" key="base:research/material_processing">
       <Description>철봉과 구리봉 제작 기술을 해금합니다.</Description>
       <Prerequisites />
       <Ingredients>
-        <Ingredient amount="1" itemId="12000005" />
-        <Ingredient amount="1" itemId="12000006" />
+        <Ingredient amount="1" itemId="base:item/iron" />
+        <Ingredient amount="1" itemId="base:item/copper" />
       </Ingredients>
       <Rewards>
-        <RecipeUnlock recipeId="13000003" />
-        <RecipeUnlock recipeId="13000004" />
+        <RecipeUnlock recipeId="base:recipe/iron_stick" />
+        <RecipeUnlock recipeId="base:recipe/copper_stick" />
       </Rewards>
     </Research>
-    <Research displayName="석탄 발전" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000003">
+    <Research displayName="석탄 발전" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000003" key="base:research/coal_power">
       <Description>석탄을 연료로 사용하는 발전 설비를 해금합니다.</Description>
       <Prerequisites>
-        <Research id="14000002" />
+        <Research id="base:research/material_processing" />
       </Prerequisites>
       <Ingredients>
-        <Ingredient amount="1" itemId="12000007" />
-        <Ingredient amount="1" itemId="12000008" />
+        <Ingredient amount="1" itemId="base:item/iron_stick" />
+        <Ingredient amount="1" itemId="base:item/copper_stick" />
       </Ingredients>
       <Rewards>
-        <BuildingUnlock buildingId="11000008" />
+        <BuildingUnlock buildingId="base:building/coal_generator" />
       </Rewards>
     </Research>
-    <Research displayName="드론 물류" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000004">
+    <Research displayName="드론 물류" cycleDuration="5.0" progressPerCycle="10.0" requiredProgress="100.0" researchId="14000004" key="base:research/drone_logistics">
       <Description>드론 제작과 전용 정거장 운용 기술을 해금합니다.</Description>
       <Prerequisites>
-        <Research id="14000001" />
-        <Research id="14000002" />
+        <Research id="base:research/logistics_distribution" />
+        <Research id="base:research/material_processing" />
       </Prerequisites>
       <Ingredients>
-        <Ingredient amount="2" itemId="12000007" />
-        <Ingredient amount="2" itemId="12000008" />
+        <Ingredient amount="2" itemId="base:item/iron_stick" />
+        <Ingredient amount="2" itemId="base:item/copper_stick" />
       </Ingredients>
       <Rewards>
-        <BuildingUnlock buildingId="11000009" />
-        <RecipeUnlock recipeId="13000005" />
+        <BuildingUnlock buildingId="base:building/drone_station" />
+        <RecipeUnlock recipeId="base:recipe/drone" />
       </Rewards>
     </Research>
   </Researches>

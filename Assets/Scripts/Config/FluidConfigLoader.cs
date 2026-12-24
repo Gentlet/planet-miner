@@ -72,7 +72,7 @@ public partial class FluidConfigInitializationSystem : SystemBase
 
 internal static class FluidConfigLoader
 {
-    private const string ResourcePath = "Config/FluidConfig";
+    internal const string ResourcePath = "Config/FluidConfig";
 
     private static FluidFile ReadFile()
     {

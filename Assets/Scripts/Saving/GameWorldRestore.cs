@@ -370,7 +370,7 @@ internal static class GameWorldRestore
         manager.SetComponentData(bootstrap, new GameBootstrapState { MainFacility = byId[mainFacilityId] });
     }
 
-    private static void RestoreStorage(EntityManager manager, Entity building, SavedStorage saved,
+    internal static void RestoreStorage(EntityManager manager, Entity building, SavedStorage saved,
         IReadOnlyDictionary<int, ItemTypeEnum> itemTypes, DynamicBuffer<ItemConfigElement> items)
     {
         bool hasStorage = manager.HasComponent<Storage>(building);

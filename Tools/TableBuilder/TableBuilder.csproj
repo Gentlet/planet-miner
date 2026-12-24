@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Common/ConfigIdUtility.cs" Link="ConfigIdUtility.cs" />
+    <Compile Include="../../Assets/Scripts/Config/ContentCatalog.cs" Link="ContentCatalog.cs" />
     <None Update="Tables/*.xsd" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

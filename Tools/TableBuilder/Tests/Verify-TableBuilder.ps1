@@ -20,7 +20,7 @@ $itemPath = Join-Path $caseDirectory 'ItemConfig.xml'
 $researchPath = Join-Path $caseDirectory 'ResearchConfig.xml'
 $fluidPath = Join-Path $caseDirectory 'FluidConfig.xml'
 $generatedFluidPath = Join-Path $caseDirectory 'FluidConfig.json'
-$otherRuntimeJson = @('ItemConfig', 'StartingItemConfig', 'CrafterRecipeConfig', 'ResearchConfig', 'DroneConfig', 'WorldGenerationConfig') |
+$otherRuntimeJson = @('ContentCatalog', 'ItemConfig', 'StartingItemConfig', 'CrafterRecipeConfig', 'ResearchConfig', 'DroneConfig', 'WorldGenerationConfig') |
     ForEach-Object { Join-Path $caseDirectory "$_.json" }
 $outputPath = Join-Path $caseDirectory 'BuildingDefinitions.json'
 $materialOutputPath = Join-Path $caseDirectory 'BuildingConstructionMaterials.json'
@@ -37,6 +37,7 @@ $cases = [ordered]@{
     'missing footprint width' = { $belt.RemoveAttribute('width') }
     'zero footprint width' = { $belt.SetAttribute('width', '0') }
     'negative footprint width' = { $belt.SetAttribute('width', '-1') }
+    'standalone export cannot rebind a building key' = { $belt.SetAttribute('key', 'base:building/other_belt') }
     'fractional footprint width' = { $belt.SetAttribute('width', '1.5') }
     'footprint overflow' = { $belt.SetAttribute('width', '2147483648') }
     'wrong building ID category' = { $belt.SetAttribute('buildingId', '12000001') }
@@ -47,11 +48,11 @@ $cases = [ordered]@{
         $buildings.SelectSingleNode('//Building[@buildingId="11000006"]').SetAttribute('requiredResearchId', '14000002')
     }
     'research reward for a required building is missing' = {
-        $reward = $research.SelectSingleNode('//BuildingUnlock[@buildingId="11000006"]')
+        $reward = $research.SelectSingleNode('//BuildingUnlock[@buildingId="base:building/splitter"]')
         [void]$reward.ParentNode.RemoveChild($reward)
     }
     'duplicate building unlock reward' = {
-        $reward = $research.SelectSingleNode('//BuildingUnlock[@buildingId="11000006"]')
+        $reward = $research.SelectSingleNode('//BuildingUnlock[@buildingId="base:building/splitter"]')
         [void]$reward.ParentNode.AppendChild($reward.CloneNode($true))
     }
     'belt speed overflow' = { $belt.Features.BeltTransport.SetAttribute('speed', '7.51') }
@@ -214,6 +215,7 @@ try {
 
     [xml]$hybridDefinitions = $buildingSource
     $hybrid = $hybridDefinitions.SelectSingleNode('//Building[@buildingId="11000008"]').CloneNode($true)
+    $hybrid.SetAttribute('key', 'base:building/hybrid')
     $hybrid.SetAttribute('buildingId', '11009999')
     $hybrid.SetAttribute('requiredResearchId', '0')
     $hybrid.SetAttribute('isUnlockedByDefault', 'true')

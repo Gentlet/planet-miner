@@ -3,10 +3,11 @@ public static class ConfigIdUtility
 {
     public const int BuildingCategory = 110;
     public const int ItemCategory = 120;
+    public const int RecipeCategory = 130;
     public const int ResearchCategory = 140;
     public const int FloorBiomeCategory = 150;
     public const int FluidCategory = 160;
-    private const int CategoryStride = 100000;
+    public const int CategoryStride = 100000;
 
     public static bool IsInCategory(int id, int category)
     {

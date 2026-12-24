@@ -1,45 +1,45 @@
 <?xml version='1.0' encoding='utf-8'?>
 <CrafterRecipeConfig>
-  <Recipe id="13000001" buildingId="11000003" craftTime="1.0" outputItemId="12000005">
+  <Recipe id="13000001" key="base:recipe/iron" buildingId="base:building/crafter" craftTime="1.0" outputItemId="base:item/iron">
     <Conditions />
     <Ingredients>
-      <Ingredient amount="1" itemId="12000001" />
+      <Ingredient amount="1" itemId="base:item/iron_ore" />
     </Ingredients>
   </Recipe>
-  <Recipe id="13000002" buildingId="11000003" craftTime="1.0" outputItemId="12000006">
+  <Recipe id="13000002" key="base:recipe/copper" buildingId="base:building/crafter" craftTime="1.0" outputItemId="base:item/copper">
     <Conditions />
     <Ingredients>
-      <Ingredient amount="1" itemId="12000002" />
+      <Ingredient amount="1" itemId="base:item/copper_ore" />
     </Ingredients>
   </Recipe>
-  <Recipe id="13000003" buildingId="11000003" craftTime="1.5" outputItemId="12000007">
+  <Recipe id="13000003" key="base:recipe/iron_stick" buildingId="base:building/crafter" craftTime="1.5" outputItemId="base:item/iron_stick">
     <Conditions />
     <Ingredients>
-      <Ingredient amount="2" itemId="12000005" />
+      <Ingredient amount="2" itemId="base:item/iron" />
     </Ingredients>
   </Recipe>
-  <Recipe id="13000004" buildingId="11000003" craftTime="1.5" outputItemId="12000008">
+  <Recipe id="13000004" key="base:recipe/copper_stick" buildingId="base:building/crafter" craftTime="1.5" outputItemId="base:item/copper_stick">
     <Conditions />
     <Ingredients>
-      <Ingredient amount="2" itemId="12000006" />
+      <Ingredient amount="2" itemId="base:item/copper" />
     </Ingredients>
   </Recipe>
-  <Recipe id="13000005" buildingId="11000003" craftTime="4.0" outputItemId="12000009">
+  <Recipe id="13000005" key="base:recipe/drone" buildingId="base:building/crafter" craftTime="4.0" outputItemId="base:item/drone">
     <Conditions />
     <Ingredients>
-      <Ingredient amount="2" itemId="12000007" />
-      <Ingredient amount="2" itemId="12000008" />
+      <Ingredient amount="2" itemId="base:item/iron_stick" />
+      <Ingredient amount="2" itemId="base:item/copper_stick" />
     </Ingredients>
   </Recipe>
-  <Recipe id="13000006" buildingId="11000003" craftTime="1.0">
+  <Recipe id="13000006" key="base:recipe/steam" buildingId="base:building/crafter" craftTime="1.0">
     <Conditions />
     <Ingredients />
-    <FluidIngredients><Fluid fluidId="16000001" amount="2" /></FluidIngredients>
-    <FluidOutputs><Fluid fluidId="16000002" amount="2" /></FluidOutputs>
+    <FluidIngredients><Fluid fluidId="base:fluid/water" amount="2" /></FluidIngredients>
+    <FluidOutputs><Fluid fluidId="base:fluid/steam" amount="2" /></FluidOutputs>
   </Recipe>
-  <Recipe id="13000007" buildingId="11000003" craftTime="1.0" outputItemId="12000007">
+  <Recipe id="13000007" key="base:recipe/steam_iron_stick" buildingId="base:building/crafter" craftTime="1.0" outputItemId="base:item/iron_stick">
     <Conditions />
-    <Ingredients><Ingredient amount="2" itemId="12000005" /></Ingredients>
-    <FluidIngredients><Fluid fluidId="16000002" amount="2" /></FluidIngredients>
+    <Ingredients><Ingredient amount="2" itemId="base:item/iron" /></Ingredients>
+    <FluidIngredients><Fluid fluidId="base:fluid/steam" amount="2" /></FluidIngredients>
   </Recipe>
 </CrafterRecipeConfig>
