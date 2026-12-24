@@ -17,6 +17,7 @@ internal sealed class SavedFluidWorld
 internal struct SavedFluidBuilding
 {
     public string Id;
+    // 완공된 배관의 PendingFluidId와 취수 주기에서 이미 경과한 초를 저장한다.
     public int InitialPipeFluidId;
     public double IntakeProgress;
     public List<FluidInventoryElement> Inventory;
@@ -49,7 +50,7 @@ internal struct SavedFluidConnection
     public ulong Order;
 }
 
-/// <summary>공동 잔량과 연결 순서를 건물의 저장 ID로 기록하고, 현재 배치와 용량으로 망을 다시 구성한다.</summary>
+/// <summary>공동 잔량과 연결 순서를 건물의 저장 ID로 기록한다. 복원된 위치와 크기, 저장 당시 구성원 용량으로 이전 망을 재구성한다.</summary>
 internal static class GameFluidSave
 {
     internal static void Transfer(GameSnapshotArchive archive, ref GameWorldSnapshot snapshot)
@@ -178,6 +179,7 @@ internal static class GameFluidSave
                 }
                 var position = manager.GetComponentData<GridPosition>(building).Value;
                 var footprint = manager.GetComponentData<BuildingFootprint>(building).Size;
+                // 지하 배관 양 끝의 용량에는 구간 길이가 반영되므로 일반 구성원의 설정 한도를 넘을 수 있다.
                 if (member.Capacity > float.MaxValue)
                 {
                     if (!manager.HasComponent<UndergroundEndpoint>(building))
@@ -397,7 +399,7 @@ internal static class GameFluidSave
         archive.List(ref row.FluidSources, (GameSnapshotArchive fields, ref FluidSourceElement source) =>
         {
             fields.Value(ref source.Cell);
-            fields.Value(ref source.FluidId);
+            fields.ContentId(ref source.FluidId, ContentKindEnum.Fluid);
         });
         archive.Value(ref row.ConnectionSequence);
         archive.List(ref row.Buildings, TransferBuilding);
@@ -409,11 +411,11 @@ internal static class GameFluidSave
     private static void TransferBuilding(GameSnapshotArchive archive, ref SavedFluidBuilding row)
     {
         archive.Value(ref row.Id);
-        archive.Value(ref row.InitialPipeFluidId);
+        archive.ContentId(ref row.InitialPipeFluidId, ContentKindEnum.Fluid);
         archive.Value(ref row.IntakeProgress);
         archive.List(ref row.Inventory, (GameSnapshotArchive fields, ref FluidInventoryElement item) =>
         {
-            fields.Value(ref item.FluidId);
+            fields.ContentId(ref item.FluidId, ContentKindEnum.Fluid);
             fields.EnumValue(ref item.Mode);
             fields.Value(ref item.Amount);
         });
@@ -422,12 +424,12 @@ internal static class GameFluidSave
     private static void TransferPipeSite(GameSnapshotArchive archive, ref SavedFluidPipeSite row)
     {
         archive.Value(ref row.Id);
-        archive.Value(ref row.InitialPipeFluidId);
+        archive.ContentId(ref row.InitialPipeFluidId, ContentKindEnum.Fluid);
     }
 
     private static void TransferNetwork(GameSnapshotArchive archive, ref SavedFluidNetwork row)
     {
-        archive.Value(ref row.FluidId);
+        archive.ContentId(ref row.FluidId, ContentKindEnum.Fluid);
         archive.Value(ref row.Amount);
         archive.Value(ref row.Order);
         archive.List(ref row.Members, (GameSnapshotArchive fields, ref SavedFluidNetworkMember member) =>

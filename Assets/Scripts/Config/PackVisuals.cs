@@ -13,6 +13,7 @@ internal sealed class PackVisuals : IDisposable
 {
     private readonly Dictionary<PackImage, Texture2D> _textures = new();
     private readonly List<Material> _materials = new();
+    private readonly Dictionary<int, Texture2D> _fluidIcons = new();
 
     internal static PackVisuals Current
     {
@@ -25,6 +26,8 @@ internal sealed class PackVisuals : IDisposable
 
     internal Texture2D Texture(PackImage image) => _textures[image];
 
+    internal Texture2D FluidIcon(int id) => _fluidIcons.GetValueOrDefault(id);
+
     internal static PackVisuals Load(WorldContent content)
     {
         var result = new PackVisuals();
@@ -33,6 +36,12 @@ internal sealed class PackVisuals : IDisposable
             foreach (var item in content.Items)
             {
                 result.Decode(item.Image);
+            }
+            foreach (var fluid in content.Fluids)
+            {
+                if (fluid.Image == null) continue;
+                result.Decode(fluid.Image);
+                result._fluidIcons.Add(fluid.Definition.FluidId, result.Texture(fluid.Image));
             }
             if (content.Buildings != null)
             {
@@ -72,7 +81,8 @@ internal sealed class PackVisuals : IDisposable
     }
 
     // 모든 DB를 검사한 뒤 한 번 호출한다. 복제로 인한 구조 변경이 끝난 뒤에만 원본 버퍼를 다시 얻는다.
-    internal void Publish(EntityManager manager, IReadOnlyList<PackItem> items, PackBuildings buildings)
+    internal void Publish(EntityManager manager, IReadOnlyList<PackItem> items, PackBuildings buildings,
+        IReadOnlyList<PackFluid> fluids)
     {
         using var itemQuery = manager.CreateEntityQuery(typeof(ItemPrefabDatabase));
         using var buildingQuery = manager.CreateEntityQuery(typeof(BuildingPrefabDatabase));
@@ -110,6 +120,16 @@ internal sealed class PackVisuals : IDisposable
                     throw new InvalidDataException($"광물 원형 누락 / {item.Template}");
                 }
                 resourceEntries.Add(new ResourcePrefabElement(type, CreateVisual(manager, mineral, item.Image, clones)));
+            }
+            foreach (var fluid in fluids)
+            {
+                if (!fluid.Source.HasValue) continue;
+                if (!PrefabLookupUtility.TryGetResourcePrefab(manager.GetBuffer<ResourcePrefabElement>(resourceDb, true),
+                    fluid.SourceTemplate, out var prefab))
+                {
+                    throw new InvalidDataException($"유체원 원형 누락 / {fluid.SourceTemplate}");
+                }
+                resourceEntries.Add(new ResourcePrefabElement(ItemIndex.None, prefab, fluid.Definition.FluidId));
             }
             if (buildings != null)
             {
@@ -222,6 +242,7 @@ internal sealed class PackVisuals : IDisposable
         foreach (var material in _materials) UnityObjectLifecycleUtility.DestroyOwned(material);
         foreach (var texture in _textures.Values) UnityObjectLifecycleUtility.DestroyOwned(texture);
         _materials.Clear();
+        _fluidIcons.Clear();
         _textures.Clear();
     }
 }

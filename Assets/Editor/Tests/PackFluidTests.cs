@@ -1,0 +1,551 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using PlanetMiner.Tests;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine.TestTools;
+using static PlanetMiner.Tests.BakedV2WorldTestUtility;
+
+public sealed class PackFluidTests
+{
+    private const string Brine = "saltworks:fluid/brine";
+    private const string Gas = "saltworks:fluid/chlorine";
+    private string _root;
+    private string _mods;
+    private string _folder;
+    private string _manifest;
+
+    [SetUp]
+    public void InstallSample()
+    {
+        _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        _mods = Path.Combine(_root, "Mods");
+        _folder = Directory.CreateDirectory(Path.Combine(_mods, "example")).FullName;
+        _manifest = Path.Combine(_folder, "manifest.json");
+        foreach (string file in Directory.GetFiles("Examples/Mods/saltworks"))
+        {
+            File.Copy(file, Path.Combine(_folder, Path.GetFileName(file)));
+        }
+    }
+
+    [TearDown]
+    public void Clean() => Directory.Delete(_root, true);
+
+    private WorldContent Load() => LocalContentLoader.Load(ContentCatalogLoader.ReadResource, _mods);
+
+    [TestCase("phase", "liquid")]
+    [TestCase("maxStack", 0)]
+    [TestCase("maxStack", "3")]
+    [TestCase("displayName", "<b>소금물")]
+    [TestCase("texture", "../brine.png")]
+    [TestCase("id", "base:fluid/water")]
+    [TestCase("id", "saltworks:item/brine")]
+    [TestCase("unknown", 4)]
+    public void RejectsInvalidFluidBeforePublication(string field, object badValue)
+    {
+        var data = JObject.Parse(File.ReadAllText(_manifest));
+        data["fluids"][0][field] = JToken.FromObject(badValue);
+        File.WriteAllText(_manifest, data.ToString());
+        var error = Assert.Throws<InvalidDataException>(() => Load());
+        StringAssert.Contains("manifest.json", error.Message);
+        StringAssert.Contains("fluids", error.Message);
+    }
+
+    [Test]
+    public void FluidOnlyPackUsesStableKeysAndTextureFingerprint()
+    {
+        var data = JObject.Parse(File.ReadAllText(_manifest));
+        var pack = new JObject
+        {
+            ["id"] = "saltworks", ["version"] = "1.0.0", ["format"] = 1,
+            ["fluids"] = data["fluids"].DeepClone()
+        };
+        File.WriteAllText(_manifest, pack.ToString());
+        var first = Load();
+        int brine = first.Packs.Resolve(Brine, ContentKindEnum.Fluid);
+        Assert.AreEqual(2, first.Fluids.Count);
+        Assert.Throws<InvalidDataException>(() => first.Packs.Resolve(Brine, ContentKindEnum.Item));
+        File.Copy(Path.Combine(_folder, "chlorine.png"), Path.Combine(_folder, "brine.png"), true);
+        var second = Load();
+        Assert.AreEqual(brine, second.Packs.Resolve(Brine, ContentKindEnum.Fluid));
+        StringAssert.Contains("내용", ContentPackSet.Incompatibility(first.Packs, second.Packs));
+        var entries = (JArray)pack["fluids"];
+        entries.Add(entries[0].DeepClone());
+        File.WriteAllText(_manifest, pack.ToString());
+        StringAssert.Contains("Duplicate key", Assert.Throws<InvalidDataException>(() => Load()).Message);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CannotReplacePreRegisteredFluidConfig(bool afterCatalog)
+    {
+        using var world = new World("Conflicting registry");
+        var catalog = world.GetOrCreateSystemManaged<ContentCatalogInitializationSystem>();
+        if (afterCatalog) catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Entity entity = FluidConfigLoader.LoadAndPublish(world.EntityManager);
+        LogAssert.Expect(UnityEngine.LogType.Error, new System.Text.RegularExpressions.Regex("사전 등록 유체"));
+        if (afterCatalog) world.GetOrCreateSystemManaged<FluidConfigInitializationSystem>().Update();
+        else catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(world.EntityManager));
+        Assert.AreEqual(2, world.EntityManager.GetBuffer<FluidDefinitionElement>(entity).Length);
+        Assert.IsFalse(world.EntityManager.HasBuffer<FluidTransferCandidateElement>(entity));
+    }
+
+    [Test]
+    public void EveryFluidFieldUsesKeysAcrossRenumbering()
+    {
+        var first = Load().Packs;
+        int id = first.Resolve(Brine, ContentKindEnum.Fluid);
+        var saved = new SavedFluidWorld { ConnectionSequence = 1 };
+        saved.FluidSources.Add(new FluidSourceElement { FluidId = id, Cell = new int2(1, 2) });
+        saved.Buildings.Add(new SavedFluidBuilding
+        {
+            Id = "building", InitialPipeFluidId = id,
+            Inventory = new List<FluidInventoryElement>
+            {
+                new() { FluidId = id, Mode = FluidInventoryMode.Input, Amount = 1.5 }
+            }
+        });
+        saved.PipeSites.Add(new SavedFluidPipeSite { Id = "site", InitialPipeFluidId = id });
+        saved.Networks.Add(new SavedFluidNetwork
+        {
+            FluidId = id, Amount = 2, Order = 1,
+            Members = new List<SavedFluidNetworkMember> { new() { BuildingId = "pipe", Capacity = 2 } }
+        });
+        var snapshot = new GameWorldSnapshot { Fluids = saved };
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        {
+            GameFluidSave.Transfer(new GameSnapshotArchive(writer) { Packs = first }, ref snapshot);
+        }
+        Assert.AreEqual(5, Encoding.UTF8.GetString(stream.ToArray()).Split(new[] { Brine }, StringSplitOptions.None).Length - 1);
+        var second = new ContentPackSet(first.Packs, first.Keys.Append("saltworks:fluid/aaa"));
+        int remapped = second.Resolve(Brine, ContentKindEnum.Fluid);
+        Assert.AreNotEqual(id, remapped);
+        stream.Position = 0;
+        using var reader = new BinaryReader(stream);
+        var restored = new GameWorldSnapshot();
+        GameFluidSave.Transfer(new GameSnapshotArchive(reader) { Packs = second }, ref restored);
+        Assert.AreEqual(remapped, restored.Fluids.FluidSources.Single().FluidId);
+        Assert.AreEqual(remapped, restored.Fluids.Buildings.Single().InitialPipeFluidId);
+        Assert.AreEqual(remapped, restored.Fluids.Buildings.Single().Inventory.Single().FluidId);
+        Assert.AreEqual(remapped, restored.Fluids.PipeSites.Single().InitialPipeFluidId);
+        Assert.AreEqual(remapped, restored.Fluids.Networks.Single().FluidId);
+    }
+
+    [UnityTest]
+    public IEnumerator RegistersBothPhasesAndPreservesPipeIdentityThroughSlot()
+    {
+        using var source = CreateWorld("Mod fluid source");
+        var content = source.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        content.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.NotNull(content.Packs, content.FailureReason);
+        int brine = content.Packs.Resolve(Brine, ContentKindEnum.Fluid);
+        int gas = content.Packs.Resolve(Gas, ContentKindEnum.Fluid);
+        yield return WaitForPrefabs(source);
+        StartSimulation(source);
+        var manager = source.EntityManager;
+        Assert.IsTrue(FluidConfigLoader.TryGetDefinition(manager, 16000001, out var water));
+        Assert.AreEqual("물", water.DisplayName.ToString());
+        Assert.IsTrue(FluidConfigLoader.TryGetDefinition(manager, brine, out var liquid));
+        Assert.AreEqual(FluidPhase.Liquid, liquid.Phase);
+        Assert.AreEqual(200, liquid.MaxStack);
+        Assert.IsTrue(FluidConfigLoader.TryGetDefinition(manager, gas, out var vapor));
+        Assert.AreEqual(FluidPhase.Gas, vapor.Phase);
+        var previous = World.DefaultGameObjectInjectionWorld;
+        try
+        {
+            World.DefaultGameObjectInjectionWorld = source;
+            var ui = new BuildingInfoItemCatalog();
+            Assert.AreEqual("brine.png", ui.GetFluidTexture(brine).name);
+            Assert.AreEqual("chlorine.png", ui.GetFluidTexture(gas).name);
+        }
+        finally
+        {
+            World.DefaultGameObjectInjectionWorld = previous;
+        }
+
+        var cell = new int2(5, 1);
+        SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
+        Tick(source);
+        Tick(source);
+        var pipe = At<FluidPipeState>(manager, cell);
+        manager.SetComponentData(pipe, new FluidPipeState { PendingFluidId = gas });
+        var slot = new GameSaveSlot(_root);
+        var snapshot = GameWorldCapture.Capture(manager);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, read.Status);
+        Assert.AreEqual(17, read.SchemaVersion);
+        Assert.IsTrue(read.Snapshot.Fluids.Buildings.Any(b => b.InitialPipeFluidId == gas));
+        yield return VerifyRestoredWorld(source, read.Snapshot, _mods, restored =>
+        {
+            Tick(restored);
+            var current = restored.EntityManager;
+            var restoredPipe = At<FluidPipeState>(current, cell);
+            Assert.AreEqual(gas, current.GetComponentData<FluidPipeState>(restoredPipe).PendingFluidId);
+        });
+
+        string file = Path.Combine(_root, GameSaveSlot.DirectoryName, GameSaveSlot.PrimaryName);
+        byte[] bytes = File.ReadAllBytes(file);
+        File.Copy(Path.Combine(_folder, "chlorine.png"), Path.Combine(_folder, "brine.png"), true);
+        snapshot.Packs = Load().Packs;
+        Assert.AreEqual(GameSaveStatusEnum.Incompatible, slot.WriteConfirmedAsync(snapshot).GetAwaiter().GetResult());
+        CollectionAssert.AreEqual(bytes, File.ReadAllBytes(file));
+        AssertWorldIsValid(source);
+    }
+
+    [TestCase("recipes[1].fluidIngredients[0].fluid", "base:item/iron")]
+    [TestCase("recipes[1].fluidOutputs[0].amount", 101)]
+    [TestCase("recipes[0].fluidIngredients[0].amount", 0)]
+    [TestCase("buildings[0].features.waterIntake.fluid", Gas)]
+    [TestCase("fluids[0].source.template", "base:fluid/steam")]
+    [TestCase("buildings[2].features.fluidStorage.capacity", -1)]
+    [TestCase("buildings[3].features.fluidPump.maximumTransferPerSecond", 0)]
+    [TestCase("buildings[4].texture", "brine.png")]
+    public void RejectsInvalidFluidRecipeOrFacility(string path, object value)
+    {
+        var data = JObject.Parse(File.ReadAllText(_manifest));
+        if (path == "buildings[4].texture") data["buildings"][4]["texture"] = (string)value;
+        else data.SelectToken(path, true).Replace(JToken.FromObject(value));
+        File.WriteAllText(_manifest, data.ToString());
+        StringAssert.Contains("manifest.json", Assert.Throws<InvalidDataException>(() => Load()).Message);
+    }
+
+    [Test]
+    public void RejectsDuplicateFluidsAndEmptyConversions()
+    {
+        var data = JObject.Parse(File.ReadAllText(_manifest));
+        var recipe = (JObject)data["recipes"][1];
+        var amounts = (JArray)recipe["fluidIngredients"];
+        amounts.Add(amounts[0].DeepClone());
+        File.WriteAllText(_manifest, data.ToString());
+        StringAssert.Contains("중복 유체", Assert.Throws<InvalidDataException>(() => Load()).Message);
+        amounts.Clear();
+        File.WriteAllText(_manifest, data.ToString());
+        StringAssert.Contains("재료 누락", Assert.Throws<InvalidDataException>(() => Load()).Message);
+        recipe["ingredients"] = new JArray(new JObject { ["item"] = "base:item/iron", ["amount"] = 1 });
+        recipe.Remove("output");
+        recipe.Remove("fluidOutputs");
+        File.WriteAllText(_manifest, data.ToString());
+        StringAssert.Contains("산출물 누락", Assert.Throws<InvalidDataException>(() => Load()).Message);
+    }
+
+    [UnityTest]
+    public IEnumerator FluidChainPublishesOnlyAfterCraftingAndRestoresNetworks()
+    {
+        using var world = CreateWorld("Saltworks factory");
+        var catalog = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsNotNull(catalog.Packs, catalog.FailureReason);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        int Fluid(string key) => catalog.Packs.Resolve(key, ContentKindEnum.Fluid);
+        int Building(string name) => catalog.Packs.Resolve("saltworks:building/" + name, ContentKindEnum.Building);
+        int Recipe(string name) => catalog.Packs.Resolve("saltworks:recipe/" + name, ContentKindEnum.Recipe);
+        int research = catalog.Packs.Resolve("saltworks:research/salt", ContentKindEnum.Research);
+        var salt = catalog.Packs.ResolveItem(catalog.Packs.Resolve("saltworks:item/salt", ContentKindEnum.Item));
+        int brine = Fluid(Brine);
+        int chlorine = Fluid(Gas);
+        var labCell = new int2(5, 1);
+        var machineCell = new int2(5, -3);
+        var pipeCell = new int2(7, -3);
+        var processorCell = new int2(8, -3);
+        SpawnBuilding(manager, 11000005, new int2(4, 0), DirectionEnum.Up);
+        SpawnBuilding(manager, 11000010, labCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000003, machineCell, DirectionEnum.Up);
+        SpawnBuilding(manager, Building("pipe"), pipeCell, DirectionEnum.Up);
+        Tick(world);
+        Tick(world);
+        UnlockSaltProcessing(world, labCell, research);
+        SpawnBuilding(manager, Building("refinery"), processorCell, DirectionEnum.Up);
+        Tick(world);
+        var crafter = At<CrafterState>(manager, machineCell);
+        var processor = At<CrafterState>(manager, processorCell);
+        var pipe = At<FluidPipeState>(manager, pipeCell);
+        void Select(Entity building, int id) => manager.SetComponentData(
+            manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(building, id));
+        Select(crafter, Recipe("brine"));
+        Select(processor, Recipe("evaporate"));
+        Tick(world);
+        Tick(world);
+        Supply(manager, crafter, ItemIndex.Stone);
+        var inventory = manager.GetBuffer<FluidInventoryElement>(crafter);
+        FluidInventoryUtility.SetAmount(ref inventory, 16000001, FluidInventoryMode.Input, 2);
+        TickUntil(world, () => manager.GetBuffer<ProductSlotElement>(processor).Length > 0);
+        Assert.AreEqual(salt, manager.GetBuffer<ProductSlotElement>(processor)[0].ItemType);
+        Assert.AreEqual(1, manager.GetBuffer<ProductSlotElement>(processor)[0].Quantity);
+        Assert.AreEqual(1d, FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(processor), chlorine, FluidInventoryMode.Output));
+        var network = ReadFluidNetwork(manager, pipe);
+        Assert.AreEqual(8, manager.GetComponentData<FluidBuilding>(pipe).Config.NetworkCapacity);
+        TickUntil(world, () => network.Amount > 0);
+        Assert.AreEqual(chlorine, network.FluidId);
+        Assert.AreEqual(0d, FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(processor), brine, FluidInventoryMode.Input));
+        AssertWorldIsValid(world);
+
+        var slot = new GameSaveSlot(_root);
+        var snapshot = GameWorldCapture.Capture(manager);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
+        var saved = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.IsTrue(saved.Snapshot.Fluids.Networks.Any(n => n.FluidId == chlorine && n.Amount == network.Amount));
+        yield return VerifyRestoredWorld(world, saved.Snapshot, _mods, restored =>
+        {
+            var current = restored.EntityManager;
+            var loaded = ReadFluidNetwork(current, At<FluidPipeState>(current, pipeCell));
+            Assert.AreEqual(chlorine, loaded.FluidId);
+            Assert.AreEqual(network.Amount, loaded.Amount);
+            Tick(restored);
+        });
+    }
+
+    private static void UnlockSaltProcessing(World world, int2 labCell, int research)
+    {
+        var manager = world.EntityManager;
+        var lab = At<BuildingIdentity>(manager, labCell);
+        Supply(manager, lab, ItemIndex.Iron);
+        ResearchSelectionRequestUtility.Submit(manager, research);
+        TickUntil(world, () =>
+        {
+            using var query = manager.CreateEntityQuery(typeof(ResearchProgressElement));
+            foreach (var progress in query.GetSingletonBuffer<ResearchProgressElement>(true))
+            {
+                if (progress.ResearchId == research) return progress.IsCompleted;
+            }
+            return false;
+        });
+    }
+
+    private static double OutputAfter(double current, double perCycle, double capacity, double cycles = 1d)
+    {
+        var row = new FluidInventoryElement { Mode = FluidInventoryMode.Output, Amount = current };
+        return FluidInventoryUtility.ProductionTotal(row, perCycle, capacity, cycles).Amount;
+    }
+
+    [Test]
+    public void SingleCycleRoundingCannotHideExcessOrFillAFullTank()
+    {
+        Assert.AreEqual(0.3d, OutputAfter(0.1d, 0.2d, 0.3d));
+        double next = BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(0.3d) + 1);
+        Assert.Greater(OutputAfter(0.1d, next - 0.1d + 1e-16d, 0.3d), 0.3d);
+        Assert.Greater(OutputAfter(0.3d, next - 0.3d, 0.3d), 0.3d);
+        Assert.AreEqual(0.001d.ToString("0.000"), BuildingInfoSlot.FormatAmount(0.001d));
+        Assert.AreNotEqual("0", BuildingInfoSlot.FormatAmount(0.00001d));
+    }
+
+    private GameWorldSnapshot SaveFluidWorld(World world)
+    {
+        var slot = new GameSaveSlot(_root);
+        var snapshot = GameWorldCapture.Capture(world.EntityManager);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
+        var saved = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, saved.Status);
+        Assert.AreEqual(17, saved.SchemaVersion);
+        return saved.Snapshot;
+    }
+
+    [TestCase(0.01d, 100, 0d)]
+    [TestCase(0.001d, 1000, 0d)]
+    [TestCase(0.003d, 333, 0.001d)]
+    [TestCase(0.01d, 41, 0.5900000000000001d)]
+    [TestCase(0.01d, 1, 0.99000000000000066d)]
+    public void RepeatedOutputFillsOneStack(double amount, int cycles, double initial)
+    {
+        using var world = new World("Repeated fluid production");
+        var manager = world.EntityManager;
+        var registry = manager.CreateEntity();
+        var building = manager.CreateEntity();
+        var definitions = manager.AddBuffer<FluidDefinitionElement>(registry);
+        const int fluid = 16000001;
+        definitions.Add(new FluidDefinitionElement { FluidId = fluid, MaxStack = 1 });
+        var inventory = manager.AddBuffer<FluidInventoryElement>(building);
+        definitions = manager.GetBuffer<FluidDefinitionElement>(registry, true);
+        var outputs = new Unity.Collections.FixedList128Bytes<FluidRecipeAmount>();
+        outputs.Add(new FluidRecipeAmount { FluidId = fluid, Amount = amount });
+        FluidInventoryUtility.SetAmount(ref inventory, fluid, FluidInventoryMode.Output, initial);
+        for (int cycle = 1; cycle <= cycles; cycle++)
+        {
+            Assert.IsTrue(FluidInventoryUtility.TryCalculateOutputs(inventory, outputs, definitions, out var result),
+                $"산출 {cycle}/{cycles}");
+            FluidInventoryUtility.SetAmount(ref inventory, result[0]);
+        }
+        Assert.AreEqual(1d, FluidInventoryUtility.GetAmount(inventory, fluid, FluidInventoryMode.Output));
+        Assert.IsFalse(FluidInventoryUtility.CanApplyOutputs(inventory, outputs, definitions));
+    }
+
+    [TestCase(0.005d, 0.01d, 1.005d, 100)]
+    [TestCase(0.0029000000000000002d, 0.001d, 0.0109d, 8)]
+    [TestCase(0.010000000000000002d, 0.001d, 0.014d, 4)]
+    [TestCase(0.0d, 0.001d, 100.0d, 100000)]
+    public void SingleAndGroupedCyclesReachCapacityAfterPartialDrain(
+        double remaining, double perCycle, double capacity, int cycles)
+    {
+        var row = new FluidInventoryElement { Mode = FluidInventoryMode.Output, Amount = remaining };
+        double grouped = OutputAfter(remaining, perCycle, capacity, cycles);
+        for (int i = 0; i < cycles; i++)
+        {
+            row = FluidInventoryUtility.ProductionTotal(row, perCycle, capacity);
+            if (row.Amount > capacity) Assert.Fail($"용량 초과 주기 {i + 1}");
+        }
+        Assert.AreEqual(capacity, grouped);
+        Assert.AreEqual(grouped, row.Amount);
+        Assert.AreEqual(0d, row.ProductionRoundoff);
+        Assert.Greater(OutputAfter(remaining + 1e-6, perCycle, capacity, cycles), capacity);
+    }
+
+    [Test]
+    public void RepeatedAdditionInAnOldSlotCanReachTheLastCycleButRealShortageBlocksIt()
+    {
+        const double capacity = 100d;
+        const double perCycle = 0.01d;
+        double stored = 0;
+        for (int cycle = 0; cycle < 9999; cycle++) stored += perCycle;
+        Assert.Greater(stored + perCycle, capacity);
+        Assert.AreEqual(capacity, OutputAfter(stored, perCycle, capacity));
+        Assert.Greater(OutputAfter(stored + 1e-8d, perCycle, capacity), capacity);
+    }
+
+    [Test]
+    public void TransferBeforeApplyingIntakeCannotPushOutputOverCapacity()
+    {
+        const double capacity = 4.535999999999999d;
+        double before = 0.756d;
+        double after = FluidQuantityMath.AdjacentAmount(before, -1);
+        double determined = OutputAfter(before, 0.378d, capacity, 10d);
+        double committed = OutputAfter(after, 0.378d, capacity, 10d);
+        Assert.LessOrEqual(determined, capacity);
+        Assert.LessOrEqual(committed, determined);
+    }
+
+    [UnityTest]
+    public IEnumerator IntakeCompletesOneHundredSmallCycles()
+    {
+        var data = JObject.Parse(File.ReadAllText(_manifest));
+        var intake = data["buildings"][0]["features"]["waterIntake"];
+        intake["cycleSeconds"] = 0.1;
+        intake["amountPerCycle"] = 0.01;
+        intake["outputCapacity"] = 1;
+        File.WriteAllText(_manifest, data.ToString());
+        using var world = CreateWorld("Repeated fractional intake");
+        var catalog = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsNotNull(catalog.Packs, catalog.FailureReason);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        int brine = catalog.Packs.Resolve(Brine, ContentKindEnum.Fluid);
+        var cell = FindSource(manager, brine);
+        SpawnBuilding(manager, catalog.Packs.Resolve("saltworks:building/intake", ContentKindEnum.Building), cell, DirectionEnum.Up);
+        Tick(world);
+        var building = At<WaterIntakeState>(manager, cell);
+        for (int i = 0; i < 3; i++) Tick(world, 0.1f);
+        var accumulated = FluidInventoryUtility.ReadOutput(manager.GetBuffer<FluidInventoryElement>(building, true), brine);
+        Assert.AreNotEqual(0d, accumulated.ProductionRoundoff);
+        var copy = GameWorldCapture.Capture(manager);
+        var captured = copy.Fluids.Buildings.SelectMany(b => b.Inventory)
+            .Single(row => row.FluidId == brine && row.Mode == FluidInventoryMode.Output);
+        Assert.AreEqual(accumulated.Amount, captured.Amount);
+        Assert.AreEqual(0d, captured.ProductionRoundoff);
+        Assert.AreEqual(accumulated.ProductionRoundoff, FluidInventoryUtility.ReadOutput(
+            manager.GetBuffer<FluidInventoryElement>(building, true), brine).ProductionRoundoff);
+        for (int i = 3; i < 100; i++) Tick(world, 0.1f);
+        double Output() => FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(building, true),
+            brine, FluidInventoryMode.Output);
+        Assert.AreEqual(1d, Output());
+        Tick(world, 0.1f);
+        Assert.AreEqual(1d, Output());
+
+        // 이전 저장에서 이미 99주기분의 덧셈 오차가 쌓인 잔량도 디스크에서 그대로 읽는다.
+        const double previousAmount = 0.99000000000000066d;
+        var inventory = manager.GetBuffer<FluidInventoryElement>(building);
+        FluidInventoryUtility.SetAmount(ref inventory, brine, FluidInventoryMode.Output, previousAmount);
+        yield return VerifyRestoredWorld(world, SaveFluidWorld(world), _mods, restored =>
+        {
+            var current = restored.EntityManager;
+            var intakeEntity = At<WaterIntakeState>(current, cell);
+            double RestoredAmount() => FluidInventoryUtility.GetAmount(current.GetBuffer<FluidInventoryElement>(intakeEntity, true),
+                brine, FluidInventoryMode.Output);
+            Assert.AreEqual(previousAmount, RestoredAmount());
+            Tick(restored, 0.1f);
+            Assert.AreEqual(1d, RestoredAmount());
+        });
+        AssertWorldIsValid(world);
+    }
+
+    [UnityTest]
+    public IEnumerator FractionalIntakeFillsTheLastCycleWithoutUsingExtraSpace()
+    {
+        var data = JObject.Parse(File.ReadAllText(_manifest));
+        var intake = data["buildings"][0]["features"]["waterIntake"];
+        intake["cycleSeconds"] = 0.1;
+        intake["amountPerCycle"] = 0.01;
+        intake["outputCapacity"] = 0.03;
+        data["fluids"][0]["source"]["weight"] = 1;
+        data["fluids"][0]["source"]["cellFillChance"] = 1;
+        File.WriteAllText(_manifest, data.ToString());
+        using var world = CreateWorld("Fractional intake");
+        var catalog = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsNotNull(catalog.Packs, catalog.FailureReason);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        int brine = catalog.Packs.Resolve(Brine, ContentKindEnum.Fluid);
+        var cell = FindSource(manager, brine);
+        SpawnBuilding(manager, catalog.Packs.Resolve("saltworks:building/intake", ContentKindEnum.Building), cell, DirectionEnum.Up);
+        Tick(world);
+        var building = At<WaterIntakeState>(manager, cell);
+        double Output() => FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(building, true),
+            brine, FluidInventoryMode.Output);
+        for (int i = 1; i <= 4; i++)
+        {
+            Tick(world, 0.1f);
+            Assert.AreEqual(Math.Min(3, i) * 0.01d, Output(), $"주기 {i}");
+        }
+        yield return VerifyRestoredWorld(world, SaveFluidWorld(world), _mods, restored =>
+        {
+            var current = restored.EntityManager;
+            var intakeEntity = At<WaterIntakeState>(current, cell);
+            double RestoredAmount() => FluidInventoryUtility.GetAmount(current.GetBuffer<FluidInventoryElement>(intakeEntity, true),
+                brine, FluidInventoryMode.Output);
+            Assert.AreEqual(0.03d, RestoredAmount());
+            Tick(restored, 0.1f);
+            Assert.AreEqual(0.03d, RestoredAmount());
+        });
+        var inventory = manager.GetBuffer<FluidInventoryElement>(building);
+        FluidInventoryUtility.SetAmount(ref inventory, brine, FluidInventoryMode.Output, 0.020001);
+        Tick(world, 0.1f);
+        Assert.AreEqual(0.020001, Output());
+        AssertWorldIsValid(world);
+    }
+
+    private static int2 FindSource(EntityManager manager, int brine)
+    {
+        using var sources = manager.CreateEntityQuery(typeof(FluidSourceElement));
+        var rows = sources.GetSingletonBuffer<FluidSourceElement>(true);
+        int index = 0;
+        while (index < rows.Length && rows[index].FluidId != brine) index++;
+        Assert.Less(index, rows.Length);
+        var cell = rows[index].Cell;
+        Assert.AreEqual(brine, manager.GetComponentData<ResourceNode>(At<ResourceNode>(manager, cell)).FluidId);
+        return cell;
+    }
+
+    private static void Supply(EntityManager manager, Entity target, ItemIndex item)
+    {
+        var slots = manager.GetBuffer<BuildingInputSlotElement>(target, true);
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (slots[i].ItemType != item) continue;
+            InventoryTestUtility.Add(manager, target, item, i);
+            return;
+        }
+        Assert.Fail("Missing input slot");
+    }
+}

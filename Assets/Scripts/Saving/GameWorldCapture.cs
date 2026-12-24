@@ -333,7 +333,7 @@ internal static class GameWorldCapture
     internal static float ToStoredWork(double progress, double remainder) =>
         ToStoredFloat(progress, Math.Min(remainder, 0d));
 
-    // 스키마 15/16의 단정밀도 필드는 캡처 시 한 번만 내림한다. 완료 직전의 연구가 완료 시간으로 저장되지 않는다.
+    // 진행도와 연료의 단정밀도 필드는 캡처 시 한 번만 내림한다. 완료 직전의 연구가 완료 시간으로 저장되지 않는다.
     internal static float ToStoredFloat(double amount, double remainder)
     {
         double value = PowerFrameUtility.AvailableAmount(amount, remainder);

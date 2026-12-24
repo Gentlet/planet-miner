@@ -46,6 +46,8 @@ internal sealed class ContentPackSet
     // 기존 품목 다음부터 등록된 팩 품목만 연속으로 배정한다. 번호와 키의 왕복은 저장에서도 같은 순서를 따른다.
     private readonly List<int> _itemIds = new();
     private readonly Dictionary<int, ItemIndex> _itemTypes = new();
+    // 팩의 외부 유체 키가 저장 형식 선택에 영향을 준다.
+    internal bool HasWorldKeys { get; }
     internal int ItemCount => _itemIds.Count;
     internal IReadOnlyList<Pack> Packs { get; }
     internal IReadOnlyList<string> Keys { get; }
@@ -70,13 +72,21 @@ internal sealed class ContentPackSet
             {
                 throw new InvalidDataException($"잘못된 팩 콘텐츠 키 '{key}'");
             }
-            // 저장에서 읽은 키도 같은 문법으로 검증한다.
             var kind = key.StartsWith(package + ":building/", StringComparison.Ordinal) ? ContentKindEnum.Building :
                 key.StartsWith(package + ":item/", StringComparison.Ordinal) ? ContentKindEnum.Item :
-                key.StartsWith(package + ":recipe/", StringComparison.Ordinal) ? ContentKindEnum.Recipe : ContentKindEnum.Research;
+                key.StartsWith(package + ":recipe/", StringComparison.Ordinal) ? ContentKindEnum.Recipe :
+                key.StartsWith(package + ":research/", StringComparison.Ordinal) ? ContentKindEnum.Research :
+                key.StartsWith(package + ":fluid/", StringComparison.Ordinal) ? ContentKindEnum.Fluid :
+                throw new InvalidDataException($"지원하지 않는 팩 콘텐츠 키 '{key}'");
+            // 저장에서 읽은 키도 팩을 읽을 때와 같은 문법으로 검증한다.
             _ = new ContentDefinition(package, kind, key, 0, "Mods");
+            // 정렬된 영구 키 순서대로 종류별 번호 범위의 끝에서부터 임시 번호를 배정한다.
             int id = next.GetValueOrDefault(kind, ((int)kind + 1) * ConfigIdUtility.CategoryStride) - 1;
             next[kind] = id;
+            if (kind == ContentKindEnum.Fluid)
+            {
+                HasWorldKeys = true;
+            }
             if (kind == ContentKindEnum.Item)
             {
                 _itemIds.Add(id);

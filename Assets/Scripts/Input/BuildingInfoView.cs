@@ -595,7 +595,7 @@ public sealed class BuildingInfoView : MonoBehaviour
                 if (network.Capacity > 0d)
                 {
                     meter.Level.value = Mathf.Clamp01((float)(network.Amount / network.Capacity));
-                    meter.Level.title = $"망 전체  {network.Amount:0.##} / {network.Capacity:0.##} 유체 단위";
+                    meter.Level.title = $"망 전체  {BuildingInfoSlot.FormatAmount(network.Amount)} / {BuildingInfoSlot.FormatAmount(network.Capacity)} 유체 단위";
                 }
             }
         }

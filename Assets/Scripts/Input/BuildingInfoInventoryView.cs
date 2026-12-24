@@ -94,7 +94,7 @@ internal sealed class BuildingInfoInventoryView
             PlanetMinerUi.Show(tile, _showEmpty == null || _emptyExpanded || !unused);
             tile.EnableInClassList("pm-selection-tile--empty", unused && _showEmpty != null);
             string description = data.Type == ItemIndex.None ? null : $"{data.DisplayName} / {data.Quantity:0}개";
-            string value = data.Quantity > 0 ? $"{data.Quantity:0.##}" : null;
+            string value = data.Quantity > 0 ? BuildingInfoSlot.FormatAmount(data.Quantity) : null;
             if (data.MaximumStack > 0)
             {
                 value = $"{data.Quantity:0}/{data.MaximumStack}";
@@ -107,15 +107,15 @@ internal sealed class BuildingInfoInventoryView
             }
             if (data.RequiredQuantity > 0)
             {
-                value = $"{data.Quantity:0.##}/{data.RequiredQuantity:0.##}";
+                value = $"{BuildingInfoSlot.FormatAmount(data.Quantity)}/{BuildingInfoSlot.FormatAmount(data.RequiredQuantity)}";
                 string unit = data.FluidId == 0 ? "개" : " 유체 단위";
                 string reservation = hasReservation ? $" / 공급 예약 {data.ReservedQuantity}개" : string.Empty;
-                description = $"{data.DisplayName} / {data.Quantity:0.##}{unit} / 필요 {data.RequiredQuantity:0.##}{unit}{reservation}";
+                description = $"{data.DisplayName} / {BuildingInfoSlot.FormatAmount(data.Quantity)}{unit} / 필요 {BuildingInfoSlot.FormatAmount(data.RequiredQuantity)}{unit}{reservation}";
             }
             if (data.FluidId != 0)
             {
                 tile.ShowFluid(data.FluidId, data.FluidName, value, data.RequiredQuantity > 0
-                    ? description : $"{data.DisplayName}  {data.Quantity:0.##} 유체 단위");
+                    ? description : $"{data.DisplayName}  {BuildingInfoSlot.FormatAmount(data.Quantity)} 유체 단위");
             }
             else
             {

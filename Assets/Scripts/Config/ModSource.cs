@@ -81,8 +81,14 @@ internal sealed class PackManifest
 
     internal PackManifest(string file, JObject data, string digest)
     {
-        RequireFields(data, "format", "id", "version", "recipes", "researches", "items?", "buildings?",
-            "title?", "description?", "dependencies?");
+        RequireFields(data, "format", "id", "version", "recipes?", "researches?", "items?", "buildings?",
+            "fluids?", "title?", "description?", "dependencies?");
+        // 유체 정의 전용 팩은 생산 표를 생략할 수 있다. 기존 생산 팩은 두 표를 함께 선언한다.
+        if (data["fluids"] == null || data["recipes"] != null || data["researches"] != null)
+        {
+            ArrayField(data, "recipes");
+            ArrayField(data, "researches");
+        }
         if (Integer(data["format"]) != 1)
         {
             throw new InvalidDataException("지원하지 않는 format");

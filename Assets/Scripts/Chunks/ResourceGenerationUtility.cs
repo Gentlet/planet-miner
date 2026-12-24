@@ -146,7 +146,7 @@ public static class ResourceGenerationUtility
                         continue;
                     }
                     uint seed = config.IsFluidSource
-                        ? HashFluidSeed(worldSeed, candidate, config.FluidId)
+                        ? HashFluidSeed(worldSeed, candidate, config)
                         : HashMineralSeed(worldSeed, candidate, config.PackSeed != 0 ? config.PackSeed : (uint)config.ResourceType);
                     SamplePatch(seed, candidate, minCell, maxCell, config.Patch,
                         new int2(config.MinAmount, config.MaxAmount), patchCells);
@@ -172,9 +172,9 @@ public static class ResourceGenerationUtility
         public int ConfigIndex;
     }
 
-    private static uint HashFluidSeed(uint worldSeed, int2 chunk, int fluidId)
+    private static uint HashFluidSeed(uint worldSeed, int2 chunk, in ResourceGenerationConfigElement config)
     {
-        uint sequence = (uint)(ConfigIdUtility.GetSequence(fluidId) - 1);
+        uint sequence = config.PackSeed != 0 ? config.PackSeed : (uint)(ConfigIdUtility.GetSequence(config.FluidId) - 1);
         return math.hash(new uint3((uint)chunk.x, (uint)chunk.y, worldSeed ^ 0x9E3779B9u ^ sequence));
     }
 

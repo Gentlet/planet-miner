@@ -4,7 +4,7 @@
 
 1. `InitialChunkLoadBootstrapSystem`은 시작 대기 해제 뒤 원점 주변 설정 범위를 요청한다. `CameraChunkLoadController`는 입력과 카메라 반영 뒤 시야 및 주변 1청크의 미생성 좌표를 기본 한도 안에서 기존 큐에 추가한다.
 2. `ChunkLoadCommandSystem`은 `GeneratedChunkTracker.Map`(완료)과 `Pending`(접수, 완료 인계 대기)으로 중복을 거른다. `GeneratedChunkReadyElement`를 생성 소비자에게 전달한다.
-3. `ResourceGenerationCommandSystem` / `ResourceGenerationUtility`가 시드/후보 청크/품목 또는 유체 ID에서 결정론적으로 패치를 계산한다. 대상 청크 안의 셀만 사용한다. `HashSeed`는 기본 품목의 기존 번호, `HashFluidSeed`는 유체 ID 일련번호에서 1을 뺀 값을 사용한다. `TileId`는 광물의 품목 번호 또는 유체 ID다. 후보 청크 안에서 광물이 겹치면 설정 순서상 먼저 점유한 셀이 우선한다. [콘텐츠 인덱스](../Architecture/Startup.md#콘텐츠-식별)는 이 순서에 관여하지 않는다. 팩 광물은 영구 키에서 계산한 PackSeed로 후보를 정하며 기본 설정 뒤에 키 순으로 붙는다. 같은 후보 청크에서 충돌할 때 앞선 행이 우선한다. 좌표 변환은 `ChunkUtility`의 floor division을 따른다.
+3. `ResourceGenerationCommandSystem` / `ResourceGenerationUtility`가 시드/후보 청크/품목 또는 유체 ID에서 결정론적으로 패치를 계산한다. 대상 청크 안의 셀만 사용한다. `HashSeed`는 기본 품목의 기존 번호, `HashFluidSeed`는 유체 ID 일련번호에서 1을 뺀 값을 사용한다. `TileId`는 광물의 품목 번호 또는 유체 ID다. 후보 청크 안에서 광물이 겹치면 설정 순서상 먼저 점유한 셀이 우선한다. [콘텐츠 인덱스](../Architecture/Startup.md#콘텐츠-식별)는 이 순서에 관여하지 않는다. 팩 광물과 팩 유체원은 영구 키에서 계산한 PackSeed로 후보를 정하며 기본 설정 뒤에 키 순으로 붙는다. 같은 후보 청크에서 충돌할 때 앞선 행이 우선한다. 좌표 변환은 `ChunkUtility`의 floor division을 따른다.
 4. EndCommand가 실제 자원과 `GeneratedChunkCompletedElement`를 함께 공개한다. 빈 청크도 완료한다. Synchronization은 자원 구성이나 위치가 바뀌면 인덱스를 재구축한다. 다음 Command가 완료 알림을 받아 Tracker에 기록한다.
 
 초기 청크의 한 변은 1~3청크다. 설정값 0은 기본값 3으로 해석하고 음수/상한 초과는 거부한다. `ChunkUtility`는 전체 셀 범위가 int로 표현되는 청크만 허용한다. 자원 패치 중심/좌표/거리 제곱은 long으로 계산한다.

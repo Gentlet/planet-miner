@@ -16,6 +16,7 @@ public partial class ContentCatalogInitializationSystem : SystemBase
         return (uint)offset < (uint)Items.Count ? Items[offset] : null;
     }
 
+    internal System.Collections.Generic.IReadOnlyList<PackFluid> Fluids => _content?.Fluids ?? Array.Empty<PackFluid>();
     internal PackBuildings Buildings => _content?.Buildings;
     internal PackVisuals Visuals { get; private set; }
 
@@ -43,7 +44,36 @@ public partial class ContentCatalogInitializationSystem : SystemBase
             {
                 if (item.Deposit.HasValue) return true;
             }
+            foreach (var fluid in Fluids)
+            {
+                if (fluid.Source.HasValue) return true;
+            }
             return false;
+        }
+    }
+
+    internal int ResourceTemplate(in ResourceGenerationConfigElement requirement)
+    {
+        if (requirement.IsFluidSource)
+        {
+            foreach (var fluid in Fluids)
+            {
+                if (fluid.Definition.FluidId == requirement.FluidId && fluid.Source.HasValue)
+                {
+                    return fluid.SourceTemplate;
+                }
+            }
+        }
+        var item = FindItem(requirement.ResourceType);
+        return item?.Deposit != null ? item.Template.Value : requirement.TileId;
+    }
+
+    private void RejectPreRegisteredGeneration()
+    {
+        using var existing = EntityManager.CreateEntityQuery(typeof(ResourceGenerationSettings));
+        if (!existing.IsEmptyIgnoreFilter)
+        {
+            throw new InvalidOperationException("팩 광맥/유체원과 사전 등록 월드 생성 설정을 함께 사용할 수 없습니다.");
         }
     }
 
@@ -83,6 +113,14 @@ public partial class ContentCatalogInitializationSystem : SystemBase
             {
                 throw new InvalidOperationException("팩 품목과 사전 등록 품목을 함께 사용할 수 없습니다.");
             }
+            if (content.Fluids.Count != 0)
+            {
+                using var registered = EntityManager.CreateEntityQuery(typeof(FluidConfig));
+                if (!registered.IsEmptyIgnoreFilter)
+                {
+                    throw new InvalidOperationException("팩 유체와 사전 등록 유체 설정을 함께 사용할 수 없습니다.");
+                }
+            }
             if (content.Buildings != null)
             {
                 using var existing = EntityManager.CreateEntityQuery(typeof(BuildingConfig));
@@ -95,11 +133,15 @@ public partial class ContentCatalogInitializationSystem : SystemBase
             {
                 if (item.Deposit.HasValue)
                 {
-                    using var existing = EntityManager.CreateEntityQuery(typeof(ResourceGenerationSettings));
-                    if (!existing.IsEmptyIgnoreFilter)
-                    {
-                        throw new InvalidOperationException("팩 광맥과 사전 등록 월드 생성 설정을 함께 사용할 수 없습니다.");
-                    }
+                    RejectPreRegisteredGeneration();
+                    break;
+                }
+            }
+            foreach (var fluid in content.Fluids)
+            {
+                if (fluid.Source.HasValue)
+                {
+                    RejectPreRegisteredGeneration();
                     break;
                 }
             }

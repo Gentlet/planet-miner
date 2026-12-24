@@ -333,7 +333,7 @@ internal sealed class BuildingInfoSettingsView
     private static string FormatRecipeStacks(List<BuildingInfoSlot> slots)
     {
         return slots.Count == 0 ? "없음" :
-            string.Join(" + ", slots.ConvertAll(slot => $"{slot.DisplayName} {slot.Quantity:0.##}{(slot.FluidId == 0 ? "개" : " 유체 단위")}"));
+            string.Join(" + ", slots.ConvertAll(slot => $"{slot.DisplayName} {BuildingInfoSlot.FormatAmount(slot.Quantity)}{(slot.FluidId == 0 ? "개" : " 유체 단위")}"));
     }
 
     private void SelectRecipe(int id)
@@ -390,7 +390,7 @@ internal sealed class BuildingInfoSettingsView
         }
         var slot = slots[0];
         string unit = slot.FluidId == 0 ? "개" : " 유체 단위";
-        string first = $"{slot.DisplayName} {slot.Quantity:0.##}{unit}";
+        string first = $"{slot.DisplayName} {BuildingInfoSlot.FormatAmount(slot.Quantity)}{unit}";
         return slots.Count == 1 ? first : $"{first} 외 {slots.Count - 1}종";
     }
 

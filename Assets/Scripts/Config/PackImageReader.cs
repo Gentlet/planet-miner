@@ -49,7 +49,7 @@ internal sealed class PackImageReader
     internal string Fingerprint(string folder, JObject manifest)
     {
         var source = new StringBuilder(manifest.ToString(Formatting.None));
-        foreach (string table in new[] { "items", "buildings" })
+        foreach (string table in new[] { "items", "buildings", "fluids" })
         {
             if (manifest[table] is not JArray entries)
             {

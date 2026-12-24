@@ -8,8 +8,11 @@ using Unity.Entities;
 internal static class GameWorldBinarySnapshot
 {
     private const uint Magic = 0x56534d50; // PMSV
+    // 팩이 없는 슬롯은 기본 형식, 품목/건물/연구/레시피 팩은 기존 팩 형식을 유지한다.
     internal const ushort CurrentSchemaVersion = 15;
     internal const ushort PackSchemaVersion = 16;
+    // 외부 유체 키가 있으면 이전 Reader가 본문을 손상으로 오인하지 않도록 버전으로 구분한다.
+    internal const ushort WorldPackSchemaVersion = 17;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte
@@ -28,7 +31,8 @@ internal static class GameWorldBinarySnapshot
         ValidateSnapshot(snapshot);
         using var writer = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
-        writer.Write(snapshot.Packs == null ? CurrentSchemaVersion : PackSchemaVersion);
+        writer.Write(snapshot.Packs == null ? CurrentSchemaVersion :
+            snapshot.Packs.HasWorldKeys ? WorldPackSchemaVersion : PackSchemaVersion);
         writer.Write(savedAt.UtcDateTime.Ticks);
         TransferContentVersions(new GameSnapshotArchive(writer));
         if (snapshot.Packs != null)
@@ -57,7 +61,7 @@ internal static class GameWorldBinarySnapshot
         {
             throw new RetiredSaveSchemaException();
         }
-        if (version != CurrentSchemaVersion && version != PackSchemaVersion)
+        if (version != CurrentSchemaVersion && version != PackSchemaVersion && version != WorldPackSchemaVersion)
         {
             throw new NotSupportedException("지원하지 않는 바이너리 저장 버전입니다.");
         }
@@ -71,9 +75,13 @@ internal static class GameWorldBinarySnapshot
         schemaVersion = version;
         TransferContentVersions(new GameSnapshotArchive(reader));
         var snapshot = new GameWorldSnapshot();
-        if (version == PackSchemaVersion)
+        if (version == PackSchemaVersion || version == WorldPackSchemaVersion)
         {
             ReadSection(reader, Section.Packs, snapshot, PackFields);
+            if (snapshot.Packs.HasWorldKeys != (version == WorldPackSchemaVersion))
+            {
+                throw new NotSupportedException("저장 형식과 팩 콘텐츠 종류가 일치하지 않습니다.");
+            }
         }
         ReadSection(reader, Section.World, snapshot, GameWorldBinaryLayout.World);
         ReadSection(reader, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);

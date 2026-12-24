@@ -17,6 +17,10 @@ internal readonly struct BuildingInfoSlot
     public readonly int MaximumStack;
     public readonly double RequiredQuantity;
 
+    // 최소 설정량은 0.001이다. 이송 후 더 작은 양이 남아도 빈 슬롯처럼 0으로 표시하지 않는다.
+    internal static string FormatAmount(double value) =>
+        value > 0d && value < 0.001d ? value.ToString("G3") : value.ToString("0.###");
+
     public BuildingInfoSlot(ItemIndex type, int quantity, int sourceIndex = -1, bool canActivateStored = false,
         int reservedQuantity = 0, int maximumStack = 0, int requiredQuantity = 0) : this()
     {
@@ -302,14 +306,14 @@ public sealed partial class BuildingInfoController
                     var forward = manager.GetComponentData<Direction>(building).dir;
                     _text.AppendLine($"펌프 입력  {DirectionName(Opposite(forward))} / 출력  {DirectionName(forward)}");
                 }
-                _text.AppendLine($"설정 최대 이송량  {config.MaximumTransferPerSecond:0.##} 유체 단위/초");
+                _text.AppendLine($"설정 최대 이송량  {BuildingInfoSlot.FormatAmount(config.MaximumTransferPerSecond)} 유체 단위/초");
                 break;
             case FluidBuildingRole.Tank:
-                _text.AppendLine($"탱크 자체 용량  {config.NetworkCapacity:0.##} 유체 단위");
+                _text.AppendLine($"탱크 자체 용량  {BuildingInfoSlot.FormatAmount(config.NetworkCapacity)} 유체 단위");
                 break;
             case FluidBuildingRole.WaterIntake:
-                _text.AppendLine($"{ReadFluidName(manager, config.ProducedFluidId)} 생산  {config.AmountPerCycle:0.##} 유체 단위/주기");
-                _text.AppendLine($"취수기 출력 보관 한도  {config.OutputCapacity:0.##} 유체 단위");
+                _text.AppendLine($"{ReadFluidName(manager, config.ProducedFluidId)} 생산  {BuildingInfoSlot.FormatAmount(config.AmountPerCycle)} 유체 단위/주기");
+                _text.AppendLine($"취수기 출력 보관 한도  {BuildingInfoSlot.FormatAmount(config.OutputCapacity)} 유체 단위");
                 break;
         }
         if (manager.HasBuffer<FluidInventoryElement>(building))
@@ -317,7 +321,7 @@ public sealed partial class BuildingInfoController
             foreach (var row in manager.GetBuffer<FluidInventoryElement>(building, true))
             {
                 string direction = row.Mode == FluidInventoryMode.Input ? "입력" : "출력";
-                _text.AppendLine($"{direction}  {ReadFluidName(manager, row.FluidId)} {row.Amount:0.##} 유체 단위");
+                _text.AppendLine($"{direction}  {ReadFluidName(manager, row.FluidId)} {BuildingInfoSlot.FormatAmount(row.Amount)} 유체 단위");
             }
         }
         using var configQuery = manager.CreateEntityQuery(typeof(FluidConfig), typeof(FluidNetworkWorldState));

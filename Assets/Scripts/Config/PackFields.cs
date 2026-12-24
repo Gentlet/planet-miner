@@ -48,6 +48,16 @@ internal static class PackFields
 
     // 제작 실행의 최소 시간과 동일하다. 1분을 넘는 연구는 여러 주기로 나누어 정의한다.
     internal static float Duration(JToken token) => NumberInRange(token, 0.01, 60);
+    // 유체 이송과 레시피는 double을 사용한다. 허용 범위 검사 후 단정밀도로 변환하지 않는다.
+    internal static double FluidQuantity(JToken token)
+    {
+        if ((token.Type is JTokenType.Float or JTokenType.Integer) && (double)token >= 0.001d && (double)token <= 1000000d)
+        {
+            return (double)token;
+        }
+        throw new InvalidDataException($"{token.Path} / 0.001~1000000 필요");
+    }
+
     internal static float Positive(JToken token) => NumberInRange(token, 0.001, 1000000);
 
     internal static float NumberInRange(JToken token, double minimum, double maximum)

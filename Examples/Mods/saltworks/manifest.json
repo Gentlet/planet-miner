@@ -1,0 +1,207 @@
+{
+  "format": 1,
+  "id": "saltworks",
+  "version": "1.0.0",
+  "title": "염수 처리",
+  "description": "염수를 취수하거나 물과 돌로 만들고 소금과 염소로 가공합니다.",
+  "fluids": [
+    {
+      "id": "saltworks:fluid/brine",
+      "displayName": "염수",
+      "phase": "Liquid",
+      "maxStack": 200,
+      "texture": "brine.png",
+      "source": {
+        "template": "base:fluid/water",
+        "weight": 0.3,
+        "minPatchRadius": 1,
+        "maxPatchRadius": 3,
+        "cellFillChance": 0.85
+      }
+    },
+    {
+      "id": "saltworks:fluid/chlorine",
+      "displayName": "염소",
+      "phase": "Gas",
+      "maxStack": 100,
+      "texture": "chlorine.png"
+    }
+  ],
+  "items": [
+    {
+      "id": "saltworks:item/salt",
+      "displayName": "소금",
+      "template": "base:item/stone",
+      "maxStack": 60
+    }
+  ],
+  "buildings": [
+    {
+      "id": "saltworks:building/intake",
+      "displayName": "염수 취수기",
+      "template": "base:building/water_intake",
+      "features": {
+        "waterIntake": {
+          "fluid": "saltworks:fluid/brine",
+          "cycleSeconds": 1,
+          "amountPerCycle": 6,
+          "outputCapacity": 12,
+          "maximumTransferPerSecond": 12
+        }
+      },
+      "materials": [
+        {
+          "item": "base:item/iron",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "saltworks:building/refinery",
+      "displayName": "염수 처리기",
+      "template": "base:building/crafter",
+      "footprint": [
+        2,
+        2
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 4,
+          "fluidOutputPerSecond": 4
+        },
+        "workPower": {
+          "maximumConsumption": 10
+        }
+      },
+      "materials": [
+        {
+          "item": "base:item/iron",
+          "amount": 2
+        }
+      ],
+      "requiredResearch": "saltworks:research/salt"
+    },
+    {
+      "id": "saltworks:building/tank",
+      "displayName": "대용량 유체 탱크",
+      "template": "base:building/fluid_tank",
+      "features": {
+        "fluidStorage": {
+          "kind": "Tank",
+          "capacity": 128
+        }
+      },
+      "materials": [
+        {
+          "item": "base:item/iron",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "id": "saltworks:building/pump",
+      "displayName": "고속 펌프",
+      "template": "base:building/fluid_pump",
+      "features": {
+        "workPower": {
+          "maximumConsumption": 10
+        },
+        "fluidPump": {
+          "maximumTransferPerSecond": 24
+        }
+      },
+      "materials": [
+        {
+          "item": "base:item/iron",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "id": "saltworks:building/pipe",
+      "displayName": "대용량 파이프",
+      "template": "base:building/fluid_pipe",
+      "features": {
+        "fluidStorage": {
+          "kind": "Pipe",
+          "capacity": 8
+        }
+      },
+      "materials": [
+        {
+          "item": "base:item/iron",
+          "amount": 1
+        }
+      ]
+    }
+  ],
+  "recipes": [
+    {
+      "id": "saltworks:recipe/brine",
+      "building": "base:building/crafter",
+      "craftTime": 1,
+      "ingredients": [
+        {
+          "item": "base:item/stone",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "base:fluid/water",
+          "amount": 2
+        }
+      ],
+      "fluidOutputs": [
+        {
+          "fluid": "saltworks:fluid/brine",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "saltworks:recipe/evaporate",
+      "building": "saltworks:building/refinery",
+      "craftTime": 1,
+      "fluidIngredients": [
+        {
+          "fluid": "saltworks:fluid/brine",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "saltworks:item/salt",
+        "amount": 1
+      },
+      "fluidOutputs": [
+        {
+          "fluid": "saltworks:fluid/chlorine",
+          "amount": 1
+        }
+      ]
+    }
+  ],
+  "researches": [
+    {
+      "id": "saltworks:research/salt",
+      "displayName": "염수 처리",
+      "description": "염수 처리기와 염수 가공법을 해금합니다.",
+      "prerequisites": [],
+      "ingredients": [
+        {
+          "item": "base:item/iron",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 2,
+      "progressPerCycle": 1,
+      "requiredProgress": 1,
+      "unlocks": [
+        "saltworks:building/refinery",
+        "saltworks:recipe/brine",
+        "saltworks:recipe/evaporate"
+      ]
+    }
+  ]
+}

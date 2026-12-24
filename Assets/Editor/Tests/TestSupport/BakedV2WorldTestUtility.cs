@@ -7,6 +7,7 @@ using Unity.Mathematics;
 using Unity.Scenes;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.LowLevel;
 
 namespace PlanetMiner.Tests
 {
@@ -51,6 +52,38 @@ namespace PlanetMiner.Tests
                 initialization.Update();
                 Assert.IsFalse(SimulationFailureUtility.HasFatalError(world.EntityManager));
                 yield return null;
+            }
+        }
+
+        // 실제 SubScene에서 후보를 활성화한다. 원본 World는 호출자가 유지한다.
+        // 검사 중 예외가 나도 테스트 전 PlayerLoop와 기본 World를 복구하고 후보를 해제한다.
+        internal static IEnumerator VerifyRestoredWorld(World source, GameWorldSnapshot snapshot, string mods, Action<World> verify)
+        {
+            var scene = new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
+            using var candidate = new GameLoadWorldPreparation(scene, mods);
+            double deadline = Time.realtimeSinceStartupAsDouble + 45;
+            while (!candidate.IsReady)
+            {
+                candidate.AdvanceInitialization();
+                Assert.IsFalse(candidate.HasFailed, candidate.ContentError);
+                Assert.Less(Time.realtimeSinceStartupAsDouble, deadline, "복원 후보 World의 초기화 시간을 초과했습니다.");
+                yield return null;
+            }
+            var loop = PlayerLoop.GetCurrentPlayerLoop();
+            var previous = World.DefaultGameObjectInjectionWorld;
+            World restored = null;
+            try
+            {
+                World.DefaultGameObjectInjectionWorld = source;
+                restored = candidate.RestoreAndActivate(snapshot, source);
+                verify(restored);
+                AssertWorldIsValid(restored);
+            }
+            finally
+            {
+                PlayerLoop.SetPlayerLoop(loop);
+                World.DefaultGameObjectInjectionWorld = previous;
+                restored?.Dispose();
             }
         }
 

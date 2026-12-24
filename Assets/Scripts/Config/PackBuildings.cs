@@ -80,6 +80,21 @@ internal sealed class PackBuildings
         var features = row["features"] == null ? source["features"].DeepClone() :
             ReadFeatures(ObjectValue(row["features"]), loader);
         var footprint = row["footprint"] == null ? (JArray)source["footprint"].DeepClone() : Footprint(row);
+        // 배관의 회전별 렌더러는 기본 파이프에만 베이킹되어 있다. 다른 역할로 전용하지 않는다.
+        bool pipeTemplate = (string)source["features"]["fluidStorage"]?["kind"] == "Pipe";
+        bool pipe = (string)features["fluidStorage"]?["kind"] == "Pipe";
+        if (pipe != pipeTemplate || pipe && row["texture"] != null)
+        {
+            throw new InvalidDataException("fluidStorage / 파이프는 기본 파이프 원형 및 연결 이미지를 사용합니다.");
+        }
+        if (features["fluidStorage"] != null || features["fluidPump"] != null || features["waterIntake"] != null)
+        {
+            int allowed = features["fluidPump"] != null && features["workPower"] != null ? 2 : 1;
+            if (((JObject)features).Count != allowed)
+            {
+                throw new InvalidDataException("features / 유체 설비는 단독 기능으로 선언하고 펌프에만 workPower를 지정합니다.");
+            }
+        }
         // 라우터는 원점 옆의 네 칸에서 입출고한다. 보관/작업과 결합하면 같은 벨트 실물을 두 경로가 예약한다.
         if (features["beltRouting"] != null &&
             ((int)footprint[0] != 1 || (int)footprint[1] != 1 || ((JObject)features).Count != 1))
@@ -114,10 +129,11 @@ internal sealed class PackBuildings
         _requiredResearch.Add(id, required);
     }
 
-    // 코너, 지하 쌍, 배관 및 주 시설은 별도의 베이킹 데이터나 시작 수명을 갖는다.
+    // 벨트 코너, 지하 쌍 및 주 시설은 별도의 베이킹 데이터나 시작 수명을 갖는다.
     private static bool IsSimpleBuilding(JObject features) =>
         features.Properties().All(property => property.Name is "mining" or "crafting" or "research" or "itemStorage"
-            or "workPower" or "powerGrid" or "powerGeneration" or "droneStation" or "droneCharging" or "beltRouting");
+            or "workPower" or "powerGrid" or "powerGeneration" or "droneStation" or "droneCharging" or "beltRouting"
+            or "fluidStorage" or "fluidPump" or "waterIntake");
 
     private static JArray Footprint(JObject row)
     {
@@ -175,6 +191,27 @@ internal sealed class PackBuildings
                 case "beltRouting":
                     RequireFields(input, "mode");
                     RequireString(input["mode"]);
+                    break;
+                case "fluidStorage":
+                    RequireFields(input, "kind", "capacity");
+                    RequireString(input["kind"]);
+                    FluidQuantity(input["capacity"]);
+                    break;
+                case "fluidPump":
+                    RequireFields(input, "maximumTransferPerSecond");
+                    FluidQuantity(input["maximumTransferPerSecond"]);
+                    break;
+                case "waterIntake":
+                    RequireFields(input, "fluid", "cycleSeconds", "amountPerCycle", "outputCapacity", "maximumTransferPerSecond");
+                    Duration(input["cycleSeconds"]);
+                    result[feature.Name] = new JObject
+                    {
+                        ["fluidId"] = loader.Liquid(input["fluid"]),
+                        ["cycleSeconds"] = input["cycleSeconds"],
+                        ["amountPerCycle"] = FluidQuantity(input["amountPerCycle"]),
+                        ["outputCapacity"] = FluidQuantity(input["outputCapacity"]),
+                        ["maximumTransferPerSecond"] = FluidQuantity(input["maximumTransferPerSecond"])
+                    };
                     break;
                 case "powerGeneration":
                     result[feature.Name] = Generation(input, loader);

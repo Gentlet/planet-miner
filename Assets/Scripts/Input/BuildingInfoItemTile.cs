@@ -71,7 +71,8 @@ internal sealed class BuildingInfoItemCatalog
     public Texture2D GetFluidTexture(int fluidId)
     {
         _fluidPaths ??= FluidConfigLoader.ReadTexturePaths();
-        return _fluidPaths.TryGetValue(fluidId, out var path) ? LoadTexture(path) : null;
+        // 팩 번호는 다음 World에서 다른 유체에 배정될 수 있으므로 외부 이미지는 경로 캐시에 넣지 않는다.
+        return _fluidPaths.TryGetValue(fluidId, out var path) ? LoadTexture(path) : PackVisuals.Current?.FluidIcon(fluidId);
     }
 
     private Texture2D LoadTexture(string path)

@@ -213,7 +213,7 @@ public sealed partial class BuildingInfoController
             CraftingRequirements.Add(new BuildingInfoSlot(ingredient, ReadFluidName(manager, ingredient.FluidId), amount));
             if (amount < ingredient.Amount)
             {
-                _text.AppendLine($"{ReadFluidName(manager, ingredient.FluidId)}  착수까지 {ingredient.Amount - amount:0.##} 유체 단위 부족");
+                _text.AppendLine($"{ReadFluidName(manager, ingredient.FluidId)}  착수까지 {BuildingInfoSlot.FormatAmount(ingredient.Amount - amount)} 유체 단위 부족");
             }
         }
     }

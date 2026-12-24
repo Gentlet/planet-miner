@@ -64,11 +64,11 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
         }
 
         var catalog = World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
-        if (catalog != null && (catalog.Items.Count > 0 || catalog.Buildings != null))
+        if (catalog != null && (catalog.Items.Count > 0 || catalog.Buildings != null || catalog.HasDeposits))
         {
             try
             {
-                catalog.Visuals.Publish(EntityManager, catalog.Items, catalog.Buildings);
+                catalog.Visuals.Publish(EntityManager, catalog.Items, catalog.Buildings, catalog.Fluids);
             }
             catch (Exception exception)
             {
@@ -307,8 +307,7 @@ public partial class PrefabDatabaseInitializationSystem : SystemBase
         var content = World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
         foreach (var requirement in requirements)
         {
-            var item = content?.FindItem(requirement.ResourceType);
-            int templateId = item?.Deposit != null ? item.Template.Value : requirement.TileId;
+            int templateId = content?.ResourceTemplate(requirement) ?? requirement.TileId;
             if (ResourceGenerationUtility.IsValidConfig(requirement) && !tileIds.Contains(templateId))
             {
                 error = $"Missing resource prefab: {requirement.TileId}.";

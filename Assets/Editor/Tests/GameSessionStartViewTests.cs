@@ -135,7 +135,8 @@ public sealed class GameSessionStartViewTests
             viewType.GetMethod("Update", members).Invoke(view, null);
 
             world.GetOrCreateSystemManaged<ContentCatalogInitializationSystem>().Initialize(ContentCatalogLoader.ReadResource);
-            var pack = LocalContentLoader.Load(ContentCatalogLoader.ReadResource, "Examples/Mods");
+            var pack = LocalContentLoader.LoadSelected(ContentCatalogLoader.ReadResource,
+                ModSource.Local("Examples/Mods").Where(row => row.Label is "foundry" or "ironworks"));
             published.Snapshot.Packs = pack.Packs;
             using (var file = new FileStream(slotPath, FileMode.Create, FileAccess.ReadWrite))
             {

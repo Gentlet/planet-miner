@@ -24,24 +24,24 @@
 
 ## 작성 규칙
 
-[예제 JSON](../Examples/Mods/ironworks/manifest.json)의 정의 종류별 필드를 사용한다. 레시피에는 id, building, craftTime, ingredients, output만 지정한다. 연구의 displayName과 description은 레시피에서 허용하지 않는다. 별도의 빌드나 Unity 설치는 필요 없다. 텍스트는 UTF-8로 저장한다. 한 폴더에 한 팩을 두고 폴더 이름과 무관하게 `id`로 구분한다. Mods 바로 아래의 폴더가 탐색 대상이다. 비활성화한 팩은 게임 초기화에서 제외한다. 링크 경로는 사용할 수 없다.
+[예제 JSON](../Examples/Mods/ironworks/manifest.json)의 정의 종류별 필드를 사용한다. 레시피에는 id, building, craftTime과 품목/유체 입출력을 지정한다. 연구의 displayName과 description은 레시피에서 허용하지 않는다. 별도의 빌드나 Unity 설치는 필요 없다. 텍스트는 UTF-8로 저장한다. 한 폴더에 한 팩을 두고 폴더 이름과 무관하게 `id`로 구분한다. Mods 바로 아래의 폴더가 탐색 대상이다. 비활성화한 팩은 게임 초기화에서 제외한다. 링크 경로는 사용할 수 없다.
 
 | 필드 | 규칙 |
 | --- | --- |
 | `format`, `id`, `version` | 정수 1, 48자 이하의 팩 이름, 점으로 구분한 세 정수(각 1~6자리). `base` 예약 |
-| `recipes`, `researches` | 두 배열을 모두 선언한다. 품목/건물까지 합쳐 팩에 한 건 이상 정의하면 빈 배열도 가능 |
+| `recipes`, `researches` | 생산 표는 두 배열을 함께 선언한다. 유체 정의가 있으면 둘 다 생략할 수 있다. 팩에는 한 건 이상의 정의가 필요하다. |
 | `title`, `description` | 모드 목록에 표시할 이름/설명. 선택 사항이며 UTF-8 120/500바이트 이하 |
 | `dependencies` | 선택 사항. 예를 들어 `[{"id":"ironworks","version":"1.0.0"}]`은 정확히 해당 버전을 요구한다. 자기 참조, 중복과 순환은 거부한다. |
-| 정의의 `id` | `팩:item/이름`, `팩:building/이름`, `팩:recipe/이름` 또는 `팩:research/이름`으로 160자 이하. 팩과 이름은 소문자 영문으로 시작하고 소문자 영문/숫자/밑줄만 허용 |
-| `building`, `ingredients`, `output` | [기본 키 목록](../Assets/Resources/Config/ContentCatalog.json) 또는 팩에 정의한 제작 기능 건물과 품목 사용. 재료는 한 종류 이상, 품목별 한 행. 산출물은 한 종류. 각 `amount`는 1 이상 해당 품목의 최대 스택 이하 정수 |
-| `displayName`, `description` | 품목/건물/연구의 displayName은 UTF-8 125바이트, 연구의 description은 509바이트 이하의 비어 있지 않은 일반 텍스트. 제어 문자와 `<` 제외 |
+| 정의의 `id` | `팩:item/이름`, `팩:building/이름`, `팩:fluid/이름`, `팩:recipe/이름` 또는 `팩:research/이름`으로 160자 이하. 팩과 이름은 소문자 영문으로 시작하고 소문자 영문/숫자/밑줄만 허용 |
+| `building`, `ingredients`, `output` | [기본 키 목록](../Assets/Resources/Config/ContentCatalog.json) 또는 팩에 정의한 제작 기능 건물과 품목 사용. 유체를 포함해 재료와 산출물이 각각 한 종류 이상 필요하다. 품목은 재료별 한 행, 품목 산출은 최대 한 종류다. 각 `amount`는 1 이상 해당 품목의 최대 스택 이하 정수 |
+| `displayName`, `description` | 품목/건물/연구/유체의 displayName은 UTF-8 125바이트, 연구의 description은 509바이트 이하의 비어 있지 않은 일반 텍스트. 제어 문자와 `<` 제외 |
 | `craftTime`, `cycleDuration` | 제작 시간과 연구 한 주기는 각각 0.01~60초. 긴 연구는 여러 주기로 나눈다. |
 | `progressPerCycle`, `requiredProgress` | 주기당 진척도와 완료 진척도는 각각 0.001~1,000,000 |
 | `prerequisites`, `unlocks` | 선행 연구 키 배열과 해금할 팩 레시피/건물 키 배열. 선행 관계는 순환 금지. 모든 추가 연구는 하나 이상 해금하고 각 팩 레시피는 정확히 한 연구가 해금 |
 
 제작기 입력은 품목별로 전용 슬롯을 사용한다. 서로 다른 재료는 최대 120개이며, 모든 연구의 재료별 최대 2주기분을 담을 연구 시설 슬롯도 합계 120칸 이하여야 한다. 한 틱에 한 번만 생산하므로 설정한 속도가 틱 빈도보다 높으면 같은 비율로 생산량이 늘지는 않는다.
 
-모든 참조는 종류를 포함한 영구 키로 쓴다. 다른 팩의 연구나 레시피를 참조할 수 있으며 해당 팩도 함께 설치한다. 동명 로컬 이름은 다른 팩에서 사용할 수 있다. 활성 팩 최대 64개, manifest.json당 256 KiB, 외부 정의 합계 512개까지 허용한다. 기존 정의 수정, 유체 조합, 부산물, 조건, 스크립트, Unity 프리팹 파일은 이 형식에 포함되지 않는다.
+모든 참조는 종류를 포함한 영구 키로 쓴다. 다른 팩의 연구나 레시피를 참조할 수 있으며 해당 팩도 함께 설치한다. 동명 로컬 이름은 다른 팩에서 사용할 수 있다. 활성 팩 최대 64개, manifest.json당 256 KiB, 외부 정의 합계 512개까지 허용한다. 기존 정의 수정, 품목 부산물, 조건, 스크립트, Unity 프리팹 파일은 이 형식에 포함되지 않는다.
 
 ## 새 품목과 광맥, 건물
 
@@ -49,13 +49,22 @@
 
 - `items`와 `buildings` 배열은 선택 사항이다. 품목은 `id`, `displayName`, `template`(기본 품목), `maxStack`(양의 정수)을 지정한다. 드론을 외형으로 사용해도 운반 기능은 부여되지 않는다.
 - 광맥을 생성하려면 기본 광물 품목의 외형을 지정하고 `deposit`을 추가한다. 출현 가중치/셀 채움 확률은 0~1, 반경은 0~5, 매장량은 1~2,147,483,646 범위에서 최솟값이 최댓값 이하여야 한다.
-- 건물은 `id`, `displayName`, `template`(단일 외형의 기본 건물), `materials`(재료별 1~최대 스택)를 쓴다. `footprint`는 축별 1~16이다. 크기와 `features`를 생략하면 원형의 값을 사용한다. 기능을 지정하면 기능 객체 전체를 교체한다. 주 시설/지하 쌍/배관/벨트 코너 등 별도 원형 구성이 필요한 건물은 템플릿으로 사용할 수 없다.
+- 건물은 `id`, `displayName`, `template`(단일 외형의 기본 건물), `materials`(재료별 1~최대 스택)를 쓴다. `footprint`는 축별 1~16이다. 크기와 `features`를 생략하면 원형의 값을 사용한다. 기능을 지정하면 기능 객체 전체를 교체한다. 주 시설/지하 쌍/벨트 코너 등 별도 원형 구성이 필요한 건물은 템플릿으로 사용할 수 없다.
 - 속도/전력 등 실수값은 0.001~1,000,000이다. 채굴/제작/연구는 하나만 지정하고 `workPower`를 함께 쓴다. 일반 창고/연료/드론 슬롯 합계는 120 이하다. `powerGrid` 반경은 0~64칸, 드론망은 0~16청크다. 발전소 연료는 품목 키 `item`과 `energyPerItem`을 사용한다. [기본 기능 필드](../Assets/Resources/Config/BuildingDefinitions.json) 중 mining, crafting, research, workPower, itemStorage, powerGrid, powerGeneration, droneStation, droneCharging, beltRouting을 지원한다. 분배/합류 기능은 1×1이며 다른 기능과 함께 선언할 수 없다.
 - 기본적으로 새 건물은 해금되어 있다. 연구를 요구하려면 `requiredResearch`와 연구의 `unlocks`에 서로의 팩 키를 지정한다. 새 건물의 제작 레시피는 그 건물 키를 명시한다.
-- 품목/건물의 선택 필드 `texture`는 같은 폴더에 있는 영문/숫자/밑줄/하이픈 1~96자와 확장자 .png로 된 파일명이다. 하나당 4 MiB, 축별 최대 2,048픽셀, World당 32 MiB와 16,777,216픽셀 이하다. 한 파일은 같은 팩에서 공유할 수 있다. 이미지를 바꾸면 저장과의 호환성도 바뀐다. [초기화와 외형](Architecture/Startup.md#외부-품목과-건물)
+- 품목/건물/유체의 선택 필드 `texture`는 같은 폴더에 있는 영문/숫자/밑줄/하이픈 1~96자와 확장자 .png로 된 파일명이다. 하나당 4 MiB, 축별 최대 2,048픽셀, World당 32 MiB와 16,777,216픽셀 이하다. 한 파일은 같은 팩에서 공유할 수 있다. 이미지를 바꾸면 저장과의 호환성도 바뀐다. [초기화와 외형](Architecture/Startup.md#외부-품목과-건물)
+
+## 유체와 설비
+
+[염수 처리 예제](../Examples/Mods/saltworks/manifest.json)의 폴더 전체를 설치한다. 두 PNG는 기본 물과 증기 이미지로 만든 예제용 아이콘이다. 연구 시설에 철 1개를 공급해 **염수 처리**를 해금한다. 제작기에 돌 1개와 물 2를 공급하면 염수 2를 얻는다. 또는 염수원 위에 염수 취수기를 설치한다. 파이프로 염수를 염수 처리기에 공급하면 소금 1개와 염소 1을 얻는다. 두 설비에 전력을 공급하고 유체별로 배관을 분리한다.
+
+- `fluids`의 각 행에는 `id`, `displayName`, `phase`(Liquid 또는 Gas), 양의 정수 `maxStack`을 지정한다. PNG 아이콘은 `texture`로 추가한다. 설치한 팩의 유체도 [기본 유체망](Systems/Fluids.md)의 용량과 경합 규칙을 따른다.
+- 액체에만 `source`를 지정할 수 있다. `template`은 유체원 원형이 있는 기본 유체 키(예: `base:fluid/water`)다. 외형은 그 유체원의 아틀라스를 사용한다. `weight`, `cellFillChance`는 0~1, `minPatchRadius`, `maxPatchRadius`는 0~5이며 유체원에는 매장량을 지정하지 않는다.
+- 레시피의 `fluidIngredients`와 `fluidOutputs`는 `fluid` 영구 키와 `amount` 수량을 담은 배열이다. 방향당 최대 7종, 같은 방향 중복 불가, 산출은 유체마다 한 스택 이하다. 수량/용량/초당 이송량은 0.001~1,000,000이다. 품목 입력이나 출력이 없으면 해당 필드를 생략할 수 있다.
+- 건물의 `features`에서 유체 설비는 단독으로 사용한다. `fluidStorage`는 `kind`가 Pipe(1×1) 또는 Tank(2×2)이고 `capacity`를 갖는다. 파이프는 기본 파이프 원형의 연결별 이미지를 사용하며 `texture` 교체는 지원하지 않는다. `fluidPump`는 1×1이며 `maximumTransferPerSecond`와 별도 `workPower`가 필요하다. `waterIntake`는 1×1이며 액체 키 `fluid`, `cycleSeconds`(0.01~60초), `amountPerCycle`, `outputCapacity`, `maximumTransferPerSecond`를 지정한다. 제작기의 `crafting`에 `fluidInputPerSecond`와 `fluidOutputPerSecond`를 생략하면 각각 4를 사용한다.
 
 ## 오류와 저장 복구
 
 - 오류가 있으면 해당 World의 시작을 중단한다. 표시된 파일과 필드를 확인하고 고친 뒤 모드 관리에서 다시 적용한다. 파일의 선언 순서나 폴더 이름으로 충돌을 해결하지 않는다.
-- [저장 형식](Systems/SaveLoad.md#콘텐츠-호환-경계)은 기본 15, 팩 사용 시 16이다. 누락한 팩은 원래 버전과 내용으로 다시 설치하고 추가한 팩은 옮긴다. 같은 버전이어도 파싱 후 JSON을 압축 표기한 내용이 바뀌면 불러오기를 중단한다. 속성이나 배열 순서 변경도 영향을 준다.
+- [저장 형식](Systems/SaveLoad.md#콘텐츠-호환-경계)은 기본 15, 기존 팩 16, 외부 유체가 있으면 17이다. 누락한 팩은 원래 버전과 내용으로 다시 설치하고 추가한 팩은 옮긴다. 같은 버전이어도 파싱 후 JSON을 압축 표기한 내용이 바뀌면 불러오기를 중단한다. 속성이나 배열 순서 변경도 영향을 준다.
 - 타이틀에서 모드 파일을 바꾸면 **슬롯 새로고침**으로 설치된 팩을 확인한다. 필요한 팩이 없거나 다르면 이어하기가 차단된다. 원래 파일을 복구한 뒤 슬롯을 다시 확인하거나 모드 관리에서 저장과 같은 구성을 적용한다. 현재 게임 도중의 편집은 즉시 반영되지 않는다. 새 World가 생성될 때 다시 읽는다. 복원 후보가 실패하면 현재 World와 원본 파일을 유지한다. 기존 저장 호환을 위해 배포한 팩은 버전별로 보관한다.

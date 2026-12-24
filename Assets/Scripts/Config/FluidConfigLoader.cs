@@ -42,13 +42,18 @@ public partial class FluidConfigInitializationSystem : SystemBase
         try
         {
             using var query = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<FluidConfig>());
+            var fluids = World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Fluids;
             Entity entity;
             if (query.IsEmptyIgnoreFilter)
             {
-                entity = FluidConfigLoader.LoadAndPublish(EntityManager);
+                entity = FluidConfigLoader.LoadAndPublish(EntityManager, fluids);
             }
             else
             {
+                if (fluids != null && fluids.Count > 0)
+                {
+                    throw new ArgumentException("사전 등록 유체 설정이 팩 유체를 대체할 수 없습니다.");
+                }
                 if (query.CalculateEntityCount() != 1 || !FluidConfigLoader.IsPublishedConfigValid(EntityManager, query.GetSingletonEntity()))
                 {
                     throw new ArgumentException("Invalid pre-registered fluid configuration.");
@@ -113,7 +118,14 @@ internal static class FluidConfigLoader
         return paths;
     }
 
-    internal static Entity LoadAndPublish(EntityManager manager)
+    internal static FluidPhase ParsePhase(string phase, string source) => phase switch
+    {
+        "Liquid" => FluidPhase.Liquid,
+        "Gas" => FluidPhase.Gas,
+        _ => throw new ArgumentException($"{source} / phase는 Liquid 또는 Gas여야 합니다.")
+    };
+
+    internal static Entity LoadAndPublish(EntityManager manager, IReadOnlyList<PackFluid> fluids = null)
     {
         var file = ReadFile();
         if (file == null)
@@ -139,13 +151,20 @@ internal static class FluidConfigLoader
                 FluidId = row.FluidId,
                 MaxStack = row.MaxStack,
                 DisplayName = new FixedString128Bytes(row.DisplayName),
-                Phase = row.Phase switch
-                {
-                    "Liquid" => FluidPhase.Liquid,
-                    "Gas" => FluidPhase.Gas,
-                    _ => throw new ArgumentException($"Invalid phase for fluid {row.FluidId}.")
-                }
+                Phase = ParsePhase(row.Phase, row.FluidId.ToString())
             });
+        }
+        // 기본 행 순서와 망 범위는 유지하고, 검증된 팩 행을 키 순서대로 같은 버퍼에 한 번 게시한다.
+        if (fluids != null)
+        {
+            foreach (var fluid in fluids)
+            {
+                if (!ids.Add(fluid.Definition.FluidId))
+                {
+                    throw new ArgumentException($"유체 ID 중복 / {fluid.Definition.FluidId}");
+                }
+                definitions.Add(fluid.Definition);
+            }
         }
 
         Entity entity = manager.CreateEntity();

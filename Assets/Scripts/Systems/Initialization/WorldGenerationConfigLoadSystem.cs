@@ -56,6 +56,13 @@ public partial struct WorldGenerationConfigLoadSystem : ISystem
             {
                 if (content != null)
                 {
+                    foreach (var fluid in content.Fluids)
+                    {
+                        if (fluid.Source.HasValue)
+                        {
+                            config.Resources.Add(fluid.Source.Value);
+                        }
+                    }
                     foreach (var item in content.Items)
                     {
                         if (item.Deposit.HasValue)
