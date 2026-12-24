@@ -7,7 +7,8 @@
 | 게임 틱, 단계 배치, 공개, Fatal | [실행 경계](Architecture/Simulation.md) |
 | 요청 수명, 원본, 공유 인덱스/Fence | [ECS 데이터 계약](Architecture/EcsData.md) |
 | 콘텐츠 영구 키/기존 숫자 ID/World 인덱스 | [콘텐츠 식별](Architecture/Startup.md#콘텐츠-식별) |
-| 로컬 Mods 설치, 레시피와 연구 추가 | [로컬 데이터 팩](LocalMods.md) |
+| 모드 관리, 로컬 팩 설치, 품목/광맥/건물/제작/연구 | [모드 설치와 제작](LocalMods.md) |
+| Steam 연동 전 준비 사항과 향후 검증 범위 | [창작마당 연동 준비](SteamWorkshop.md) |
 | 설정 게시/프리팹/주 시설/초기 지급 | [시작 및 생성](Architecture/Startup.md) |
 | 저장, 복원, 시작 화면 | [슬롯과 호환](Systems/SaveLoad.md#슬롯과-호환) / [스냅샷과 공개](Systems/SaveLoad.md#스냅샷과-공개) |
 | 청크, 자원/유체원, 바닥과 자원 표시 | [월드와 청크](Systems/World.md) |

@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using static PackFields;
+
+/// <summary>로컬 모드의 설치 경로. 폴더 이름은 목록 표시와 사용 여부 저장에 쓰고 콘텐츠는 매니페스트의 키로 식별한다.</summary>
+internal sealed class ModSource
+{
+    internal readonly string SourceId;
+    internal readonly string Folder;
+    internal string Label => Path.GetFileName(Folder);
+
+    private ModSource(string folder)
+    {
+        Folder = folder;
+        SourceId = "local:" + Label;
+    }
+
+    internal static IEnumerable<ModSource> Local(string directory)
+    {
+        if (directory == null)
+        {
+            return Array.Empty<ModSource>();
+        }
+        var root = new DirectoryInfo(directory);
+        try
+        {
+            LocalContentLoader.CheckPath(root);
+        }
+        catch (Exception error) when (error is DirectoryNotFoundException or FileNotFoundException)
+        {
+            return Array.Empty<ModSource>();
+        }
+        // 비활성 폴더가 있어도 시작 시 현재 선택만 검증한다.
+        return root.EnumerateDirectories().Select(folder => new ModSource(folder.FullName));
+    }
+
+    internal PackManifest Read(PackImageReader images, bool readImages = true)
+    {
+        var file = new FileInfo(Path.Combine(Folder, "manifest.json"));
+        try
+        {
+            LocalContentLoader.CheckPath(new DirectoryInfo(Folder));
+            LocalContentLoader.CheckPath(file);
+            using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length > PackManifest.MaxBytes)
+            {
+                throw new InvalidDataException("manifest.json 크기 제한 초과");
+            }
+            using var text = new StreamReader(stream, new UTF8Encoding(true, true), false);
+            using var reader = new JsonTextReader(text) { DateParseHandling = DateParseHandling.None, MaxDepth = 12 };
+            var root = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+            if (reader.Read())
+            {
+                throw new InvalidDataException("팩 뒤에 추가 데이터가 있습니다.");
+            }
+            return new PackManifest(file.FullName, root, readImages ? images.Fingerprint(Folder, root) : null);
+        }
+        catch (Exception error)
+        {
+            throw new InvalidDataException($"{file.FullName} / {error.Message}", error);
+        }
+    }
+}
+
+internal sealed class PackManifest
+{
+    internal const int MaxBytes = 256 * 1024;
+    internal readonly string File;
+    internal readonly JObject Data;
+    internal readonly string Id;
+    internal readonly string Version;
+    internal readonly string Title;
+    internal readonly string Description;
+    internal readonly string Digest;
+    internal readonly Dictionary<string, string> Dependencies = new(StringComparer.Ordinal);
+
+    internal PackManifest(string file, JObject data, string digest)
+    {
+        RequireFields(data, "format", "id", "version", "recipes", "researches", "items?", "buildings?",
+            "title?", "description?", "dependencies?");
+        if (Integer(data["format"]) != 1)
+        {
+            throw new InvalidDataException("지원하지 않는 format");
+        }
+        File = file;
+        Data = data;
+        Id = RequireString(data["id"]);
+        Version = RequireString(data["version"]);
+        ContentPackSet.ValidateIdentity(Id, Version, "manifest");
+        Digest = digest;
+        Title = data["title"] == null ? Id : Label(data["title"], 120);
+        Description = data["description"] == null ? "" : Label(data["description"], 500);
+        if (data["dependencies"] == null)
+        {
+            return;
+        }
+        foreach (var entry in ArrayField(data, "dependencies"))
+        {
+            JObject required = ObjectValue(entry);
+            RequireFields(required, "id", "version");
+            string dependency = RequireString(required["id"]);
+            string version = RequireString(required["version"]);
+            ContentPackSet.ValidateIdentity(dependency, version, entry.Path);
+            if (dependency == Id || !Dependencies.TryAdd(dependency, version))
+            {
+                throw new InvalidDataException($"{entry.Path} / 자기 참조 또는 중복 의존성 {dependency}");
+            }
+        }
+    }
+
+    internal static void ValidateDependencies(IReadOnlyDictionary<string, PackManifest> packs)
+    {
+        var done = new HashSet<string>(StringComparer.Ordinal);
+        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pack in packs.Values)
+        {
+            Visit(pack);
+        }
+
+        void Visit(PackManifest pack)
+        {
+            if (done.Contains(pack.Id))
+            {
+                return;
+            }
+            if (!visiting.Add(pack.Id))
+            {
+                throw new InvalidDataException($"{pack.File} / 순환 의존성 / {pack.Id}");
+            }
+            foreach (var requirement in pack.Dependencies)
+            {
+                if (!packs.TryGetValue(requirement.Key, out var dependency) || dependency.Version != requirement.Value)
+                {
+                    throw new InvalidDataException($"{pack.File} / {pack.Id}에 필요한 팩 / {requirement.Key} {requirement.Value}");
+                }
+                Visit(dependency);
+            }
+            visiting.Remove(pack.Id);
+            done.Add(pack.Id);
+        }
+    }
+}

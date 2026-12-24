@@ -10,6 +10,18 @@ internal sealed class ContentPackSet
     internal const int MaxPacks = 64;
     internal const int MaxDefinitions = 512;
 
+    internal static void ValidateIdentity(string id, string version, string source)
+    {
+        if (id == "base" || !Regex.IsMatch(id ?? "", @"\A[a-z][a-z0-9_]{0,47}\z"))
+        {
+            throw new InvalidDataException($"{source}: 잘못된 팩 id '{id}'");
+        }
+        if (!Regex.IsMatch(version ?? "", @"\A[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z"))
+        {
+            throw new InvalidDataException($"{source}: {id} version 오류");
+        }
+    }
+
     internal readonly struct Pack
     {
         internal readonly string Id;
@@ -18,14 +30,10 @@ internal sealed class ContentPackSet
 
         internal Pack(string id, string version, string digest, string source)
         {
-            if (id == "base" || !Regex.IsMatch(id ?? "", @"\A[a-z][a-z0-9_]{0,47}\z"))
+            ValidateIdentity(id, version, source);
+            if (!Regex.IsMatch(digest ?? "", @"\A[0-9a-f]{64}\z"))
             {
-                throw new InvalidDataException($"{source}: 잘못된 팩 id '{id}'");
-            }
-            if (!Regex.IsMatch(version ?? "", @"\A[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z") ||
-                !Regex.IsMatch(digest ?? "", @"\A[0-9a-f]{64}\z"))
-            {
-                throw new InvalidDataException($"{source}: {id} version 또는 SHA256 오류");
+                throw new InvalidDataException($"{source}: {id} SHA256 오류");
             }
             Id = id;
             Version = version;
@@ -123,11 +131,21 @@ internal sealed class ContentPackSet
         {
             return null;
         }
+        string mismatch = ComparePacks(saved, current?.Packs ?? Array.Empty<Pack>());
+        if (mismatch != null)
+        {
+            return mismatch;
+        }
+        return saved.Keys.SequenceEqual(current.Keys) ? null : "팩 콘텐츠 키 목록 불일치";
+    }
+
+    internal static string ComparePacks(ContentPackSet saved, IReadOnlyList<Pack> installed)
+    {
         // 슬롯 카드에는 여러 팩이 동시에 누락된 경우도 표시하되, 긴 목록이 버튼을 밀어내지 않도록 제한한다.
         var issues = new List<string>();
         foreach (Pack required in saved?.Packs ?? Array.Empty<Pack>())
         {
-            Pack found = current?.Packs.FirstOrDefault(p => p.Id == required.Id) ?? default;
+            Pack found = installed.FirstOrDefault(p => p.Id == required.Id);
             if (found.Id == null)
             {
                 issues.Add($"필요한 팩 누락 / {required.Id} {required.Version}");
@@ -141,7 +159,7 @@ internal sealed class ContentPackSet
                 issues.Add($"팩 내용 변경 / {required.Id} {required.Version}");
             }
         }
-        foreach (Pack extra in current?.Packs ?? Array.Empty<Pack>())
+        foreach (Pack extra in installed)
         {
             if (saved == null || !saved.Packs.Any(p => p.Id == extra.Id))
             {
@@ -152,6 +170,6 @@ internal sealed class ContentPackSet
         {
             return string.Join("\n", issues.Take(2)) + (issues.Count > 2 ? $" 외 {issues.Count - 2}건" : "");
         }
-        return saved.Keys.SequenceEqual(current.Keys) ? null : "팩 콘텐츠 키 목록 불일치";
+        return null;
     }
 }

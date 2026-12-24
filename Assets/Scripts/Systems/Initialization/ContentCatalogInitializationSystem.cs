@@ -49,10 +49,13 @@ public partial class ContentCatalogInitializationSystem : SystemBase
 
     protected override void OnUpdate()
     {
-        Initialize(ContentCatalogLoader.ReadResource, System.IO.Path.Combine(UnityEngine.Application.persistentDataPath, "Mods"));
+        InitializeSelected(ContentCatalogLoader.ReadResource, () => ModSelection.Current().Enabled);
     }
 
-    internal void Initialize(Func<string, string> read, string directory = null)
+    internal void Initialize(Func<string, string> read, string directory = null) =>
+        InitializeSelected(read, () => ModSource.Local(directory));
+
+    internal void InitializeSelected(Func<string, string> read, Func<System.Collections.Generic.IEnumerable<ModSource>> selected)
     {
         // 초기화는 한 번만 시도하며 실패한 World는 표 없이 Fatal 상태를 유지한다.
         Enabled = false;
@@ -63,7 +66,7 @@ public partial class ContentCatalogInitializationSystem : SystemBase
 
         try
         {
-            var content = LocalContentLoader.Load(read, directory);
+            var content = LocalContentLoader.LoadSelected(read, selected());
             if (content.Packs != null)
             {
                 using var registries = EntityManager.CreateEntityQuery(new EntityQueryDesc

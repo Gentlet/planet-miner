@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+/// <summary>타이틀, 초기화 오류, 타이틀 복귀 실패 화면에서 연다. 적용 요청을 내기 전까지 행 선택은 현재 세션과 파일을 변경하지 않는다.</summary>
+internal sealed class ModManagerView
+{
+    private readonly VisualElement _screen;
+    private readonly ScrollView _list;
+    private readonly Label _heading;
+    private readonly Label _summary;
+    private readonly Label _message;
+    private readonly ScrollView _diagnostic;
+    private readonly Button _match;
+    private readonly Button _apply;
+    private readonly Button _refresh;
+    private readonly Action<ModSelection> _submit;
+    private readonly Action _dismiss;
+    private readonly Dictionary<ModSource, Toggle> _checks = new();
+    private readonly string _directory;
+    private bool _returnToTitle;
+    private ModSelection _draft;
+    private ContentPackSet _saved;
+    private bool _busy;
+
+    internal bool IsOpen { get; private set; }
+
+    internal ModManagerView(VisualElement root, Action<ModSelection> submit, Action dismiss, string directory)
+    {
+        _submit = submit;
+        _dismiss = dismiss;
+        _directory = directory;
+        var panel = GameSessionStartView.AddModal(root, "mod-screen", "모드 관리", out _screen);
+        panel.AddToClassList("pm-mod-manager");
+        _heading = PlanetMinerUi.Text("", "pm-caption", "mod-current");
+        panel.Add(_heading);
+        var tools = Actions(panel);
+        tools.Add(PlanetMinerUi.Button("모드 폴더 열기", OpenFolder, name: "mod-folder"));
+        _refresh = PlanetMinerUi.Button("새로고침", Refresh, name: "mod-refresh");
+        tools.Add(_refresh);
+        _list = new ScrollView(ScrollViewMode.Vertical) { name = "mod-list" };
+        panel.Add(_list);
+        _summary = PlanetMinerUi.Text("", "pm-caption", "mod-summary");
+        panel.Add(_summary);
+        _message = PlanetMinerUi.Text("", "pm-status", "mod-message");
+        _message.enableRichText = false;
+        _diagnostic = new ScrollView(ScrollViewMode.Vertical) { name = "mod-diagnostic" };
+        _diagnostic.Add(_message);
+        panel.Add(_diagnostic);
+        var commands = Actions(panel);
+        _match = PlanetMinerUi.Button("저장에 맞추기", MatchSave, name: "mod-match");
+        commands.Add(_match);
+        commands.Add(PlanetMinerUi.Button("전체 끄기", DisableAll, name: "mod-none"));
+        commands.Add(PlanetMinerUi.Button("취소", _dismiss, name: "mod-cancel"));
+        _apply = PlanetMinerUi.Button("검증 후 적용", Apply, "pm-button--accent", "mod-apply");
+        commands.Add(_apply);
+        Close();
+    }
+
+    private static VisualElement Actions(VisualElement panel)
+    {
+        var row = new VisualElement();
+        row.AddToClassList("pm-wrap");
+        row.AddToClassList("pm-session-actions");
+        panel.Add(row);
+        return row;
+    }
+
+    internal void UpdateSlot(ContentPackSet current, ContentPackSet saved, bool slotReadable)
+    {
+        _saved = saved;
+        _match.SetEnabled(slotReadable);
+        _heading.text = $"현재 적용 {current?.Packs.Count ?? 0}개   /   " +
+            (slotReadable ? $"저장에 사용된 모드 {saved?.Packs.Count ?? 0}개" : "사용 가능한 저장 기록 없음");
+    }
+
+    internal void Open(ContentPackSet current, ContentPackSet saved, bool slotReadable, bool returnToTitle = false)
+    {
+        IsOpen = true;
+        _returnToTitle = returnToTitle;
+        _apply.text = returnToTitle ? "검증 후 타이틀 복귀" : "검증 후 적용";
+        UpdateSlot(current, saved, slotReadable);
+        PlanetMinerUi.Show(_screen, true);
+        Refresh();
+        _refresh.schedule.Execute(() =>
+        {
+            if (IsOpen) _refresh.Focus();
+        });
+    }
+
+    internal void Close()
+    {
+        IsOpen = false;
+        _draft = null;
+        _saved = null;
+        _checks.Clear();
+        _list.Clear();
+        SetBusy(false);
+        PlanetMinerUi.Show(_screen, false);
+    }
+
+    internal bool HandleBack()
+    {
+        if (!IsOpen) return false;
+        if (!_busy) _dismiss();
+        return true;
+    }
+
+    private void Refresh()
+    {
+        _list.Clear();
+        _checks.Clear();
+        _draft = null;
+        _summary.text = string.Empty;
+        _apply.SetEnabled(false);
+        try
+        {
+            _draft = ModSelection.Discover(_directory, allowRecovery: true);
+            foreach (var source in _draft.Sources)
+            {
+                AddRow(source);
+            }
+            if (_draft.Sources.Count == 0)
+            {
+                _list.Add(PlanetMinerUi.Text("설치된 모드가 없습니다. 모드 폴더에 manifest.json을 담은 폴더를 넣고 새로고침하세요.", "pm-caption"));
+            }
+            SyncChoices();
+            _apply.SetEnabled(true);
+            string hint = _returnToTitle
+                ? "검증에 성공하면 추가 저장 없이 타이틀로 돌아갑니다. 취소하면 현재 게임을 유지합니다."
+                : "적용하면 새 타이틀 월드에서 검증합니다. 기존 저장 파일은 그대로 유지됩니다.";
+            ShowMessage(_draft.Warning ?? hint, _draft.Warning != null);
+        }
+        catch (Exception error)
+        {
+            ShowMessage(error.Message, true);
+        }
+    }
+
+    private void AddRow(ModSource source)
+    {
+        var card = new VisualElement { name = "mod-" + source.SourceId };
+        card.AddToClassList("pm-mod-card");
+        var line = new VisualElement();
+        line.AddToClassList("pm-row");
+        card.Add(line);
+        var toggle = new Toggle { name = "mod-enabled" };
+        toggle.AddToClassList("pm-mod-switch");
+        line.Add(toggle);
+        var heading = PlanetMinerUi.Text(source.Label, "pm-section__title");
+        heading.enableRichText = false;
+        line.Add(heading);
+        var detail = PlanetMinerUi.Text("", "pm-caption");
+        detail.enableRichText = false;
+        card.Add(detail);
+        _list.Add(card);
+        _checks.Add(source, toggle);
+        toggle.RegisterValueChangedCallback(change =>
+        {
+            if (_busy || _draft == null) return;
+            _draft.SetEnabled(source, change.newValue);
+            SyncChoices();
+        });
+        try
+        {
+            var manifest = source.Read(null, readImages: false);
+            heading.text = $"{manifest.Title}   {manifest.Version}";
+            string dependencies = string.Join(", ", manifest.Dependencies.Select(p => $"{p.Key} {p.Value}"));
+            detail.text = "로컬 / " + source.Label +
+                (manifest.Title == manifest.Id ? "" : $" / {manifest.Id}") +
+                (string.IsNullOrEmpty(manifest.Description) ? "" : "\n" + manifest.Description) +
+                (string.IsNullOrEmpty(dependencies) ? "" : "\n필요한 모드 / " + dependencies);
+        }
+        catch (InvalidDataException error)
+        {
+            detail.text = error.Message;
+            detail.AddToClassList("pm-warning");
+        }
+    }
+
+    private void SyncChoices()
+    {
+        if (_draft == null) return;
+        foreach (var pair in _checks)
+        {
+            pair.Value.SetValueWithoutNotify(_draft.IsEnabled(pair.Key));
+        }
+        int count = _draft.Enabled.Count();
+        _summary.text = $"선택 {count}개 / 설치 {_checks.Count}개     같은 모드의 여러 버전은 하나만 선택하세요.";
+    }
+
+    private void MatchSave()
+    {
+        if (_draft == null || _busy) return;
+        try
+        {
+            _draft.MatchSave(_saved);
+            SyncChoices();
+            ShowMessage("저장에 맞게 선택했습니다. 적용 시 최신 저장과 다시 대조합니다.");
+        }
+        catch (Exception error)
+        {
+            ShowMessage(error.Message, true);
+        }
+    }
+
+    private void DisableAll()
+    {
+        if (_draft == null || _busy) return;
+        foreach (var source in _draft.Sources) _draft.SetEnabled(source, false);
+        SyncChoices();
+        ShowMessage("모두 해제했습니다. 검증 후 적용하면 기본 게임으로 돌아갑니다.");
+    }
+
+    private void Apply()
+    {
+        if (_draft == null || _busy) return;
+        SetBusy(true);
+        ShowMessage("선택한 모드와 게임 데이터를 확인하고 있습니다.");
+        _submit(_draft);
+    }
+
+    private void SetBusy(bool busy)
+    {
+        _busy = busy;
+        _screen.SetEnabled(!busy);
+    }
+
+    internal void ReportFailure(string message)
+    {
+        SetBusy(false);
+        ShowMessage(message, true);
+    }
+
+    private void ShowMessage(string message, bool warning = false)
+    {
+        _message.text = message;
+        _diagnostic.scrollOffset = Vector2.zero;
+        _message.EnableInClassList("pm-warning", warning);
+    }
+
+    private void OpenFolder()
+    {
+        try
+        {
+            var directory = Directory.CreateDirectory(_directory);
+            LocalContentLoader.CheckPath(directory);
+            Application.OpenURL(new Uri(directory.FullName).AbsoluteUri);
+        }
+        catch (Exception error)
+        {
+            ShowMessage(error.Message, true);
+        }
+    }
+}

@@ -72,7 +72,7 @@ internal sealed class BuildingToolbarContent
         {
             return null;
         }
-        return building.Image != null ? catalog.Visuals.Texture(building.Image) : _textures.GetValueOrDefault(building.TemplateId);
+        return building.Image != null ? catalog.Visuals?.Texture(building.Image) : _textures.GetValueOrDefault(building.TemplateId);
     }
 
     public static BuildingToolbarCategory GetCategory(in BuildingConfigElement config)

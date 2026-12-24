@@ -289,3 +289,61 @@
 .pm-controls-mouse-capture:focus {
     border-color: var(--pm-accent);
 }
+
+.pm-ui .pm-mod-manager {
+    width: 710px;
+    height: 610px;
+    max-width: 94%;
+    max-height: 92%;
+    padding: 20px 22px;
+    border-top-width: 3px;
+    border-top-color: var(--pm-accent);
+}
+
+.pm-mod-manager #mod-list {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 64px;
+    padding: 8px;
+    margin: 12px 0;
+    background-color: var(--pm-field);
+    border-width: 1px;
+    border-color: var(--pm-border);
+    border-radius: 4px;
+}
+
+.pm-mod-card {
+    flex-shrink: 0;
+    padding: 9px 12px;
+    margin-bottom: 6px;
+    background-color: var(--pm-raised);
+    border-radius: 4px;
+}
+
+.pm-mod-card .pm-section__title {
+    flex-grow: 1;
+    margin-bottom: 0;
+}
+
+.pm-mod-card .pm-caption {
+    margin-left: 32px;
+    margin-top: 3px;
+}
+
+.pm-mod-switch {
+    width: 26px;
+    min-height: 30px;
+    margin: 0 6px 0 0;
+}
+
+.pm-mod-manager #mod-diagnostic {
+    margin-top: 6px;
+    min-height: 36px;
+    max-height: 90px;
+    flex-shrink: 0;
+}
+
+.pm-mod-manager #mod-message {
+    white-space: normal;
+    flex-shrink: 0;
+}

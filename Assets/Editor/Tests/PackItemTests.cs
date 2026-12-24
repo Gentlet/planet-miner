@@ -61,6 +61,27 @@ public class PackItemTests
     }
 
     [Test]
+    public void RecipeRequiringMoreDedicatedSlotsThanTheCrafterIsRejected()
+    {
+        Install(GameConstants.MaxStorageSlots);
+        string path = Path.Combine(_mods, "first", "manifest.json");
+        var json = JObject.Parse(File.ReadAllText(path));
+        var inputs = new JArray();
+        for (int i = 0; i < GameConstants.MaxStorageSlots; i++)
+        {
+            inputs.Add(new JObject { ["item"] = $"materials:item/metal_{i}", ["amount"] = 1 });
+        }
+        json["recipes"][0]["ingredients"] = inputs;
+        File.WriteAllText(path, json.ToString());
+        Assert.IsNotNull(LocalContentLoader.Load(ContentCatalogLoader.ReadResource, _mods));
+        inputs.Add(new JObject { ["item"] = Key, ["amount"] = 1 });
+        File.WriteAllText(path, json.ToString());
+        var error = Assert.Throws<InvalidDataException>(() => LocalContentLoader.Load(ContentCatalogLoader.ReadResource, _mods));
+        StringAssert.Contains("입력 슬롯", error.Message);
+        StringAssert.Contains("first", error.Message);
+    }
+
+    [Test]
     public void MaskDoesNotWrapAtItsLastBit()
     {
         ItemMask mask = default;

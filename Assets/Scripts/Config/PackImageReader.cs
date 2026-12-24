@@ -7,14 +7,16 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-/// <summary>초기화 시 읽은 PNG를 검증된 정의와 함께 보관한다. UI와 렌더러 모두 같은 바이트를 받는다.</summary>
+/// <summary>디코드 전까지만 PNG 원본 바이트를 보관한다. 이후 UI와 렌더러는 같은 World의 텍스처를 쓴다.</summary>
 internal sealed class PackImage
 {
     internal readonly string Path;
-    internal readonly byte[] Bytes;
+    internal byte[] Bytes { get; private set; } // 디코드 후 null
     internal readonly int Width;
     internal readonly int Height;
     internal readonly string Digest;
+
+    internal void ReleaseEncodedData() => Bytes = null;
 
     internal PackImage(string path, byte[] bytes, int width, int height)
     {

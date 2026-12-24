@@ -68,6 +68,7 @@ internal sealed class PackVisuals : IDisposable
         {
             throw new InvalidDataException($"{image.Path} / PNG 디코딩 실패");
         }
+        image.ReleaseEncodedData();
     }
 
     // 모든 DB를 검사한 뒤 한 번 호출한다. 복제로 인한 구조 변경이 끝난 뒤에만 원본 버퍼를 다시 얻는다.

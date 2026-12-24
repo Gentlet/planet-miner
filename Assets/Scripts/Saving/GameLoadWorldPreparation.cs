@@ -13,7 +13,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
     private readonly EntityQuery _ready;
     private readonly EntityQuery _fatal;
 
-    public GameLoadWorldPreparation(Unity.Entities.Hash128 prefabSceneGuid, string modsDirectory = null)
+    public GameLoadWorldPreparation(Unity.Entities.Hash128 prefabSceneGuid, string modsDirectory = null, ModSelection selection = null)
     {
         if (!prefabSceneGuid.IsValid)
         {
@@ -28,10 +28,12 @@ internal sealed class GameLoadWorldPreparation : IDisposable
             // Unity의 TypeManager가 다른 World와 공유하는 시스템 타입 목록이다.
             var systems = DefaultWorldInitialization.GetAllSystemTypeIndices(WorldSystemFilterFlags.Default);
             DefaultWorldInitialization.AddSystemsToRootLevelSystemGroups(_world, systems);
-            // 경로를 지정하지 않으면 OrderFirst에서 일반 게임과 같은 Mods 폴더를 읽는다.
-            if (modsDirectory != null)
+            // 적용 초안이 우선이다. 경로만 받으면 저장한 활성 폴더를, 둘 다 없으면 OrderFirst에서 기본 위치를 읽는다.
+            if (selection != null || modsDirectory != null)
             {
-                _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>().Initialize(ContentCatalogLoader.ReadResource, modsDirectory);
+                _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>()
+                    .InitializeSelected(ContentCatalogLoader.ReadResource,
+                        () => (selection ?? ModSelection.Discover(modsDirectory)).Enabled);
             }
             _initialization = _world.GetExistingSystemManaged<InitializationSystemGroup>();
             _ready = manager.CreateEntityQuery(ComponentType.ReadOnly<PrefabDatabaseReady>());
@@ -45,6 +47,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
         }
     }
 
+    internal ContentPackSet Packs => _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>().Packs;
     internal string ContentError => _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.FailureReason;
     public bool IsReady => !_ready.IsEmptyIgnoreFilter;
     public bool HasFailed => !_fatal.IsEmptyIgnoreFilter;
@@ -67,7 +70,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
         return Activate(previous);
     }
 
-    public World ActivateTitle(World previous, out Entity startGate)
+    public World ActivateTitle(World previous, out Entity startGate, ModSelection selection = null)
     {
         EnsureCurrentSession(previous);
         if (!IsReady || HasFailed)
@@ -75,7 +78,8 @@ internal sealed class GameLoadWorldPreparation : IDisposable
             throw new InvalidOperationException("시작 화면의 월드가 준비되지 않았습니다.");
         }
 
-        World titleWorld = Activate(previous);
+        selection?.ValidateCandidate(Packs);
+        World titleWorld = Activate(previous, selection);
         // 새 World를 공개한 뒤 시작 화면에 게이트 소유권을 넘긴다.
         startGate = _startGate;
         return titleWorld;
@@ -89,12 +93,27 @@ internal sealed class GameLoadWorldPreparation : IDisposable
         }
     }
 
-    private World Activate(World previous)
+    private World Activate(World previous, ModSelection selection = null)
     {
+        // 플레이어 루프의 필수 단계가 없으면 선택 파일을 건드리기 전에 실패한다.
+        var original = selection == null ? default : PlayerLoop.GetCurrentPlayerLoop();
         var loop = PlayerLoop.GetCurrentPlayerLoop();
         ScriptBehaviourUpdateOrder.RemoveWorldFromPlayerLoop(previous, ref loop);
         ScriptBehaviourUpdateOrder.AppendWorldToPlayerLoop(_world, ref loop);
         PlayerLoop.SetPlayerLoop(loop);
+        if (selection != null)
+        {
+            try
+            {
+                selection.Save();
+            }
+            catch (Exception error)
+            {
+                // 메인 스레드의 동기 처리 구간이다. 현재 프레임에 후보 틱을 실행하지 않고 기존 루프를 복구한다.
+                PlayerLoop.SetPlayerLoop(original);
+                throw new InvalidDataException($"모드 선택 파일을 저장하지 못했습니다. {error.Message}", error);
+            }
+        }
         World.DefaultGameObjectInjectionWorld = _world;
 
         World restored = _world;

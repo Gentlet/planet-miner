@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using static PackFields;
-using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PlanetMiner.Config;
@@ -64,14 +63,17 @@ internal sealed class LocalContentLoader
     private readonly PackImageReader _images = new();
     private PackBuildings _buildings;
 
+    private ContentCatalog _catalog;
+    private ContentPackSet _packSet;
+
     internal JObject Definition(string key) => _rows[key];
     internal bool IsPackId(int id) => _packSet.TryGetKey(id, out _);
     internal PackImage Image(JObject row) => _images.ForDefinition(_sources[RequireString(row["id"]).Split(':')[0]], row);
 
-    private ContentCatalog _catalog;
-    private ContentPackSet _packSet;
+    internal static WorldContent Load(Func<string, string> read, string directory) =>
+        LoadSelected(read, ModSource.Local(directory));
 
-    internal static WorldContent Load(Func<string, string> read, string directory)
+    internal static WorldContent LoadSelected(Func<string, string> read, IEnumerable<ModSource> sources)
     {
         var tables = new Dictionary<string, string>();
         string ReadOnce(string path)
@@ -84,7 +86,7 @@ internal sealed class LocalContentLoader
         }
 
         var loader = new LocalContentLoader { _catalog = ContentCatalogLoader.Load(ReadOnce) };
-        loader.Discover(directory);
+        loader.Discover(sources);
         if (loader._packs.Count != 0)
         {
             return loader.Merge(tables);
@@ -92,78 +94,49 @@ internal sealed class LocalContentLoader
         return new WorldContent(loader._catalog, null, null, null);
     }
 
-    private void Discover(string directory)
+    private void Discover(IEnumerable<ModSource> sources)
     {
-        if (directory == null)
+        var active = sources.Take(ContentPackSet.MaxPacks + 1).ToArray();
+        if (active.Length > ContentPackSet.MaxPacks)
         {
-            return;
+            throw new InvalidDataException($"팩 수 제한 {ContentPackSet.MaxPacks}개 초과");
         }
-        var root = new DirectoryInfo(directory);
-        try
+        var manifests = new Dictionary<string, PackManifest>(StringComparer.Ordinal);
+        foreach (var source in active.OrderBy(s => s.SourceId, StringComparer.Ordinal))
         {
-            // 접근 거부는 빈 팩 구성으로 간주하지 않는다.
-            CheckPath(root);
-        }
-        catch (Exception error) when (error is DirectoryNotFoundException or FileNotFoundException)
-        {
-            return;
-        }
-        var folders = root.EnumerateDirectories().Take(ContentPackSet.MaxPacks + 1).ToArray();
-        if (folders.Length > ContentPackSet.MaxPacks)
-        {
-            throw new InvalidDataException($"{root.FullName} / 팩 수 제한 {ContentPackSet.MaxPacks}개 초과");
-        }
-        foreach (DirectoryInfo folder in folders.OrderBy(f => f.Name, StringComparer.Ordinal))
-        {
-            var file = new FileInfo(Path.Combine(folder.FullName, "manifest.json"));
+            PackManifest manifest = source.Read(_images);
             try
             {
-                CheckPath(folder);
-                CheckPath(file);
-                using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read);
-                if (stream.Length > 256 * 1024)
-                {
-                    throw new InvalidDataException("manifest.json 크기 제한 초과");
-                }
-                using var text = new StreamReader(stream, new UTF8Encoding(true, true), false);
-                using var reader = new JsonTextReader(text) { DateParseHandling = DateParseHandling.None, MaxDepth = 12 };
-                var rootObject = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
-                if (reader.Read())
-                {
-                    throw new InvalidDataException("팩 뒤에 추가 데이터가 있습니다.");
-                }
-                string digest = _images.Fingerprint(folder.FullName, rootObject);
-                Collect(file.FullName, rootObject, digest);
+                Collect(manifest);
+                manifests.Add(manifest.Id, manifest);
             }
             catch (Exception error)
             {
-                throw new InvalidDataException($"{file.FullName} / {error.Message}", error);
+                throw new InvalidDataException($"{manifest.File} / {error.Message}", error);
             }
         }
+        PackManifest.ValidateDependencies(manifests);
     }
 
     internal static void CheckPath(FileSystemInfo path)
     {
-        // 일부 런타임에서 존재하지 않는 경로의 Attributes는 -1이다.
+        // FileSystemInfo의 캐시 대신 실제 파일 속성을 읽어 누락과 접근 거부를 구분한다.
         if ((File.GetAttributes(path.FullName) & FileAttributes.ReparsePoint) != 0)
         {
             throw new InvalidDataException($"팩 경로 링크는 지원하지 않습니다. {path.FullName}");
         }
     }
 
-    private void Collect(string path, JObject root, string digest)
+    private void Collect(PackManifest manifest)
     {
-        RequireFields(root, "format", "id", "version", "recipes", "researches", "items?", "buildings?");
-        if (Integer(root["format"]) != 1)
-        {
-            throw new InvalidDataException("지원하지 않는 format");
-        }
-        string package = RequireString(root["id"]);
+        string package = manifest.Id;
+        string path = manifest.File;
+        var root = manifest.Data;
         if (!_sources.TryAdd(package, path))
         {
             throw new InvalidDataException($"중복 팩 '{package}' / {_sources[package]}");
         }
-        _packs.Add(new ContentPackSet.Pack(package, RequireString(root["version"]), digest, "manifest"));
+        _packs.Add(new ContentPackSet.Pack(package, manifest.Version, manifest.Digest, "manifest"));
         int start = _definitions.Count;
         if (root["items"] != null)
         {
@@ -384,10 +357,16 @@ internal sealed class LocalContentLoader
             throw new InvalidDataException($"building / 제작 기능 없음 {row["building"]}");
         }
         var output = Material(row["output"]);
+        var inputs = Ingredients(row);
+        // 외부 팩의 각 재료는 중복 없이 한 스택 이하이므로 한 행이 전용 슬롯 한 칸을 차지한다.
+        if (inputs.Count > GameConstants.MaxStorageSlots)
+        {
+            throw new InvalidDataException($"ingredients / 제작기 입력 슬롯 {GameConstants.MaxStorageSlots}개 초과");
+        }
         return new JObject
         {
             ["id"] = id, ["buildingId"] = building, ["craftTime"] = Duration(row["craftTime"]),
-            ["ingredients"] = Ingredients(row), ["outputItemId"] = output["itemId"], ["outputAmount"] = output["amount"]
+            ["ingredients"] = inputs, ["outputItemId"] = output["itemId"], ["outputAmount"] = output["amount"]
         };
     }
 

@@ -80,7 +80,7 @@ public sealed class GameSessionStartViewTests
             Button continueButton = root.Q<Button>("continue-game");
             var slotCheck = viewType.GetField("_slotCheck", members);
             viewType.GetMethod("CheckSlot", members).Invoke(view, null);
-            var initialRead = ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
+            var initialRead = ((Task<(GameWorldReadResult Slot, string PackError)>)slotCheck.GetValue(view)).GetAwaiter().GetResult().Slot;
             Assert.AreEqual(GameSaveStatusEnum.Missing, initialRead.Status);
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.IsFalse(continueButton.enabledSelf);
@@ -105,7 +105,7 @@ public sealed class GameSessionStartViewTests
                 .Invoke(refresh.clickable, new object[] { null, 0 });
             Assert.IsFalse(refresh.enabledSelf);
             Assert.That(root.Q<Label>("return-warning").text, Does.Contain("확인하고 있습니다"));
-            var refreshed = ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
+            var refreshed = ((Task<(GameWorldReadResult Slot, string PackError)>)slotCheck.GetValue(view)).GetAwaiter().GetResult().Slot;
             Assert.AreEqual(GameSaveStatusEnum.Success, refreshed.Status);
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.IsTrue(continueButton.enabledSelf);
@@ -131,7 +131,7 @@ public sealed class GameSessionStartViewTests
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.That(root.Q<Label>("pause-last-save").text,
                 Does.Contain(published.SavedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")));
-            ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
+            ((Task)slotCheck.GetValue(view)).GetAwaiter().GetResult();
             viewType.GetMethod("Update", members).Invoke(view, null);
 
             world.GetOrCreateSystemManaged<ContentCatalogInitializationSystem>().Initialize(ContentCatalogLoader.ReadResource);
@@ -142,7 +142,7 @@ public sealed class GameSessionStartViewTests
                 GameSaveContainer.Write(file, published.Snapshot, System.DateTimeOffset.UtcNow);
             }
             viewType.GetMethod("RefreshSlot", members).Invoke(view, null);
-            ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
+            ((Task)slotCheck.GetValue(view)).GetAwaiter().GetResult();
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.IsFalse(continueButton.enabledSelf);
             Assert.That(root.Q<Label>("slot-details").text, Does.Contain("ironworks 1.0.0"));
@@ -168,7 +168,7 @@ public sealed class GameSessionStartViewTests
 
             File.WriteAllBytes(slotPath, new byte[] { 1, 2, 3 });
             viewType.GetMethod("RefreshSlot", members).Invoke(view, null);
-            ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
+            ((Task)slotCheck.GetValue(view)).GetAwaiter().GetResult();
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.IsFalse(continueButton.enabledSelf);
             Assert.That(root.Q<Label>("slot-badge").text, Is.EqualTo("손상됨"));

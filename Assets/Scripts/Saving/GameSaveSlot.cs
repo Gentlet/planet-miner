@@ -55,6 +55,7 @@ public sealed class GameSaveSlot
     internal const string PrimaryName = "slot-01.sav";
 
     private static readonly SemaphoreSlim SlotAccess = new(1, 1);
+    internal string PersistentDataPath { get; }
     private readonly string _directory;
     private readonly string _primaryPath;
     private readonly string _temporaryPath;
@@ -66,14 +67,19 @@ public sealed class GameSaveSlot
 
     public GameSaveSlot(string persistentDataPath)
     {
-        _directory = Path.GetFullPath(Path.Combine(persistentDataPath, DirectoryName));
+        PersistentDataPath = Path.GetFullPath(persistentDataPath);
+        _directory = Path.Combine(PersistentDataPath, DirectoryName);
         _primaryPath = Path.Combine(_directory, PrimaryName);
         _temporaryPath = _primaryPath + ".tmp";
     }
 
     internal Task<GameWorldReadResult> ReadWorldAsync() => AccessOnWorkerAsync(() => ReadFile(_primaryPath));
 
-    internal GameSaveSlot CreateSession() => new GameSaveSlot(Path.GetDirectoryName(_directory));
+    internal GameSaveSlot CreateSession() => new GameSaveSlot(PersistentDataPath);
+
+    // 후보 준비가 끝난 뒤에만 열고 선택 파일과 World를 공개한 직후 닫는다.
+    // 동일한 슬롯의 교체와 쓰기는 막고 기존 비동기 Reader의 검증은 그대로 사용한다.
+    internal FileStream HoldForModMatch() => File.Open(_primaryPath, FileMode.Open, FileAccess.Read, FileShare.Read);
 
     // 쓰기 작업이 ConfirmOverwrite로 완료된 뒤 그 작업이 검증한 파일의 정보를 표시한다.
     internal GameWorldReadResult PendingOverwriteDetails => _pendingOverwriteDetails;

@@ -218,7 +218,7 @@ public class PackBuildingTests
         var previous = World.DefaultGameObjectInjectionWorld;
         World restored = null;
         Texture2D restoredTexture = null;
-        var hud = new GameObject("Workshop HUD");
+        var hud = new GameObject("Local mod HUD");
         hud.SetActive(false);
         BuildingToolbarView toolbar = null;
         const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -287,6 +287,32 @@ public class PackBuildingTests
         }
         Assert.IsTrue(restoredTexture == null);
         Assert.IsFalse(image == null);
+    }
+
+    [Test]
+    public void FailedPrefabRegistrationReleasesGraphicsBeforeHiddenCardsRefresh()
+    {
+        using var world = new World("Rejected prefab");
+        var catalog = world.GetOrCreateSystemManaged<ContentCatalogInitializationSystem>();
+        catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsNotNull(catalog.Packs, catalog.FailureReason);
+        int id = catalog.Packs.Resolve(Building, ContentKindEnum.Building);
+        var previous = World.DefaultGameObjectInjectionWorld;
+        try
+        {
+            World.DefaultGameObjectInjectionWorld = world;
+            var toolbar = new BuildingToolbarContent();
+            var texture = toolbar.GetTexture(id);
+            Assert.IsTrue(texture != null);
+            catalog.RejectVisuals("press.png / unsupported renderer");
+            Assert.IsTrue(texture == null);
+            Assert.IsNull(toolbar.GetTexture(id));
+            StringAssert.Contains("press.png", catalog.FailureReason);
+        }
+        finally
+        {
+            World.DefaultGameObjectInjectionWorld = previous;
+        }
     }
 
     [Test]
