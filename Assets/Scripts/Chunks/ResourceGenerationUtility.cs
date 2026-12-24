@@ -20,11 +20,14 @@ public static class ResourceGenerationUtility
     /// 월드 시드, 후보 청크 좌표, 자원 종류를 조합한 결정론적 해시 시드를 생성합니다.
     /// </summary>
     public static uint HashSeed(uint worldSeed, int2 chunkPosition, ItemIndex type)
+        => HashMineralSeed(worldSeed, chunkPosition, (uint)type);
+
+    private static uint HashMineralSeed(uint worldSeed, int2 chunkPosition, uint seedKey)
     {
         uint hash = worldSeed == 0 ? 1u : worldSeed;
         hash ^= (uint)chunkPosition.x * 73856093u;
         hash ^= (uint)chunkPosition.y * 19349663u;
-        hash ^= (uint)type * 83492791u;
+        hash ^= seedKey * 83492791u;
 
         return hash == 0 ? 1u : hash;
     }
@@ -144,7 +147,7 @@ public static class ResourceGenerationUtility
                     }
                     uint seed = config.IsFluidSource
                         ? HashFluidSeed(worldSeed, candidate, config.FluidId)
-                        : HashSeed(worldSeed, candidate, config.ResourceType);
+                        : HashMineralSeed(worldSeed, candidate, config.PackSeed != 0 ? config.PackSeed : (uint)config.ResourceType);
                     SamplePatch(seed, candidate, minCell, maxCell, config.Patch,
                         new int2(config.MinAmount, config.MaxAmount), patchCells);
                     foreach (var cell in patchCells)

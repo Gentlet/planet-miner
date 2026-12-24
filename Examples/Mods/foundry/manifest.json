@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "id": "foundry",
+  "version": "1.0.0",
+  "items": [
+    {
+      "id": "foundry:item/zinc_ore",
+      "displayName": "아연 광석",
+      "template": "base:item/stone",
+      "texture": "zinc.png",
+      "maxStack": 40,
+      "deposit": {
+        "weight": 0.25, "minPatchRadius": 2, "maxPatchRadius": 4,
+        "cellFillChance": 0.8, "minAmount": 80, "maxAmount": 180
+      }
+    },
+    {
+      "id": "foundry:item/brass_rod",
+      "displayName": "황동 막대",
+      "template": "base:item/copper_stick",
+      "texture": "brass.png",
+      "maxStack": 80
+    }
+  ],
+  "buildings": [
+    {
+      "id": "foundry:building/press",
+      "displayName": "황동 압연기",
+      "template": "base:building/crafter",
+      "texture": "press.png",
+      "footprint": [2, 2],
+      "features": {
+        "crafting": { "speed": 1.5 },
+        "workPower": { "maximumConsumption": 12 }
+      },
+      "materials": [{ "item": "base:item/iron", "amount": 3 }],
+      "requiredResearch": "foundry:research/brass"
+    }
+  ],
+  "recipes": [
+    {
+      "id": "foundry:recipe/brass_rod",
+      "building": "foundry:building/press",
+      "craftTime": 1.5,
+      "ingredients": [
+        { "item": "foundry:item/zinc_ore", "amount": 1 },
+        { "item": "base:item/copper", "amount": 1 }
+      ],
+      "output": { "item": "foundry:item/brass_rod", "amount": 3 }
+    }
+  ],
+  "researches": [
+    {
+      "id": "foundry:research/brass",
+      "displayName": "황동 압연",
+      "description": "황동 압연기를 해금합니다. 아연 광석과 구리로 황동 막대를 만듭니다.",
+      "prerequisites": [],
+      "ingredients": [{ "item": "base:item/iron", "amount": 1 }],
+      "cycleDuration": 2,
+      "progressPerCycle": 1,
+      "requiredProgress": 1,
+      "unlocks": ["foundry:building/press", "foundry:recipe/brass_rod"]
+    }
+  ]
+}

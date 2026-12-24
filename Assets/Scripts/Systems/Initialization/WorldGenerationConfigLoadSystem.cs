@@ -32,8 +32,13 @@ public partial struct WorldGenerationConfigLoadSystem : ISystem
                 state.Enabled = false;
                 return;
             }
+            var content = state.EntityManager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
             if (registered == 1)
             {
+                if (content?.HasDeposits == true)
+                {
+                    throw new InvalidOperationException("Pre-registered generation would replace pack deposits.");
+                }
                 Entity existing = query.GetSingletonEntity();
                 if (!WorldGenerationConfigLoader.TryValidatePreRegisteredConfig(state.EntityManager, existing, out string error))
                 {
@@ -49,6 +54,16 @@ public partial struct WorldGenerationConfigLoadSystem : ISystem
                 out var config, itemIds);
             if (success)
             {
+                if (content != null)
+                {
+                    foreach (var item in content.Items)
+                    {
+                        if (item.Deposit.HasValue)
+                        {
+                            config.Resources.Add(item.Deposit.Value);
+                        }
+                    }
+                }
                 WorldGenerationConfigLoader.PublishConfig(state.EntityManager, config);
             }
             else

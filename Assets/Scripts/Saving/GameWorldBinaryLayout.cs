@@ -42,7 +42,7 @@ internal static class GameWorldBinaryLayout
     internal static void Fields(GameSnapshotArchive archive, ref SavedBuilding value)
     {
         archive.Value(ref value.Id);
-        archive.Value(ref value.BuildingTypeId);
+        archive.ContentId(ref value.BuildingTypeId, ContentKindEnum.Building);
         archive.Cell(ref value.Origin);
         archive.EnumValue(ref value.Direction);
         archive.Record(ref value.Stamp, Fields);
@@ -142,7 +142,7 @@ internal static class GameWorldBinaryLayout
     internal static void Fields(GameSnapshotArchive archive, ref SavedConstructionSite value)
     {
         archive.Value(ref value.Id);
-        archive.Value(ref value.TargetBuildingId);
+        archive.ContentId(ref value.TargetBuildingId, ContentKindEnum.Building);
         archive.Cell(ref value.Origin);
         archive.EnumValue(ref value.Direction);
         archive.Record(ref value.Stamp, Fields);

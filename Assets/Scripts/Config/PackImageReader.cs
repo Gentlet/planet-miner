@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+/// <summary>초기화 시 읽은 PNG를 검증된 정의와 함께 보관한다. UI와 렌더러 모두 같은 바이트를 받는다.</summary>
+internal sealed class PackImage
+{
+    internal readonly string Path;
+    internal readonly byte[] Bytes;
+    internal readonly int Width;
+    internal readonly int Height;
+    internal readonly string Digest;
+
+    internal PackImage(string path, byte[] bytes, int width, int height)
+    {
+        Path = path;
+        Bytes = bytes;
+        Width = width;
+        Height = height;
+        Digest = PackImageReader.Digest(bytes);
+    }
+}
+
+/// <summary>World 한 개가 읽는 이미지의 압축 전후 총량을 제한하고, 동일한 팩 파일은 한 번만 읽는다.</summary>
+internal sealed class PackImageReader
+{
+    private const int MaxFileBytes = 4 * 1024 * 1024;
+    private const int MaxDimension = 2048;
+    private const int MaxBytes = 32 * 1024 * 1024;
+    private const int MaxPixels = 16 * 1024 * 1024;
+    private int _bytes;
+    private int _pixels;
+    private readonly Dictionary<string, PackImage> _images = new(StringComparer.Ordinal);
+
+    internal static string Digest(byte[] bytes)
+    {
+        using var sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+    }
+
+    // 이미지가 없는 팩은 기존 스키마 16에서 사용한 매니페스트 해시와 같다.
+    internal string Fingerprint(string folder, JObject manifest)
+    {
+        var source = new StringBuilder(manifest.ToString(Formatting.None));
+        foreach (string table in new[] { "items", "buildings" })
+        {
+            if (manifest[table] is not JArray entries)
+            {
+                continue;
+            }
+            foreach (var entry in entries)
+            {
+                if (entry is not JObject row || row["texture"] == null)
+                {
+                    continue;
+                }
+                PackImage image = Read(folder, row["texture"]);
+                source.Append('\n').Append(image.Digest);
+            }
+        }
+        return Digest(Encoding.UTF8.GetBytes(source.ToString()));
+    }
+
+    internal PackImage ForDefinition(string manifest, JObject row)
+    {
+        return row["texture"] == null ? null : Read(Path.GetDirectoryName(manifest), row["texture"]);
+    }
+
+    private PackImage Read(string folder, JToken token)
+    {
+        // 파일명만 허용해 절대 경로, 상위 경로, 대체 스트림, 폴더 링크를 경유하지 않는다.
+        if (token.Type != JTokenType.String || !Regex.IsMatch((string)token, @"\A[a-zA-Z0-9_-]{1,96}\.png\z"))
+        {
+            throw new InvalidDataException($"{token.Path} / 같은 폴더의 PNG 파일명이 필요합니다.");
+        }
+        string path = Path.Combine(folder, (string)token);
+        if (_images.TryGetValue(path, out var existing))
+        {
+            return existing;
+        }
+        LocalContentLoader.CheckPath(new FileInfo(path));
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length < 45 || stream.Length > MaxFileBytes || _bytes + stream.Length > MaxBytes)
+        {
+            throw new InvalidDataException($"{path} / PNG 파일 크기 한도를 확인하세요.");
+        }
+
+        using var reader = new BinaryReader(stream);
+        int length = (int)stream.Length;
+        byte[] bytes = reader.ReadBytes(length);
+        if (bytes.Length != length || BigEndian(bytes, 0) != 0x89504e47u || BigEndian(bytes, 4) != 0x0d0a1a0au ||
+            BigEndian(bytes, 8) != 13 || BigEndian(bytes, 12) != 0x49484452u ||
+            BigEndian(bytes, length - 8) != 0x49454e44u)
+        {
+            throw new InvalidDataException($"{path} / 올바른 PNG가 아닙니다.");
+        }
+        uint width = BigEndian(bytes, 16);
+        uint height = BigEndian(bytes, 20);
+        if (width == 0 || height == 0 || width > MaxDimension || height > MaxDimension ||
+            _pixels + width * height > MaxPixels)
+        {
+            throw new InvalidDataException($"{path} / PNG 해상도가 허용 범위를 벗어났습니다.");
+        }
+        _pixels += (int)(width * height);
+        _bytes += bytes.Length;
+        var image = new PackImage(path, bytes, (int)width, (int)height);
+        _images.Add(path, image);
+        return image;
+    }
+
+    private static uint BigEndian(byte[] bytes, int start) =>
+        (uint)bytes[start] << 24 | (uint)bytes[start + 1] << 16 | (uint)bytes[start + 2] << 8 | bytes[start + 3];
+}

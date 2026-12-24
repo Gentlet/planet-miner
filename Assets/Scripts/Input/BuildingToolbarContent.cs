@@ -60,7 +60,20 @@ internal sealed class BuildingToolbarContent
         }
     }
 
-    public Texture2D GetTexture(int buildingId) => _textures.TryGetValue(buildingId, out var texture) ? texture : null;
+    public Texture2D GetTexture(int buildingId)
+    {
+        if (_textures.TryGetValue(buildingId, out var texture))
+        {
+            return texture;
+        }
+        var world = World.DefaultGameObjectInjectionWorld;
+        var catalog = world != null && world.IsCreated ? world.GetExistingSystemManaged<ContentCatalogInitializationSystem>() : null;
+        if (catalog?.Buildings == null || !catalog.Buildings.TryGet(buildingId, out var building))
+        {
+            return null;
+        }
+        return building.Image != null ? catalog.Visuals.Texture(building.Image) : _textures.GetValueOrDefault(building.TemplateId);
+    }
 
     public static BuildingToolbarCategory GetCategory(in BuildingConfigElement config)
     {

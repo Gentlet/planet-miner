@@ -101,7 +101,7 @@ public sealed class WorldConstructionController : MonoBehaviour
         _copiedSettings = default;
     }
 
-    private bool RefreshWorld()
+    internal bool RefreshWorld()
     {
         World current = World.DefaultGameObjectInjectionWorld;
         if (!ReferenceEquals(current, _world))

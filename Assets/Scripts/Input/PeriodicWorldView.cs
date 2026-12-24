@@ -4,14 +4,18 @@ using UnityEngine;
 public abstract class PeriodicWorldView : MonoBehaviour
 {
     private float _nextRefresh;
+    private Unity.Entities.World _lastWorld;
 
     protected void LateUpdate()
     {
-        if (Time.unscaledTime < _nextRefresh)
+        // 기존 World가 소유한 표시 리소스는 이미 해제될 수 있다. 전환 프레임에는 주기를 기다리지 않는다.
+        var current = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+        if (ReferenceEquals(current, _lastWorld) && Time.unscaledTime < _nextRefresh)
         {
             return;
         }
 
+        _lastWorld = current;
         _nextRefresh = Time.unscaledTime + 0.2f;
         Refresh();
     }

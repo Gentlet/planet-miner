@@ -98,6 +98,17 @@ public static class BuildingConfigLoader
         }
     }
 
+    // 외부 행은 같은 테이블 해석 경로를 쓰되 누락된 참조의 예외를 팩 로더에 전달한다.
+    internal static void ReadTables(string definitions, string costs, IReadOnlyDictionary<int, ItemIndex> itemIds,
+        out List<BuildingConfigElement> configs, out List<BuildingConstructionMaterialElement> materials)
+    {
+        DecodeTable(ReadBuildingDefinitions(definitions), ReadConstructionMaterials(costs), out configs, out materials, itemIds);
+        if (!HasOneBootstrap(configs))
+        {
+            throw new JsonSerializationException("Exactly one BootstrapOnly building is required.");
+        }
+    }
+
     private static BuildingDefinitions ReadBuildingDefinitions(string json)
     {
         var table = JsonConvert.DeserializeObject<BuildingDefinitions>(json, new JsonSerializerSettings
@@ -146,7 +157,7 @@ public static class BuildingConfigLoader
                 throw new JsonSerializationException($"Missing, invalid, or duplicate buildingId {row.BuildingId}.");
             }
             var config = DecodeBuilding(row, itemIds);
-            if (!ValidateDefinition(config, out var reason))
+            if (!ValidateDefinition(config, out var reason, resolvedItems: true))
             {
                 throw new JsonSerializationException($"Building {row.BuildingId}: {reason}");
             }
@@ -582,7 +593,7 @@ public static class BuildingConfigLoader
         return configs.FindAll(config => config.Placement.BootstrapOnly).Count == 1;
     }
 
-    private static bool ValidateDefinition(in BuildingConfigElement config, out string reason)
+    private static bool ValidateDefinition(in BuildingConfigElement config, out string reason, bool resolvedItems = false)
     {
         bool station = config.DroneStation.IsPresent;
         bool storage = config.ItemStorage.IsPresent;
@@ -672,7 +683,7 @@ public static class BuildingConfigLoader
         var itemTypes = new HashSet<ItemIndex>();
         foreach (var fuel in fuels.Fuels)
         {
-            if (!fuel.ItemType.IsBuiltIn || fuel.ItemType == ItemIndex.Drone ||
+            if ((!resolvedItems && !fuel.ItemType.IsBuiltIn) || fuel.ItemType == ItemIndex.None || fuel.ItemType == ItemIndex.Drone ||
                 !itemTypes.Add(fuel.ItemType) ||
                 !math.isfinite(fuel.EnergyPerItem) || fuel.EnergyPerItem <= 0f)
             {

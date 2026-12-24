@@ -39,6 +39,7 @@ internal sealed class BuildingInfoSettingsView
     private readonly List<BuildingInfoItemTile> _filterTiles = new();
     private bool _recipeOpen;
     private bool _filterOpen;
+    private World _displayWorld;
     private int _recipeDraft;
     private ItemMask _filterDraft;
     private Button _editorEntry;
@@ -115,6 +116,17 @@ internal sealed class BuildingInfoSettingsView
 
     public void Render()
     {
+        if (!ReferenceEquals(_displayWorld, World.DefaultGameObjectInjectionWorld))
+        {
+            _displayWorld = World.DefaultGameObjectInjectionWorld;
+            _filterTypes.Clear();
+            _recipeChoices.Clear();
+            _recipeTiles.Clear();
+            _filterTiles.Clear();
+            _recipeGrid.Clear();
+            _filterGrid.Clear();
+            CloseEditors();
+        }
         bool crafter = _controller.HasCrafting;
         bool filter = _controller.HasEditableFilter;
         PlanetMinerUi.Show(Entry, crafter || filter);

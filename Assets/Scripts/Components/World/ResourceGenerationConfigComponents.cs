@@ -30,6 +30,8 @@ public struct ResourcePatchSettings
 public struct ResourceGenerationConfigElement : IBufferElementData
 {
     public ItemIndex ResourceType;
+    // 기본 광물은 0이며 기존 품목 번호를 사용한다. 팩 광물은 영구 키에서 계산한 시드 값을 사용한다.
+    public uint PackSeed;
     public int FluidId;
     public float Weight;
     public int MinPatchRadius;
@@ -54,6 +56,7 @@ public struct ResourceGenerationConfigElement : IBufferElementData
         int maxAmount)
     {
         ResourceType = resourceType;
+        PackSeed = 0;
         FluidId = 0;
         Weight = weight;
         MinPatchRadius = minPatchRadius;

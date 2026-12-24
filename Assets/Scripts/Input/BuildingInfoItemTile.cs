@@ -58,7 +58,12 @@ internal sealed class BuildingInfoItemCatalog
     {
         if (type.Value > ItemIndex.BuiltInCount)
         {
-            type = ReadPackItem(type)?.Template ?? ItemIndex.None;
+            var item = ReadPackItem(type);
+            if (item?.Image != null)
+            {
+                return PackVisuals.Current?.Texture(item.Image);
+            }
+            type = item?.Template ?? ItemIndex.None;
         }
         return _paths.TryGetValue(type, out var path) ? LoadTexture(path) : null;
     }

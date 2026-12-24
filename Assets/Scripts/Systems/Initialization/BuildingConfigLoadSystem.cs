@@ -55,8 +55,13 @@ public partial class BuildingConfigInitSystem : SystemBase
                 ReportFailure("Duplicate BuildingConfig.");
                 return;
             }
+            var packs = World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Buildings;
             if (registered == 1)
             {
+                if (packs != null)
+                {
+                    throw new InvalidOperationException("Pre-registered buildings would replace pack buildings.");
+                }
                 Entity entity = query.GetSingletonEntity();
                 if (!BuildingConfigLoader.ValidatePublishedConfig(EntityManager, entity))
                 {
@@ -67,6 +72,15 @@ public partial class BuildingConfigInitSystem : SystemBase
                 if (!EntityManager.HasComponent<ResearchStatBonuses>(entity))
                 {
                     EntityManager.AddComponent<ResearchStatBonuses>(entity);
+                }
+                return;
+            }
+
+            if (packs != null)
+            {
+                if (BuildingConfigLoader.PublishValidatedConfig(EntityManager, packs.Definitions, packs.Materials) == Entity.Null)
+                {
+                    ReportFailure("Failed to publish pack buildings.");
                 }
                 return;
             }

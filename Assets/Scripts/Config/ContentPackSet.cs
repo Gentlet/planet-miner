@@ -63,7 +63,8 @@ internal sealed class ContentPackSet
                 throw new InvalidDataException($"잘못된 팩 콘텐츠 키 '{key}'");
             }
             // 저장에서 읽은 키도 같은 문법으로 검증한다.
-            var kind = key.StartsWith(package + ":item/", StringComparison.Ordinal) ? ContentKindEnum.Item :
+            var kind = key.StartsWith(package + ":building/", StringComparison.Ordinal) ? ContentKindEnum.Building :
+                key.StartsWith(package + ":item/", StringComparison.Ordinal) ? ContentKindEnum.Item :
                 key.StartsWith(package + ":recipe/", StringComparison.Ordinal) ? ContentKindEnum.Recipe : ContentKindEnum.Research;
             _ = new ContentDefinition(package, kind, key, 0, "Mods");
             int id = next.GetValueOrDefault(kind, ((int)kind + 1) * ConfigIdUtility.CategoryStride) - 1;
@@ -122,29 +123,34 @@ internal sealed class ContentPackSet
         {
             return null;
         }
-        // 연구 재료 슬롯 배치와 진행 목록은 전체 팩 구성에 따라 달라진다.
+        // 슬롯 카드에는 여러 팩이 동시에 누락된 경우도 표시하되, 긴 목록이 버튼을 밀어내지 않도록 제한한다.
+        var issues = new List<string>();
         foreach (Pack required in saved?.Packs ?? Array.Empty<Pack>())
         {
             Pack found = current?.Packs.FirstOrDefault(p => p.Id == required.Id) ?? default;
             if (found.Id == null)
             {
-                return $"필요한 팩 누락 / {required.Id} {required.Version}";
+                issues.Add($"필요한 팩 누락 / {required.Id} {required.Version}");
             }
-            if (required.Version != found.Version)
+            else if (required.Version != found.Version)
             {
-                return $"팩 버전 불일치 / {required.Id} 필요 {required.Version}, 현재 {found.Version}";
+                issues.Add($"팩 버전 불일치 / {required.Id} 필요 {required.Version}, 현재 {found.Version}");
             }
-            if (required.Digest != found.Digest)
+            else if (required.Digest != found.Digest)
             {
-                return $"팩 내용 변경 / {required.Id} {required.Version}";
+                issues.Add($"팩 내용 변경 / {required.Id} {required.Version}");
             }
         }
         foreach (Pack extra in current?.Packs ?? Array.Empty<Pack>())
         {
             if (saved == null || !saved.Packs.Any(p => p.Id == extra.Id))
             {
-                return $"저장에 없는 추가 팩 / {extra.Id} {extra.Version}";
+                issues.Add($"저장에 없는 추가 팩 / {extra.Id} {extra.Version}");
             }
+        }
+        if (issues.Count > 0)
+        {
+            return string.Join("\n", issues.Take(2)) + (issues.Count > 2 ? $" 외 {issues.Count - 2}건" : "");
         }
         return saved.Keys.SequenceEqual(current.Keys) ? null : "팩 콘텐츠 키 목록 불일치";
     }

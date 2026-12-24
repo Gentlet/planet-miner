@@ -185,6 +185,10 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
             return;
         }
 
+        if (!ReferenceEquals(_catalogWorld, World.DefaultGameObjectInjectionWorld))
+        {
+            _tools.RefreshWorld();
+        }
         RefreshTool();
         _content.RefreshStock(_catalogWorld);
         foreach (var card in _cards)

@@ -146,6 +146,7 @@ public sealed class GameSessionStartViewTests
             viewType.GetMethod("Update", members).Invoke(view, null);
             Assert.IsFalse(continueButton.enabledSelf);
             Assert.That(root.Q<Label>("slot-details").text, Does.Contain("ironworks 1.0.0"));
+            Assert.That(root.Q<Label>("slot-details").text, Does.Contain("foundry 1.0.0"));
             Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("저장 형식 16"));
 
             // 팩 본문을 읽기 전 끊긴 파일도 확인한 스키마를 잃지 않는다.

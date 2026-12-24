@@ -16,9 +16,36 @@ public partial class ContentCatalogInitializationSystem : SystemBase
         return (uint)offset < (uint)Items.Count ? Items[offset] : null;
     }
 
+    internal PackBuildings Buildings => _content?.Buildings;
+    internal PackVisuals Visuals { get; private set; }
+
+    protected override void OnDestroy()
+    {
+        Visuals?.Dispose();
+    }
+
     internal RecipeConfigData Recipes => _content?.Recipes;
     internal ResearchConfigData Research => _content?.Research;
     internal string FailureReason { get; private set; }
+
+    internal void RejectVisuals(string reason)
+    {
+        FailureReason = reason.Replace("<", "＜");
+        Visuals?.Dispose();
+        Visuals = null;
+    }
+
+    internal bool HasDeposits
+    {
+        get
+        {
+            foreach (var item in Items)
+            {
+                if (item.Deposit.HasValue) return true;
+            }
+            return false;
+        }
+    }
 
     protected override void OnUpdate()
     {
@@ -53,6 +80,27 @@ public partial class ContentCatalogInitializationSystem : SystemBase
             {
                 throw new InvalidOperationException("팩 품목과 사전 등록 품목을 함께 사용할 수 없습니다.");
             }
+            if (content.Buildings != null)
+            {
+                using var existing = EntityManager.CreateEntityQuery(typeof(BuildingConfig));
+                if (!existing.IsEmptyIgnoreFilter)
+                {
+                    throw new InvalidOperationException("팩 건물과 사전 등록 건물을 함께 사용할 수 없습니다.");
+                }
+            }
+            foreach (var item in content.Items)
+            {
+                if (item.Deposit.HasValue)
+                {
+                    using var existing = EntityManager.CreateEntityQuery(typeof(ResourceGenerationSettings));
+                    if (!existing.IsEmptyIgnoreFilter)
+                    {
+                        throw new InvalidOperationException("팩 광맥과 사전 등록 월드 생성 설정을 함께 사용할 수 없습니다.");
+                    }
+                    break;
+                }
+            }
+            Visuals = PackVisuals.Load(content);
             _content = content;
         }
         catch (Exception error)

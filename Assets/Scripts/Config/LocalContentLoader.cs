@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
+using static PackFields;
 using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -15,12 +15,17 @@ internal sealed class PackItem
     internal readonly ItemConfigElement Config;
     internal readonly ItemIndex Template;
     internal readonly string DisplayName;
+    internal readonly PackImage Image;
+    internal readonly ResourceGenerationConfigElement? Deposit;
 
-    internal PackItem(ItemConfigElement config, ItemIndex template, string displayName)
+    internal PackItem(ItemConfigElement config, ItemIndex template, string displayName, PackImage image,
+        ResourceGenerationConfigElement? deposit)
     {
         Config = config;
         Template = template;
         DisplayName = displayName;
+        Image = image;
+        Deposit = deposit;
     }
 }
 
@@ -32,14 +37,17 @@ internal sealed class WorldContent
     internal readonly RecipeConfigData Recipes;
     internal readonly ResearchConfigData Research;
     internal readonly IReadOnlyList<PackItem> Items;
+    internal readonly PackBuildings Buildings;
 
-    internal WorldContent(ContentCatalog catalog, ContentPackSet packs, RecipeConfigData recipes, ResearchConfigData research, IReadOnlyList<PackItem> items = null)
+    internal WorldContent(ContentCatalog catalog, ContentPackSet packs, RecipeConfigData recipes, ResearchConfigData research,
+        IReadOnlyList<PackItem> items = null, PackBuildings buildings = null)
     {
         Catalog = catalog;
         Packs = packs;
         Recipes = recipes;
         Research = research;
         Items = items ?? Array.Empty<PackItem>();
+        Buildings = buildings;
     }
 }
 
@@ -53,6 +61,12 @@ internal sealed class LocalContentLoader
     private readonly Dictionary<int, string> _unlocks = new();
     private readonly Dictionary<int, int> _stacks = new();
     private readonly HashSet<int> _crafters = new();
+    private readonly PackImageReader _images = new();
+    private PackBuildings _buildings;
+
+    internal JObject Definition(string key) => _rows[key];
+    internal bool IsPackId(int id) => _packSet.TryGetKey(id, out _);
+    internal PackImage Image(JObject row) => _images.ForDefinition(_sources[RequireString(row["id"]).Split(':')[0]], row);
 
     private ContentCatalog _catalog;
     private ContentPackSet _packSet;
@@ -118,10 +132,7 @@ internal sealed class LocalContentLoader
                 {
                     throw new InvalidDataException("팩 뒤에 추가 데이터가 있습니다.");
                 }
-                // 줄바꿈과 들여쓰기만 바뀐 팩은 같은 저장을 읽을 수 있어야 한다.
-                using var sha = SHA256.Create();
-                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(rootObject.ToString(Formatting.None)));
-                string digest = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+                string digest = _images.Fingerprint(folder.FullName, rootObject);
                 Collect(file.FullName, rootObject, digest);
             }
             catch (Exception error)
@@ -131,7 +142,7 @@ internal sealed class LocalContentLoader
         }
     }
 
-    private static void CheckPath(FileSystemInfo path)
+    internal static void CheckPath(FileSystemInfo path)
     {
         // 일부 런타임에서 존재하지 않는 경로의 Attributes는 -1이다.
         if ((File.GetAttributes(path.FullName) & FileAttributes.ReparsePoint) != 0)
@@ -142,7 +153,7 @@ internal sealed class LocalContentLoader
 
     private void Collect(string path, JObject root, string digest)
     {
-        RequireFields(root, "format", "id", "version", "recipes", "researches", "items?");
+        RequireFields(root, "format", "id", "version", "recipes", "researches", "items?", "buildings?");
         if (Integer(root["format"]) != 1)
         {
             throw new InvalidDataException("지원하지 않는 format");
@@ -157,6 +168,10 @@ internal sealed class LocalContentLoader
         if (root["items"] != null)
         {
             CollectRows(package, ContentKindEnum.Item, ArrayField(root, "items"));
+        }
+        if (root["buildings"] != null)
+        {
+            CollectRows(package, ContentKindEnum.Building, ArrayField(root, "buildings"));
         }
         CollectRows(package, ContentKindEnum.Recipe, ArrayField(root, "recipes"));
         CollectRows(package, ContentKindEnum.Research, ArrayField(root, "researches"));
@@ -211,20 +226,63 @@ internal sealed class LocalContentLoader
                 packItems.Add(item);
             }
         }
-        foreach (var building in JObject.Parse(tables[BuildingConfigLoader.DefaultResourcePath])["buildingDefinitions"])
+        CollectBuildingTemplates(tables, items, ordered);
+        var recipes = JObject.Parse(tables[RecipeConfigLoader.DefaultResourcePath]);
+        var research = JObject.Parse(tables[ResearchConfigLoader.DefaultResourcePath]);
+        MergeProduction(ordered, recipes, research);
+        try
+        {
+            var recipeData = RecipeConfigLoader.ParseJson(recipes.ToString(Formatting.None), items);
+            RecipeConfigLoader.ValidateRequiredRecipes(recipeData);
+            var researchData = ResearchConfigLoader.ParseJson(research.ToString(Formatting.None), items);
+            return new WorldContent(_catalog, _packSet, recipeData, researchData, packItems.AsReadOnly(), _buildings);
+        }
+        catch (ArgumentException error)
+        {
+            throw new InvalidDataException($"{string.Join(", ", _sources.Values)} / {error.Message}", error);
+        }
+    }
+
+    private void CollectBuildingTemplates(Dictionary<string, string> tables, Dictionary<int, ItemIndex> items,
+        ContentDefinition[] ordered)
+    {
+        string json = tables[BuildingConfigLoader.DefaultResourcePath];
+        if (ordered.Any(d => d.Kind == ContentKindEnum.Building))
+        {
+            try
+            {
+                _buildings = new PackBuildings(json, tables[BuildingConfigLoader.DefaultMaterialsResourcePath], items,
+                    ordered.Where(d => d.Kind == ContentKindEnum.Building), this);
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException)
+            {
+                throw new InvalidDataException($"{string.Join(", ", _sources.Values)} / buildings / {error.Message}", error);
+            }
+            foreach (var config in _buildings.Definitions)
+            {
+                if (config.Crafting.IsPresent)
+                {
+                    _crafters.Add(config.BuildingId);
+                }
+            }
+            return;
+        }
+        foreach (var building in JObject.Parse(json)["buildingDefinitions"])
         {
             if (building["features"]?["crafting"] is JObject)
             {
                 _crafters.Add((int)building["buildingId"]);
             }
         }
-        var recipes = JObject.Parse(tables[RecipeConfigLoader.DefaultResourcePath]);
-        var research = JObject.Parse(tables[ResearchConfigLoader.DefaultResourcePath]);
+    }
+
+    private void MergeProduction(ContentDefinition[] ordered, JObject recipes, JObject research)
+    {
         foreach (ContentDefinition definition in ordered)
         {
             try
             {
-                if (definition.Kind == ContentKindEnum.Item)
+                if (definition.Kind is ContentKindEnum.Item or ContentKindEnum.Building)
                 {
                     continue;
                 }
@@ -251,16 +309,17 @@ internal sealed class LocalContentLoader
                 throw new InvalidDataException($"{recipe.Source} / {recipe.Key} 해금 연구 누락");
             }
         }
-        try
+        if (_buildings == null)
         {
-            var recipeData = RecipeConfigLoader.ParseJson(recipes.ToString(Formatting.None), items);
-            RecipeConfigLoader.ValidateRequiredRecipes(recipeData);
-            var researchData = ResearchConfigLoader.ParseJson(research.ToString(Formatting.None), items);
-            return new WorldContent(_catalog, _packSet, recipeData, researchData, packItems.AsReadOnly());
+            return;
         }
-        catch (ArgumentException error)
+        foreach (var building in _buildings.Templates)
         {
-            throw new InvalidDataException($"{string.Join(", ", _sources.Values)} / {error.Message}", error);
+            if (!_buildings.IsReward(building.Id, 0) && !_unlocks.ContainsKey(building.Id))
+            {
+                _packSet.TryGetKey(building.Id, out var key);
+                throw new InvalidDataException($"{key} / requiredResearch에 대응하는 건물 해금 보상이 없습니다.");
+            }
         }
     }
 
@@ -269,7 +328,7 @@ internal sealed class LocalContentLoader
         try
         {
             var row = _rows[definition.Key];
-            RequireFields(row, "id", "displayName", "template", "maxStack");
+            RequireFields(row, "id", "displayName", "template", "maxStack", "texture?", "deposit?");
             int templateId = Reference(row["template"], ContentKindEnum.Item);
             if (!items.TryGetValue(templateId, out var template) || !template.IsBuiltIn)
             {
@@ -280,13 +339,40 @@ internal sealed class LocalContentLoader
             {
                 throw new InvalidDataException("maxStack / 양수가 필요합니다.");
             }
-            return new PackItem(new ItemConfigElement(_packSet.ResolveItem(id), stack, id), template,
-                Label(row["displayName"], default(FixedString128Bytes).Capacity));
+            ItemIndex type = _packSet.ResolveItem(id);
+            var deposit = row["deposit"] == null ? (ResourceGenerationConfigElement?)null :
+                BuildDeposit(definition.Key, type, template, ObjectValue(row["deposit"]));
+            return new PackItem(new ItemConfigElement(type, stack, id), template,
+                Label(row["displayName"], default(FixedString128Bytes).Capacity), Image(row), deposit);
         }
         catch (Exception error)
         {
             throw new InvalidDataException($"{definition.Source} ({definition.Key}) / {error.Message}", error);
         }
+    }
+
+    private static ResourceGenerationConfigElement BuildDeposit(string key, ItemIndex type, ItemIndex template, JObject row)
+    {
+        RequireFields(row, "weight", "minPatchRadius", "maxPatchRadius", "cellFillChance", "minAmount", "maxAmount");
+        if (template.Value < ItemIndex.Iron_Ore.Value || template.Value > ItemIndex.Stone.Value)
+        {
+            throw new InvalidDataException("deposit / 기본 광물 원형이 필요합니다.");
+        }
+        var config = new ResourceGenerationConfigElement(type, NumberInRange(row["weight"], 0, 1),
+            Integer(row["minPatchRadius"]), Integer(row["maxPatchRadius"]), NumberInRange(row["cellFillChance"], 0, 1),
+            Integer(row["minAmount"]), Integer(row["maxAmount"]));
+        if (!WorldGenerationConfigLoader.TryValidateResourceParameters(config, out string error))
+        {
+            throw new InvalidDataException($"deposit / {error}");
+        }
+        // 런타임 인덱스를 시드에 섞지 않는다. 다른 팩의 추가나 폴더 이름 변경으로 광맥 후보가 바뀌지 않는다.
+        uint seed = 2166136261u;
+        foreach (char c in key)
+        {
+            seed = unchecked((seed ^ c) * 16777619u);
+        }
+        config.PackSeed = seed == 0 ? 1u : seed;
+        return config;
     }
 
     private JObject BuildRecipeRow(JObject row, int id)
@@ -312,13 +398,20 @@ internal sealed class LocalContentLoader
         var rewards = new JArray();
         foreach (var key in ArrayField(row, "unlocks"))
         {
-            int recipe = Reference(key, ContentKindEnum.Recipe);
+            bool building = RequireString(key).Contains(":building/");
+            int target = Reference(key, building ? ContentKindEnum.Building : ContentKindEnum.Recipe);
             string source = $"{origin} / {key.Path}";
-            if (!_packSet.TryGetKey(recipe, out _) || !_unlocks.TryAdd(recipe, source))
+            if (building && (_buildings == null || !_buildings.IsReward(target, id)))
             {
-                throw new InvalidDataException($"{key.Path} / 기본 또는 중복 해금 {key} {_unlocks.GetValueOrDefault(recipe)}");
+                throw new InvalidDataException($"{key.Path} / 건물의 requiredResearch와 일치하지 않습니다. {key}");
             }
-            rewards.Add(new JObject { ["type"] = "RecipeUnlock", ["recipeId"] = recipe });
+            if (!IsPackId(target) || !_unlocks.TryAdd(target, source))
+            {
+                throw new InvalidDataException($"{key.Path} / 기본 또는 중복 해금 {key} {_unlocks.GetValueOrDefault(target)}");
+            }
+            rewards.Add(building
+                ? new JObject { ["type"] = "BuildingUnlock", ["buildingId"] = target }
+                : new JObject { ["type"] = "RecipeUnlock", ["recipeId"] = target });
         }
         if (rewards.Count == 0)
         {
@@ -365,7 +458,7 @@ internal sealed class LocalContentLoader
         return result;
     }
 
-    private JObject Material(JToken token)
+    internal JObject Material(JToken token)
     {
         JObject row = ObjectValue(token);
         RequireFields(row, "item", "amount");
@@ -378,7 +471,7 @@ internal sealed class LocalContentLoader
         return new JObject { ["itemId"] = item, ["amount"] = amount };
     }
 
-    private int Reference(JToken token, ContentKindEnum kind)
+    internal int Reference(JToken token, ContentKindEnum kind)
     {
         string key = RequireString(token);
         if (!key.Contains(":"))
@@ -387,59 +480,5 @@ internal sealed class LocalContentLoader
         }
         var definition = _catalog[_catalog.Resolve(kind, key, token.Path)];
         return definition.LegacyId != 0 ? definition.LegacyId : _packSet.Resolve(key, kind);
-    }
-
-    private static JObject ObjectValue(JToken value) =>
-        value as JObject ?? throw new InvalidDataException($"{value.Path} / 객체 필요");
-
-    private static JArray ArrayField(JObject row, string name) =>
-        row[name] as JArray ?? throw new InvalidDataException($"{row.Path}.{name} / 배열 필요");
-
-    private static void RequireFields(JObject row, params string[] names)
-    {
-        foreach (var property in row.Properties())
-        {
-            if (!names.Contains(property.Name + "?") && (property.Name.EndsWith("?", StringComparison.Ordinal) || !names.Contains(property.Name)))
-            {
-                throw new InvalidDataException($"{property.Path} / 지원하지 않는 필드");
-            }
-        }
-        foreach (string name in names)
-        {
-            if (!name.EndsWith("?", StringComparison.Ordinal) && row[name] == null)
-            {
-                throw new InvalidDataException($"{row.Path}.{name} / 필드 누락");
-            }
-        }
-    }
-
-    private static int Integer(JToken token) =>
-        token.Type == JTokenType.Integer && int.TryParse(token.ToString(), out int n)
-            ? n : throw new InvalidDataException($"{token.Path} / 정수 필요");
-
-    // 제작 실행의 최소 시간과 일치시킨다. 속도 1, 240Hz, 전력 0.1%에서도 한 틱이 float 진행값에 더해지는 범위로 제한한다.
-    private static float Duration(JToken token) => NumberInRange(token, 0.01, 60);
-    private static float Positive(JToken token) => NumberInRange(token, 0.001, 1000000);
-
-    private static float NumberInRange(JToken token, double minimum, double maximum)
-    {
-        if ((token.Type is JTokenType.Float or JTokenType.Integer) && (double)token >= minimum && (double)token <= maximum)
-        {
-            return (float)token;
-        }
-        throw new InvalidDataException($"{token.Path} / {minimum}~{maximum} 필요");
-    }
-
-    private static string RequireString(JToken token) =>
-        token?.Type == JTokenType.String ? (string)token : throw new InvalidDataException($"{token?.Path ?? "id"} / 문자열 필요");
-
-    private static string Label(JToken token, int capacity)
-    {
-        string text = RequireString(token);
-        if (string.IsNullOrWhiteSpace(text) || text.Contains("<") || text.Any(char.IsControl) || Encoding.UTF8.GetByteCount(text) > capacity)
-        {
-            throw new InvalidDataException($"{token.Path} / 일반 텍스트 1~{capacity}바이트 필요");
-        }
-        return text;
     }
 }

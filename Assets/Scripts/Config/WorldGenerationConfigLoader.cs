@@ -503,7 +503,7 @@ public static class WorldGenerationConfigLoader
         return true;
     }
 
-    private static bool TryValidateResourceParameters(in ResourceGenerationConfigElement config, out string error)
+    internal static bool TryValidateResourceParameters(in ResourceGenerationConfigElement config, out string error)
     {
         string owner = config.IsFluidSource ? $"fluidId {config.FluidId}" : config.ResourceType.ToString();
         if ((config.FluidId != 0 && !ConfigIdUtility.IsInCategory(config.FluidId, ConfigIdUtility.FluidCategory)) ||

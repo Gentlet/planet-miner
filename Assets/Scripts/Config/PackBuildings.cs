@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Unity.Collections;
+using static PackFields;
+
+internal readonly struct PackBuilding
+{
+    internal readonly int Id;
+    internal readonly int TemplateId;
+    internal readonly PackImage Image;
+
+    internal PackBuilding(int id, int templateId, PackImage image)
+    {
+        Id = id;
+        TemplateId = templateId;
+        Image = image;
+    }
+}
+
+/// <summary>기본 건물의 기능과 재료를 원본으로 보존하고 외부 행만 덧붙인다. 이후 게시자는 BuildingConfigInitSystem이다.</summary>
+internal sealed class PackBuildings
+{
+    private readonly Dictionary<int, PackBuilding> _templates = new();
+    private readonly Dictionary<int, int> _requiredResearch = new();
+    internal IEnumerable<PackBuilding> Templates => _templates.Values;
+    internal List<BuildingConfigElement> Definitions { get; private set; }
+    internal List<BuildingConstructionMaterialElement> Materials { get; private set; }
+
+    internal bool TryGet(int id, out PackBuilding building) => _templates.TryGetValue(id, out building);
+
+    internal bool IsReward(int id, int researchId) =>
+        _requiredResearch.TryGetValue(id, out int required) && required == researchId;
+
+    internal PackBuildings(string definitions, string costs, IReadOnlyDictionary<int, ItemIndex> itemTypes,
+        IEnumerable<ContentDefinition> buildings, LocalContentLoader loader)
+    {
+        var table = JObject.Parse(definitions);
+        var materials = JObject.Parse(costs);
+        var rows = (JArray)table["buildingDefinitions"];
+        var baseRows = rows.ToDictionary(row => (int)row["buildingId"], row => (JObject)row);
+        var materialRows = (JArray)materials["buildingConstructionMaterials"];
+        foreach (var definition in buildings)
+        {
+            try
+            {
+                Append(loader, definition, baseRows, rows, materialRows);
+            }
+            catch (Exception error)
+            {
+                throw new InvalidDataException($"{definition.Source} ({definition.Key}) / {error.Message}", error);
+            }
+        }
+
+        BuildingConfigLoader.ReadTables(table.ToString(Formatting.None), materials.ToString(Formatting.None), itemTypes,
+            out var configs, out var construction);
+        Definitions = configs;
+        Materials = construction;
+    }
+
+    private void Append(LocalContentLoader loader, ContentDefinition definition, Dictionary<int, JObject> templates,
+        JArray rows, JArray costs)
+    {
+        JObject row = loader.Definition(definition.Key);
+        RequireFields(row, "id", "displayName", "template", "materials", "footprint?", "features?", "texture?", "requiredResearch?");
+        int id = loader.Reference(row["id"], ContentKindEnum.Building);
+        int template = loader.Reference(row["template"], ContentKindEnum.Building);
+        if (!templates.TryGetValue(template, out JObject source) || !IsSimpleBuilding((JObject)source["features"]))
+        {
+            throw new InvalidDataException("template / 단일 외형을 사용하는 기본 건물이 필요합니다.");
+        }
+        int required = row["requiredResearch"] == null ? 0 : loader.Reference(row["requiredResearch"], ContentKindEnum.Research);
+        if (required != 0 && !loader.IsPackId(required))
+        {
+            throw new InvalidDataException("requiredResearch / 팩 연구만 건물을 해금할 수 있습니다.");
+        }
+        var features = row["features"] == null ? source["features"].DeepClone() :
+            ReadFeatures(ObjectValue(row["features"]), loader);
+        var footprint = row["footprint"] == null ? (JArray)source["footprint"].DeepClone() : Footprint(row);
+        // 라우터는 원점 옆의 네 칸에서 입출고한다. 보관/작업과 결합하면 같은 벨트 실물을 두 경로가 예약한다.
+        if (features["beltRouting"] != null &&
+            ((int)footprint[0] != 1 || (int)footprint[1] != 1 || ((JObject)features).Count != 1))
+        {
+            throw new InvalidDataException("beltRouting / 분배기와 합류기는 1×1 단독 기능만 지원합니다.");
+        }
+        rows.Add(new JObject
+        {
+            ["buildingId"] = id,
+            ["displayName"] = Label(row["displayName"], default(FixedString128Bytes).Capacity),
+            ["footprint"] = footprint,
+            ["features"] = features,
+            ["requiredResearchId"] = required,
+            ["isUnlockedByDefault"] = required == 0
+        });
+        var used = new HashSet<int>();
+        foreach (var material in ArrayField(row, "materials"))
+        {
+            var value = loader.Material(material);
+            int itemId = (int)value["itemId"];
+            if (!used.Add(itemId))
+            {
+                throw new InvalidDataException($"{material.Path} / 중복 건설 재료");
+            }
+            costs.Add(new JObject { ["buildingId"] = id, ["itemId"] = itemId, ["quantity"] = value["amount"] });
+        }
+        if (used.Count == 0)
+        {
+            throw new InvalidDataException("materials / 건설 재료가 필요합니다.");
+        }
+        _templates.Add(id, new PackBuilding(id, template, loader.Image(row)));
+        _requiredResearch.Add(id, required);
+    }
+
+    // 코너, 지하 쌍, 배관 및 주 시설은 별도의 베이킹 데이터나 시작 수명을 갖는다.
+    private static bool IsSimpleBuilding(JObject features) =>
+        features.Properties().All(property => property.Name is "mining" or "crafting" or "research" or "itemStorage"
+            or "workPower" or "powerGrid" or "powerGeneration" or "droneStation" or "droneCharging" or "beltRouting");
+
+    private static JArray Footprint(JObject row)
+    {
+        var dimensions = ArrayField(row, "footprint");
+        if (dimensions.Count != 2)
+        {
+            throw new InvalidDataException("footprint / 가로, 세로 두 정수가 필요합니다.");
+        }
+        return new JArray(InRange(dimensions[0], 1, GameConstants.ChunkSize), InRange(dimensions[1], 1, GameConstants.ChunkSize));
+    }
+
+    // DTO 역직렬화에서 문자열/부동소수점이 정수나 bool로 자동 변환되기 전에 작성자 입력을 판정한다.
+    private static JObject ReadFeatures(JObject features, LocalContentLoader loader)
+    {
+        var result = (JObject)features.DeepClone();
+        foreach (var feature in features.Properties())
+        {
+            JObject input = ObjectValue(feature.Value);
+            switch (feature.Name)
+            {
+                case "mining":
+                case "research":
+                    RequireFields(input, "speed");
+                    Positive(input["speed"]);
+                    break;
+                case "crafting":
+                    RequireFields(input, "speed", "fluidInputPerSecond?", "fluidOutputPerSecond?");
+                    foreach (var field in input.Properties())
+                    {
+                        Positive(field.Value);
+                    }
+                    break;
+                case "workPower":
+                    RequireFields(input, "maximumConsumption");
+                    Positive(input["maximumConsumption"]);
+                    break;
+                case "itemStorage":
+                    RequireFields(input, "slots", "filterEditable");
+                    InRange(input["slots"], 1, GameConstants.MaxStorageSlots);
+                    BooleanValue(input["filterEditable"]);
+                    break;
+                case "powerGrid":
+                    RequireFields(input, "supplyRange", "connectionRange");
+                    InRange(input["supplyRange"], 0, GameConstants.ChunkSize * 4);
+                    InRange(input["connectionRange"], 0, GameConstants.ChunkSize * 4);
+                    break;
+                case "droneStation":
+                    RequireFields(input, "rangeInChunks", "droneSlots");
+                    InRange(input["rangeInChunks"], 0, GameConstants.ChunkSize);
+                    InRange(input["droneSlots"], 1, GameConstants.MaxStorageSlots);
+                    break;
+                case "droneCharging":
+                    RequireFields(input);
+                    break;
+                case "beltRouting":
+                    RequireFields(input, "mode");
+                    RequireString(input["mode"]);
+                    break;
+                case "powerGeneration":
+                    result[feature.Name] = Generation(input, loader);
+                    break;
+                default:
+                    throw new InvalidDataException($"{feature.Path} / 지원하지 않는 기능");
+            }
+        }
+        return result;
+    }
+
+    private static JObject Generation(JObject input, LocalContentLoader loader)
+    {
+        RequireFields(input, "maximumGeneration", "fuelStorage?");
+        Positive(input["maximumGeneration"]);
+        if (input["fuelStorage"] == null)
+        {
+            return (JObject)input.DeepClone();
+        }
+        var storage = ObjectValue(input["fuelStorage"]);
+        RequireFields(storage, "slots", "beltOutput", "fuels");
+        var fuels = new JArray();
+        foreach (var token in ArrayField(storage, "fuels"))
+        {
+            var fuel = ObjectValue(token);
+            RequireFields(fuel, "item", "energyPerItem");
+            fuels.Add(new JObject
+            {
+                ["itemId"] = loader.Reference(fuel["item"], ContentKindEnum.Item),
+                ["energyPerItem"] = Positive(fuel["energyPerItem"])
+            });
+        }
+        return new JObject
+        {
+            ["maximumGeneration"] = input["maximumGeneration"],
+            ["fuelStorage"] = new JObject
+            {
+                ["slots"] = InRange(storage["slots"], 1, GameConstants.MaxStorageSlots),
+                ["beltOutput"] = BooleanValue(storage["beltOutput"]), ["fuels"] = fuels
+            }
+        };
+    }
+}

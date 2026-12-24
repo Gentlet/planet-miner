@@ -51,6 +51,12 @@ public partial class ItemConfigInitSystem : SystemBase
         }
         if (registered == 1)
         {
+            if (World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Items.Count > 0)
+            {
+                ReportFailure(EntityManager, "Pre-registered items would replace pack items.");
+                Enabled = false;
+                return;
+            }
             Entity registryEntity = query.GetSingletonEntity();
             if (!EntityManager.HasBuffer<ItemConfigElement>(registryEntity))
             {

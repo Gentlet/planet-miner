@@ -6,8 +6,14 @@
 - `ContentCatalogInitializationSystem`이 각 World의 `InitializationSystemGroup`에서 OrderFirst로 실행된다. `ContentCatalogLoader`가 기본 팩의 생성 매핑과 정의를 일대일로 대조하고 ID 참조와 기존 품목 번호를 검사한다. 사전 등록된 품목의 ID와 종류도 비교한다. 성공 시 시스템이 소유하는 불변 `Catalog`를 한 번 공개한다. 오류 시 표를 게시하지 않고 공통 Fatal을 기록한다. 사전 등록 상태는 제거하지 않는다. 각 Config Init의 구조/게임 규칙 검사와 프리팹 Ready 검사는 별도로 유지한다.
 - `ContentCatalog.Resolve`와 `ResolveId`의 반환값은 이 World에서 키를 ordinal 순서로 정렬한 1부터 시작하는 인덱스다. 0은 실제 콘텐츠에 할당하지 않는다. 이 순서로 XML 행, 연구 해금 순서, 자원 배치 우선순위나 ECS 버퍼를 재배열하지 않는다. 팩이 달라지면 같은 인덱스의 의미가 바뀔 수 있다.
 - 레시피/연구/월드 설정 및 [복원](../Systems/SaveLoad.md#슬롯과-호환)은 현재 World의 `ItemConfigInitSystem.ReadRegisteredItemIds`를 거쳐 기존 품목 버퍼를 읽는다. UI도 기존 숫자 ID와 레지스트리를 사용한다. 틱/Job/ECB는 영구 키를 해석하지 않는다. 저장 경계에서만 팩 번호를 영구 키로 변환한다. 게시자가 있는 World는 표 공개 전 품목 ID 조회를 거부한다. 게시자가 없는 격리 World의 개별 등록 API는 기존 품목 버퍼를 직접 사용한다.
-- [로컬 팩](../LocalMods.md)은 각 World의 OrderFirst에서 한 번 읽는다. 기본 표와 모든 외부 정의를 수집한 후 참조를 해석한다. `LocalContentLoader`가 기본 선언 순서 뒤에 영구 키의 ordinal 순서로 팩 정의를 붙이고 기존 파서에 전달한다. `ContentPackSet`은 기존 소비자가 쓸 레시피/연구 번호를 종류별 상단에서 내림차순으로 배정한다. 기본 번호와 충돌하면 공개를 거부한다. 이 번호는 호환 ID나 Catalog 인덱스와 별개다.
+- [로컬 팩](../LocalMods.md)은 각 World의 OrderFirst에서 한 번 읽는다. 기본 표와 모든 외부 정의를 수집한 후 참조를 해석한다. `LocalContentLoader`가 기본 선언 순서 뒤에 영구 키의 ordinal 순서로 팩 정의를 붙이고 기존 파서에 전달한다. `ContentPackSet`은 기존 소비자가 쓸 건물/품목/레시피/연구 번호를 종류별 상단에서 내림차순으로 배정한다. 기본 번호와 충돌하면 공개를 거부한다. 이 번호는 호환 ID나 Catalog 인덱스와 별개다.
 - 팩이 있으면 사전 등록된 레시피/연구와 병합하지 않는다. `RecipeInitSystem`과 `ResearchConfigInitializationSystem`은 OrderFirst에서 검증한 동일 데이터를 각자 기존 등록 경계에서 게시한다. UI와 제작은 게시된 ECS 버퍼만 읽는다. 실행 중 파일이 바뀌어도 현재 World는 바뀌지 않는다. 복원 후보는 파일을 다시 읽고 [저장 팩 구성](../Systems/SaveLoad.md#슬롯과-호환)과 비교한다.
+
+### 외부 품목과 건물
+
+- 기본 프리팹 Inspector의 `BuiltInItemEnum`은 0~9의 직렬화 번호만 고정한다. 시뮬레이션은 `ItemIndex`로 `ItemRegistry`를 읽는다. None은 0, 기본 품목은 1~9, 외부 품목은 영구 키 순서대로 10부터 배정한다. `ItemMask`는 실제 선택의 마지막 64개 단위까지 확장하는 값 복사본이며 등록 시 팩 전체 상한과 마스크 용량을 검사한다. 운반 자격에 쓰는 여러 슬롯 수량은 long으로 합산하고 반환 시 int 상한을 적용한다.
+- `LocalContentLoader`가 품목/광맥과 건물/자재를 해석한 뒤 제작처와 연구의 양방향 참조를 검사한다. `ItemConfigInitSystem`, `BuildingConfigInitSystem`, `WorldGenerationConfigLoadSystem`이 검증된 데이터를 기존 설정 버퍼에 함께 게시한다. 해당 도메인의 사전 등록과 외부 정의가 겹치면 덮어쓰지 않는다.
+- `PackVisuals`가 World별로 소유하는 외부 이미지는 기본 프리팹의 머티리얼을 변경하지 않는다. 원형 DB 검사가 끝난 후 `PrefabDatabaseInitializationSystem`에서 필요한 단일 렌더러 원형만 복제하고, 모든 외부 매핑을 준비한 다음 버퍼에 추가한다. 기본 매핑을 지우지 않는다. 실패 시 준비 표식을 게시하지 않는다. 실물의 품목/건물은 생성 시 요청한 정의를 쓴다. 활성 World의 UI는 같은 이미지를 읽으며, 후보 폐기와 World 종료 시 복제 머티리얼과 이미지를 정리한다.
 
 ## 장면과 게시
 

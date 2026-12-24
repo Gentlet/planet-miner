@@ -128,6 +128,8 @@ internal sealed class FactoryInventoryView
         if (!ReferenceEquals(_world, world))
         {
             _world = world;
+            _contents.Clear();
+            _rows.Clear();
             _expanded = ItemIndex.None;
             _feedback.text = string.Empty;
         }
