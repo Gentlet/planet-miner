@@ -18,10 +18,14 @@ public partial class WaterIntakeProductionApplySystem : SystemBase
     {
         foreach (var result in EntityManager.GetBuffer<WaterIntakeProductionResult>(_configuration.GetSingletonEntity(), true))
         {
-            if (result.Amount > 0)
+            if (result.CompletedCycles > 0)
             {
                 var inventory = EntityManager.GetBuffer<FluidInventoryElement>(result.Building);
-                FluidInventoryUtility.ApplyAmount(ref inventory, result.FluidId, FluidInventoryMode.Output, result.Amount);
+                var config = EntityManager.GetComponentData<FluidBuilding>(result.Building).Config;
+                var current = FluidInventoryUtility.ReadOutput(inventory, result.FluidId);
+                var total = FluidInventoryUtility.ProductionTotal(current, config.AmountPerCycle,
+                    config.OutputCapacity, result.CompletedCycles);
+                FluidInventoryUtility.SetAmount(ref inventory, total);
             }
             EntityManager.SetComponentData(result.Building, new WaterIntakeState { ElapsedSeconds = result.ElapsedSeconds });
         }

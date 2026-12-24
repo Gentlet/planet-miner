@@ -57,6 +57,8 @@ public struct FluidInventoryElement : IBufferElementData
     public int FluidId;
     public FluidInventoryMode Mode;
     public double Amount;
+    // 연속 생산 합산용 잔차다. 이송 가능한 실물과 저장 수량은 Amount뿐이고, 잔량을 교체하면 보정을 새로 시작한다.
+    internal double ProductionRoundoff;
 }
 
 /// <summary>제작 Execution이 승인된 완성 수량을 기록하고 생산 결과 Apply가 아이템과 함께 소비한다.</summary>

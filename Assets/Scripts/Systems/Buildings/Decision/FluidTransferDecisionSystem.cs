@@ -108,7 +108,8 @@ public partial class FluidTransferDecisionSystem : SystemBase
                 {
                     double capacity = isOutput ? required : FluidInventoryUtility.InputCapacity(required, definition.MaxStack);
                     int target = decision.GetOrAddInventory(building, fluidId, FluidInventoryMode.Input, inventory, capacity);
-                    decision.Add(endpoint, target, inputLimit, order, isOutput ? required : 0);
+                    // 입력 전용도 한 주기분이 모자라면 마지막 미세 이송을 허용한다. 추가 비축에는 보정을 쓰지 않는다.
+                    decision.Add(endpoint, target, inputLimit, order, available < required ? required : 0);
                 }
             }
             else if (isOutput)

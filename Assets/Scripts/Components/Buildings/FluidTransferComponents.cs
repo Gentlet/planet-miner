@@ -74,12 +74,12 @@ internal struct WaterIntakeProductionDecisionElement : IBufferElementData
     public double MaximumCycles;
 }
 
-// 취수 생산 Execution → StateApply. 이송 뒤 입고한 물은 다음 틱부터 출고할 수 있다.
+// Execution이 확정한 주기 수를 StateApply가 이송 후 잔량에 반영한다. 새 생산분은 다음 틱부터 출고한다.
 [InternalBufferCapacity(0)]
 internal struct WaterIntakeProductionResult : IBufferElementData
 {
     public Entity Building;
     public int FluidId;
-    public double Amount;
+    public double CompletedCycles;
     public double ElapsedSeconds;
 }

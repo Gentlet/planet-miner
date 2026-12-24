@@ -23,21 +23,63 @@ internal static class FluidInventoryUtility
         return true;
     }
 
-    internal static bool CanApplyOutputs(in DynamicBuffer<FluidInventoryElement> inventory,
-        in FixedList128Bytes<FluidRecipeAmount> amounts, in DynamicBuffer<FluidDefinitionElement> definitions)
+    internal static FluidInventoryElement ReadOutput(in DynamicBuffer<FluidInventoryElement> inventory, int fluidId)
     {
-        if (amounts.Length > 0 && (!inventory.IsCreated || !definitions.IsCreated))
+        int index = Find(inventory, fluidId, FluidInventoryMode.Output);
+        return index >= 0 ? inventory[index] :
+            new FluidInventoryElement { FluidId = fluidId, Mode = FluidInventoryMode.Output };
+    }
+
+    // 원본 복사본에 덧셈 잔차를 누적한다. Decision은 수용 여부만 읽고 Apply가 승인된 합계와 잔차를 함께 게시한다.
+    internal static FluidInventoryElement ProductionTotal(FluidInventoryElement output,
+        double amountPerCycle, double capacity, double cycles = 1d)
+    {
+        double current = output.Amount;
+        double produced = amountPerCycle * cycles;
+        double sum = current + produced;
+        double correction = output.ProductionRoundoff + FluidQuantityMath.AdditionRoundoff(current, produced, sum);
+        double total = sum + correction;
+        if (current < capacity && total > capacity && IsCapacityRoundoff(total, capacity, amountPerCycle))
         {
-            return false;
+            total = capacity;
         }
+        output.Amount = total;
+        output.ProductionRoundoff = total >= capacity ? 0d : FluidQuantityMath.AdditionRoundoff(sum, correction, total);
+        return output;
+    }
+
+    // 이전 저장량에는 이미 여러 주기의 반올림이 쌓였을 수 있다. 인접 값보다 더 큰 초과는
+    // 주기 수로 추정한 반올림 상한과 한 번 가득 채운 수량의 정산 손실 한도를 모두 만족해야 한다.
+    private static bool IsCapacityRoundoff(double total, double capacity, double amountPerCycle)
+    {
+        double spacing = FluidQuantityMath.AdjacentAmount(capacity, 1) - capacity;
+        double excess = total - capacity;
+        if (excess <= spacing) return true;
+        double cyclesToFill = math.floor(capacity / amountPerCycle);
+        return excess <= cyclesToFill * (0.5d * spacing) &&
+            excess <= FluidQuantityMath.SettlementLossLimit(capacity);
+    }
+
+    internal static bool CanApplyOutputs(in DynamicBuffer<FluidInventoryElement> inventory,
+        in FixedList128Bytes<FluidRecipeAmount> amounts, in DynamicBuffer<FluidDefinitionElement> definitions) =>
+        TryCalculateOutputs(inventory, amounts, definitions, out _);
+
+    // 승인과 정산 모두 합계를 검사한다. 용량을 넘거나 수량이 실제로 늘지 않으면 생산하지 않는다.
+    // 산출물을 전부 검증한 뒤에만 호출자가 합계를 게시한다.
+    internal static bool TryCalculateOutputs(in DynamicBuffer<FluidInventoryElement> inventory,
+        in FixedList128Bytes<FluidRecipeAmount> amounts, in DynamicBuffer<FluidDefinitionElement> definitions,
+        out FixedList512Bytes<FluidInventoryElement> totals)
+    {
+        totals = default;
+        if (amounts.Length > 0 && (!inventory.IsCreated || !definitions.IsCreated)) return false;
         for (int i = 0; i < amounts.Length; i++)
         {
             var output = amounts[i];
-            if (!FluidConfigLoader.TryGetDefinition(definitions, output.FluidId, out var definition) ||
-                definition.MaxStack - GetAmount(inventory, output.FluidId, FluidInventoryMode.Output) < output.Amount)
-            {
-                return false;
-            }
+            if (!FluidConfigLoader.TryGetDefinition(definitions, output.FluidId, out var definition)) return false;
+            var current = ReadOutput(inventory, output.FluidId);
+            var total = ProductionTotal(current, output.Amount, definition.MaxStack);
+            if (total.Amount > definition.MaxStack || total.Amount <= current.Amount) return false;
+            totals.Add(total);
         }
         return true;
     }
@@ -65,22 +107,22 @@ internal static class FluidInventoryUtility
     internal static void SetAmount(ref DynamicBuffer<FluidInventoryElement> inventory, int fluidId,
         FluidInventoryMode mode, double amount)
     {
-        int index = Find(inventory, fluidId, mode);
+        SetAmount(ref inventory, new FluidInventoryElement { FluidId = fluidId, Mode = mode, Amount = amount });
+    }
+
+    internal static void SetAmount(ref DynamicBuffer<FluidInventoryElement> inventory, in FluidInventoryElement row)
+    {
+        int index = Find(inventory, row.FluidId, row.Mode);
         if (index < 0)
         {
-            if (amount > 0)
-            {
-                inventory.Add(new FluidInventoryElement { FluidId = fluidId, Mode = mode, Amount = amount });
-            }
+            if (row.Amount > 0) inventory.Add(row);
             return;
         }
-        var row = inventory[index];
-        if (amount <= 0)
+        if (row.Amount <= 0)
         {
             inventory.RemoveAt(index);
             return;
         }
-        row.Amount = amount;
         inventory[index] = row;
     }
 

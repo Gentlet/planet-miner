@@ -49,9 +49,19 @@ public partial class WaterIntakeProductionDecisionSystem : SystemBase
                 continue;
             }
             var inventory = EntityManager.GetBuffer<FluidInventoryElement>(intake, true);
-            double amount = FluidInventoryUtility.GetAmount(inventory, config.ProducedFluidId, FluidInventoryMode.Output);
+            var output = FluidInventoryUtility.ReadOutput(inventory, config.ProducedFluidId);
             // 이송으로 비워지는 공간을 이 틱의 취수 생산에 사용하지 않는다.
-            double maximumCycles = Math.Floor((config.OutputCapacity - amount) / config.AmountPerCycle);
+            if (output.Amount >= config.OutputCapacity)
+            {
+                continue;
+            }
+            // 나눗셈을 내림하면 마지막 한 주기를 놓칠 수 있다. 실제 적용과 같은 주기량으로 최종 한도를 확인한다.
+            double maximumCycles = Math.Ceiling((config.OutputCapacity - output.Amount) / config.AmountPerCycle);
+            var total = FluidInventoryUtility.ProductionTotal(output, config.AmountPerCycle, config.OutputCapacity, maximumCycles);
+            if (total.Amount > config.OutputCapacity)
+            {
+                maximumCycles--;
+            }
             if (maximumCycles > 0)
             {
                 decisions.Add(new WaterIntakeProductionDecisionElement { Building = intake, MaximumCycles = maximumCycles });

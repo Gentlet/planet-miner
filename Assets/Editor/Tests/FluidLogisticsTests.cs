@@ -187,6 +187,76 @@ public sealed class FluidLogisticsTests
     }
 
     [UnityTest]
+    public IEnumerator InputOnlyRecipeAcceptsTheLastFractionOfItsSingleStack() => CheckInputTopUp(1d);
+
+    [UnityTest]
+    public IEnumerator InputOnlyRecipeCompletesJustBelowAStack() =>
+        CheckInputTopUp(FluidQuantityMath.AdjacentAmount(1d, -1));
+
+    private static IEnumerator CheckInputTopUp(double required)
+    {
+        using var world = CreateWorld("Input-only fluid top-up");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var machineCell = new int2(8, 5);
+        var pipeCell = new int2(7, 5);
+        SpawnBuilding(manager, TestBuildingIds.Crafter, machineCell, DirectionEnum.Up);
+        SpawnBuilding(manager, 11000012, pipeCell, DirectionEnum.Up);
+        Tick(world);
+        var machine = At<CrafterState>(manager, machineCell);
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)),
+            new ChangeCrafterRecipeRequest(machine, 13000006));
+        Tick(world);
+        Tick(world);
+
+        using var config = manager.CreateEntityQuery(typeof(FluidConfig));
+        var owner = config.GetSingletonEntity();
+        var definitions = manager.GetBuffer<FluidDefinitionElement>(owner);
+        for (int i = 0; i < definitions.Length; i++)
+        {
+            var fluid = definitions[i];
+            if (fluid.FluidId != TestWaterId) continue;
+            fluid.MaxStack = 1;
+            definitions[i] = fluid;
+        }
+        using var registry = manager.CreateEntityQuery(typeof(RecipeRegistry));
+        var recipes = manager.GetBuffer<RecipeConfigElement>(registry.GetSingletonEntity());
+        int index = 0;
+        while (recipes[index].Id != 13000006) index++;
+        var recipe = recipes[index];
+        recipe.FluidIngredients.Clear();
+        recipe.FluidIngredients.Add(new FluidRecipeAmount { FluidId = TestWaterId, Amount = required });
+        recipe.FluidOutputs.Clear();
+        recipes[index] = recipe;
+
+        var pipe = At<FluidPipeState>(manager, pipeCell);
+        var network = ReadFluidNetwork(manager, pipe);
+        network.FluidId = TestWaterId;
+        network.Amount = 0.1;
+        world.SetTime(new Unity.Core.TimeData(world.Time.ElapsedTime + 0.1, 0.1f));
+        UpdateFluidTransferPhases(world);
+        double Input() => FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(machine, true),
+            TestWaterId, FluidInventoryMode.Input);
+        Assert.AreEqual(0.1d, Input());
+        Assert.AreEqual(0d, network.Amount);
+        if (required < 1d)
+        {
+            var inventory = manager.GetBuffer<FluidInventoryElement>(machine);
+            FluidInventoryUtility.SetAmount(ref inventory, TestWaterId, FluidInventoryMode.Input,
+                FluidQuantityMath.AdjacentAmount(required, -1));
+        }
+        network.Amount = 4;
+        network.FluidId = TestWaterId;
+        double total = network.Amount + Input();
+        for (int i = 0; i < 5; i++) UpdateFluidTransferPhases(world);
+        Assert.That(Input(), Is.InRange(required, 1d));
+        Assert.That(network.Amount + Input(), Is.InRange(total - 1e-12, total));
+        Assert.IsTrue(FluidInventoryUtility.HasIngredients(manager.GetBuffer<FluidInventoryElement>(machine, true),
+            recipe.FluidIngredients));
+    }
+
+    [UnityTest]
     public IEnumerator CrafterSharesFluidDirectionRatesAndUsesRecipeAmountsAndStacks()
     {
         using var world = CreateWorld("Fluid logistics");

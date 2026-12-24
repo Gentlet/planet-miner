@@ -2,6 +2,12 @@ using System;
 
 internal static class FluidQuantityMath
 {
+    internal const double MaximumSettlementRoundoff = 1e-9;
+    private const double RelativeSettlementTolerance = 1e-9;
+
+    internal static double SettlementLossLimit(double quantity) =>
+        Math.Min(MaximumSettlementRoundoff, quantity * RelativeSettlementTolerance);
+
     // TwoSum 잔차를 반올림된 합에 더하면 덧셈의 정확한 결과가 된다.
     internal static double AdditionRoundoff(double left, double right, double sum)
     {

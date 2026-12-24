@@ -104,7 +104,10 @@ internal static class GameFluidSave
             {
                 foreach (var amount in manager.GetBuffer<FluidInventoryElement>(entity, true))
                 {
-                    row.Inventory.Add(amount);
+                    // 메모리 후보와 디스크 왕복 모두 공개 수량에서 새로 합산을 시작한다.
+                    var stored = amount;
+                    stored.ProductionRoundoff = 0;
+                    row.Inventory.Add(stored);
                 }
             }
             saved.Buildings.Add(row);

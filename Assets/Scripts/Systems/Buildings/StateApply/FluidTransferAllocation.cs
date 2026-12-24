@@ -36,9 +36,6 @@ internal sealed class FluidTransferBudget
 /// <summary>같은 단계의 출발 잔량과 도착 공간을 개별 예산으로 중재한다. 도착량은 다음 이송의 출발 예산이 아니다.</summary>
 internal static class FluidTransferAllocation
 {
-    private const double RelativeSettlementTolerance = 1e-9;
-    private const double MaximumSettlementRoundoff = 1e-9;
-
     internal static void Allocate(List<FluidTransferRequest> requests, List<FluidTransferBalance> balances,
         List<FluidTransferReservationElement> reservations = null)
     {
@@ -237,7 +234,7 @@ internal static class FluidTransferAllocation
     {
         limit = Math.Min(limit, request.Source.Amount);
         return TryCalculateOrdinarySettlement(request, limit, maximumCredit, out settlement) ||
-            TryCompleteSharedInput(request, limit, maximumCredit, out settlement);
+            TryCompleteRecipeInput(request, limit, maximumCredit, out settlement);
     }
 
     private static bool TryCalculateOrdinarySettlement(FluidTransferRequest request, double limit, double maximumCredit,
@@ -272,7 +269,7 @@ internal static class FluidTransferAllocation
             {
                 return false;
             }
-            double maximumLoss = Math.Min(MaximumSettlementRoundoff, debit * RelativeSettlementTolerance);
+            double maximumLoss = SettlementLossLimit(debit);
             if (HasConservedTotal(source, target, nextSource, nextTarget, maximumLoss))
             {
                 settlement = (nextSource, nextTarget, debit, credit);
@@ -283,7 +280,7 @@ internal static class FluidTransferAllocation
         return false;
     }
 
-    private static bool TryCompleteSharedInput(FluidTransferRequest request, double limit, double maximumCredit,
+    private static bool TryCompleteRecipeInput(FluidTransferRequest request, double limit, double maximumCredit,
         out (double SourceAmount, double TargetAmount, double Debit, double Credit) settlement)
     {
         settlement = default;

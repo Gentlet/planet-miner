@@ -98,7 +98,7 @@ public partial struct ItemLifecycleApplySystem : ISystem
             footprintsReleased = constructionFootprints.Dispose(spawnHandle);
         }
 
-        // 3. [파괴 Job] DestroyItemRequest 처리
+        // 파괴 요청은 생성 기록 뒤에 같은 EndBuilding 버퍼에 기록한다.
         var destroyJob = new DestroyItemApplyJob
         {
             ECB = ecb
@@ -111,7 +111,9 @@ public partial struct ItemLifecycleApplySystem : ISystem
 }
 
 /// <summary>
-/// 고체/유체 결과가 함께 있으면 양쪽 출력 여유를 먼저 검증한다. 승인된 생산 수량을 원본 버퍼에 반영하고 결과를 소비한다.
+/// CrafterExecution은 빈 결과 버퍼에 출력 슬롯당 한 행을 쓴다. 유체 산출이 있으면 유체와 각 슬롯의 여유를 함께 검증한다.
+/// 혼합 산출의 검증에 실패하면 결과를 보존하고 Fatal을 기록한다.
+/// 품목만 있는 기존 경로는 슬롯별 추가 실패를 Fatal로 기록하고 처리한 결과 버퍼를 비운다.
 /// </summary>
 [BurstCompile]
 public partial struct ProductResultApplyJob : IJobEntity
@@ -127,13 +129,14 @@ public partial struct ProductResultApplyJob : IJobEntity
     {
         bool hasFluidResult = FluidResults.TryGetComponent(building, out var fluidResult) && fluidResult.Amounts.Length > 0;
         DynamicBuffer<FluidInventoryElement> fluidInventory = default;
+        FixedList512Bytes<FluidInventoryElement> fluidTotals = default;
         if (hasFluidResult)
         {
             if (!FluidInventories.TryGetBuffer(building, out fluidInventory) ||
                 !FluidDefinitions.TryGetBuffer(FluidRegistry, out var fluidDefinitions) ||
-                !FluidInventoryUtility.CanApplyOutputs(fluidInventory, fluidResult.Amounts, fluidDefinitions))
+                !FluidInventoryUtility.TryCalculateOutputs(fluidInventory, fluidResult.Amounts, fluidDefinitions, out fluidTotals))
             {
-                SimulationFailureUtility.Record(ref ECB, "[ItemLifecycleApplySystem] Production result exceeds the fluid output capacity.");
+                SimulationFailureUtility.Record(ref ECB, "[ItemLifecycleApplySystem] Invalid fluid output definition, quantity or capacity.");
                 return;
             }
             foreach (var result in results)
@@ -157,10 +160,9 @@ public partial struct ProductResultApplyJob : IJobEntity
         }
         if (hasFluidResult)
         {
-            for (int i = 0; i < fluidResult.Amounts.Length; i++)
+            foreach (var total in fluidTotals)
             {
-                var output = fluidResult.Amounts[i];
-                FluidInventoryUtility.ApplyAmount(ref fluidInventory, output.FluidId, FluidInventoryMode.Output, output.Amount);
+                FluidInventoryUtility.SetAmount(ref fluidInventory, total);
             }
             FluidResults[building] = default;
         }
