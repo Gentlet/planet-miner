@@ -17,7 +17,10 @@ internal static class GameWorldCapture
         var items = manager.GetBuffer<ItemConfigElement>(itemRegistry.GetSingletonEntity(), true);
         using var configQuery = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
         var configs = manager.GetBuffer<BuildingConfigElement>(configQuery.GetSingletonEntity(), true);
-        var snapshot = new GameWorldSnapshot();
+        var snapshot = new GameWorldSnapshot
+        {
+            Packs = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Packs
+        };
         CaptureWorld(manager, snapshot.World, items);
         snapshot.Research = CaptureResearch(manager);
 

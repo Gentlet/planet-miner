@@ -134,6 +134,37 @@ public sealed class GameSessionStartViewTests
             ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
             viewType.GetMethod("Update", members).Invoke(view, null);
 
+            world.GetOrCreateSystemManaged<ContentCatalogInitializationSystem>().Initialize(ContentCatalogLoader.ReadResource);
+            var pack = LocalContentLoader.Load(ContentCatalogLoader.ReadResource, "Examples/Mods");
+            published.Snapshot.Packs = pack.Packs;
+            using (var file = new FileStream(slotPath, FileMode.Create, FileAccess.ReadWrite))
+            {
+                GameSaveContainer.Write(file, published.Snapshot, System.DateTimeOffset.UtcNow);
+            }
+            viewType.GetMethod("RefreshSlot", members).Invoke(view, null);
+            ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();
+            viewType.GetMethod("Update", members).Invoke(view, null);
+            Assert.IsFalse(continueButton.enabledSelf);
+            Assert.That(root.Q<Label>("slot-details").text, Does.Contain("ironworks 1.0.0"));
+            Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("저장 형식 16"));
+
+            // 팩 본문을 읽기 전 끊긴 파일도 확인한 스키마를 잃지 않는다.
+            using (var truncated = new MemoryStream())
+            {
+                GameWorldBinarySnapshot.Write(truncated, published.Snapshot, published.SavedAtUtc);
+                truncated.SetLength(sizeof(uint) + sizeof(ushort) + sizeof(long));
+                truncated.Position = 0;
+                ushort schema = 0;
+                System.DateTimeOffset savedAt = default;
+                Assert.Throws<EndOfStreamException>(() => GameWorldBinarySnapshot.Read(truncated, out savedAt, out schema));
+                Assert.AreEqual(16, schema);
+                var damaged = new GameWorldReadResult(GameSaveStatusEnum.Corrupt, savedAt: savedAt, schemaVersion: schema);
+                viewType.GetMethod("SetSlotDetails", members).Invoke(view, new object[] { damaged });
+                viewType.GetMethod("Update", members).Invoke(view, null);
+                Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("저장 형식 16"));
+                Assert.IsFalse(continueButton.enabledSelf);
+            }
+
             File.WriteAllBytes(slotPath, new byte[] { 1, 2, 3 });
             viewType.GetMethod("RefreshSlot", members).Invoke(view, null);
             ((Task<GameWorldReadResult>)slotCheck.GetValue(view)).GetAwaiter().GetResult();

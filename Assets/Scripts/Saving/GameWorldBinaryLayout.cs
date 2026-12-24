@@ -112,7 +112,7 @@ internal static class GameWorldBinaryLayout
 
     internal static void Fields(GameSnapshotArchive archive, ref SavedCrafting value)
     {
-        archive.Value(ref value.RecipeId);
+        archive.ContentId(ref value.RecipeId, ContentKindEnum.Recipe);
         archive.Value(ref value.Progress);
         archive.Value(ref value.IsActive);
         archive.EnumValue(ref value.Status);
@@ -120,20 +120,20 @@ internal static class GameWorldBinaryLayout
 
     internal static void Fields(GameSnapshotArchive archive, ref SavedResearch value)
     {
-        archive.Value(ref value.ActiveResearchId);
+        archive.ContentId(ref value.ActiveResearchId, ContentKindEnum.Research);
         archive.List(ref value.Progress, (GameSnapshotArchive item, ref SavedResearchProgress entry) => item.Record(ref entry, Fields));
     }
 
     internal static void Fields(GameSnapshotArchive archive, ref SavedResearchProgress value)
     {
-        archive.Value(ref value.ResearchId);
+        archive.ContentId(ref value.ResearchId, ContentKindEnum.Research);
         archive.Value(ref value.Progress);
         archive.Value(ref value.IsCompleted);
     }
 
     internal static void Fields(GameSnapshotArchive archive, ref SavedResearchCycle value)
     {
-        archive.Value(ref value.ResearchId);
+        archive.ContentId(ref value.ResearchId, ContentKindEnum.Research);
         archive.Value(ref value.ElapsedTime);
         archive.Value(ref value.InputConfigured);
         archive.List(ref value.Recovery, (GameSnapshotArchive item, ref SavedStorageSlot entry) => item.Record(ref entry, Fields));
@@ -148,7 +148,7 @@ internal static class GameWorldBinaryLayout
         archive.Record(ref value.Stamp, Fields);
         archive.Value(ref value.Disabled);
         archive.Value(ref value.AwaitingItemClearance);
-        archive.Maybe(ref value.PlannedRecipeId, (GameSnapshotArchive item, ref int entry) => item.Value(ref entry));
+        archive.Maybe(ref value.PlannedRecipeId, (GameSnapshotArchive item, ref int entry) => item.ContentId(ref entry, ContentKindEnum.Recipe));
         archive.OptionalRecord(ref value.PlannedStorageFilter, Fields);
         archive.List(ref value.Materials, (GameSnapshotArchive item, ref SavedConstructionMaterial entry) => item.Record(ref entry, Fields));
     }

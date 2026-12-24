@@ -41,8 +41,13 @@ public partial class ResearchConfigInitializationSystem : SystemBase
             {
                 throw new InvalidOperationException("Research configuration has duplicate singleton state.");
             }
+            var content = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
             if (count == 1)
             {
+                if (content?.Packs != null)
+                {
+                    throw new InvalidOperationException("Pre-registered research would replace pack research.");
+                }
                 Entity registered = query.GetSingletonEntity();
                 ResearchConfigLoader.ValidatePublishedConfig(manager, registered);
                 ResearchRewardUtility.InitializeFromProgress(manager, registered);
@@ -50,6 +55,14 @@ public partial class ResearchConfigInitializationSystem : SystemBase
             }
 
             var itemIds = ItemConfigInitSystem.ReadRegisteredItemIds(manager);
+            if (content?.Research != null)
+            {
+                if (jsonOverride != null || resourcePath != ResearchConfigLoader.DefaultResourcePath)
+                {
+                    throw new InvalidOperationException("Cannot replace pack research.");
+                }
+                return ResearchConfigLoader.PublishConfig(manager, content.Research);
+            }
             var data = jsonOverride == null
                 ? ResearchConfigLoader.LoadFromResources(resourcePath, itemIds)
                 : ResearchConfigLoader.ParseJson(jsonOverride, itemIds);

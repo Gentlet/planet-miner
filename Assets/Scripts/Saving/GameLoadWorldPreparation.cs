@@ -13,7 +13,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
     private readonly EntityQuery _ready;
     private readonly EntityQuery _fatal;
 
-    public GameLoadWorldPreparation(Unity.Entities.Hash128 prefabSceneGuid)
+    public GameLoadWorldPreparation(Unity.Entities.Hash128 prefabSceneGuid, string modsDirectory = null)
     {
         if (!prefabSceneGuid.IsValid)
         {
@@ -28,6 +28,11 @@ internal sealed class GameLoadWorldPreparation : IDisposable
             // Unity의 TypeManager가 다른 World와 공유하는 시스템 타입 목록이다.
             var systems = DefaultWorldInitialization.GetAllSystemTypeIndices(WorldSystemFilterFlags.Default);
             DefaultWorldInitialization.AddSystemsToRootLevelSystemGroups(_world, systems);
+            // 경로를 지정하지 않으면 OrderFirst에서 일반 게임과 같은 Mods 폴더를 읽는다.
+            if (modsDirectory != null)
+            {
+                _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>().Initialize(ContentCatalogLoader.ReadResource, modsDirectory);
+            }
             _initialization = _world.GetExistingSystemManaged<InitializationSystemGroup>();
             _ready = manager.CreateEntityQuery(ComponentType.ReadOnly<PrefabDatabaseReady>());
             _fatal = manager.CreateEntityQuery(ComponentType.ReadOnly<SimulationFatalError>());
@@ -40,6 +45,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
         }
     }
 
+    internal string ContentError => _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.FailureReason;
     public bool IsReady => !_ready.IsEmptyIgnoreFilter;
     public bool HasFailed => !_fatal.IsEmptyIgnoreFilter;
 
@@ -108,7 +114,6 @@ internal sealed class GameLoadWorldPreparation : IDisposable
             throw new InvalidDataException("복원한 월드의 정합성 검사에 실패했습니다.");
         }
     }
-
 
     public void Dispose()
     {

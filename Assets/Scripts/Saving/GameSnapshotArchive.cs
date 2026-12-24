@@ -21,6 +21,37 @@ internal sealed class GameSnapshotArchive
     public GameSnapshotArchive(BinaryWriter writer) => _writer = writer;
     public GameSnapshotArchive(Func<Entity, Entity> remap) => _remap = remap;
 
+    internal ContentPackSet Packs { get; set; }
+
+    // 기본 번호와 None은 형식 15와 동일하다. 팩 번호는 저장 경계를 넘기 전에 영구 키로 바꾼다.
+    internal void ContentId(ref int id, ContentKindEnum kind)
+    {
+        if (Packs == null)
+        {
+            Value(ref id);
+            return;
+        }
+        int number = id;
+        string key = null;
+        if (!Reading && Packs.TryGetKey(id, out key))
+        {
+            Packs.Resolve(key, kind);
+            number = -1;
+        }
+        Value(ref number);
+        if (number == -1)
+        {
+            Value(ref key);
+            id = Packs.Resolve(key, kind);
+            return;
+        }
+        if (Packs.TryGetKey(number, out _))
+        {
+            throw new InvalidDataException("팩 콘텐츠에는 영구 키가 필요합니다.");
+        }
+        id = number;
+    }
+
     public bool Reading => _reader != null;
 
     public void Value(ref byte value)

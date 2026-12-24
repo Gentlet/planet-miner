@@ -21,6 +21,8 @@ dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../../Assets/Resou
 
 ## 콘텐츠 키
 
+[로컬 팩](../../Docs/LocalMods.md)은 게임 실행 시 별도로 읽는다. 외부 레시피와 연구를 추가할 때는 XML 수정이나 TableBuilder 실행이 필요 없다.
+
 - 건물/품목/레시피/연구/바이옴/유체의 정의 행에 `key`를 한 번 선언한다. 형식은 `패키지:종류/이름`이다. 패키지와 이름은 소문자 ASCII 영문으로 시작하고 이후 소문자 영문, 숫자, 밑줄만 허용한다. `base`는 기본 팩 전용이다. 종류는 `building`, `item`, `recipe`, `research`, `biome`, `fluid` 중 하나다. 중복 키/숫자 ID, 다른 종류의 참조와 미등록 참조를 거부한다.
 - 예를 들어 품목에 `key="base:item/iron_ore" itemId="12000001"`을 선언하면 레시피 재료에 `itemId="base:item/iron_ore"` 또는 `itemId="12000001"`을 쓸 수 있다. 레시피와 연구의 참조 필드는 정의 수집 후 기존 숫자로 해석한다. 나머지 참조는 기존 숫자 형식을 유지한다.
 - `--all`은 XML 9개에서 기존 설정 JSON과 [ContentCatalog.json](../../Assets/Resources/Config/ContentCatalog.json)을 함께 생성한다. 생성 파일을 따로 편집하지 않는다. 매핑 변경에는 전체 생성을 사용한다. 기본 이름으로 건물만 출력할 때 같은 폴더에 기존 매핑이 있으면 관련 정의의 추가/삭제/재할당을 차단한다. 별도 이름의 건물 미리보기는 매핑을 배포하지 않는다.

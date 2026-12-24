@@ -19,6 +19,13 @@ internal static class GameWorldRestore
             throw new InvalidOperationException("복원은 시작 대기 중인 빈 World에서 한 번 적용해야 합니다.");
         }
 
+        var current = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Packs;
+        string mismatch = ContentPackSet.Incompatibility(snapshot.Packs, current);
+        if (mismatch != null)
+        {
+            throw new InvalidDataException(mismatch);
+        }
+
         var savedWorld = snapshot.World;
         using var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings));
         var generationSettings = generation.GetSingleton<ResourceGenerationSettings>();

@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+/// <summary>한 World의 팩 구성. 저장 작업 스레드에는 Unity 객체 대신 불변 문자열과 조회표만 전달한다.</summary>
+internal sealed class ContentPackSet
+{
+    internal const int MaxPacks = 64;
+    internal const int MaxDefinitions = 512;
+
+    internal readonly struct Pack
+    {
+        internal readonly string Id;
+        internal readonly string Version;
+        internal readonly string Digest;
+
+        internal Pack(string id, string version, string digest, string source)
+        {
+            if (id == "base" || !Regex.IsMatch(id ?? "", @"\A[a-z][a-z0-9_]{0,47}\z"))
+            {
+                throw new InvalidDataException($"{source}: 잘못된 팩 id '{id}'");
+            }
+            if (!Regex.IsMatch(version ?? "", @"\A[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z") ||
+                !Regex.IsMatch(digest ?? "", @"\A[0-9a-f]{64}\z"))
+            {
+                throw new InvalidDataException($"{source}: {id} version 또는 SHA256 오류");
+            }
+            Id = id;
+            Version = version;
+            Digest = digest;
+        }
+    }
+
+    private readonly Dictionary<string, int> _ids = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, string> _keys = new();
+    internal IReadOnlyList<Pack> Packs { get; }
+    internal IReadOnlyList<string> Keys { get; }
+
+    internal ContentPackSet(IEnumerable<Pack> packs, IEnumerable<string> keys)
+    {
+        Packs = Array.AsReadOnly(packs.OrderBy(p => p.Id, StringComparer.Ordinal).ToArray());
+        Keys = Array.AsReadOnly(keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+        var packages = new HashSet<string>(Packs.Select(p => p.Id), StringComparer.Ordinal);
+        if (Packs.Count < 1 || Packs.Count > MaxPacks || packages.Count != Packs.Count ||
+            Keys.Count < 1 || Keys.Count > MaxDefinitions)
+        {
+            throw new InvalidDataException("팩 또는 콘텐츠 수가 잘못되었습니다.");
+        }
+
+        // 기존 ECS API에서만 사용하는 종류별 번호다. 파일에는 키를 쓰고 매번 정렬된 키로 재구성한다.
+        int recipe = ((int)ContentKindEnum.Recipe + 1) * ConfigIdUtility.CategoryStride;
+        int research = ((int)ContentKindEnum.Research + 1) * ConfigIdUtility.CategoryStride;
+        foreach (string key in Keys)
+        {
+            string package = key?.Split(':')[0];
+            if (key == null || key.Length > 160 || !packages.Contains(package))
+            {
+                throw new InvalidDataException($"잘못된 팩 콘텐츠 키 '{key}'");
+            }
+            // 저장에서 읽은 키도 정의와 같은 문법을 적용한다. 두 종류 이외에는 생성자가 거부한다.
+            bool isRecipe = key.StartsWith(package + ":recipe/", StringComparison.Ordinal);
+            var kind = isRecipe ? ContentKindEnum.Recipe : ContentKindEnum.Research;
+            _ = new ContentDefinition(package, kind, key, 0, "Mods");
+            int id = isRecipe ? --recipe : --research;
+            if (!_ids.TryAdd(key, id))
+            {
+                throw new InvalidDataException($"중복 팩 콘텐츠 키 '{key}'");
+            }
+            _keys.Add(id, key);
+        }
+    }
+
+    internal int Resolve(string key, ContentKindEnum kind)
+    {
+        if (key == null || !_ids.TryGetValue(key, out int id) || !ConfigIdUtility.IsInCategory(id, (int)kind))
+        {
+            throw new InvalidDataException($"등록되지 않은 {kind} 키 '{key}'");
+        }
+        return id;
+    }
+
+    internal bool TryGetKey(int id, out string key) => _keys.TryGetValue(id, out key);
+
+    internal static string Incompatibility(ContentPackSet saved, ContentPackSet current)
+    {
+        if (ReferenceEquals(saved, current))
+        {
+            return null;
+        }
+        // 연구 재료 슬롯 배치와 진행 목록은 전체 팩 구성에 따라 달라진다.
+        foreach (Pack required in saved?.Packs ?? Array.Empty<Pack>())
+        {
+            Pack found = current?.Packs.FirstOrDefault(p => p.Id == required.Id) ?? default;
+            if (found.Id == null)
+            {
+                return $"필요한 팩 누락 / {required.Id} {required.Version}";
+            }
+            if (required.Version != found.Version)
+            {
+                return $"팩 버전 불일치 / {required.Id} 필요 {required.Version}, 현재 {found.Version}";
+            }
+            if (required.Digest != found.Digest)
+            {
+                return $"팩 내용 변경 / {required.Id} {required.Version}";
+            }
+        }
+        foreach (Pack extra in current?.Packs ?? Array.Empty<Pack>())
+        {
+            if (saved == null || !saved.Packs.Any(p => p.Id == extra.Id))
+            {
+                return $"저장에 없는 추가 팩 / {extra.Id} {extra.Version}";
+            }
+        }
+        return saved.Keys.SequenceEqual(current.Keys) ? null : "팩 콘텐츠 키 목록 불일치";
+    }
+}

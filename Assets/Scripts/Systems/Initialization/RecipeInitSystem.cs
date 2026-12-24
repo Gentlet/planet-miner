@@ -32,6 +32,12 @@ public partial class RecipeInitSystem : SystemBase
         }
         if (registered == 1)
         {
+            if (World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Packs != null)
+            {
+                ReportFailure(EntityManager, "Pre-registered recipe configuration would replace pack recipes.");
+                Enabled = false;
+                return;
+            }
             Entity registryEntity = query.GetSingletonEntity();
             if (!EntityManager.HasBuffer<RecipeConfigElement>(registryEntity) ||
                 !EntityManager.HasBuffer<RecipeIngredientElement>(registryEntity) ||
@@ -97,6 +103,15 @@ public partial class RecipeInitSystem : SystemBase
         try
         {
             var itemIds = ItemConfigInitSystem.ReadRegisteredItemIds(entityManager);
+            var content = entityManager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+            if (content?.Recipes != null)
+            {
+                if (jsonOverride != null)
+                {
+                    throw new InvalidOperationException("Cannot replace pack recipes.");
+                }
+                return RecipeConfigLoader.PublishConfig(entityManager, content.Recipes);
+            }
             var config = jsonOverride == null
                 ? RecipeConfigLoader.LoadFromResources(itemIds: itemIds)
                 : RecipeConfigLoader.ParseJson(jsonOverride, itemIds);

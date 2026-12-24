@@ -25,21 +25,24 @@ internal readonly struct GameWorldReadResult
     public readonly GameWorldSnapshot Snapshot;
     public readonly DateTimeOffset SavedAtUtc;
     public readonly string Identity;
-    public readonly bool HasVerifiedHeader;
+    public readonly ushort SchemaVersion;
+    public bool HasVerifiedHeader => SchemaVersion != 0;
+    internal readonly ContentPackSet Packs;
 
     public GameWorldReadResult(GameSaveStatusEnum status, GameWorldSnapshot snapshot = null,
-        DateTimeOffset savedAt = default, string identity = null, bool hasVerifiedHeader = false)
+        DateTimeOffset savedAt = default, string identity = null, ushort schemaVersion = 0, ContentPackSet packs = null)
     {
         Status = status;
         Snapshot = snapshot;
+        Packs = snapshot?.Packs ?? packs;
         SavedAtUtc = savedAt;
         Identity = identity;
-        HasVerifiedHeader = status == GameSaveStatusEnum.Success || hasVerifiedHeader;
+        SchemaVersion = schemaVersion;
     }
 
     public GameWorldReadResult GetSummary()
     {
-        return new GameWorldReadResult(Status, savedAt: SavedAtUtc, hasVerifiedHeader: HasVerifiedHeader);
+        return new GameWorldReadResult(Status, savedAt: SavedAtUtc, schemaVersion: SchemaVersion, packs: Packs);
     }
 }
 
@@ -74,6 +77,7 @@ public sealed class GameSaveSlot
 
     // 쓰기 작업이 ConfirmOverwrite로 완료된 뒤 그 작업이 검증한 파일의 정보를 표시한다.
     internal GameWorldReadResult PendingOverwriteDetails => _pendingOverwriteDetails;
+    internal string PackMismatch { get; private set; }
     internal GameWorldReadResult LastPublishedSave { get; private set; }
 
     internal Task<GameSaveStatusEnum> WriteAsync(GameWorldSnapshot snapshot) =>
@@ -112,12 +116,19 @@ public sealed class GameSaveSlot
     {
         try
         {
+            PackMismatch = null;
             using var writeLock = OpenWriteLock();
             var existing = ReadFile(_primaryPath, identifyCorruptFile: true);
             if (existing.Status == GameSaveStatusEnum.IoError ||
                 (existing.Status == GameSaveStatusEnum.Incompatible && existing.Identity == null))
             {
                 return existing.Status;
+            }
+            PackMismatch = existing.Status == GameSaveStatusEnum.Success
+                ? ContentPackSet.Incompatibility(existing.Packs, snapshot.Packs) : null;
+            if (PackMismatch != null)
+            {
+                return GameSaveStatusEnum.Incompatible;
             }
             string identity = existing.Identity;
             if (identity != null && identity != _trustedPrimary && identity != confirmedIdentity)
@@ -145,7 +156,7 @@ public sealed class GameSaveSlot
             _pendingOverwriteDetails = default;
             // 성공을 관측한 화면은 다시 읽지 않고 게시한 파일의 시각과 식별자를 사용한다.
             LastPublishedSave = new GameWorldReadResult(GameSaveStatusEnum.Success,
-                savedAt: pending.SavedAtUtc, identity: pending.Identity);
+                savedAt: pending.SavedAtUtc, identity: pending.Identity, schemaVersion: pending.SchemaVersion, packs: pending.Packs);
             return GameSaveStatusEnum.Success;
         }
         catch (Exception error) when (TryFileStatus(error, out var status))
@@ -187,10 +198,11 @@ public sealed class GameSaveSlot
     {
         string identity = null;
         DateTimeOffset savedAt = default;
+        ushort schemaVersion = 0;
         try
         {
-            GameWorldSnapshot snapshot = GameSaveContainer.Read(file, out savedAt, out identity);
-            return new GameWorldReadResult(GameSaveStatusEnum.Success, snapshot, savedAt, identity);
+            GameWorldSnapshot snapshot = GameSaveContainer.Read(file, out savedAt, out identity, out schemaVersion);
+            return new GameWorldReadResult(GameSaveStatusEnum.Success, snapshot, savedAt, identity, schemaVersion);
         }
         catch (RetiredSaveSchemaException)
         {
@@ -209,7 +221,7 @@ public sealed class GameSaveSlot
             }
             // Reader가 컨테이너 해시와 현재 스키마의 시각을 검증한 경우에만 이 시각을 남긴다.
             return new GameWorldReadResult(status, savedAt: savedAt, identity: corruptIdentity,
-                hasVerifiedHeader: savedAt != default);
+                schemaVersion: schemaVersion);
         }
     }
 

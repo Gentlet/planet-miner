@@ -4,6 +4,7 @@ using Unity.Mathematics;
 
 internal sealed class GameWorldSnapshot
 {
+    internal ContentPackSet Packs;
     public SavedWorld World = new();
     public List<SavedBuilding> Buildings = new();
     public List<SavedWorldItem> WorldItems = new();

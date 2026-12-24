@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "ironworks",
+  "version": "1.0.0",
+  "recipes": [
+    {
+      "id": "ironworks:recipe/rolled_rods",
+      "building": "base:building/crafter",
+      "craftTime": 1,
+      "ingredients": [{ "item": "base:item/iron", "amount": 1 }],
+      "output": { "item": "base:item/iron_stick", "amount": 3 }
+    }
+  ],
+  "researches": [
+    {
+      "id": "ironworks:research/rolling",
+      "displayName": "철 막대 압연",
+      "description": "제작기에서 철 1개로 철 막대 3개를 만듭니다.",
+      "prerequisites": [],
+      "ingredients": [{ "item": "base:item/iron", "amount": 1 }],
+      "cycleDuration": 2,
+      "progressPerCycle": 1,
+      "requiredProgress": 1,
+      "unlocks": ["ironworks:recipe/rolled_rods"]
+    }
+  ]
+}

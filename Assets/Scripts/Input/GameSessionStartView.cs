@@ -324,6 +324,12 @@ public sealed class GameSessionStartView : MonoBehaviour
             return;
         }
 
+        // 파일 읽기가 초기화보다 먼저 끝나도 팩 구성을 확인한 뒤 이어하기를 표시한다.
+        var content = CurrentWorldAvailable ? _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>() : null;
+        if (content != null && content.Enabled && content.Catalog == null && _fatalMessage == null)
+        {
+            return;
+        }
         Task<GameWorldReadResult> check = _slotCheck;
         _slotCheck = null;
         try
@@ -345,10 +351,25 @@ public sealed class GameSessionStartView : MonoBehaviour
             (result.Status == GameSaveStatusEnum.Incompatible && result.Identity != null);
         _slotTitleText = TitleSlotText(result);
         _slotSummary = DescribeSlot(result);
+        var content = CurrentWorldAvailable ? _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>() : null;
+        string mismatch = null;
+        if (result.Status == GameSaveStatusEnum.Success && content != null)
+        {
+            mismatch = content.Catalog == null
+                ? content.FailureReason ?? "콘텐츠 초기화가 완료되지 않았습니다."
+                : ContentPackSet.Incompatibility(result.Packs, content.Packs);
+        }
+        if (mismatch != null)
+        {
+            _slotStatus = GameSaveStatusEnum.Incompatible;
+            _slotAllowsOverwrite = false;
+            _slotTitleText = mismatch;
+            _slotSummary = mismatch;
+        }
         string schema = result.HasVerifiedHeader
-            ? $"저장 형식 {GameWorldBinarySnapshot.CurrentSchemaVersion}"
+            ? $"저장 형식 {result.SchemaVersion}"
             : "저장 형식을 확인할 수 없습니다.";
-        _slotFileDetailsText = $"{schema}\n호환 상태 / {SlotStatusText(result.Status)}";
+        _slotFileDetailsText = $"{schema}\n호환 상태 / {SlotStatusText(_slotStatus)}";
     }
 
     private void ReadSave()
@@ -381,7 +402,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         {
             GameWorldReadResult result = readTask.GetAwaiter().GetResult();
             SetSlotDetails(result);
-            if (result.Status != GameSaveStatusEnum.Success)
+            if (_slotStatus != GameSaveStatusEnum.Success)
             {
                 _startStatusText = "저장 파일을 불러오지 못했습니다.";
                 return;
@@ -419,7 +440,7 @@ public sealed class GameSessionStartView : MonoBehaviour
             _preparedWorld.AdvanceInitialization();
             if (_preparedWorld.HasFailed)
             {
-                ReportPreparationFailure("월드 초기화에 실패했습니다.");
+                ReportPreparationFailure(_preparedWorld.ContentError ?? "월드 초기화에 실패했습니다.");
                 return;
             }
             if (!_preparedWorld.IsReady)
@@ -760,7 +781,7 @@ public sealed class GameSessionStartView : MonoBehaviour
             ReportWriteFailure(status switch
             {
                 GameSaveStatusEnum.ConfirmOverwrite => "덮어쓰기를 확인하기 전에 게임이 중단되어 기존 슬롯을 유지했습니다.",
-                GameSaveStatusEnum.Incompatible => "지원하지 않는 버전의 저장 파일을 보존했습니다.",
+                GameSaveStatusEnum.Incompatible => _slot?.PackMismatch ?? "지원하지 않는 버전의 저장 파일을 보존했습니다.",
                 GameSaveStatusEnum.IoError => "슬롯 01을 읽거나 쓸 수 없습니다. 파일 접근을 확인한 뒤 다시 시도하세요.",
                 _ => "슬롯 01에 저장하지 못했습니다. 기존 진행을 유지했습니다."
             });
@@ -837,7 +858,8 @@ public sealed class GameSessionStartView : MonoBehaviour
                 break;
             }
         }
-        _fatalMessage = $"{failure.StopScope}\n{failure.Message.ToString().Replace('\u00b7', '/')}";
+        _fatalMessage = _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.FailureReason ??
+            $"{failure.StopScope}\n{failure.Message.ToString().Replace('\u00b7', '/')}";
         _lastSaveResult = string.Empty;
         _awaitingOverwrite = false;
         _exitAfterSave = SessionExitEnum.None;

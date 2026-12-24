@@ -33,7 +33,7 @@ internal static class GameSaveContainer
         writer.Write(checksum);
     }
 
-    public static GameWorldSnapshot Read(Stream file, out DateTimeOffset savedAt, out string identity)
+    public static GameWorldSnapshot Read(Stream file, out DateTimeOffset savedAt, out string identity, out ushort schemaVersion)
     {
         using var reader = new BinaryReader(file, Encoding.UTF8, leaveOpen: true);
         if (reader.ReadUInt32() != Magic)
@@ -59,7 +59,7 @@ internal static class GameSaveContainer
         file.Position = HeaderSize;
         using var compressed = new GZipStream(file, CompressionMode.Decompress, leaveOpen: true);
         identity = Convert.ToBase64String(actual);
-        return GameWorldBinarySnapshot.Read(compressed, out savedAt);
+        return GameWorldBinarySnapshot.Read(compressed, out savedAt, out schemaVersion);
     }
 
     // 이후 컨테이너 버전도 이 헤더 검증 방식으로 손상과 미지원 버전을 구분할 수 있게 한다.

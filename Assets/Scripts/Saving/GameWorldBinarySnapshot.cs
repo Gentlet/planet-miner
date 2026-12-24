@@ -9,6 +9,7 @@ internal static class GameWorldBinarySnapshot
 {
     private const uint Magic = 0x56534d50; // PMSV
     internal const ushort CurrentSchemaVersion = 15;
+    internal const ushort PackSchemaVersion = 16;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte
@@ -18,7 +19,8 @@ internal static class GameWorldBinarySnapshot
         ResearchAndConstruction = 3,
         Drones = 4,
         Fluids = 5,
-        Underground = 6
+        Underground = 6,
+        Packs = 7
     }
 
     public static void Write(Stream destination, GameWorldSnapshot snapshot, DateTimeOffset savedAt)
@@ -26,9 +28,13 @@ internal static class GameWorldBinarySnapshot
         ValidateSnapshot(snapshot);
         using var writer = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
-        writer.Write(CurrentSchemaVersion);
+        writer.Write(snapshot.Packs == null ? CurrentSchemaVersion : PackSchemaVersion);
         writer.Write(savedAt.UtcDateTime.Ticks);
         TransferContentVersions(new GameSnapshotArchive(writer));
+        if (snapshot.Packs != null)
+        {
+            WriteSection(writer, Section.Packs, snapshot, PackFields);
+        }
         WriteSection(writer, Section.World, snapshot, GameWorldBinaryLayout.World);
         WriteSection(writer, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
         WriteSection(writer, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
@@ -37,7 +43,9 @@ internal static class GameWorldBinarySnapshot
         WriteSection(writer, Section.Underground, snapshot, GameUndergroundSave.Transfer);
     }
 
-    public static GameWorldSnapshot Read(Stream source, out DateTimeOffset savedAt)
+    public static GameWorldSnapshot Read(Stream source, out DateTimeOffset savedAt) => Read(source, out savedAt, out _);
+
+    public static GameWorldSnapshot Read(Stream source, out DateTimeOffset savedAt, out ushort schemaVersion)
     {
         using var reader = new BinaryReader(source, Encoding.UTF8, leaveOpen: true);
         if (reader.ReadUInt32() != Magic)
@@ -49,7 +57,7 @@ internal static class GameWorldBinarySnapshot
         {
             throw new RetiredSaveSchemaException();
         }
-        if (version != CurrentSchemaVersion)
+        if (version != CurrentSchemaVersion && version != PackSchemaVersion)
         {
             throw new NotSupportedException("지원하지 않는 바이너리 저장 버전입니다.");
         }
@@ -59,8 +67,14 @@ internal static class GameWorldBinarySnapshot
             throw new InvalidDataException("바이너리 저장 시각이 올바르지 않습니다.");
         }
         savedAt = new DateTimeOffset(utcTicks, TimeSpan.Zero);
+        // 뒤의 콘텐츠 버전이나 본문이 거부되어도 검증한 헤더 정보는 슬롯 화면에 남긴다.
+        schemaVersion = version;
         TransferContentVersions(new GameSnapshotArchive(reader));
         var snapshot = new GameWorldSnapshot();
+        if (version == PackSchemaVersion)
+        {
+            ReadSection(reader, Section.Packs, snapshot, PackFields);
+        }
         ReadSection(reader, Section.World, snapshot, GameWorldBinaryLayout.World);
         ReadSection(reader, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
         ReadSection(reader, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
@@ -73,6 +87,45 @@ internal static class GameWorldBinarySnapshot
         }
         ValidateSnapshot(snapshot);
         return snapshot;
+    }
+
+    private static void PackFields(GameSnapshotArchive archive, ref GameWorldSnapshot snapshot)
+    {
+        int count = snapshot.Packs?.Packs.Count ?? 0;
+        archive.Value(ref count);
+        if (count < 1 || count > ContentPackSet.MaxPacks)
+        {
+            throw new InvalidDataException("저장 팩 개수 오류");
+        }
+        var packs = new List<ContentPackSet.Pack>();
+        for (int i = 0; i < count; i++)
+        {
+            var pack = archive.Reading ? default : snapshot.Packs.Packs[i];
+            string id = pack.Id;
+            string version = pack.Version;
+            string digest = pack.Digest;
+            archive.Value(ref id);
+            archive.Value(ref version);
+            archive.Value(ref digest);
+            packs.Add(new ContentPackSet.Pack(id, version, digest, "저장"));
+        }
+        int length = snapshot.Packs?.Keys.Count ?? 0;
+        archive.Value(ref length);
+        if (length < 1 || length > ContentPackSet.MaxDefinitions)
+        {
+            throw new InvalidDataException("저장 키 개수 오류");
+        }
+        var keys = new List<string>();
+        for (int i = 0; i < length; i++)
+        {
+            string key = archive.Reading ? null : snapshot.Packs.Keys[i];
+            archive.Value(ref key);
+            keys.Add(key);
+        }
+        if (archive.Reading)
+        {
+            snapshot.Packs = new ContentPackSet(packs, keys);
+        }
     }
 
     private static void TransferContentVersions(GameSnapshotArchive archive)
@@ -93,7 +146,7 @@ internal static class GameWorldBinarySnapshot
         using var payload = new MemoryStream();
         using (var payloadWriter = new BinaryWriter(payload, Encoding.UTF8, leaveOpen: true))
         {
-            layout(new GameSnapshotArchive(payloadWriter), ref snapshot);
+            layout(new GameSnapshotArchive(payloadWriter) { Packs = snapshot.Packs }, ref snapshot);
         }
         if (payload.Length > MaxSectionBytes)
         {
@@ -128,7 +181,7 @@ internal static class GameWorldBinarySnapshot
         }
         using var payload = new MemoryStream(bytes, writable: false);
         using var payloadReader = new BinaryReader(payload, Encoding.UTF8);
-        layout(new GameSnapshotArchive(payloadReader), ref snapshot);
+        layout(new GameSnapshotArchive(payloadReader) { Packs = snapshot.Packs }, ref snapshot);
         if (payload.Position != payload.Length)
         {
             throw new InvalidDataException($"저장 섹션의 내용과 길이가 일치하지 않습니다. {expected}");
