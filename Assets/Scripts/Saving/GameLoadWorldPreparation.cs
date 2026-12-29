@@ -59,6 +59,17 @@ internal sealed class GameLoadWorldPreparation : IDisposable
         _initialization.Update();
     }
 
+    internal ModInspectionReport InspectMods(ModSelection selection, uint? seed, ContentPackSet saved, bool slotReadable)
+    {
+        if (selection == null) throw new ArgumentNullException(nameof(selection));
+        if (!IsReady || HasFailed)
+        {
+            throw new InvalidDataException("미리보기 월드가 준비되지 않았습니다.");
+        }
+        ValidateSelection(selection);
+        return ModInspectionReport.Create(_world.EntityManager, seed, saved, slotReadable);
+    }
+
     public World RestoreAndActivate(GameWorldSnapshot snapshot, World previous)
     {
         EnsureCurrentSession(previous);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -25,7 +26,10 @@ internal sealed class ModManagerView
     private readonly Button _match;
     private readonly Button _apply;
     private readonly Button _refresh;
+    private readonly Button _inspect;
+    private readonly TextField _seed;
     private readonly DropdownField _language;
+    private readonly ModInspectionView _report;
     private int _slotNumber;
     private readonly Action<ModSelection> _submit;
     private readonly Action _dismiss;
@@ -37,8 +41,12 @@ internal sealed class ModManagerView
     private bool _busy;
 
     internal bool IsOpen { get; private set; }
+    internal bool IsInspecting { get; private set; }
+    internal uint? PreviewSeed { get; private set; }
+    internal const string SeedError = "시드는 1부터 4294967295까지의 정수입니다. 비우면 기본값을 사용합니다.";
 
-    internal ModManagerView(VisualElement root, Action<ModSelection> submit, Action dismiss, string directory)
+    internal ModManagerView(VisualElement root, Action<ModSelection> submit, Action dismiss, string directory,
+        Action<uint> selectSeed = null)
     {
         _submit = submit;
         _dismiss = dismiss;
@@ -51,6 +59,13 @@ internal sealed class ModManagerView
         tools.Add(PlanetMinerUi.Button("모드 폴더 열기", OpenFolder, name: "mod-folder"));
         _refresh = PlanetMinerUi.Button("새로고침", Refresh, name: "mod-refresh");
         tools.Add(_refresh);
+        _seed = new TextField("시드") { name = "mod-seed" };
+        _seed.style.width = 178;
+        _seed.labelElement.style.minWidth = 38;
+        _seed.labelElement.style.width = 38;
+        tools.Add(_seed);
+        _inspect = PlanetMinerUi.Button("미리보기", Inspect, name: "mod-inspect");
+        tools.Add(_inspect);
         _list = new ScrollView(ScrollViewMode.Vertical) { name = "mod-list" };
         panel.Add(_list);
         _language = new DropdownField("모드 표시 언어", Languages.Select(option => option.Label).ToList(), 0)
@@ -73,6 +88,7 @@ internal sealed class ModManagerView
         commands.Add(PlanetMinerUi.Button("취소", _dismiss, name: "mod-cancel"));
         _apply = PlanetMinerUi.Button("검증 후 적용", Apply, "pm-button--accent", "mod-apply");
         commands.Add(_apply);
+        _report = new ModInspectionView(root, CloseInspection, selectSeed);
         Close();
     }
 
@@ -94,10 +110,11 @@ internal sealed class ModManagerView
     }
 
     internal void Open(ContentPackSet current, ContentPackSet saved, bool slotReadable, bool returnToTitle = false,
-        int slotNumber = 1)
+        int slotNumber = 1, string seed = null)
     {
         IsOpen = true;
         _slotNumber = slotNumber;
+        _seed.SetValueWithoutNotify(seed ?? string.Empty);
         _returnToTitle = returnToTitle;
         _apply.text = returnToTitle ? "검증 후 타이틀 복귀" : "검증 후 적용";
         UpdateSlot(current, saved, slotReadable);
@@ -112,6 +129,8 @@ internal sealed class ModManagerView
     internal void Close()
     {
         IsOpen = false;
+        IsInspecting = false;
+        _report.Close();
         _draft = null;
         _saved = null;
         _checks.Clear();
@@ -123,7 +142,8 @@ internal sealed class ModManagerView
     internal bool HandleBack()
     {
         if (!IsOpen) return false;
-        if (!_busy) _dismiss();
+        if (_report.IsOpen) CloseInspection();
+        else if (!_busy) _dismiss();
         return true;
     }
 
@@ -134,15 +154,17 @@ internal sealed class ModManagerView
         _draft = null;
         _summary.text = string.Empty;
         _apply.SetEnabled(false);
+        _inspect.SetEnabled(false);
         try
         {
             _draft = ModSelection.Discover(_directory, allowRecovery: true);
             _language.SetValueWithoutNotify(Languages.Single(option => option.Language == _draft.Language).Label);
             RebuildRows();
             _apply.SetEnabled(true);
+            _inspect.SetEnabled(true);
             string hint = _returnToTitle
                 ? "검증에 성공하면 추가 저장 없이 타이틀로 돌아갑니다. 취소하면 현재 게임을 유지합니다."
-                : "적용하면 새 타이틀 월드에서 검증합니다. 기존 저장 파일은 그대로 유지됩니다.";
+                : "미리보기로 진행 경로와 자원 분포를 확인하세요. 시드를 비우면 기본값을 씁니다.";
             ShowMessage(_draft.Warning ?? hint, _draft.Warning != null);
         }
         catch (Exception error)
@@ -254,6 +276,50 @@ internal sealed class ModManagerView
         _submit(_draft);
     }
 
+    internal static bool TryReadSeed(string text, out uint? seed)
+    {
+        seed = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!uint.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out uint parsed) || parsed == 0)
+        {
+            return false;
+        }
+        seed = parsed;
+        return true;
+    }
+
+    private void Inspect()
+    {
+        if (_draft == null || _busy) return;
+        if (!TryReadSeed(_seed.value, out uint? seed))
+        {
+            ShowMessage(SeedError, true);
+            _seed.Focus();
+            return;
+        }
+        PreviewSeed = seed;
+        IsInspecting = true;
+        SetBusy(true);
+        ShowMessage("미리보기용 월드에서 설정과 프리팹을 확인하고 있습니다.");
+        _submit(_draft);
+    }
+
+    internal void ShowInspection(ModInspectionReport report)
+    {
+        SetBusy(false);
+        IsInspecting = false;
+        PlanetMinerUi.Show(_screen, false);
+        _report.Open(report, _slotNumber);
+        ShowMessage("점검을 마쳤습니다. 선택을 반영하려면 검증 후 적용하세요.");
+    }
+
+    private void CloseInspection()
+    {
+        _report.Close();
+        PlanetMinerUi.Show(_screen, true);
+        _inspect.Focus();
+    }
+
     private void SetBusy(bool busy)
     {
         _busy = busy;
@@ -262,6 +328,7 @@ internal sealed class ModManagerView
 
     internal void ReportFailure(string message)
     {
+        IsInspecting = false;
         SetBusy(false);
         ShowMessage(message, true);
     }

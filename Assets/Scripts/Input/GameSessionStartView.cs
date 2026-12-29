@@ -37,7 +37,9 @@ public sealed class GameSessionStartView : MonoBehaviour
     private Entity _startGate;
     private bool _sessionReady;
     private int _startClickFrame = -1;
+    private uint? _requestedSeed;
     private Task<(GameWorldReadResult Slot, string PackError)> _slotCheck;
+    private Task<(GameWorldReadResult Slot, string PackError)> _inspectionSlot;
     private Task<GameWorldReadResult> _matchCheck;
     private FileStream _matchedSlot;
     private GameSaveStatusEnum _slotStatus;
@@ -99,6 +101,7 @@ public sealed class GameSessionStartView : MonoBehaviour
     private VisualElement _saveNotice;
     private VisualElement _frontScreen;
     private Button _newGameButton;
+    private TextField _newGameSeed;
     private Button _loadButton;
     private Button _refreshSlotButton;
     private Button _titleQuitButton;
@@ -217,8 +220,7 @@ public sealed class GameSessionStartView : MonoBehaviour
 
         if (_startClickFrame >= 0 && _startClickFrame != Time.frameCount)
         {
-            if (PrefabsReady()) ReleaseStartGate();
-            else _startClickFrame = -1;
+            CompleteNewGameRequest();
         }
         if (_resumeClickFrame >= 0 && _resumeClickFrame != Time.frameCount)
         {
@@ -326,6 +328,13 @@ public sealed class GameSessionStartView : MonoBehaviour
         {
             return;
         }
+        if (!ModManagerView.TryReadSeed(_newGameSeed.value, out _requestedSeed))
+        {
+            _startStatusText = ModManagerView.SeedError;
+            _newGameSeed.Focus();
+            RefreshScreens();
+            return;
+        }
 
         // 클릭 프레임의 입력을 모달 안에서 끝내고 다음 프레임에 기존 시작 게이트를 연다.
         _startClickFrame = Time.frameCount;
@@ -334,6 +343,25 @@ public sealed class GameSessionStartView : MonoBehaviour
         _slotCheck = null;
         _startStatusText = "새 월드를 시작하고 있습니다.";
         RefreshScreens();
+    }
+
+    private void CompleteNewGameRequest()
+    {
+        if (!PrefabsReady())
+        {
+            _startClickFrame = -1;
+            return;
+        }
+        // 새 게임 버튼으로 요청한 경우에만 게이트를 열기 직전 설정을 게시한다. 복원은 저장의 시드를 쓴다.
+        if (_requestedSeed.HasValue && !WorldGenerationConfigLoader.TrySetNewGameSeed(
+            _world.EntityManager, _startGate, _requestedSeed.Value, out string error))
+        {
+            _startClickFrame = -1;
+            _startStatusText = error;
+            return;
+        }
+        _newGameSeed.SetValueWithoutNotify(string.Empty);
+        ReleaseStartGate();
     }
 
     private bool PrefabsReady()
@@ -598,7 +626,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         try
         {
             // 저장을 다시 읽는 동안 이미 준비가 끝난 후보는 갱신하지 않는다.
-            if (_matchCheck == null)
+            if (_matchCheck == null && _inspectionSlot == null)
             {
                 _preparedWorld.AdvanceInitialization();
             }
@@ -620,6 +648,11 @@ public sealed class GameSessionStartView : MonoBehaviour
                 return;
             }
 
+            if (_pendingMods != null && _mods.IsInspecting)
+            {
+                AdvanceInspection();
+                return;
+            }
             if ((!_returningToTitle || _pendingMods?.MatchingSave == true) && !TryCompleteSlotCheck())
             {
                 return;
@@ -707,6 +740,26 @@ public sealed class GameSessionStartView : MonoBehaviour
         }
     }
 
+    // 미리보기는 최신 슬롯과 후보의 차이를 보여 준다. 게시를 위한 잠금과 일치 검사는 실제 적용 때만 한다.
+    private void AdvanceInspection()
+    {
+        _inspectionSlot ??= ReadSlotAsync(_slot, _sessionReady ? null : ModsDirectory);
+        if (!_inspectionSlot.IsCompleted)
+        {
+            if (Time.realtimeSinceStartupAsDouble >= _preparationDeadline)
+            {
+                throw new InvalidDataException("미리보기의 저장 확인 시간이 초과되었습니다. 다시 시도하세요.");
+            }
+            return;
+        }
+        SetCheckedSlot(_inspectionSlot.GetAwaiter().GetResult());
+        var report = _preparedWorld.InspectMods(_pendingMods, _mods.PreviewSeed, _slotPacks, _slotReadable);
+        ReleasePreparedWorld();
+        _pendingMods = null;
+        _returningToTitle = false;
+        _mods.ShowInspection(report);
+    }
+
     // 후보 공개까지 쓰기를 막는다. 이어하기는 처음 읽은 파일과 같아야 하고, 모드 맞추기는 구성만 같으면 된다.
     private bool TryCompleteSlotCheck()
     {
@@ -781,6 +834,7 @@ public sealed class GameSessionStartView : MonoBehaviour
 
     private void ReleasePreparedWorld()
     {
+        _inspectionSlot = null;
         _matchCheck = null;
         _matchedSlot?.Dispose();
         _matchedSlot = null;
@@ -1144,7 +1198,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         {
             return;
         }
-        _mods.Open(ContentSystem?.Packs, _slotPacks, _slotReadable, CanRepairReturn, _slot.Number);
+        _mods.Open(ContentSystem?.Packs, _slotPacks, _slotReadable, CanRepairReturn, _slot.Number, _newGameSeed.value);
         RefreshScreens();
     }
 
@@ -1285,6 +1339,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         _startStatus.text = _startStatusText;
         PlanetMinerUi.Show(_startStatus, !string.IsNullOrEmpty(_startStatusText));
         _newGameButton.SetEnabled(canStart && CanSaveNewGame && PrefabsReady());
+        _newGameSeed.SetEnabled(canStart);
         bool canContinue = !checkingSlot && _slotStatus == GameSaveStatusEnum.Success;
         _loadButton.SetEnabled(canStart && canContinue);
         _loadButton.EnableInClassList("pm-button--accent", canContinue);
@@ -1512,6 +1567,8 @@ public sealed class GameSessionStartView : MonoBehaviour
         slotActions.Add(_slotListButton);
         _refreshSlotButton = PlanetMinerUi.Button("슬롯 새로고침", RefreshSlot, name: "refresh-slot");
         slotActions.Add(_refreshSlotButton);
+        _newGameSeed = new TextField("새 게임 시드 (비우면 기본값)") { name = "new-game-seed" };
+        title.Add(_newGameSeed);
         _newGameButton = PlanetMinerUi.Button("새 게임", StartNewGame, "pm-button--accent", "new-game");
         _loadButton = PlanetMinerUi.Button("이어하기", ReadSave, name: "continue-game");
         var startActions = AddActions(title, "start-actions");
@@ -1615,7 +1672,8 @@ public sealed class GameSessionStartView : MonoBehaviour
         returnActions.Add(_confirmReturnButton);
 
         _slotPicker = new GameSaveSlotPicker(root, SelectSlot, CloseSlotPicker, () => CanChooseSlot, OnSlotDeletion);
-        _mods = new ModManagerView(root, ApplyMods, CloseMods, ModsDirectory);
+        _mods = new ModManagerView(root, ApplyMods, CloseMods, ModsDirectory,
+            seed => _newGameSeed.SetValueWithoutNotify(seed.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         _controls = new WorldInputSettingsView(root, _input, CloseSettings);
 
         _inputShield = new VisualElement { name = "modal-dismissal-shield" };
