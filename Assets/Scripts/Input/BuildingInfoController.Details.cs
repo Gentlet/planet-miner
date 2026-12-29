@@ -263,6 +263,20 @@ public sealed partial class BuildingInfoController
 
         var fluidInventory = manager.HasBuffer<FluidInventoryElement>(building)
             ? manager.GetBuffer<FluidInventoryElement>(building, true) : default;
+        if (recipe.MinimumPowerRatio > 0f) AppendStartPower(manager, building, recipe.MinimumPowerRatio);
+        if (recipe.CheckCount > 0)
+        {
+            var products = manager.GetBuffer<ProductSlotElement>(building, true);
+            var checks = manager.GetBuffer<RecipeStartCheckElement>(registry, true);
+            for (int i = 0; i < recipe.CheckCount; i++)
+            {
+                var check = checks[recipe.CheckStart + i];
+                string name = check.FluidId == 0 ? BuildingInfoItemCatalog.GetName(check.Item) : ReadFluidName(manager, check.FluidId);
+                double count = check.Count(items, products, fluidInventory);
+                string status = check.Matches(count) ? "충족" : "미충족";
+                _text.AppendLine($"{RecipeGuide.CheckText(check, name)} / 현재 {BuildingInfoSlot.FormatAmount(count)} / {status}");
+            }
+        }
         foreach (var ingredient in recipe.FluidIngredients)
         {
             double amount = fluidInventory.IsCreated ? FluidInventoryUtility.GetAmount(fluidInventory, ingredient.FluidId, FluidInventoryMode.Input) : 0d;

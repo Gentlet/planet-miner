@@ -247,6 +247,7 @@ public sealed class ResearchPanelController : PeriodicWorldView
     private static string ReadRecipeName(EntityManager manager, DynamicBuffer<RecipeConfigElement> recipes,
         DynamicBuffer<RecipeOutputElement> outputs, int id)
     {
+        if (RecipeGuide.Name(manager, id) is string title) return title;
         if (recipes.IsCreated && RecipeConfigLookupUtility.TryGetRecipe(recipes, id, out var recipe))
         {
             if (recipe.TryGetPrimaryOutput(outputs, out var item))

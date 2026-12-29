@@ -273,6 +273,7 @@ public sealed partial class BuildingInfoController
         {
             return "미선택";
         }
+        if (RecipeGuide.Name(manager, recipeId) is string title) return title;
 
         using var registry = manager.CreateEntityQuery(typeof(RecipeRegistry), typeof(RecipeConfigElement), typeof(RecipeOutputElement));
         if (registry.HasSingleton<RecipeRegistry>())

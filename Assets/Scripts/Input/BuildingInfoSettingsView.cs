@@ -12,6 +12,9 @@ internal sealed class BuildingInfoSettingsView
     private readonly VisualElement _recipeEditor;
     private readonly VisualElement _filterEditor;
     private readonly VisualElement _recipeGrid;
+    private readonly TextField _recipeSearch;
+    private readonly Label _recipeCount;
+    private RecipeGuide _guide;
     private readonly Foldout _recipeDetails;
     private readonly VisualElement _filterGrid;
     private readonly Label _recipeTitle;
@@ -66,6 +69,11 @@ internal sealed class BuildingInfoSettingsView
         _recipeEditor = BuildingInfoView.AddSection(body, "레시피 편집", "recipe-editor");
         _recipeApplied = PlanetMinerUi.Text(string.Empty, "pm-caption", "recipe-applied");
         _recipeEditor.Add(_recipeApplied);
+        _recipeSearch = new TextField("공정 검색") { name = "recipe-search" };
+        _recipeSearch.RegisterValueChangedCallback(_ => FilterRecipes());
+        _recipeEditor.Add(_recipeSearch);
+        _recipeCount = PlanetMinerUi.Text("", "pm-caption", "recipe-search-count");
+        _recipeEditor.Add(_recipeCount);
         _recipeGrid = BuildingInfoItemTile.NewGrid("recipe-options");
         _recipeEditor.Add(_recipeGrid);
         _recipeDetails = new Foldout { name = "recipe-preview", text = "재료와 생산품 자세히 보기" };
@@ -119,6 +127,7 @@ internal sealed class BuildingInfoSettingsView
         if (!ReferenceEquals(_displayWorld, World.DefaultGameObjectInjectionWorld))
         {
             _displayWorld = World.DefaultGameObjectInjectionWorld;
+            _guide = null;
             _filterTypes.Clear();
             _recipeChoices.Clear();
             _recipeTiles.Clear();
@@ -230,10 +239,12 @@ internal sealed class BuildingInfoSettingsView
         }
 
         _recipeOpen = true;
+        _recipeSearch.SetValueWithoutNotify(string.Empty);
         _editorEntry = _recipeButton;
         _recipeDetails.SetValueWithoutNotify(false);
         _recipeDraft = _controller.SelectedRecipe;
         Render();
+        FilterRecipes();
         SelectRecipe(_recipeDraft);
         UpdateEditorVisibility();
         (_recipeTiles.Count > 0 ? _recipeTiles[0] : (VisualElement)_clearRecipe).schedule.Execute(() =>
@@ -287,6 +298,10 @@ internal sealed class BuildingInfoSettingsView
 
         _recipeChoices.Clear();
         _recipeChoices.AddRange(live);
+        if (_displayWorld != null && _displayWorld.IsCreated)
+        {
+            _guide = RecipeGuide.Read(_displayWorld.EntityManager);
+        }
         _recipeTiles.Clear();
         _recipeGrid.Clear();
         foreach (var choice in _recipeChoices)
@@ -304,7 +319,23 @@ internal sealed class BuildingInfoSettingsView
             _recipeTiles.Add(tile);
             _recipeGrid.Add(tile);
         }
+        FilterRecipes();
         return true;
+    }
+
+    private void FilterRecipes()
+    {
+        string[] words = RecipeGuide.Words(_recipeSearch.value);
+        int count = 0;
+        for (int i = 0; i < _recipeChoices.Count; i++)
+        {
+            var choice = _recipeChoices[i];
+            bool match = words.Length == 0 || (_guide?.Find(choice.Id)?.Matches(words) ??
+                choice.Title.IndexOf(_recipeSearch.value, StringComparison.OrdinalIgnoreCase) >= 0);
+            PlanetMinerUi.Show(_recipeTiles[i], match);
+            if (match) count++;
+        }
+        _recipeCount.text = $"해금된 공정 {count}/{_recipeChoices.Count}개 / 잠긴 공정은 공정 메뉴에서 검색하세요.";
     }
 
     private void AddRecipeDetails(BuildingInfoItemTile tile, in BuildingInfoRecipeChoice choice)
@@ -362,12 +393,16 @@ internal sealed class BuildingInfoSettingsView
 
         var recipe = _recipeChoices[index];
         _controller.ReadRecipeStacks(id, _input, _output);
-        bool hasDetails = _input.Count + _output.Count > 2;
+        string conditions = _guide?.Find(id)?.Conditions;
+        bool catalyst = _input.Exists(slot => slot.IsCatalyst);
+        bool hasDetails = _input.Count + _output.Count > 2 || !string.IsNullOrEmpty(conditions) || catalyst;
         _recipeSummary.text = hasDetails ?
             $"{FormatLeadStack(_input)} → {FormatLeadStack(_output)} / {recipe.CraftTime:0.##}초" :
             $"{FormatRecipeStacks(_input)} → {FormatRecipeStacks(_output)} / {recipe.CraftTime:0.##}초";
         PlanetMinerUi.Show(_recipeDetails, hasDetails);
         _recipeTime.text = $"제작 시간  {recipe.CraftTime:0.##}초";
+        if (catalyst) _recipeTime.text += "\n촉매 유지 / " + FormatRecipeStacks(_input.FindAll(slot => slot.IsCatalyst));
+        if (!string.IsNullOrEmpty(conditions)) _recipeTime.text += "\n" + conditions;
         PlanetMinerUi.Show(_recipeTime, true);
         _recipeInput.Render(_input);
         _recipeOutput.Render(_output);
