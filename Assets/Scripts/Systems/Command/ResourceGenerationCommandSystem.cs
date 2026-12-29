@@ -90,6 +90,7 @@ public partial struct ResourceGenerationCommandSystem : ISystem
             }
         }
         NativeParallelHashMap<int2, BuildingInfo>.ReadOnly buildings = default;
+        DynamicBuffer<InactiveBuildingFootprint> inactive = default;
         int2 mainFacilityFootprint = default;
         if (hasFluidSources)
         {
@@ -102,6 +103,7 @@ public partial struct ResourceGenerationCommandSystem : ISystem
 
             buildingFence.State.GetReaderDependency().Complete();
             buildings = buildingIndex.Map.AsReadOnly();
+            SystemAPI.TryGetSingletonBuffer<InactiveBuildingFootprint>(out inactive, true);
             if (BuildingConfigLookupUtility.TryGetMainFacilityConfig(buildingConfigs, out var mainFacility))
                 mainFacilityFootprint = mainFacility.Footprint;
         }
@@ -128,12 +130,8 @@ public partial struct ResourceGenerationCommandSystem : ISystem
             foreach (var source in fluidCandidates)
             {
                 int2 cell = source.Cell;
-                // 초기 주 시설은 같은 틱 EndBuilding까지 공간 인덱스에 없다.
-                if ((math.all(cell >= 0) && math.all(cell < mainFacilityFootprint)) || buildings.ContainsKey(cell))
-                {
-                    continue;
-                }
-                if (resourceCells.Add(cell))
+                if (!buildings.ContainsKey(cell) && !InactiveBuildingFootprint.TryFind(inactive, cell, new int2(1), out _) &&
+                    ResourceGenerationUtility.TryClaimFluidSource(cell, mainFacilityFootprint, resourceCells))
                 {
                     int fluidId = configs[source.ConfigIndex].FluidId;
                     pendingSources.Add(new FluidSourcePendingElement { Cell = cell });

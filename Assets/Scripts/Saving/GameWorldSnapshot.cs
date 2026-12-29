@@ -16,6 +16,30 @@ internal sealed class GameWorldSnapshot
     public SavedFluidWorld Fluids;
     public List<SavedUndergroundPair> Underground = new();
 
+    // 캡처와 복원은 비활성 설비까지 같은 방향/크기 규칙으로 검사한다. 충돌한 후보는 쓰기 전에 폐기한다.
+    internal static void AddFootprint(HashSet<int2> occupied, int2 origin, in BuildingConfigElement config,
+        DirectionEnum direction)
+    {
+        if (direction < DirectionEnum.Up || direction >= DirectionEnum.Count)
+            throw new InvalidDataException("건물 방향이 유효하지 않습니다.");
+        int2 size = config.UsesDirection
+            ? BuildingFootprintUtility.GetEffectiveSize(config.Footprint, direction)
+            : config.Footprint;
+        if ((long)origin.x + size.x - 1 > int.MaxValue || (long)origin.y + size.y - 1 > int.MaxValue)
+        {
+            throw new InvalidDataException("건물 위치가 격자 범위를 벗어납니다.");
+        }
+        for (int y = 0; y < size.y; y++)
+        {
+            for (int x = 0; x < size.x; x++)
+            {
+                var cell = origin + new int2(x, y);
+                if (!occupied.Add(cell))
+                    throw new InvalidDataException($"저장 데이터에 위치가 겹치는 건물이 있습니다. ({cell.x}, {cell.y})");
+            }
+        }
+    }
+
     internal static void ValidateBeltSpacing(SavedBeltPathCells beltCells, List<SavedWorldItem> items)
     {
         var byCell = new Dictionary<int2, List<SavedWorldItem>>();

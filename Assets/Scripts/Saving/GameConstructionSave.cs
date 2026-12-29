@@ -8,7 +8,7 @@ using Unity.Mathematics;
 internal static class GameConstructionSave
 {
     public static SavedConstructionSite Capture(EntityManager manager, Entity entity, string id,
-        DynamicBuffer<ItemConfigElement> items, DynamicBuffer<BuildingConfigElement> configs)
+        DynamicBuffer<ItemConfigElement> items, DynamicBuffer<BuildingConfigElement> configs, HashSet<int2> occupied)
     {
         var state = manager.GetComponentData<ConstructionSite>(entity);
         if ((state.Flags & ConstructionSiteFlags.Cancelled) != 0)
@@ -22,7 +22,7 @@ internal static class GameConstructionSave
             Id = id,
             TargetBuildingId = state.TargetBuildingId,
             Origin = GameWorldSnapshot.WriteCell(origin),
-            Direction = GameWorldCapture.CaptureBuildingDirection(manager, entity, state.TargetBuildingId, origin, configs),
+            Direction = GameWorldCapture.CapturePlacement(manager, entity, state.TargetBuildingId, origin, configs, occupied),
             Stamp = new SavedPlacementStamp { Tick = stamp.Tick, Receipt = stamp.ReceiptSequence, Order = stamp.Order },
             Disabled = manager.HasComponent<Disabled>(entity),
             AwaitingItemClearance = (state.Flags & ConstructionSiteFlags.AwaitingItemClearance) != 0
@@ -78,16 +78,8 @@ internal static class GameConstructionSave
             {
                 throw new InvalidDataException("저장한 공사 현장의 건물 정의가 유효하지 않습니다.");
             }
-            if (saved.Direction < DirectionEnum.Up || saved.Direction >= DirectionEnum.Count)
-            {
-                throw new InvalidDataException("공사 현장 방향이 유효하지 않습니다.");
-            }
-
             int2 origin = GameWorldSnapshot.ReadCell(saved.Origin);
-            int2 size = config.UsesDirection
-                ? BuildingFootprintUtility.GetEffectiveSize(config.Footprint, saved.Direction)
-                : config.Footprint;
-            GameWorldRestore.AddFootprint(occupied, origin, size);
+            GameWorldSnapshot.AddFootprint(occupied, origin, config, saved.Direction);
             var flags = saved.AwaitingItemClearance ? ConstructionSiteFlags.AwaitingItemClearance : ConstructionSiteFlags.None;
             var state = new ConstructionSite(config.BuildingId, flags);
             var stamp = new PlacementStamp(saved.Stamp.Tick, saved.Stamp.Order, saved.Stamp.Receipt);

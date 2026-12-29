@@ -61,6 +61,39 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void InactiveSiteBlocksPreviewAndPublishesRejectionAtEndCommand()
+    {
+        SetupBuildingConfig((TestBuildingIds.Storage, 1f, 4, true, null));
+        Entity site = _entityManager.CreateEntity(typeof(ConstructionSite), typeof(GridPosition),
+            typeof(BuildingFootprint), typeof(Direction), typeof(Disabled));
+        _entityManager.SetComponentData(site, new BuildingFootprint(3, 1));
+        _entityManager.SetComponentData(site, new Direction(DirectionEnum.Right));
+        Simulation.UpdateAndComplete(_spatialSyncHandle);
+        var candidate = new PlacementRequestCandidateElement(TestBuildingIds.Storage, new int2(1), new int2(0, 2));
+        var preview = new System.Collections.Generic.List<BuildingToolPreviewItem>();
+        var free = new PlacementRequestCandidateElement(TestBuildingIds.Storage, new int2(1), new int2(1, 2));
+        Assert.IsFalse(BuildingToolWorld.Preview(_entityManager, new[] { free, candidate }, preview));
+        Assert.AreEqual(2, preview.Count);
+        Assert.AreEqual(PlacementValidationCode.BlockedByConstructionSite, preview[1].Validation.Code);
+        Entity request = CreatePlacementRequest(PlacementFlags.StrictAllOrNothing, candidate);
+        ulong token = WorldUiRequestFeedbackRelay.Register(_world, _ => { });
+        try
+        {
+            WorldUiRequestFeedbackRelay.Track(_entityManager, token, request);
+            _commandHandle.Update(_world.Unmanaged);
+            Assert.IsFalse(_entityManager.HasComponent<WorldUiBuildingCommandResult>(request));
+            _endCommandEcb.Update();
+            var result = _entityManager.GetComponentData<WorldUiBuildingCommandResult>(request);
+            Assert.AreEqual(0, result.AcceptedCount);
+            Assert.AreEqual(PlacementValidationCode.BlockedByConstructionSite, result.Rejection);
+        }
+        finally
+        {
+            WorldUiRequestFeedbackRelay.Unregister(token);
+        }
+    }
+
+    [Test]
     public void UiPlacementsPublishApprovalAndRejectionOnlyAfterEndCommand()
     {
         SetupBuildingConfig((TestBuildingIds.Storage, 1f, 4, true, null));

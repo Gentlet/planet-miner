@@ -39,6 +39,39 @@ public struct BuildingSpatialIndex : IComponentData
 }
 
 /// <summary>
+/// 비활성 일반 건물과 현장도 저장/복원할 때 자리를 차지한다. 물류 및 선택용 맵에는 추가하지 않는다.
+/// BuildingSpatialSyncSystem이 인덱스 소유자에 두고 Synchronization에서 다시 쓰며
+/// 배치 미리보기와 다음 Command의 건설/수원 생성 판정이 읽는다. 비활성 지하 끝점은 기존 맵이 담당한다.
+/// </summary>
+[InternalBufferCapacity(0)]
+internal struct InactiveBuildingFootprint : IBufferElementData
+{
+    public int2 Origin;
+    public int2 Size;
+    public bool IsSite;
+
+    public readonly bool Intersects(int2 origin, int2 size) =>
+        (long)origin.x < (long)Origin.x + Size.x && (long)Origin.x < (long)origin.x + size.x &&
+        (long)origin.y < (long)Origin.y + Size.y && (long)Origin.y < (long)origin.y + size.y;
+
+    public static bool TryFind(in DynamicBuffer<InactiveBuildingFootprint> footprints, int2 origin, int2 size,
+        out InactiveBuildingFootprint occupant)
+    {
+        if (footprints.IsCreated)
+        {
+            foreach (var footprint in footprints)
+            {
+                if (!footprint.Intersects(origin, size)) continue;
+                occupant = footprint;
+                return true;
+            }
+        }
+        occupant = default;
+        return false;
+    }
+}
+
+/// <summary>
 /// 역할·목적: BuildingSpatialIndex의 Native 맵 접근에 Reader/Writer Job 의존성을 결합한다. ECS 컴포넌트 의존성만으로 맵 접근을 보장하지 않는다.
 /// 부착 엔티티: BuildingSpatialIndex와 같은 World 단일 인덱스 엔티티다.
 /// 생성: BuildingSpatialSyncSystem.OnCreate가 기본 JobHandle 상태로 함께 붙인다.

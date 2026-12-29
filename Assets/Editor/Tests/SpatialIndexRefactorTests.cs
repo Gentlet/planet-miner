@@ -302,11 +302,29 @@ public class SpatialIndexRefactorTests : EcsWorldTestFixture
         _entityManager.SetEnabled(site, false);
         Simulation.UpdateAndComplete(sync);
         Assert.AreEqual(0, map.Count());
+        var inactive = _entityManager.GetBuffer<InactiveBuildingFootprint>(indexOwner, true);
+        Assert.AreEqual(1, inactive.Length);
+        Assert.IsTrue(inactive[0].IsSite);
+        Assert.IsTrue(inactive[0].Intersects(relocated, new int2(1)));
+
+        var shifted = relocated + new int2(9, 2);
+        _entityManager.SetComponentData(site, new GridPosition(shifted));
+        _entityManager.SetComponentData(site, new BuildingFootprint(3, 1));
+        _entityManager.SetComponentData(site, new Direction(DirectionEnum.Right));
+        Simulation.UpdateAndComplete(sync);
+        var reservation = _entityManager.GetBuffer<InactiveBuildingFootprint>(indexOwner, true)[0];
+        Assert.IsFalse(reservation.Intersects(relocated, new int2(1)));
+        Assert.IsTrue(reservation.Intersects(shifted + new int2(0, 2), new int2(1)));
+        Assert.IsFalse(reservation.Intersects(shifted + new int2(1, 0), new int2(1)));
+        Assert.AreEqual(0, map.Count());
 
         // 비활성 상태에서도 지하 끝은 점유 쿼리에 포함된다.
+        _entityManager.SetComponentData(site, new GridPosition(relocated));
+        _entityManager.SetComponentData(site, new BuildingFootprint(1, 1));
         _entityManager.AddComponent<UndergroundEndpoint>(site);
         Simulation.UpdateAndComplete(sync);
         Assert.AreEqual(site, map[relocated].Entity);
+        Assert.AreEqual(0, _entityManager.GetBuffer<InactiveBuildingFootprint>(indexOwner, true).Length);
 
         _entityManager.DestroyEntity(site);
         Simulation.UpdateAndComplete(sync);

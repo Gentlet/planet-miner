@@ -23,6 +23,7 @@
 | Clear/재할당/Dispose 등 직접 쓰기 | `State.Complete()`로 Writer와 모든 Reader 완료 후 추적 초기화 |
 | managed ECB를 쓰는 Job | ECB 소유자의 `AddJobHandleForProducer(handle)` 별도 등록 |
 
+- `BuildingSpatialSyncSystem`은 같은 소유자의 `InactiveBuildingFootprint` 버퍼에 비활성 일반 건물/현장의 원점과 회전 크기, 현장 여부를 별도로 복사한다. 물류용 맵에서는 이 대상을 제외하고 비활성 지하 끝점을 포함한다. 재사용 판단은 양쪽의 원본을 확인한다. 재구축 시 맵에 게시할 대상이 0개여도 버퍼를 갱신한다. 버퍼의 Writer는 Synchronization의 메인 스레드다. 재사용 검사에서 원본 쓰기가 진행 중이면 재구축으로 넘어간다. 이때 비활성 점유와 맵 용량을 위한 면적 조회는 원본 Writer를 기다릴 수 있다. [배치](../Systems/Construction.md#배치)와 [수원 생성](../Systems/World.md) Reader는 직접 읽는 동안만 참조하고 맵은 기존 Fence로 대기한다.
 - Synchronization은 인덱스를 갱신할 때 원본 0개도 Clear한다. 자원과 건물 인덱스는 최초 게시 이후에 재사용할 수 있다. 자원 인덱스는 구성 또는 위치 변경이 감지되지 않으면 기존 Map과 Fence를 유지한다. 건물 인덱스는 점유에 영향을 주는 구성, 위치, 크기, 방향, 건물 ID의 변경이 감지되지 않고 원본 Writer가 완료됐을 때 기존 게시를 유지한다. `SetWriter`는 Reader 추적을 비우므로 선행 Reader를 먼저 의존성에 넣는다. `NativeContainerFence`는 값 타입이므로 `ref ...ValueRW.State`로 쓰거나 수정한 전체 컴포넌트를 다시 게시한다.
 - `GeneratedChunkTracker`는 `ChunkLoadCommandSystem` 소유의 메인 스레드 생성 수명 자료다. 별도 Fence 없이 청크 접수/완료를 추적한다. [청크](../Systems/World.md)
 - 불변식 검사는 `WorldInvariantValidationSystem`이 마지막에 수행한다. 개발 빌드의 진단이며 원본 수정/보상 수단이나 전체 도메인의 안전 보증이 아니다.

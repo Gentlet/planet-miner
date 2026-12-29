@@ -181,11 +181,6 @@ internal static class GameWorldRestore
             {
                 throw new InvalidDataException("저장 파일에 지원하지 않는 건물 정의가 있습니다.");
             }
-            if (building.Direction < DirectionEnum.Up || building.Direction >= DirectionEnum.Count)
-            {
-                throw new InvalidDataException("건물 방향이 유효하지 않습니다.");
-            }
-
             int2 origin = GameWorldSnapshot.ReadCell(building.Origin);
             DirectionEnum direction = building.Direction;
             if (config.Placement.BootstrapOnly)
@@ -197,10 +192,7 @@ internal static class GameWorldRestore
                 }
                 hasMainFacility = true;
             }
-            int2 size = config.UsesDirection
-                ? BuildingFootprintUtility.GetEffectiveSize(config.Footprint, direction)
-                : config.Footprint;
-            AddFootprint(occupied, origin, size);
+            GameWorldSnapshot.AddFootprint(occupied, origin, config, direction);
 
             var stamp = new PlacementStamp(building.Stamp.Tick, building.Stamp.Order, building.Stamp.Receipt);
             if (!PrefabLookupUtility.TryGetBuildingPrefab(prefabs, config.BuildingId, out Entity prefab,
@@ -230,24 +222,6 @@ internal static class GameWorldRestore
             throw new InvalidDataException("저장 파일에 주 시설이 없습니다.");
         }
         return savedBuildings;
-    }
-
-    internal static void AddFootprint(HashSet<int2> occupied, int2 origin, int2 size)
-    {
-        if ((long)origin.x + size.x - 1 > int.MaxValue || (long)origin.y + size.y - 1 > int.MaxValue)
-        {
-            throw new InvalidDataException("건물 위치가 격자 범위를 벗어납니다.");
-        }
-        for (int y = 0; y < size.y; y++)
-        {
-            for (int x = 0; x < size.x; x++)
-            {
-                if (!occupied.Add(origin + new int2(x, y)))
-                {
-                    throw new InvalidDataException("저장 파일에 위치가 겹치는 건물이 있습니다.");
-                }
-            }
-        }
     }
 
     private static void RecordResources(ref EntityCommandBuffer ecb, EntityManager manager,

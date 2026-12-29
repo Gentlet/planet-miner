@@ -48,15 +48,16 @@ internal static class GameWorldCapture
             throw new InvalidOperationException("주 시설 초기화가 끝난 뒤 저장할 수 있습니다.");
         }
 
+        var occupied = new HashSet<int2>();
         foreach (Entity entity in buildingEntities)
         {
             if (manager.HasComponent<ConstructionSite>(entity))
             {
-                snapshot.ConstructionSites.Add(GameConstructionSave.Capture(manager, entity, savedIds[entity], items, configs));
+                snapshot.ConstructionSites.Add(GameConstructionSave.Capture(manager, entity, savedIds[entity], items, configs, occupied));
             }
             else
             {
-                snapshot.Buildings.Add(CaptureBuilding(manager, entity, savedIds, items, configs));
+                snapshot.Buildings.Add(CaptureBuilding(manager, entity, savedIds, items, configs, occupied));
             }
         }
 
@@ -172,7 +173,8 @@ internal static class GameWorldCapture
     }
 
     private static SavedBuilding CaptureBuilding(EntityManager manager, Entity entity,
-        Dictionary<Entity, string> savedIds, DynamicBuffer<ItemConfigElement> items, DynamicBuffer<BuildingConfigElement> configs)
+        Dictionary<Entity, string> savedIds, DynamicBuffer<ItemConfigElement> items, DynamicBuffer<BuildingConfigElement> configs,
+        HashSet<int2> occupied)
     {
         var stamp = manager.GetComponentData<PlacementStamp>(entity);
         int buildingId = manager.GetComponentData<BuildingIdentity>(entity).BuildingId;
@@ -182,7 +184,7 @@ internal static class GameWorldCapture
             Id = savedIds[entity],
             BuildingTypeId = buildingId,
             Origin = GameWorldSnapshot.WriteCell(origin),
-            Direction = CaptureBuildingDirection(manager, entity, buildingId, origin, configs),
+            Direction = CapturePlacement(manager, entity, buildingId, origin, configs, occupied),
             Stamp = new SavedPlacementStamp { Tick = stamp.Tick, Receipt = stamp.ReceiptSequence, Order = stamp.Order },
             Disabled = manager.HasComponent<Disabled>(entity),
             Production = CaptureProduction(manager, entity, items)
@@ -310,26 +312,28 @@ internal static class GameWorldCapture
         return saved;
     }
 
-    internal static DirectionEnum CaptureBuildingDirection(EntityManager manager, Entity entity, int buildingId,
-        int2 origin, DynamicBuffer<BuildingConfigElement> configs)
+    internal static DirectionEnum CapturePlacement(EntityManager manager, Entity entity, int buildingId,
+        int2 origin, DynamicBuffer<BuildingConfigElement> configs, HashSet<int2> occupied)
     {
         if (!BuildingConfigLookupUtility.TryGetConfig(configs, buildingId, out var config))
         {
             throw new InvalidOperationException("저장할 건물의 정의가 없습니다.");
         }
+        var direction = DirectionEnum.Up;
         if (config.UsesDirection)
         {
             if (!manager.HasComponent<Direction>(entity))
             {
                 throw new InvalidOperationException("저장할 방향 설비에 방향이 없습니다.");
             }
-            return manager.GetComponentData<Direction>(entity).dir;
+            direction = manager.GetComponentData<Direction>(entity).dir;
         }
-        if (config.Underground.Kind == UndergroundTransportKind.Pipe)
+        else if (config.Underground.Kind == UndergroundTransportKind.Pipe)
         {
-            return GameUndergroundSave.CapturePipeDirection(manager, entity, origin);
+            direction = GameUndergroundSave.CapturePipeDirection(manager, entity, origin);
         }
-        return DirectionEnum.Up;
+        GameWorldSnapshot.AddFootprint(occupied, origin, config, direction);
+        return direction;
     }
 
     // 표시 진행도와 보정한 실제 작업량 중 작은 값을 써서 미완료 작업이 저장으로 완료되지 않게 한다.

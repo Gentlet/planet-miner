@@ -332,6 +332,13 @@ public static class ResourceGenerationUtility
         return false;
     }
 
+    // 주 시설은 첫 EndBuilding까지 공간 인덱스에 없다. 광물이 선점한 셀을 제외하고 수원 후보의 순서를 보존한다.
+    internal static bool TryClaimFluidSource(int2 cell, int2 mainFacilityFootprint, NativeParallelHashSet<int2> occupied)
+    {
+        if (math.all(cell >= 0) && math.all(cell < mainFacilityFootprint)) return false;
+        return occupied.Add(cell);
+    }
+
     internal struct FluidSourceCandidate
     {
         public int2 Cell;

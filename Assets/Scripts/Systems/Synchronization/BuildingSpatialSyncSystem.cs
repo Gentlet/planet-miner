@@ -17,6 +17,7 @@ public partial struct BuildingSpatialSyncSystem : ISystem
 {
     private int _mapCapacity;
     private EntityQuery _buildingQuery;
+    private EntityQuery _allFootprints;
     private int _publishedBuildingOrderVersion;
     private int _publishedSiteOrderVersion;
     private bool _hasPublishedIndex;
@@ -33,7 +34,12 @@ public partial struct BuildingSpatialSyncSystem : ISystem
             Map = map
         });
         state.EntityManager.AddComponentData(singletonEntity, new BuildingSpatialIndexFence());
+        state.EntityManager.AddBuffer<InactiveBuildingFootprint>(singletonEntity);
 
+        _allFootprints = SystemAPI.QueryBuilder()
+            .WithAny<BuildingIdentity, ConstructionSite>()
+            .WithAll<BuildingFootprint, GridPosition>()
+            .WithOptions(EntityQueryOptions.IncludeDisabledEntities).Build();
         _buildingQuery = SystemAPI.QueryBuilder()
             .WithAny<BuildingIdentity, ConstructionSite>()
             .WithAll<BuildingFootprint, GridPosition>()
@@ -80,6 +86,8 @@ public partial struct BuildingSpatialSyncSystem : ISystem
         ref var fence = ref SystemAPI.GetSingletonRW<BuildingSpatialIndexFence>().ValueRW;
         var index = SystemAPI.GetSingleton<BuildingSpatialIndex>();
 
+        // 물류 맵이 비어도 비활성 설비가 남아 있을 수 있다. 배치 전용 점유도 같은 원본 시점에 공개한다.
+        RefreshInactiveFootprints(ref state);
         int count = _buildingQuery.CalculateEntityCount();
         if (count == 0)
         {
@@ -136,6 +144,26 @@ public partial struct BuildingSpatialSyncSystem : ISystem
         PublishIndex(ref state, ref fence.State, populateHandle, buildingOrderVersion, siteOrderVersion);
     }
 
+    private void RefreshInactiveFootprints(ref SystemState state)
+    {
+        var inactive = SystemAPI.GetSingletonBuffer<InactiveBuildingFootprint>();
+        inactive.Clear();
+        var directions = SystemAPI.GetComponentLookup<Direction>(true);
+        foreach (var (footprint, position, entity) in SystemAPI.Query<RefRO<BuildingFootprint>, RefRO<GridPosition>>()
+                     .WithAll<Disabled>().WithAny<BuildingIdentity, ConstructionSite>()
+                     .WithNone<UndergroundEndpoint>().WithOptions(EntityQueryOptions.IncludeDisabledEntities)
+                     .WithEntityAccess())
+        {
+            var direction = BuildingFootprintUtility.GetFootprintDirection(directions, entity);
+            inactive.Add(new InactiveBuildingFootprint
+            {
+                Origin = position.ValueRO.Value,
+                Size = footprint.ValueRO.GetEffectiveSize(direction),
+                IsSite = SystemAPI.HasComponent<ConstructionSite>(entity)
+            });
+        }
+    }
+
     private bool CanReuseIndex(ref SystemState state, int buildingOrderVersion, int siteOrderVersion)
     {
         if (!_hasPublishedIndex || _publishedBuildingOrderVersion != buildingOrderVersion ||
@@ -143,7 +171,8 @@ public partial struct BuildingSpatialSyncSystem : ISystem
         {
             return false;
         }
-        // 원본 Writer가 진행 중이면 메인 스레드에서 기다리는 대신 기존 Job 의존성으로 재구축한다.
+        // 재사용 검사에서는 원본 Writer를 기다리지 않는다. 재구축 시 비활성 점유와 면적을
+        // 메인 스레드에서 읽을 때는 해당 컴포넌트의 Writer 완료를 기다릴 수 있다.
         if (!state.Dependency.IsCompleted)
         {
             return false;
@@ -155,7 +184,7 @@ public partial struct BuildingSpatialSyncSystem : ISystem
         var positions = SystemAPI.GetComponentTypeHandle<GridPosition>(true);
         var directions = SystemAPI.GetComponentTypeHandle<Direction>(true);
         var identities = SystemAPI.GetComponentTypeHandle<BuildingIdentity>(true);
-        using var chunks = _buildingQuery.ToArchetypeChunkArray(Allocator.Temp);
+        using var chunks = _allFootprints.ToArchetypeChunkArray(Allocator.Temp);
         foreach (var chunk in chunks)
         {
             if (chunk.DidChange(ref footprints, previousVersion) ||

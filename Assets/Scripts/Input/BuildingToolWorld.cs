@@ -730,10 +730,12 @@ public static class BuildingToolWorld
             if (!BuildingConfigLookupUtility.TryGetConfig(definitions, first.BuildingId, out var config)) return false;
             using var sources = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidSourceElement>());
             sources.TryGetSingletonBuffer<FluidSourceElement>(out var fluidSources, true);
+            using var inactiveQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<InactiveBuildingFootprint>());
+            inactiveQuery.TryGetSingletonBuffer<InactiveBuildingFootprint>(out var inactive, true);
             var cell = BuildingPlacementValidationUtility.ValidateSinglePlacement(manager, first,
                 buildings.GetSingleton<BuildingSpatialIndex>().Map.AsReadOnly(),
                 resources.GetSingleton<ResourceSpatialIndex>().Map.AsReadOnly(), items.GetSingleton<ItemSpatialIndex>().Map.AsReadOnly(),
-                config, default, default, fluidSources);
+                config, default, default, fluidSources, inactive: inactive);
             preview.Add(new BuildingToolPreviewItem(candidates[0], cell, showDirection: false));
             return cell.IsValid;
         }

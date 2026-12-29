@@ -22,7 +22,8 @@ public static class BuildingPlacementValidationUtility
         in NativeParallelHashMap<int2, DirectionEnum> batchRedirects,
         in NativeParallelHashMap<int2, DirectionEnum> approvedRedirects,
         in DynamicBuffer<FluidSourceElement> fluidSources,
-        in NativeParallelHashSet<int2> pendingFluidSources = default)
+        in NativeParallelHashSet<int2> pendingFluidSources = default,
+        in DynamicBuffer<InactiveBuildingFootprint> inactive = default)
     {
         if (config.Placement.BootstrapOnly)
         {
@@ -55,6 +56,13 @@ public static class BuildingPlacementValidationUtility
             (long)candidate.OriginPosition.y + effectiveSize.y - 1 > int.MaxValue)
         {
             return new PlacementValidationResult(PlacementValidationCode.InvalidFootprint);
+        }
+
+        if (InactiveBuildingFootprint.TryFind(inactive, candidate.OriginPosition, effectiveSize, out var blocked))
+        {
+            return new PlacementValidationResult(blocked.IsSite
+                ? PlacementValidationCode.BlockedByConstructionSite
+                : PlacementValidationCode.BlockedByBuilding);
         }
 
         bool hasResource = false;
@@ -267,6 +275,8 @@ public static class BuildingPlacementValidationUtility
         bool anyFailed = false;
         using var fluidSourceQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidSourceElement>());
         fluidSourceQuery.TryGetSingletonBuffer<FluidSourceElement>(out var fluidSources, true);
+        using var inactiveQuery = manager.CreateEntityQuery(ComponentType.ReadOnly<InactiveBuildingFootprint>());
+        inactiveQuery.TryGetSingletonBuffer<InactiveBuildingFootprint>(out var inactive, true);
 
         for (int i = 0; i < candidates.Length; i++)
         {
@@ -322,7 +332,8 @@ public static class BuildingPlacementValidationUtility
                 batchRedirects,
                 approvedRedirects,
                 fluidSources,
-                pendingFluidSources);
+                pendingFluidSources,
+                inactive);
 
             if (!singleResult.IsValid)
             {
