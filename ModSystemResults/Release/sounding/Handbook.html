@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>심층 측선 / 위상 환류 | 공정 수첩</title>
+<link rel="icon" href="gyro.png">
+<style>
+:root{
+  color-scheme:dark;
+  --ground:#0b1117;--panel:#141e28;--surface:#1d2a36;--rule:#2c3c4a;
+  --paper:#f2f6fa;--dim:#a2b4c6;--ice:#67e2e4;--gold:#ffbc64;
+  --mono:Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--paper);font:15px/1.6 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+body,h1,h2,h3,p,dl,dd,figure{margin:0}
+body,h1,h2,h3{letter-spacing:-.025em}
+h1,h2,h3{line-height:1.33}
+h2{font-size:clamp(23px,2.4vw,30px)}
+h3{font-size:18px}
+p,small{color:var(--dim)}
+strong{color:var(--paper)}
+img,svg{vertical-align:middle}
+img{object-fit:contain}
+a{color:var(--ice);text-decoration:none}
+button,input,select{color:inherit;font:inherit;letter-spacing:inherit;border:0;background:none}
+button,select{cursor:pointer}
+button{padding:0}
+button:hover,a:hover{color:white}
+:focus-visible,.list article:has(.open:focus-visible){outline:3px solid var(--gold);outline-offset:4px}
+[tabindex="-1"]:focus{outline:none}
+.wrap{width:min(1192px,92%);margin:auto}
+.row,.mast nav,.brand,.top,.actions,.toolbar,.search,.filters,.return,.chosen header,.compare-controls,.pair,.material{
+  display:flex;align-items:center;gap:12px;
+}
+.top,.toolbar,.between{justify-content:space-between}
+.mast{border-bottom:1px solid var(--rule);background:#0d151d}
+.top{min-height:66px}
+.brand{color:var(--paper);font:700 18px/1 var(--mono);letter-spacing:.09em}
+.brand svg,.brand:hover{color:var(--ice)}
+.brand span{font-size:12px;color:var(--dim);letter-spacing:.03em;border-left:1px solid #405160;padding:2px 0 2px 12px}
+.mast nav{gap:30px;align-self:stretch}
+.mast nav a{display:flex;align-items:center;gap:8px;position:relative;color:var(--dim);font-size:15px;font-weight:700}
+.mast nav a:hover,.mast nav a[aria-current]{color:var(--ice)}
+.mast nav a[aria-current]::after{content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--ice)}
+.hero{position:relative;background:linear-gradient(103deg,#152b36,#0a1823 78%);border-bottom:1px solid var(--rule);overflow:hidden}
+.hero::before,.drawing::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(#7bdce20d 1px,transparent 1px),linear-gradient(90deg,#7bdce20d 1px,transparent 1px);background-size:32px 32px}
+.hero::before{mask-image:linear-gradient(90deg,transparent,#000 70%)}
+.hero .wrap{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;position:relative}
+.hero-copy{padding:36px 0 38px}
+.eyebrow{font:700 12px/1.4 var(--mono);letter-spacing:.16em;color:var(--ice);display:flex;align-items:center;gap:11px}
+.eyebrow::before{content:"";width:26px;height:2px;background:currentColor}
+h1{font-size:clamp(33px,4vw,55px);letter-spacing:-.065em;margin:9px 0 12px;line-height:1.22}
+h1 span{font-weight:400;color:var(--ice);letter-spacing:-.075em}
+h1 i{font:400 .85em var(--mono);color:#547785;margin-inline:.25em}
+.hero p{font-size:16px;color:#c4d3dd;line-height:1.75}
+.actions{gap:24px;margin-top:22px}
+.primary,.outline,.text{display:inline-flex;align-items:center;justify-content:center;gap:10px;font-weight:700;font-size:14px;min-height:42px}
+.primary,.outline{padding:9px 16px;border-radius:7px}
+.primary{color:#071c22;background:var(--ice)}
+.primary:hover{background:#acf6f7;color:#081d23}
+.outline{background:var(--panel);border:1px solid #405363}
+.outline:hover{border-color:var(--ice)}
+.text{color:var(--dim)}
+.text:hover{color:var(--ice)}
+.diagram{position:relative;display:grid;place-items:center;isolation:isolate;width:100%;max-width:548px;justify-self:end;aspect-ratio:2/1}
+.diagram>svg{position:absolute;inset:0;z-index:-1;width:100%;height:100%;color:#5ca6b5;background:radial-gradient(circle,#16728273,transparent 64%)}
+.diagram a{color:#dceaf1}
+.diagram .station{width:32%;aspect-ratio:1;filter:drop-shadow(0 7px 14px #020b13aa)}
+.station img{width:100%;height:100%}
+.part{position:absolute;display:flex;align-items:center;gap:8px;padding:3px 8px 3px 5px;border:1px solid #355362;border-radius:7px;background:#0e1c27;font-size:13px;font-weight:700}
+.part b{color:var(--gold);font:700 15px var(--mono)}
+.part img{width:36px;height:36px}
+.probe{top:17%;left:0}
+.receiver{bottom:14%;left:0}
+.gyro{top:42%;right:0}
+.part:hover{border-color:var(--ice)}
+.station:hover{filter:drop-shadow(0 0 10px #67e2e4aa)}
+.catalog-tools{padding:27px 0 18px}
+.toolbar h2{display:flex;align-items:baseline;gap:12px;font-size:24px}
+#count{font:600 17px var(--mono);letter-spacing:0;color:var(--ice)}
+.search{border:1px solid #405363;border-radius:8px;background:#0d161e;padding:0 12px;min-height:45px;width:min(100%,418px);color:var(--dim);gap:9px}
+.search:focus-within{border-color:var(--ice);box-shadow:0 0 0 2px #67e2e41a}
+.search input{flex:1;min-width:0;outline:0;color:var(--paper);padding-block:8px}
+.search input::placeholder{color:#90a3b4}
+input::-webkit-search-cancel-button{display:none}
+kbd{border:1px solid #435668;font:13px/20px var(--mono);border-radius:4px;min-width:22px;text-align:center}
+.search button{font-size:22px;width:28px}
+.filters{gap:6px;flex-wrap:wrap;margin-top:15px}
+.filters button{display:flex;gap:8px;align-items:baseline;font-size:14px;padding:6px 13px;border-radius:6px;color:#c4d1dc;border:1px solid var(--rule);background:#131e27}
+.filters button:hover{border-color:var(--ice)}
+.filters button[aria-pressed=true]{color:var(--ice);background:#133239;border-color:#387780;font-weight:700}
+.filters span{font:13px var(--mono);opacity:.8}
+#kind{display:none}
+.list,.related{display:grid;gap:13px;grid-template-columns:repeat(4,minmax(0,1fr))}
+article,[data-kind="품목"]{--accent:var(--ice)}
+[data-kind="목표"]{--accent:var(--gold)}
+[data-kind="설비"]{--accent:#b7caff}
+[data-kind="연구"]{--accent:#e3b5ff}
+[data-kind="유체"]{--accent:#83ceff}
+[data-kind="지층"]{--accent:#f0bb92}
+[data-kind="공정"]{--accent:#a9df93}
+.list article,.related a,.panel,.chosen{position:relative;border:1px solid var(--rule);background:var(--panel);border-radius:11px}
+.list article{display:flex;align-items:center;padding:17px 13px 17px 15px;min-height:118px}
+.list article:hover,.related a:hover{background:#1a2a37;border-color:var(--accent)}
+.list article header,.related a{display:flex;align-items:center;gap:14px}
+.list header img,.list .index{width:68px;height:68px;flex:none}
+.list header img,.chosen header img{filter:drop-shadow(0 5px 5px #07111d75)}
+.list h3{font-size:17px;margin:3px 0;line-height:1.4}
+.list small,.chosen small,.related small{display:block;color:var(--accent);font-size:12px;font-weight:700}
+.translation{display:block;font:13px/1.4 "Segoe UI",sans-serif;letter-spacing:0;color:var(--dim)}
+.open{display:none}
+.list .open{display:block;position:absolute;inset:0;border-radius:inherit;outline:0}
+.list .open::after,.related a::after{content:"";position:absolute;top:17px;right:15px;width:6px;height:6px;border:solid #748c9e;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.list article:hover .open::after,.related a:hover::after{border-color:var(--accent)}
+.list :is(code,dl,footer),.list .note{display:none}
+.index{display:grid;place-items:center;background:#281e35;color:#e3b5ff;font:700 22px var(--mono);border-radius:50%}
+#empty{padding:50px 22px;text-align:center}
+#empty p{margin:8px 0 22px}
+.return{padding:25px 0 20px;gap:18px}
+.chosen,.page{scroll-margin-top:160px}
+#catalog{scroll-margin-top:430px}
+.chosen{display:grid;grid-template-columns:1.35fr 1fr;grid-template-rows:auto auto 1fr;column-gap:40px;padding:32px}
+.chosen header{gap:22px}
+.chosen header img,.chosen .index{width:106px;height:106px;flex:none}
+.chosen h3{font-size:clamp(24px,2.4vw,34px);margin:4px 0 7px;letter-spacing:-.045em}
+.chosen .translation{font-size:15px}
+.chosen code{font:14px/1.55 var(--mono);color:var(--dim);letter-spacing:0;margin:16px 0 20px}
+dl>div{display:grid;grid-template-columns:118px 1fr;gap:12px;border-top:1px solid var(--rule);padding:14px 0;line-height:1.8}
+dt{color:var(--dim);font-size:14px}
+.chosen footer{grid-area:1/2/5/3;border-left:1px solid var(--rule);padding-left:32px;align-self:stretch}
+.chosen footer h4{margin:0 0 15px;font-size:17px}
+.related{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.related a{font-size:14px;gap:10px;color:var(--paper);font-weight:700;background:#0f1821;padding:12px 18px 12px 10px;min-height:76px}
+.related img,.related .index{width:44px;height:44px;flex:none;font-size:15px}
+.related a::after{right:11px;width:5px;height:5px}
+.note{margin-top:15px;border-left:2px solid var(--ice);background:#0e1821;padding:14px 17px;font-size:14px}
+.page{padding-top:36px}
+.page h2{margin:6px 0 10px}
+.page>.intro{max-width:94ch}
+.compare-controls{align-items:end;margin:24px 0 17px}
+.compare-controls label{flex:1;min-width:0;font-weight:700}
+.compare-controls label:first-child,.a-number{color:var(--ice)}
+.compare-controls label:last-child,.b-number{color:var(--gold)}
+select{display:block;background:var(--panel);color:var(--paper);border:1px solid #465a6b;border-radius:7px;width:100%;height:46px;padding:0 9px;font-size:15px;font-weight:400}
+.compare-controls select{margin-top:6px}
+#swap{min-height:46px}
+.comparison{width:100%;border-collapse:collapse;table-layout:fixed;text-align:right;font-variant-numeric:tabular-nums}
+.comparison td,.comparison th{border-bottom:1px solid var(--rule);padding:9px 24px}
+.comparison tr:last-child td,.comparison tbody tr:last-child th{border:0}
+.comparison td{font:17px/1.45 var(--mono)}
+.comparison thead th{font-size:14px;color:var(--dim);background:#0f1922}
+.comparison th:first-child{width:32%;text-align:left}
+.comparison tbody th{font-size:14px}
+.comparison tr:hover{background:#21313d}
+.comparison tbody tr:nth-child(4){border-top:2px solid #4e667a}
+.comparison .material{gap:9px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#46747b}
+.material img{width:28px;height:28px}
+.lower{color:#92eac2}
+.higher{color:#ffb296}
+.equal{color:var(--dim)}
+.table-frame{overflow:hidden}
+.footnote{font-size:14px;line-height:1.8;margin-top:15px}
+.footnote a{white-space:nowrap}
+.walkthrough{display:grid;grid-template-columns:1fr .92fr;gap:26px;margin-top:24px}
+.walkthrough .panel{padding:24px}
+.steps{padding:0;margin:0;counter-reset:steps;list-style:none}
+.steps li{position:relative;padding-left:52px}
+.steps li+li{margin-top:24px}
+.steps li::before{counter-increment:steps;content:counter(steps,decimal-leading-zero);position:absolute;left:0;color:var(--ice);font:700 16px var(--mono);padding:8px;border:1px solid #42616f;border-radius:6px}
+.steps p{margin-top:6px}
+.drawing{position:relative;background:#0d1b24;margin-top:15px;padding:10px 0;border-radius:8px}
+.pair{justify-content:space-evenly;padding:7px;gap:4px}
+.pair a{display:grid;place-items:center;gap:5px;color:var(--paper);font-size:14px}
+.pair a:hover{color:var(--ice)}
+.pair img{width:72px;height:72px}
+.pair span{font:24px var(--mono);color:var(--ice)}
+.terrain{margin-top:26px}
+.samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+.samples a{position:relative;overflow:hidden;display:flex;align-items:center;min-height:96px;padding:15px 20px;background:#19242b;border-radius:9px;color:white;font-weight:700;font-size:17px}
+.samples span{z-index:1}
+.samples img,.samples a::after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.samples img{width:33.34%}
+.samples img:nth-child(2){left:33.33%}
+.samples img:nth-child(3){left:66.66%}
+.samples a::after{content:"";background:linear-gradient(90deg,#06121cf5,transparent)}
+.samples a:hover span{text-decoration:underline}
+.seams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.seams a{display:flex;align-items:center;background:var(--panel);gap:13px;font-weight:700;font-size:14px;border-radius:8px}
+.seams span{overflow:hidden;border-radius:8px 0 0 8px;width:64px;height:64px;flex:none}
+.seams img{width:800%;height:800%;display:block}
+.bottom{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:36px;padding:22px 0 32px;border-top:1px solid var(--rule);font-size:13px;color:var(--dim)}
+.bottom div{display:flex;gap:18px}
+.back-top{position:fixed;bottom:20px;right:18px;min-width:46px;height:46px;box-shadow:0 4px 20px #0007;color:var(--ice);font-size:22px}
+@media(max-width:1150px){
+  .list{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .part{gap:4px;font-size:12px;padding-right:5px}
+  .part img{width:28px;height:28px}
+  .part b{font-size:13px}
+  .chosen{padding:24px;column-gap:26px;grid-template-columns:1.1fr 1fr}
+  .chosen footer{padding-left:22px}
+}
+@media(max-width:920px){
+  .list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hero .wrap{grid-template-columns:1.3fr 1fr}
+  .diagram{aspect-ratio:1.6}
+  .diagram .station{width:39%}
+  .part{padding:4px}
+  .part span{display:none}
+  .part img{width:32px;height:32px}
+  .hero-copy{padding:28px 0}
+  .hero p{font-size:15px}
+  .filters button{padding:7px 10px;gap:5px}
+  .related{grid-template-columns:1fr}
+  .chosen{grid-template-columns:1.4fr 1fr}
+  .chosen header img,.chosen .index{width:75px;height:75px}
+  dl>div{grid-template-columns:90px 1fr}
+  .walkthrough{gap:14px}
+  .walkthrough .panel{padding:17px}
+  .pair img{width:56px;height:56px}
+  .seams{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .mast nav{gap:18px}
+  .mast nav svg,.brand span,.diagram,.filters,kbd,.hero p br{display:none}
+  .hero .wrap{display:block}
+  .hero-copy{max-width:76%;padding:24px 0}
+  .hero .wrap::after{content:"";position:absolute;right:0;top:14%;bottom:14%;width:22%;background:center/contain no-repeat url("beacon.png");filter:drop-shadow(0 0 20px #1681995c)}
+  .toolbar{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:12px 9px}
+  .toolbar h2{grid-column:span 2;font-size:21px}
+  .search{width:100%}
+  #kind{display:block}
+  .list article{padding:12px;min-height:106px}
+  .list article header{gap:10px}
+  .list header img,.list .index{width:56px;height:56px}
+  .list h3{font-size:16px}
+  .chosen{display:block}
+  .chosen code{display:block}
+  .chosen footer{padding:0;margin-top:22px;border:0}
+  .related{grid-template-columns:1fr 1fr}
+  .compare-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  #swap{grid-area:1/2/3/3;padding:12px}
+  .comparison th,.comparison td{padding:10px 12px}
+  .walkthrough{grid-template-columns:1fr;gap:24px}
+}
+@media(max-width:560px){
+  .top{min-height:56px;gap:8px}
+  .brand{font-size:14px;gap:6px}
+  .brand svg{width:24px}
+  .mast nav{gap:14px}
+  .mast nav a{font-size:13px}
+  .hero-copy{max-width:none}
+  .hero .wrap::after{width:25%;top:15%;bottom:27%}
+  h1{font-size:clamp(24px,6.6vw,34px)}
+  .hero p{max-width:70%;font-size:14px}
+  .actions{gap:18px;margin-top:15px}
+  .actions a{font-size:13px}
+  .eyebrow{font-size:11px}
+  .catalog-tools{padding:19px 0 12px}
+  .toolbar{grid-template-columns:minmax(0,1fr) 86px}
+  .search{padding:0 9px;gap:6px}
+  .search input{font-size:16px}
+  .search input::placeholder{font-size:13px}
+  .list{gap:10px}
+  .list article{padding:13px;display:block}
+  .list article header{display:block}
+  .list header img,.list .index{width:69px;height:69px;display:grid;margin:4px auto 9px}
+  .list h3{font-size:15px}
+  .translation{font-size:12px}
+  .chosen{padding:17px}
+  .chosen header{gap:15px}
+  .chosen h3{font-size:21px}
+  .chosen .translation{font-size:13px}
+  .chosen code{font-size:12px}
+  dl>div{grid-template-columns:76px 1fr;gap:6px;font-size:14px;padding:12px 0}
+  dt{font-size:13px}
+  .related{grid-template-columns:1fr}
+  .return{padding:16px 0}
+  .comparison th,.comparison td{padding:10px 6px}
+  .comparison tbody th,.comparison thead th{font-size:12px}
+  .comparison .material{gap:4px}
+  .material img{width:21px;height:21px}
+  .comparison td{font-size:14px}
+  .page{padding-top:24px}
+  .page p{font-size:14px}
+  .compare-controls label{font-size:14px}
+  .compare-controls select{font-size:13px;padding:0 4px}
+  .samples{gap:10px}
+  .samples a{padding:10px;font-size:15px}
+  .seams a{gap:7px;font-size:13px}
+  .seams span{width:46px;height:46px}
+  .steps li{padding-left:46px}
+}
+@media(max-width:380px){
+  .brand svg{display:none}
+  .mast nav{gap:10px}
+  .mast nav a,.pair a{font-size:12px}
+  .list article{padding:10px}
+  .list h3{font-size:14px}
+  .comparison td{font-size:13px}
+  .material img,.search svg{display:none}
+  .pair img{width:48px;height:48px}
+}
+</style>
+</head>
+<body>
+<header class="mast">
+  <div class="wrap top">
+    <a class="brand" href="#catalog" aria-label="심층 측선 공정 수첩">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+        <path d="M4 9 16 2 28 9 M4 23 16 30 28 23 M0 16h6l3-5 4 11 4-15 4 13 3-6 2 2h6" stroke-linejoin="round"/>
+      </svg>
+      SOUNDING <span>1.1.0</span>
+    </a>
+    <nav aria-label="수첩 메뉴">
+      <a href="#catalog" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M2 3h5l3 1.5L13 3h5v13h-5l-3 1.5L7 16H2ZM10 5v12"/>
+        </svg>
+        공정 수첩
+      </a>
+      <a href="#compare">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M3 2v15h15M6 5h10M6 9h6M6 13h8"/>
+        </svg>
+        조달 비교
+      </a>
+      <a href="#start">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <circle cx="10" cy="10" r="8"/><path d="m13 7-2 4-4 2 2-4Z"/>
+        </svg>
+        시작 안내
+      </a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section id="hero" class="hero">
+    <div class="wrap">
+      <div class="hero-copy">
+        <div class="eyebrow" lang="en">PLANET MINER / FIELD GUIDE</div>
+        <h1>심층 측선<i>/</i><span>위상 환류</span></h1>
+        <p>세 기지에서 읽은 지층의 깊이가 서로 다릅니다.<br> 심층 관측소 세 곳을 완공하고 예비 계측기를 납품하세요.</p>
+        <div class="actions">
+          <a class="primary" href="#start">첫 표본 만들기 <span aria-hidden="true">→</span></a>
+          <a class="text" href="#compare">조달 경로 비교 <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <div class="diagram" role="group" aria-label="심층 관측소 한 곳의 건설 재료">
+        <svg viewBox="0 0 548 274" fill="none" stroke="currentColor" aria-hidden="true">
+          <g opacity=".55">
+            <circle cx="274" cy="137" r="124" stroke-dasharray="1 6" stroke-width="5"/>
+            <circle cx="274" cy="137" r="114"/>
+            <circle cx="274" cy="137" r="154" stroke-dasharray="3 7"/>
+            <path d="M274 0v274 M0 137h548" opacity=".5"/>
+          </g>
+          <path d="M164 106a114 114 0 0 1 80-79M384 167a114 114 0 0 1-80 80" stroke="#70e1dc" stroke-width="2.5"/>
+          <path d="M114 68h39l32 32M114 212h39l32-32M360 137h90" stroke="#b0d6d8"/>
+          <g fill="#ffbc64" stroke="none"><circle cx="185" cy="100" r="3.5"/><circle cx="185" cy="180" r="3.5"/><circle cx="365" cy="137" r="3.5"/></g>
+        </svg>
+        <a class="station" href="#sounding-building-beacon"><img src="beacon.png" alt="심층 관측소"></a>
+        <a class="part probe" href="#sounding-item-probe" aria-label="심부 탐침 6개"><img src="probe.png" alt=""><span>탐침</span> <b>×6</b></a>
+        <a class="part receiver" href="#sounding-item-receiver" aria-label="지상 수신기 6개"><img src="receiver.png" alt=""><span>수신기</span> <b>×6</b></a>
+        <a class="part gyro" href="#sounding-item-gyro" aria-label="기준 자이로 3개"><img src="gyro.png" alt=""><span>자이로</span> <b>×3</b></a>
+      </div>
+    </div>
+  </section>
+  <div class="wrap">
+    <section id="catalog" aria-label="공정 수첩">
+      <div class="catalog-tools" id="tools">
+        <div class="toolbar">
+          <h2 tabindex="-1">공정 수첩 <output id="count" aria-live="polite"></output></h2>
+          <div class="search" role="search">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/>
+            </svg>
+            <input id="query" type="search" placeholder="이름, 재료, 영구 키 검색" aria-label="이름, 재료, 영구 키 검색" aria-controls="cards" aria-keyshortcuts="/" autocomplete="off" spellcheck="false">
+            <kbd aria-hidden="true">/</kbd>
+            <button type="button" id="clear" aria-label="검색어 지우기" hidden>×</button>
+          </div>
+          <select id="kind" aria-label="카드 분류" aria-controls="cards"><option value="">전체</option><option value="품목">품목</option><option value="유체">유체</option><option value="지층">지층</option><option value="설비">설비</option><option value="공정">공정</option><option value="연구">연구</option><option value="목표">목표</option></select>
+        </div>
+        <div class="filters" role="group" aria-label="카드 분류"></div>
+      </div>
+      <div id="return" class="return" hidden>
+        <button type="button" class="outline" id="back">← 이전 화면</button>
+        <a class="text" id="to-list" href="#catalog">목록으로</a>
+      </div>
+      <div id="empty" class="panel" hidden>
+        <h3>조건에 맞는 카드가 없습니다</h3>
+        <p>단어를 줄이거나 다른 분류에서 찾아보세요. 이름과 재료는 띄어쓰기로 함께 검색할 수 있습니다.</p>
+        <button class="primary" type="button" id="reset">검색 초기화</button>
+      </div>
+      <div id="cards">
+<article id="sounding-goal-section" tabindex="-1" data-kind="목표" data-q="목표 01 / 단층 표본 01 / fault samples sounding:goal/section 없음 쌍롤 파쇄기 1 완공 압전 모래 4 / 층판 4 파쇄기 1대를 완공하세요. 압전 모래 4개와 층판 4개를 주 시설에 넣어 표본으로 납품하세요. 쌍롤 파쇄기 twin-roll mill sounding:building/mill 압전 모래 piezo grit sounding:item/grit 층판 shale plate sounding:item/slate"><header><img loading="lazy" alt="" width="56" height="56" src="mill.png"><div><small>목표 / 01 / Fault samples</small><h3>01 / 단층 표본</h3></div></header><code>sounding:goal/section</code><dl><div><dt>선행</dt><dd>없음</dd></div><div><dt>설비</dt><dd>쌍롤 파쇄기 1 완공</dd></div><div><dt>납품</dt><dd>압전 모래 4 / 층판 4</dd></div><div><dt>확인</dt><dd>파쇄기 1대를 완공하세요. 압전 모래 4개와 층판 4개를 주 시설에 넣어 표본으로 납품하세요.</dd></div></dl><footer><a href="#sounding-building-mill">쌍롤 파쇄기</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-item-slate">층판</a></footer></article>
+<article id="sounding-goal-echo" tabindex="-1" data-kind="목표" data-q="목표 02 / 반향 분리 02 / separate the echoes sounding:goal/echo 01 / 단층 표본 습식 식각대 1 완공 / 분극 반응기 1 완공 공명 웨이퍼 8 / 판독 기판 2 식각대와 분극 반응기를 완공하고 시료를 보내세요. 병행 식각에서는 웨이퍼와 기판을 모두 빼내야 정체를 막을 수 있습니다. 01 / 단층 표본 01 / fault samples sounding:goal/section 습식 식각대 wet etcher sounding:building/etcher 분극 반응기 polarizer sounding:building/polarizer 공명 웨이퍼 resonant wafer sounding:item/wafer 판독 기판 readout board sounding:item/board"><header><img loading="lazy" alt="" width="56" height="56" src="etcher.png"><div><small>목표 / 02 / Separate the echoes</small><h3>02 / 반향 분리</h3></div></header><code>sounding:goal/echo</code><dl><div><dt>선행</dt><dd>01 / 단층 표본</dd></div><div><dt>설비</dt><dd>습식 식각대 1 완공 / 분극 반응기 1 완공</dd></div><div><dt>납품</dt><dd>공명 웨이퍼 8 / 판독 기판 2</dd></div><div><dt>확인</dt><dd>식각대와 분극 반응기를 완공하고 시료를 보내세요. 병행 식각에서는 웨이퍼와 기판을 모두 빼내야 정체를 막을 수 있습니다.</dd></div></dl><footer><a href="#sounding-goal-section">01 / 단층 표본</a><a href="#sounding-building-etcher">습식 식각대</a><a href="#sounding-building-polarizer">분극 반응기</a><a href="#sounding-item-wafer">공명 웨이퍼</a><a href="#sounding-item-board">판독 기판</a></footer></article>
+<article id="sounding-goal-baseline" tabindex="-1" data-kind="목표" data-q="목표 03 / 교정 창 03 / calibration window sounding:goal/baseline 02 / 반향 분리 위상 교정대 1 가동 / 방진 조립실 2 완공 파형 기록계 1 / 삼축 감지기 1 위상 교정대가 실제 작업 전력을 받는 동안 기준 시료를 납품하세요. 자이로를 두 개 쌓아 두면 다음 교정은 대기합니다. 02 / 반향 분리 02 / separate the echoes sounding:goal/echo 위상 교정대 phase calibrator sounding:building/calibrator 방진 조립실 isolation hall sounding:building/assembly 파형 기록계 wave recorder sounding:item/scope 삼축 감지기 triaxial sensor sounding:item/sensor"><header><img loading="lazy" alt="" width="56" height="56" src="calibrator.png"><div><small>목표 / 03 / Calibration window</small><h3>03 / 교정 창</h3></div></header><code>sounding:goal/baseline</code><dl><div><dt>선행</dt><dd>02 / 반향 분리</dd></div><div><dt>설비</dt><dd>위상 교정대 1 가동 / 방진 조립실 2 완공</dd></div><div><dt>납품</dt><dd>파형 기록계 1 / 삼축 감지기 1</dd></div><div><dt>확인</dt><dd>위상 교정대가 실제 작업 전력을 받는 동안 기준 시료를 납품하세요. 자이로를 두 개 쌓아 두면 다음 교정은 대기합니다.</dd></div></dl><footer><a href="#sounding-goal-echo">02 / 반향 분리</a><a href="#sounding-building-calibrator">위상 교정대</a><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-item-scope">파형 기록계</a><a href="#sounding-item-sensor">삼축 감지기</a></footer></article>
+<article id="sounding-goal-triangle" tabindex="-1" data-kind="목표" data-q="목표 04 / 삼각 측선 개통 04 / open the triangle sounding:goal/triangle 03 / 교정 창 심층 관측소 3 완공 심부 탐침 1 / 지상 수신기 1 / 기준 자이로 1 관측소 세 곳을 완공하고 주 시설에 예비 탐침, 수신기, 자이로를 하나씩 납품하세요. 한 망에 연결하면 발전량 180을 공유합니다. 03 / 교정 창 03 / calibration window sounding:goal/baseline 심층 관측소 deep observatory sounding:building/beacon 심부 탐침 borehole probe sounding:item/probe 지상 수신기 surface receiver sounding:item/receiver 기준 자이로 reference gyro sounding:item/gyro"><header><img loading="lazy" alt="" width="56" height="56" src="beacon.png"><div><small>목표 / 04 / Open the triangle</small><h3>04 / 삼각 측선 개통</h3></div></header><code>sounding:goal/triangle</code><dl><div><dt>선행</dt><dd>03 / 교정 창</dd></div><div><dt>설비</dt><dd>심층 관측소 3 완공</dd></div><div><dt>납품</dt><dd>심부 탐침 1 / 지상 수신기 1 / 기준 자이로 1</dd></div><div><dt>확인</dt><dd>관측소 세 곳을 완공하고 주 시설에 예비 탐침, 수신기, 자이로를 하나씩 납품하세요. 한 망에 연결하면 발전량 180을 공유합니다.</dd></div></dl><footer><a href="#sounding-goal-baseline">03 / 교정 창</a><a href="#sounding-building-beacon">심층 관측소</a><a href="#sounding-item-probe">심부 탐침</a><a href="#sounding-item-receiver">지상 수신기</a><a href="#sounding-item-gyro">기준 자이로</a></footer></article>
+<article id="sounding-item-quartz" tabindex="-1" data-kind="품목" data-q="품목 청명석 clear quartz sounding:item/quartz 50 채굴기 / 돌 속 청명석 선별 청명석 파쇄 가중치 0.23 / 반경 2~4 / 채움 86% / 칸당 110~240 돌 속 청명석 선별 screen quartz from stone sounding:recipe/sift_quartz 청명석 파쇄 crush quartz sounding:recipe/grit"><header><img loading="lazy" alt="" width="56" height="56" src="quartz.png"><div><small>품목 / Clear quartz</small><h3>청명석</h3></div></header><code>sounding:item/quartz</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>채굴기 / 돌 속 청명석 선별</dd></div><div><dt>사용</dt><dd>청명석 파쇄</dd></div><div><dt>분포</dt><dd>가중치 0.23 / 반경 2~4 / 채움 86% / 칸당 110~240</dd></div></dl><footer><a href="#sounding-recipe-sift_quartz">돌 속 청명석 선별</a><a href="#sounding-recipe-grit">청명석 파쇄</a></footer></article>
+<article id="sounding-item-shale" tabindex="-1" data-kind="품목" data-q="품목 줄무늬 이판암 banded shale sounding:item/shale 50 채굴기 / 탄층 이판암 선별 이판암 박리 가중치 0.22 / 반경 2~4 / 채움 86% / 칸당 110~240 탄층 이판암 선별 sort shale with coal sounding:recipe/sift_shale 이판암 박리 split shale sounding:recipe/slate"><header><img loading="lazy" alt="" width="56" height="56" src="shale.png"><div><small>품목 / Banded shale</small><h3>줄무늬 이판암</h3></div></header><code>sounding:item/shale</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>채굴기 / 탄층 이판암 선별</dd></div><div><dt>사용</dt><dd>이판암 박리</dd></div><div><dt>분포</dt><dd>가중치 0.22 / 반경 2~4 / 채움 86% / 칸당 110~240</dd></div></dl><footer><a href="#sounding-recipe-sift_shale">탄층 이판암 선별</a><a href="#sounding-recipe-slate">이판암 박리</a></footer></article>
+<article id="sounding-item-amber" tabindex="-1" data-kind="품목" data-q="품목 지중 호박 fossil amber sounding:item/amber 50 채굴기 / 탄질 호박 추출 호박 수지 정제 가중치 0.19 / 반경 2~4 / 채움 86% / 칸당 110~240 탄질 호박 추출 recover amber from coal sounding:recipe/sift_amber 호박 수지 정제 refine amber sounding:recipe/resin"><header><img loading="lazy" alt="" width="56" height="56" src="amber.png"><div><small>품목 / Fossil amber</small><h3>지중 호박</h3></div></header><code>sounding:item/amber</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>채굴기 / 탄질 호박 추출</dd></div><div><dt>사용</dt><dd>호박 수지 정제</dd></div><div><dt>분포</dt><dd>가중치 0.19 / 반경 2~4 / 채움 86% / 칸당 110~240</dd></div></dl><footer><a href="#sounding-recipe-sift_amber">탄질 호박 추출</a><a href="#sounding-recipe-resin">호박 수지 정제</a></footer></article>
+<article id="sounding-item-grit" tabindex="-1" data-kind="품목" data-q="품목 압전 모래 piezo grit sounding:item/grit 50 청명석 파쇄 애자 소결 / 건식 공명수 용출 / 단일 웨이퍼 식각 / 도광 섬유 인발 / 단일 기체 분극 / 렌즈 습식 연마 / 단일 젤 추출 / 위상 결정 병행 식각 / 소리굽쇠 이중 분극 / 습식 식각대 / 층상 소결 / 공명수 시추 / 01 / 단층 표본 청명석 파쇄 crush quartz sounding:recipe/grit 애자 소결 fire insulators sounding:recipe/insulator 건식 공명수 용출 leach brine from plates sounding:recipe/brine 단일 웨이퍼 식각 etch wafers sounding:recipe/wafer 도광 섬유 인발 draw optical fibre sounding:recipe/fiber 단일 기체 분극 separate polar gas sounding:recipe/mist 렌즈 습식 연마 polish lenses sounding:recipe/lens 단일 젤 추출 extract coupling gel sounding:recipe/gel 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch 소리굽쇠 이중 분극 split gas and gel sounding:recipe/duplex 습식 식각대 wet etcher sounding:building/etcher 층상 소결 layer sintering sounding:research/strata 공명수 시추 brine drilling sounding:research/springfield 01 / 단층 표본 01 / fault samples sounding:goal/section"><header><img loading="lazy" alt="" width="56" height="56" src="grit.png"><div><small>품목 / Piezo grit</small><h3>압전 모래</h3></div></header><code>sounding:item/grit</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>청명석 파쇄</dd></div><div><dt>사용</dt><dd>애자 소결 / 건식 공명수 용출 / 단일 웨이퍼 식각 / 도광 섬유 인발 / 단일 기체 분극 / 렌즈 습식 연마 / 단일 젤 추출 / 위상 결정 병행 식각 / 소리굽쇠 이중 분극 / 습식 식각대 / 층상 소결 / 공명수 시추 / 01 / 단층 표본</dd></div></dl><footer><a href="#sounding-recipe-grit">청명석 파쇄</a><a href="#sounding-recipe-insulator">애자 소결</a><a href="#sounding-recipe-brine">건식 공명수 용출</a><a href="#sounding-recipe-wafer">단일 웨이퍼 식각</a><a href="#sounding-recipe-fiber">도광 섬유 인발</a><a href="#sounding-recipe-mist">단일 기체 분극</a><a href="#sounding-recipe-lens">렌즈 습식 연마</a><a href="#sounding-recipe-gel">단일 젤 추출</a><a href="#sounding-recipe-coetch">위상 결정 병행 식각</a><a href="#sounding-recipe-duplex">소리굽쇠 이중 분극</a><a href="#sounding-building-etcher">습식 식각대</a><a href="#sounding-research-strata">층상 소결</a><a href="#sounding-research-springfield">공명수 시추</a><a href="#sounding-goal-section">01 / 단층 표본</a></footer></article>
+<article id="sounding-item-slate" tabindex="-1" data-kind="품목" data-q="품목 층판 shale plate sounding:item/slate 50 이판암 박리 애자 소결 / 프레임 압착 / 층판 금형으로 철 막대 성형 / 건식 공명수 용출 / 진동막 타발 / 축열 탄봉 소성 / 스프링 피복 / 층판 소결로 / 공명수 취수기 / 건식 추출탑 / 측선 완충조 / 내압 프레스 / 층상 소결 / 축열 발전 / 01 / 단층 표본 이판암 박리 split shale sounding:recipe/slate 애자 소결 fire insulators sounding:recipe/insulator 프레임 압착 form pressure frames sounding:recipe/frame 층판 금형으로 철 막대 성형 stamp iron rods sounding:recipe/die_rod 건식 공명수 용출 leach brine from plates sounding:recipe/brine 진동막 타발 stamp diaphragms sounding:recipe/membrane 축열 탄봉 소성 fire thermal rods sounding:recipe/fuel 스프링 피복 coat damping springs sounding:recipe/spring 층판 소결로 lamination kiln sounding:building/kiln 공명수 취수기 brine intake sounding:building/intake 건식 추출탑 dry extractor sounding:building/still 측선 완충조 survey buffer sounding:building/tank 내압 프레스 pressure press sounding:building/press 층상 소결 layer sintering sounding:research/strata 축열 발전 heat storage sounding:research/heat 01 / 단층 표본 01 / fault samples sounding:goal/section"><header><img loading="lazy" alt="" width="56" height="56" src="slate.png"><div><small>품목 / Shale plate</small><h3>층판</h3></div></header><code>sounding:item/slate</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>이판암 박리</dd></div><div><dt>사용</dt><dd>애자 소결 / 프레임 압착 / 층판 금형으로 철 막대 성형 / 건식 공명수 용출 / 진동막 타발 / 축열 탄봉 소성 / 스프링 피복 / 층판 소결로 / 공명수 취수기 / 건식 추출탑 / 측선 완충조 / 내압 프레스 / 층상 소결 / 축열 발전 / 01 / 단층 표본</dd></div></dl><footer><a href="#sounding-recipe-slate">이판암 박리</a><a href="#sounding-recipe-insulator">애자 소결</a><a href="#sounding-recipe-frame">프레임 압착</a><a href="#sounding-recipe-die_rod">층판 금형으로 철 막대 성형</a><a href="#sounding-recipe-brine">건식 공명수 용출</a><a href="#sounding-recipe-membrane">진동막 타발</a><a href="#sounding-recipe-fuel">축열 탄봉 소성</a><a href="#sounding-recipe-spring">스프링 피복</a><a href="#sounding-building-kiln">층판 소결로</a><a href="#sounding-building-intake">공명수 취수기</a><a href="#sounding-building-still">건식 추출탑</a><a href="#sounding-building-tank">측선 완충조</a><a href="#sounding-building-press">내압 프레스</a><a href="#sounding-research-strata">층상 소결</a><a href="#sounding-research-heat">축열 발전</a><a href="#sounding-goal-section">01 / 단층 표본</a></footer></article>
+<article id="sounding-item-resin" tabindex="-1" data-kind="품목" data-q="품목 정제 수지 refined resin sounding:item/resin 50 호박 수지 정제 절연 바니시 증류 / 축열 탄봉 소성 / 위상 결정 성장 / 방진 직포 제직 / 단일 젤 추출 / 소리굽쇠 이중 분극 / 노두 회수기 / 절연 권선 / 자재 회수 호박 수지 정제 refine amber sounding:recipe/resin 절연 바니시 증류 distil lacquer sounding:recipe/lacquer 축열 탄봉 소성 fire thermal rods sounding:recipe/fuel 위상 결정 성장 grow phase crystals sounding:recipe/seed 방진 직포 제직 weave damping cloth sounding:recipe/mat 단일 젤 추출 extract coupling gel sounding:recipe/gel 소리굽쇠 이중 분극 split gas and gel sounding:recipe/duplex 노두 회수기 outcrop collector sounding:building/collector 절연 권선 insulated windings sounding:research/wind 자재 회수 material recovery sounding:research/salvage"><header><img loading="lazy" alt="" width="56" height="56" src="resin.png"><div><small>품목 / Refined resin</small><h3>정제 수지</h3></div></header><code>sounding:item/resin</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>호박 수지 정제</dd></div><div><dt>사용</dt><dd>절연 바니시 증류 / 축열 탄봉 소성 / 위상 결정 성장 / 방진 직포 제직 / 단일 젤 추출 / 소리굽쇠 이중 분극 / 노두 회수기 / 절연 권선 / 자재 회수</dd></div></dl><footer><a href="#sounding-recipe-resin">호박 수지 정제</a><a href="#sounding-recipe-lacquer">절연 바니시 증류</a><a href="#sounding-recipe-fuel">축열 탄봉 소성</a><a href="#sounding-recipe-seed">위상 결정 성장</a><a href="#sounding-recipe-mat">방진 직포 제직</a><a href="#sounding-recipe-gel">단일 젤 추출</a><a href="#sounding-recipe-duplex">소리굽쇠 이중 분극</a><a href="#sounding-building-collector">노두 회수기</a><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-research-salvage">자재 회수</a></footer></article>
+<article id="sounding-item-insulator" tabindex="-1" data-kind="품목" data-q="품목 소결 애자 fired insulator sounding:item/insulator 50 애자 소결 검출 코일 권선 / 소리굽쇠 성형 / 광섬유 인발대 / 분극 반응기 / 정밀 권선기 / 방진 조립실 / 절연 권선 애자 소결 fire insulators sounding:recipe/insulator 검출 코일 권선 wind pickup coils sounding:recipe/coil 소리굽쇠 성형 form tuning forks sounding:recipe/fork 광섬유 인발대 fibre drawbench sounding:building/drawbench 분극 반응기 polarizer sounding:building/polarizer 정밀 권선기 coil winder sounding:building/winder 방진 조립실 isolation hall sounding:building/assembly 절연 권선 insulated windings sounding:research/wind"><header><img loading="lazy" alt="" width="56" height="56" src="insulator.png"><div><small>품목 / Fired insulator</small><h3>소결 애자</h3></div></header><code>sounding:item/insulator</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>애자 소결</dd></div><div><dt>사용</dt><dd>검출 코일 권선 / 소리굽쇠 성형 / 광섬유 인발대 / 분극 반응기 / 정밀 권선기 / 방진 조립실 / 절연 권선</dd></div></dl><footer><a href="#sounding-recipe-insulator">애자 소결</a><a href="#sounding-recipe-coil">검출 코일 권선</a><a href="#sounding-recipe-fork">소리굽쇠 성형</a><a href="#sounding-building-drawbench">광섬유 인발대</a><a href="#sounding-building-polarizer">분극 반응기</a><a href="#sounding-building-winder">정밀 권선기</a><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-research-wind">절연 권선</a></footer></article>
+<article id="sounding-item-wafer" tabindex="-1" data-kind="품목" data-q="품목 공명 웨이퍼 resonant wafer sounding:item/wafer 50 단일 웨이퍼 식각 / 위상 결정 병행 식각 위상 결정 성장 / 렌즈 습식 연마 / 단일 기판 식각 / 결정 성장조 / 결정 분극 / 02 / 반향 분리 단일 웨이퍼 식각 etch wafers sounding:recipe/wafer 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch 위상 결정 성장 grow phase crystals sounding:recipe/seed 렌즈 습식 연마 polish lenses sounding:recipe/lens 단일 기판 식각 etch readout boards sounding:recipe/board 결정 성장조 crystal vat sounding:building/growth 결정 분극 crystal polarization sounding:research/phase 02 / 반향 분리 02 / separate the echoes sounding:goal/echo"><header><img loading="lazy" alt="" width="56" height="56" src="wafer.png"><div><small>품목 / Resonant wafer</small><h3>공명 웨이퍼</h3></div></header><code>sounding:item/wafer</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>단일 웨이퍼 식각 / 위상 결정 병행 식각</dd></div><div><dt>사용</dt><dd>위상 결정 성장 / 렌즈 습식 연마 / 단일 기판 식각 / 결정 성장조 / 결정 분극 / 02 / 반향 분리</dd></div></dl><footer><a href="#sounding-recipe-wafer">단일 웨이퍼 식각</a><a href="#sounding-recipe-coetch">위상 결정 병행 식각</a><a href="#sounding-recipe-seed">위상 결정 성장</a><a href="#sounding-recipe-lens">렌즈 습식 연마</a><a href="#sounding-recipe-board">단일 기판 식각</a><a href="#sounding-building-growth">결정 성장조</a><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-goal-echo">02 / 반향 분리</a></footer></article>
+<article id="sounding-item-fiber" tabindex="-1" data-kind="품목" data-q="품목 도광 섬유 optical fibre sounding:item/fiber 50 도광 섬유 인발 방진 직포 제직 / 파형 기록계 조립 / 집속 반사판 성형 / 결정 성장조 / 결정 분극 / 진동 절연 도광 섬유 인발 draw optical fibre sounding:recipe/fiber 방진 직포 제직 weave damping cloth sounding:recipe/mat 파형 기록계 조립 assemble recorders sounding:recipe/scope 집속 반사판 성형 shape focusing dishes sounding:recipe/dish 결정 성장조 crystal vat sounding:building/growth 결정 분극 crystal polarization sounding:research/phase 진동 절연 vibration isolation sounding:research/damping"><header><img loading="lazy" alt="" width="56" height="56" src="fiber.png"><div><small>품목 / Optical fibre</small><h3>도광 섬유</h3></div></header><code>sounding:item/fiber</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>도광 섬유 인발</dd></div><div><dt>사용</dt><dd>방진 직포 제직 / 파형 기록계 조립 / 집속 반사판 성형 / 결정 성장조 / 결정 분극 / 진동 절연</dd></div></dl><footer><a href="#sounding-recipe-fiber">도광 섬유 인발</a><a href="#sounding-recipe-mat">방진 직포 제직</a><a href="#sounding-recipe-scope">파형 기록계 조립</a><a href="#sounding-recipe-dish">집속 반사판 성형</a><a href="#sounding-building-growth">결정 성장조</a><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-research-damping">진동 절연</a></footer></article>
+<article id="sounding-item-mat" tabindex="-1" data-kind="품목" data-q="품목 방진 직포 damping weave sounding:item/mat 50 방진 직포 제직 심부 탐침 내압 조립 / 지상 수신기 조립 / 위상 교정대 / 지표 수신 방진 직포 제직 weave damping cloth sounding:recipe/mat 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 지상 수신기 조립 assemble receivers sounding:recipe/receiver 위상 교정대 phase calibrator sounding:building/calibrator 지표 수신 surface reception sounding:research/uplink"><header><img loading="lazy" alt="" width="56" height="56" src="mat.png"><div><small>품목 / Damping weave</small><h3>방진 직포</h3></div></header><code>sounding:item/mat</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>방진 직포 제직</dd></div><div><dt>사용</dt><dd>심부 탐침 내압 조립 / 지상 수신기 조립 / 위상 교정대 / 지표 수신</dd></div></dl><footer><a href="#sounding-recipe-mat">방진 직포 제직</a><a href="#sounding-recipe-probe">심부 탐침 내압 조립</a><a href="#sounding-recipe-receiver">지상 수신기 조립</a><a href="#sounding-building-calibrator">위상 교정대</a><a href="#sounding-research-uplink">지표 수신</a></footer></article>
+<article id="sounding-item-board" tabindex="-1" data-kind="품목" data-q="품목 판독 기판 readout board sounding:item/board 50 단일 기판 식각 / 위상 결정 병행 식각 파형 기록계 조립 / 현장 드론 한 쌍 조립 / 파형 판독 / 02 / 반향 분리 단일 기판 식각 etch readout boards sounding:recipe/board 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch 파형 기록계 조립 assemble recorders sounding:recipe/scope 현장 드론 한 쌍 조립 assemble a drone pair sounding:recipe/field_drones 파형 판독 wave readout sounding:research/readout 02 / 반향 분리 02 / separate the echoes sounding:goal/echo"><header><img loading="lazy" alt="" width="56" height="56" src="board.png"><div><small>품목 / Readout board</small><h3>판독 기판</h3></div></header><code>sounding:item/board</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>단일 기판 식각 / 위상 결정 병행 식각</dd></div><div><dt>사용</dt><dd>파형 기록계 조립 / 현장 드론 한 쌍 조립 / 파형 판독 / 02 / 반향 분리</dd></div></dl><footer><a href="#sounding-recipe-board">단일 기판 식각</a><a href="#sounding-recipe-coetch">위상 결정 병행 식각</a><a href="#sounding-recipe-scope">파형 기록계 조립</a><a href="#sounding-recipe-field_drones">현장 드론 한 쌍 조립</a><a href="#sounding-research-readout">파형 판독</a><a href="#sounding-goal-echo">02 / 반향 분리</a></footer></article>
+<article id="sounding-item-coil" tabindex="-1" data-kind="품목" data-q="품목 검출 코일 pickup coil sounding:item/coil 50 검출 코일 권선 펄스 전지 봉입 / 삼축 감지기 정렬 / 지상 수신기 조립 / 현장 드론 한 쌍 조립 / 분극 반응기 / 방진 조립실 / 축열 터빈 / 축열 발전 / 위상 환류 검출 코일 권선 wind pickup coils sounding:recipe/coil 펄스 전지 봉입 seal pulse cells sounding:recipe/cell 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor 지상 수신기 조립 assemble receivers sounding:recipe/receiver 현장 드론 한 쌍 조립 assemble a drone pair sounding:recipe/field_drones 분극 반응기 polarizer sounding:building/polarizer 방진 조립실 isolation hall sounding:building/assembly 축열 터빈 thermal turbine sounding:building/dynamo 축열 발전 heat storage sounding:research/heat 위상 환류 phase reflux sounding:research/reflux"><header><img loading="lazy" alt="" width="56" height="56" src="coil.png"><div><small>품목 / Pickup coil</small><h3>검출 코일</h3></div></header><code>sounding:item/coil</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>검출 코일 권선</dd></div><div><dt>사용</dt><dd>펄스 전지 봉입 / 삼축 감지기 정렬 / 지상 수신기 조립 / 현장 드론 한 쌍 조립 / 분극 반응기 / 방진 조립실 / 축열 터빈 / 축열 발전 / 위상 환류</dd></div></dl><footer><a href="#sounding-recipe-coil">검출 코일 권선</a><a href="#sounding-recipe-cell">펄스 전지 봉입</a><a href="#sounding-recipe-sensor">삼축 감지기 정렬</a><a href="#sounding-recipe-receiver">지상 수신기 조립</a><a href="#sounding-recipe-field_drones">현장 드론 한 쌍 조립</a><a href="#sounding-building-polarizer">분극 반응기</a><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-building-dynamo">축열 터빈</a><a href="#sounding-research-heat">축열 발전</a><a href="#sounding-research-reflux">위상 환류</a></footer></article>
+<article id="sounding-item-fork" tabindex="-1" data-kind="품목" data-q="품목 기준 소리굽쇠 tuning fork sounding:item/fork 50 소리굽쇠 성형 삼축 감지기 정렬 / 소리굽쇠 이중 분극 소리굽쇠 성형 form tuning forks sounding:recipe/fork 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor 소리굽쇠 이중 분극 split gas and gel sounding:recipe/duplex"><header><img loading="lazy" alt="" width="56" height="56" src="fork.png"><div><small>품목 / Tuning fork</small><h3>기준 소리굽쇠</h3></div></header><code>sounding:item/fork</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>소리굽쇠 성형</dd></div><div><dt>사용</dt><dd>삼축 감지기 정렬 / 소리굽쇠 이중 분극</dd></div></dl><footer><a href="#sounding-recipe-fork">소리굽쇠 성형</a><a href="#sounding-recipe-sensor">삼축 감지기 정렬</a><a href="#sounding-recipe-duplex">소리굽쇠 이중 분극</a></footer></article>
+<article id="sounding-item-spring" tabindex="-1" data-kind="품목" data-q="품목 감쇠 스프링 damping spring sounding:item/spring 50 스프링 피복 심부 탐침 내압 조립 / 시추공 계측 스프링 피복 coat damping springs sounding:recipe/spring 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 시추공 계측 downhole instruments sounding:research/downhole"><header><img loading="lazy" alt="" width="56" height="56" src="spring.png"><div><small>품목 / Damping spring</small><h3>감쇠 스프링</h3></div></header><code>sounding:item/spring</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>스프링 피복</dd></div><div><dt>사용</dt><dd>심부 탐침 내압 조립 / 시추공 계측</dd></div></dl><footer><a href="#sounding-recipe-spring">스프링 피복</a><a href="#sounding-recipe-probe">심부 탐침 내압 조립</a><a href="#sounding-research-downhole">시추공 계측</a></footer></article>
+<article id="sounding-item-membrane" tabindex="-1" data-kind="품목" data-q="품목 진동막 diaphragm sounding:item/membrane 50 진동막 타발 집속 반사판 성형 / 축열 터빈 / 진동 절연 진동막 타발 stamp diaphragms sounding:recipe/membrane 집속 반사판 성형 shape focusing dishes sounding:recipe/dish 축열 터빈 thermal turbine sounding:building/dynamo 진동 절연 vibration isolation sounding:research/damping"><header><img loading="lazy" alt="" width="56" height="56" src="membrane.png"><div><small>품목 / Diaphragm</small><h3>진동막</h3></div></header><code>sounding:item/membrane</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>진동막 타발</dd></div><div><dt>사용</dt><dd>집속 반사판 성형 / 축열 터빈 / 진동 절연</dd></div></dl><footer><a href="#sounding-recipe-membrane">진동막 타발</a><a href="#sounding-recipe-dish">집속 반사판 성형</a><a href="#sounding-building-dynamo">축열 터빈</a><a href="#sounding-research-damping">진동 절연</a></footer></article>
+<article id="sounding-item-frame" tabindex="-1" data-kind="품목" data-q="품목 내압 프레임 pressure frame sounding:item/frame 50 프레임 압착 심부 탐침 내압 조립 / 집속 반사판 성형 / 현장 드론 한 쌍 조립 / 기준 자이로 교정 / 분극 반응기 / 노두 회수기 / 정밀 권선기 / 방진 조립실 / 결정 성장조 / 위상 교정대 / 축열 터빈 / 자재 회수 프레임 압착 form pressure frames sounding:recipe/frame 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 집속 반사판 성형 shape focusing dishes sounding:recipe/dish 현장 드론 한 쌍 조립 assemble a drone pair sounding:recipe/field_drones 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro 분극 반응기 polarizer sounding:building/polarizer 노두 회수기 outcrop collector sounding:building/collector 정밀 권선기 coil winder sounding:building/winder 방진 조립실 isolation hall sounding:building/assembly 결정 성장조 crystal vat sounding:building/growth 위상 교정대 phase calibrator sounding:building/calibrator 축열 터빈 thermal turbine sounding:building/dynamo 자재 회수 material recovery sounding:research/salvage"><header><img loading="lazy" alt="" width="56" height="56" src="frame.png"><div><small>품목 / Pressure frame</small><h3>내압 프레임</h3></div></header><code>sounding:item/frame</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>프레임 압착</dd></div><div><dt>사용</dt><dd>심부 탐침 내압 조립 / 집속 반사판 성형 / 현장 드론 한 쌍 조립 / 기준 자이로 교정 / 분극 반응기 / 노두 회수기 / 정밀 권선기 / 방진 조립실 / 결정 성장조 / 위상 교정대 / 축열 터빈 / 자재 회수</dd></div></dl><footer><a href="#sounding-recipe-frame">프레임 압착</a><a href="#sounding-recipe-probe">심부 탐침 내압 조립</a><a href="#sounding-recipe-dish">집속 반사판 성형</a><a href="#sounding-recipe-field_drones">현장 드론 한 쌍 조립</a><a href="#sounding-recipe-gyro">기준 자이로 교정</a><a href="#sounding-building-polarizer">분극 반응기</a><a href="#sounding-building-collector">노두 회수기</a><a href="#sounding-building-winder">정밀 권선기</a><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-building-growth">결정 성장조</a><a href="#sounding-building-calibrator">위상 교정대</a><a href="#sounding-building-dynamo">축열 터빈</a><a href="#sounding-research-salvage">자재 회수</a></footer></article>
+<article id="sounding-item-seed" tabindex="-1" data-kind="품목" data-q="품목 위상 결정 phase crystal sounding:item/seed 50 위상 결정 성장 펄스 전지 봉입 / 삼축 감지기 정렬 / 위상 결정 병행 식각 / 위상 환류 / 파형 판독 위상 결정 성장 grow phase crystals sounding:recipe/seed 펄스 전지 봉입 seal pulse cells sounding:recipe/cell 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch 위상 환류 phase reflux sounding:research/reflux 파형 판독 wave readout sounding:research/readout"><header><img loading="lazy" alt="" width="56" height="56" src="seed.png"><div><small>품목 / Phase crystal</small><h3>위상 결정</h3></div></header><code>sounding:item/seed</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>위상 결정 성장</dd></div><div><dt>사용</dt><dd>펄스 전지 봉입 / 삼축 감지기 정렬 / 위상 결정 병행 식각 / 위상 환류 / 파형 판독</dd></div></dl><footer><a href="#sounding-recipe-seed">위상 결정 성장</a><a href="#sounding-recipe-cell">펄스 전지 봉입</a><a href="#sounding-recipe-sensor">삼축 감지기 정렬</a><a href="#sounding-recipe-coetch">위상 결정 병행 식각</a><a href="#sounding-research-reflux">위상 환류</a><a href="#sounding-research-readout">파형 판독</a></footer></article>
+<article id="sounding-item-fuel" tabindex="-1" data-kind="품목" data-q="품목 축열 탄봉 thermal rod sounding:item/fuel 50 축열 탄봉 소성 축열 터빈 축열 탄봉 소성 fire thermal rods sounding:recipe/fuel 축열 터빈 thermal turbine sounding:building/dynamo"><header><img loading="lazy" alt="" width="56" height="56" src="fuel.png"><div><small>품목 / Thermal rod</small><h3>축열 탄봉</h3></div></header><code>sounding:item/fuel</code><dl><div><dt>스택</dt><dd>50</dd></div><div><dt>공급</dt><dd>축열 탄봉 소성</dd></div><div><dt>사용</dt><dd>축열 터빈</dd></div></dl><footer><a href="#sounding-recipe-fuel">축열 탄봉 소성</a><a href="#sounding-building-dynamo">축열 터빈</a></footer></article>
+<article id="sounding-item-lens" tabindex="-1" data-kind="품목" data-q="품목 집광 렌즈 focusing lens sounding:item/lens 20 렌즈 습식 연마 삼축 감지기 정렬 렌즈 습식 연마 polish lenses sounding:recipe/lens 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor"><header><img loading="lazy" alt="" width="56" height="56" src="lens.png"><div><small>품목 / Focusing lens</small><h3>집광 렌즈</h3></div></header><code>sounding:item/lens</code><dl><div><dt>스택</dt><dd>20</dd></div><div><dt>공급</dt><dd>렌즈 습식 연마</dd></div><div><dt>사용</dt><dd>삼축 감지기 정렬</dd></div></dl><footer><a href="#sounding-recipe-lens">렌즈 습식 연마</a><a href="#sounding-recipe-sensor">삼축 감지기 정렬</a></footer></article>
+<article id="sounding-item-cell" tabindex="-1" data-kind="품목" data-q="품목 펄스 전지 pulse cell sounding:item/cell 20 펄스 전지 봉입 파형 기록계 조립 / 기준 자이로 교정 / 시추공 계측 펄스 전지 봉입 seal pulse cells sounding:recipe/cell 파형 기록계 조립 assemble recorders sounding:recipe/scope 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro 시추공 계측 downhole instruments sounding:research/downhole"><header><img loading="lazy" alt="" width="56" height="56" src="cell.png"><div><small>품목 / Pulse cell</small><h3>펄스 전지</h3></div></header><code>sounding:item/cell</code><dl><div><dt>스택</dt><dd>20</dd></div><div><dt>공급</dt><dd>펄스 전지 봉입</dd></div><div><dt>사용</dt><dd>파형 기록계 조립 / 기준 자이로 교정 / 시추공 계측</dd></div></dl><footer><a href="#sounding-recipe-cell">펄스 전지 봉입</a><a href="#sounding-recipe-scope">파형 기록계 조립</a><a href="#sounding-recipe-gyro">기준 자이로 교정</a><a href="#sounding-research-downhole">시추공 계측</a></footer></article>
+<article id="sounding-item-scope" tabindex="-1" data-kind="품목" data-q="품목 파형 기록계 wave recorder sounding:item/scope 20 파형 기록계 조립 지상 수신기 조립 / 위상 교정대 / 지표 수신 / 03 / 교정 창 파형 기록계 조립 assemble recorders sounding:recipe/scope 지상 수신기 조립 assemble receivers sounding:recipe/receiver 위상 교정대 phase calibrator sounding:building/calibrator 지표 수신 surface reception sounding:research/uplink 03 / 교정 창 03 / calibration window sounding:goal/baseline"><header><img loading="lazy" alt="" width="56" height="56" src="scope.png"><div><small>품목 / Wave recorder</small><h3>파형 기록계</h3></div></header><code>sounding:item/scope</code><dl><div><dt>스택</dt><dd>20</dd></div><div><dt>공급</dt><dd>파형 기록계 조립</dd></div><div><dt>사용</dt><dd>지상 수신기 조립 / 위상 교정대 / 지표 수신 / 03 / 교정 창</dd></div></dl><footer><a href="#sounding-recipe-scope">파형 기록계 조립</a><a href="#sounding-recipe-receiver">지상 수신기 조립</a><a href="#sounding-building-calibrator">위상 교정대</a><a href="#sounding-research-uplink">지표 수신</a><a href="#sounding-goal-baseline">03 / 교정 창</a></footer></article>
+<article id="sounding-item-sensor" tabindex="-1" data-kind="품목" data-q="품목 삼축 감지기 triaxial sensor sounding:item/sensor 20 삼축 감지기 정렬 심부 탐침 내압 조립 / 기준 자이로 교정 / 03 / 교정 창 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro 03 / 교정 창 03 / calibration window sounding:goal/baseline"><header><img loading="lazy" alt="" width="56" height="56" src="sensor.png"><div><small>품목 / Triaxial sensor</small><h3>삼축 감지기</h3></div></header><code>sounding:item/sensor</code><dl><div><dt>스택</dt><dd>20</dd></div><div><dt>공급</dt><dd>삼축 감지기 정렬</dd></div><div><dt>사용</dt><dd>심부 탐침 내압 조립 / 기준 자이로 교정 / 03 / 교정 창</dd></div></dl><footer><a href="#sounding-recipe-sensor">삼축 감지기 정렬</a><a href="#sounding-recipe-probe">심부 탐침 내압 조립</a><a href="#sounding-recipe-gyro">기준 자이로 교정</a><a href="#sounding-goal-baseline">03 / 교정 창</a></footer></article>
+<article id="sounding-item-dish" tabindex="-1" data-kind="품목" data-q="품목 집속 반사판 focusing dish sounding:item/dish 20 집속 반사판 성형 지상 수신기 조립 집속 반사판 성형 shape focusing dishes sounding:recipe/dish 지상 수신기 조립 assemble receivers sounding:recipe/receiver"><header><img loading="lazy" alt="" width="56" height="56" src="dish.png"><div><small>품목 / Focusing dish</small><h3>집속 반사판</h3></div></header><code>sounding:item/dish</code><dl><div><dt>스택</dt><dd>20</dd></div><div><dt>공급</dt><dd>집속 반사판 성형</dd></div><div><dt>사용</dt><dd>지상 수신기 조립</dd></div></dl><footer><a href="#sounding-recipe-dish">집속 반사판 성형</a><a href="#sounding-recipe-receiver">지상 수신기 조립</a></footer></article>
+<article id="sounding-item-probe" tabindex="-1" data-kind="품목" data-q="품목 심부 탐침 borehole probe sounding:item/probe 20 심부 탐침 내압 조립 심층 관측소 / 위상 동기 / 삼각 측선 / 04 / 삼각 측선 개통 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 심층 관측소 deep observatory sounding:building/beacon 위상 동기 phase lock sounding:research/lock 삼각 측선 triangulation sounding:research/array 04 / 삼각 측선 개통 04 / open the triangle sounding:goal/triangle"><header><img loading="lazy" alt="" width="56" height="56" src="probe.png"><div><small>품목 / Borehole probe</small><h3>심부 탐침</h3></div></header><code>sounding:item/probe</code><dl><div><dt>스택</dt><dd>20</dd></div><div><dt>공급</dt><dd>심부 탐침 내압 조립</dd></div><div><dt>사용</dt><dd>심층 관측소 / 위상 동기 / 삼각 측선 / 04 / 삼각 측선 개통</dd></div></dl><footer><a href="#sounding-recipe-probe">심부 탐침 내압 조립</a><a href="#sounding-building-beacon">심층 관측소</a><a href="#sounding-research-lock">위상 동기</a><a href="#sounding-research-array">삼각 측선</a><a href="#sounding-goal-triangle">04 / 삼각 측선 개통</a></footer></article>
+<article id="sounding-item-gyro" tabindex="-1" data-kind="품목" data-q="품목 기준 자이로 reference gyro sounding:item/gyro 20 기준 자이로 교정 심층 관측소 / 삼각 측선 / 04 / 삼각 측선 개통 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro 심층 관측소 deep observatory sounding:building/beacon 삼각 측선 triangulation sounding:research/array 04 / 삼각 측선 개통 04 / open the triangle sounding:goal/triangle"><header><img loading="lazy" alt="" width="56" height="56" src="gyro.png"><div><small>품목 / Reference gyro</small><h3>기준 자이로</h3></div></header><code>sounding:item/gyro</code><dl><div><dt>스택</dt><dd>20</dd></div><div><dt>공급</dt><dd>기준 자이로 교정</dd></div><div><dt>사용</dt><dd>심층 관측소 / 삼각 측선 / 04 / 삼각 측선 개통</dd></div></dl><footer><a href="#sounding-recipe-gyro">기준 자이로 교정</a><a href="#sounding-building-beacon">심층 관측소</a><a href="#sounding-research-array">삼각 측선</a><a href="#sounding-goal-triangle">04 / 삼각 측선 개통</a></footer></article>
+<article id="sounding-item-receiver" tabindex="-1" data-kind="품목" data-q="품목 지상 수신기 surface receiver sounding:item/receiver 20 지상 수신기 조립 심층 관측소 / 위상 동기 / 삼각 측선 / 04 / 삼각 측선 개통 지상 수신기 조립 assemble receivers sounding:recipe/receiver 심층 관측소 deep observatory sounding:building/beacon 위상 동기 phase lock sounding:research/lock 삼각 측선 triangulation sounding:research/array 04 / 삼각 측선 개통 04 / open the triangle sounding:goal/triangle"><header><img loading="lazy" alt="" width="56" height="56" src="receiver.png"><div><small>품목 / Surface receiver</small><h3>지상 수신기</h3></div></header><code>sounding:item/receiver</code><dl><div><dt>스택</dt><dd>20</dd></div><div><dt>공급</dt><dd>지상 수신기 조립</dd></div><div><dt>사용</dt><dd>심층 관측소 / 위상 동기 / 삼각 측선 / 04 / 삼각 측선 개통</dd></div></dl><footer><a href="#sounding-recipe-receiver">지상 수신기 조립</a><a href="#sounding-building-beacon">심층 관측소</a><a href="#sounding-research-lock">위상 동기</a><a href="#sounding-research-array">삼각 측선</a><a href="#sounding-goal-triangle">04 / 삼각 측선 개통</a></footer></article>
+<article id="sounding-fluid-brine" tabindex="-1" data-kind="유체" data-q="유체 공명수 resonant brine sounding:fluid/brine 100 / 액체 공명수 취수기 / 건식 공명수 용출 단일 웨이퍼 식각 / 렌즈 습식 연마 / 펄스 전지 봉입 / 위상 결정 병행 식각 가중치 0.19 / 반경 2~4 / 채움 82% 공명수 취수기 brine intake sounding:building/intake 건식 공명수 용출 leach brine from plates sounding:recipe/brine 단일 웨이퍼 식각 etch wafers sounding:recipe/wafer 렌즈 습식 연마 polish lenses sounding:recipe/lens 펄스 전지 봉입 seal pulse cells sounding:recipe/cell 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch"><header><img loading="lazy" alt="" width="56" height="56" src="brine.png"><div><small>유체 / Resonant brine</small><h3>공명수</h3></div></header><code>sounding:fluid/brine</code><dl><div><dt>스택</dt><dd>100 / 액체</dd></div><div><dt>공급</dt><dd>공명수 취수기 / 건식 공명수 용출</dd></div><div><dt>사용</dt><dd>단일 웨이퍼 식각 / 렌즈 습식 연마 / 펄스 전지 봉입 / 위상 결정 병행 식각</dd></div><div><dt>분포</dt><dd>가중치 0.19 / 반경 2~4 / 채움 82%</dd></div></dl><footer><a href="#sounding-building-intake">공명수 취수기</a><a href="#sounding-recipe-brine">건식 공명수 용출</a><a href="#sounding-recipe-wafer">단일 웨이퍼 식각</a><a href="#sounding-recipe-lens">렌즈 습식 연마</a><a href="#sounding-recipe-cell">펄스 전지 봉입</a><a href="#sounding-recipe-coetch">위상 결정 병행 식각</a></footer></article>
+<article id="sounding-fluid-mist" tabindex="-1" data-kind="유체" data-q="유체 분극 기체 polar gas sounding:fluid/mist 100 / 기체 단일 기체 분극 / 소리굽쇠 이중 분극 위상 결정 성장 / 단일 기판 식각 / 기준 자이로 교정 / 위상 결정 병행 식각 단일 기체 분극 separate polar gas sounding:recipe/mist 소리굽쇠 이중 분극 split gas and gel sounding:recipe/duplex 위상 결정 성장 grow phase crystals sounding:recipe/seed 단일 기판 식각 etch readout boards sounding:recipe/board 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch"><header><img loading="lazy" alt="" width="56" height="56" src="mist.png"><div><small>유체 / Polar gas</small><h3>분극 기체</h3></div></header><code>sounding:fluid/mist</code><dl><div><dt>스택</dt><dd>100 / 기체</dd></div><div><dt>공급</dt><dd>단일 기체 분극 / 소리굽쇠 이중 분극</dd></div><div><dt>사용</dt><dd>위상 결정 성장 / 단일 기판 식각 / 기준 자이로 교정 / 위상 결정 병행 식각</dd></div></dl><footer><a href="#sounding-recipe-mist">단일 기체 분극</a><a href="#sounding-recipe-duplex">소리굽쇠 이중 분극</a><a href="#sounding-recipe-seed">위상 결정 성장</a><a href="#sounding-recipe-board">단일 기판 식각</a><a href="#sounding-recipe-gyro">기준 자이로 교정</a><a href="#sounding-recipe-coetch">위상 결정 병행 식각</a></footer></article>
+<article id="sounding-fluid-lacquer" tabindex="-1" data-kind="유체" data-q="유체 절연 바니시 dielectric lacquer sounding:fluid/lacquer 100 / 액체 절연 바니시 증류 도광 섬유 인발 / 검출 코일 권선 / 스프링 피복 / 지상 수신기 조립 절연 바니시 증류 distil lacquer sounding:recipe/lacquer 도광 섬유 인발 draw optical fibre sounding:recipe/fiber 검출 코일 권선 wind pickup coils sounding:recipe/coil 스프링 피복 coat damping springs sounding:recipe/spring 지상 수신기 조립 assemble receivers sounding:recipe/receiver"><header><img loading="lazy" alt="" width="56" height="56" src="lacquer.png"><div><small>유체 / Dielectric lacquer</small><h3>절연 바니시</h3></div></header><code>sounding:fluid/lacquer</code><dl><div><dt>스택</dt><dd>100 / 액체</dd></div><div><dt>공급</dt><dd>절연 바니시 증류</dd></div><div><dt>사용</dt><dd>도광 섬유 인발 / 검출 코일 권선 / 스프링 피복 / 지상 수신기 조립</dd></div></dl><footer><a href="#sounding-recipe-lacquer">절연 바니시 증류</a><a href="#sounding-recipe-fiber">도광 섬유 인발</a><a href="#sounding-recipe-coil">검출 코일 권선</a><a href="#sounding-recipe-spring">스프링 피복</a><a href="#sounding-recipe-receiver">지상 수신기 조립</a></footer></article>
+<article id="sounding-fluid-gel" tabindex="-1" data-kind="유체" data-q="유체 결합 젤 coupling gel sounding:fluid/gel 100 / 액체 단일 젤 추출 / 소리굽쇠 이중 분극 삼축 감지기 정렬 / 심부 탐침 내압 조립 / 기준 자이로 교정 단일 젤 추출 extract coupling gel sounding:recipe/gel 소리굽쇠 이중 분극 split gas and gel sounding:recipe/duplex 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro"><header><img loading="lazy" alt="" width="56" height="56" src="gel.png"><div><small>유체 / Coupling gel</small><h3>결합 젤</h3></div></header><code>sounding:fluid/gel</code><dl><div><dt>스택</dt><dd>100 / 액체</dd></div><div><dt>공급</dt><dd>단일 젤 추출 / 소리굽쇠 이중 분극</dd></div><div><dt>사용</dt><dd>삼축 감지기 정렬 / 심부 탐침 내압 조립 / 기준 자이로 교정</dd></div></dl><footer><a href="#sounding-recipe-gel">단일 젤 추출</a><a href="#sounding-recipe-duplex">소리굽쇠 이중 분극</a><a href="#sounding-recipe-sensor">삼축 감지기 정렬</a><a href="#sounding-recipe-probe">심부 탐침 내압 조립</a><a href="#sounding-recipe-gyro">기준 자이로 교정</a></footer></article>
+<article id="sounding-biome-fault" tabindex="-1" data-kind="지층" data-q="지층 청색 단층대 blue fault sounding:biome/fault 0.54 청명석 0.66 / 줄무늬 이판암 0.52 / 지중 호박 0.12 / 공명수 0.42 5 / 3 / 2 청명석 clear quartz sounding:item/quartz 줄무늬 이판암 banded shale sounding:item/shale 지중 호박 fossil amber sounding:item/amber 공명수 resonant brine sounding:fluid/brine"><header><img loading="lazy" alt="" width="56" height="56" src="fault_0.png"><div><small>지층 / Blue fault</small><h3>청색 단층대</h3></div></header><code>sounding:biome/fault</code><dl><div><dt>선택 가중치</dt><dd>0.54</dd></div><div><dt>자원 가중치</dt><dd>청명석 0.66 / 줄무늬 이판암 0.52 / 지중 호박 0.12 / 공명수 0.42</dd></div><div><dt>바닥 비율</dt><dd>5 / 3 / 2</dd></div></dl><footer><a href="#sounding-item-quartz">청명석</a><a href="#sounding-item-shale">줄무늬 이판암</a><a href="#sounding-item-amber">지중 호박</a><a href="#sounding-fluid-brine">공명수</a></footer></article>
+<article id="sounding-biome-shelf" tabindex="-1" data-kind="지층" data-q="지층 호박 퇴적대 amber shelf sounding:biome/shelf 0.54 청명석 0.16 / 줄무늬 이판암 0.27 / 지중 호박 0.68 / 공명수 0.31 5 / 3 / 2 청명석 clear quartz sounding:item/quartz 줄무늬 이판암 banded shale sounding:item/shale 지중 호박 fossil amber sounding:item/amber 공명수 resonant brine sounding:fluid/brine"><header><img loading="lazy" alt="" width="56" height="56" src="shelf_0.png"><div><small>지층 / Amber shelf</small><h3>호박 퇴적대</h3></div></header><code>sounding:biome/shelf</code><dl><div><dt>선택 가중치</dt><dd>0.54</dd></div><div><dt>자원 가중치</dt><dd>청명석 0.16 / 줄무늬 이판암 0.27 / 지중 호박 0.68 / 공명수 0.31</dd></div><div><dt>바닥 비율</dt><dd>5 / 3 / 2</dd></div></dl><footer><a href="#sounding-item-quartz">청명석</a><a href="#sounding-item-shale">줄무늬 이판암</a><a href="#sounding-item-amber">지중 호박</a><a href="#sounding-fluid-brine">공명수</a></footer></article>
+<article id="sounding-building-mill" tabindex="-1" data-kind="설비" data-q="설비 쌍롤 파쇄기 twin-roll mill sounding:building/mill 노두 조사 2×2 / 10 구리 1 / 철 3 제작 ×1 노두 조사 outcrop survey sounding:research/survey 청명석 파쇄 crush quartz sounding:recipe/grit 이판암 박리 split shale sounding:recipe/slate 호박 수지 정제 refine amber sounding:recipe/resin"><header><img loading="lazy" alt="" width="56" height="56" src="mill.png"><div><small>설비 / Twin-roll mill</small><h3>쌍롤 파쇄기</h3></div></header><code>sounding:building/mill</code><dl><div><dt>해금</dt><dd>노두 조사</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 10</dd></div><div><dt>건설</dt><dd>구리 1 / 철 3</dd></div><div><dt>기능</dt><dd>제작 ×1</dd></div></dl><footer><a href="#sounding-research-survey">노두 조사</a><a href="#sounding-recipe-grit">청명석 파쇄</a><a href="#sounding-recipe-slate">이판암 박리</a><a href="#sounding-recipe-resin">호박 수지 정제</a></footer></article>
+<article id="sounding-building-kiln" tabindex="-1" data-kind="설비" data-q="설비 층판 소결로 lamination kiln sounding:building/kiln 층상 소결 2×2 / 16 철 3 / 층판 4 제작 ×1 층상 소결 layer sintering sounding:research/strata 애자 소결 fire insulators sounding:recipe/insulator 축열 탄봉 소성 fire thermal rods sounding:recipe/fuel 층판 shale plate sounding:item/slate"><header><img loading="lazy" alt="" width="56" height="56" src="kiln.png"><div><small>설비 / Lamination kiln</small><h3>층판 소결로</h3></div></header><code>sounding:building/kiln</code><dl><div><dt>해금</dt><dd>층상 소결</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 16</dd></div><div><dt>건설</dt><dd>철 3 / 층판 4</dd></div><div><dt>기능</dt><dd>제작 ×1</dd></div></dl><footer><a href="#sounding-research-strata">층상 소결</a><a href="#sounding-recipe-insulator">애자 소결</a><a href="#sounding-recipe-fuel">축열 탄봉 소성</a><a href="#sounding-item-slate">층판</a></footer></article>
+<article id="sounding-building-drawbench" tabindex="-1" data-kind="설비" data-q="설비 광섬유 인발대 fibre drawbench sounding:building/drawbench 절연 권선 2×2 / 14 구리 4 / 철막대 2 / 소결 애자 2 제작 ×1 / 초당 유체 입력 6 / 출력 6 (0,0) 서 절연 바니시 입력 절연 권선 insulated windings sounding:research/wind 도광 섬유 인발 draw optical fibre sounding:recipe/fiber 소결 애자 fired insulator sounding:item/insulator 절연 바니시 dielectric lacquer sounding:fluid/lacquer"><header><img loading="lazy" alt="" width="56" height="56" src="drawbench.png"><div><small>설비 / Fibre drawbench</small><h3>광섬유 인발대</h3></div></header><code>sounding:building/drawbench</code><dl><div><dt>해금</dt><dd>절연 권선</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 14</dd></div><div><dt>건설</dt><dd>구리 4 / 철막대 2 / 소결 애자 2</dd></div><div><dt>기능</dt><dd>제작 ×1 / 초당 유체 입력 6 / 출력 6</dd></div><div><dt>접점</dt><dd>(0,0) 서 절연 바니시 입력</dd></div></dl><footer><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-recipe-fiber">도광 섬유 인발</a><a href="#sounding-item-insulator">소결 애자</a><a href="#sounding-fluid-lacquer">절연 바니시</a></footer></article>
+<article id="sounding-building-intake" tabindex="-1" data-kind="설비" data-q="설비 공명수 취수기 brine intake sounding:building/intake 공명수 시추 1×1 / 0 철 2 / 층판 3 공명수 1초에 5 / 저장 15 / 초당 출력 10 (0,0) 북 공명수 출력 공명수 시추 brine drilling sounding:research/springfield 층판 shale plate sounding:item/slate 공명수 resonant brine sounding:fluid/brine"><header><img loading="lazy" alt="" width="56" height="56" src="intake.png"><div><small>설비 / Brine intake</small><h3>공명수 취수기</h3></div></header><code>sounding:building/intake</code><dl><div><dt>해금</dt><dd>공명수 시추</dd></div><div><dt>크기 / 작업 전력</dt><dd>1×1 / 0</dd></div><div><dt>건설</dt><dd>철 2 / 층판 3</dd></div><div><dt>기능</dt><dd>공명수 1초에 5 / 저장 15 / 초당 출력 10</dd></div><div><dt>접점</dt><dd>(0,0) 북 공명수 출력</dd></div></dl><footer><a href="#sounding-research-springfield">공명수 시추</a><a href="#sounding-item-slate">층판</a><a href="#sounding-fluid-brine">공명수</a></footer></article>
+<article id="sounding-building-still" tabindex="-1" data-kind="설비" data-q="설비 건식 추출탑 dry extractor sounding:building/still 공명수 시추 2×2 / 16 구리 2 / 철 3 / 층판 4 제작 ×1 / 초당 유체 입력 6 / 출력 6 (0,1) 서 공명수 출력 / (1,0) 남 절연 바니시 출력 / (1,1) 동 결합 젤 출력 공명수 시추 brine drilling sounding:research/springfield 건식 공명수 용출 leach brine from plates sounding:recipe/brine 절연 바니시 증류 distil lacquer sounding:recipe/lacquer 단일 젤 추출 extract coupling gel sounding:recipe/gel 층판 shale plate sounding:item/slate 공명수 resonant brine sounding:fluid/brine 절연 바니시 dielectric lacquer sounding:fluid/lacquer 결합 젤 coupling gel sounding:fluid/gel"><header><img loading="lazy" alt="" width="56" height="56" src="still.png"><div><small>설비 / Dry extractor</small><h3>건식 추출탑</h3></div></header><code>sounding:building/still</code><dl><div><dt>해금</dt><dd>공명수 시추</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 16</dd></div><div><dt>건설</dt><dd>구리 2 / 철 3 / 층판 4</dd></div><div><dt>기능</dt><dd>제작 ×1 / 초당 유체 입력 6 / 출력 6</dd></div><div><dt>접점</dt><dd>(0,1) 서 공명수 출력 / (1,0) 남 절연 바니시 출력 / (1,1) 동 결합 젤 출력</dd></div></dl><footer><a href="#sounding-research-springfield">공명수 시추</a><a href="#sounding-recipe-brine">건식 공명수 용출</a><a href="#sounding-recipe-lacquer">절연 바니시 증류</a><a href="#sounding-recipe-gel">단일 젤 추출</a><a href="#sounding-item-slate">층판</a><a href="#sounding-fluid-brine">공명수</a><a href="#sounding-fluid-lacquer">절연 바니시</a><a href="#sounding-fluid-gel">결합 젤</a></footer></article>
+<article id="sounding-building-polarizer" tabindex="-1" data-kind="설비" data-q="설비 분극 반응기 polarizer sounding:building/polarizer 결정 분극 2×2 / 24 검출 코일 2 / 내압 프레임 1 / 소결 애자 3 제작 ×1 / 초당 유체 입력 6 / 출력 6 (0,1) 서 분극 기체 출력 / (1,0) 동 결합 젤 출력 결정 분극 crystal polarization sounding:research/phase 단일 기체 분극 separate polar gas sounding:recipe/mist 소리굽쇠 이중 분극 split gas and gel sounding:recipe/duplex 검출 코일 pickup coil sounding:item/coil 소결 애자 fired insulator sounding:item/insulator 내압 프레임 pressure frame sounding:item/frame 분극 기체 polar gas sounding:fluid/mist 결합 젤 coupling gel sounding:fluid/gel"><header><img loading="lazy" alt="" width="56" height="56" src="polarizer.png"><div><small>설비 / Polarizer</small><h3>분극 반응기</h3></div></header><code>sounding:building/polarizer</code><dl><div><dt>해금</dt><dd>결정 분극</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 24</dd></div><div><dt>건설</dt><dd>검출 코일 2 / 내압 프레임 1 / 소결 애자 3</dd></div><div><dt>기능</dt><dd>제작 ×1 / 초당 유체 입력 6 / 출력 6</dd></div><div><dt>접점</dt><dd>(0,1) 서 분극 기체 출력 / (1,0) 동 결합 젤 출력</dd></div></dl><footer><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-recipe-mist">단일 기체 분극</a><a href="#sounding-recipe-duplex">소리굽쇠 이중 분극</a><a href="#sounding-item-coil">검출 코일</a><a href="#sounding-item-insulator">소결 애자</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-fluid-mist">분극 기체</a><a href="#sounding-fluid-gel">결합 젤</a></footer></article>
+<article id="sounding-building-tank" tabindex="-1" data-kind="설비" data-q="설비 측선 완충조 survey buffer sounding:building/tank 공명수 시추 2×2 / 0 철 3 / 층판 4 유체 저장 180 공명수 시추 brine drilling sounding:research/springfield 층판 shale plate sounding:item/slate"><header><img loading="lazy" alt="" width="56" height="56" src="tank.png"><div><small>설비 / Survey buffer</small><h3>측선 완충조</h3></div></header><code>sounding:building/tank</code><dl><div><dt>해금</dt><dd>공명수 시추</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 0</dd></div><div><dt>건설</dt><dd>철 3 / 층판 4</dd></div><div><dt>기능</dt><dd>유체 저장 180</dd></div></dl><footer><a href="#sounding-research-springfield">공명수 시추</a><a href="#sounding-item-slate">층판</a></footer></article>
+<article id="sounding-building-collector" tabindex="-1" data-kind="설비" data-q="설비 노두 회수기 outcrop collector sounding:building/collector 자재 회수 2×2 / 6 구리막대 3 / 내압 프레임 2 / 정제 수지 3 창고 8칸 / 반경 6 이내 가까운 바닥 물품부터 최대 3개 / 청명석 / 줄무늬 이판암 / 지중 호박 / 압전 모래 / 층판 / 정제 수지 / 철 / 구리 / 전력 50% 이상 자재 회수 material recovery sounding:research/salvage 내압 프레임 pressure frame sounding:item/frame 정제 수지 refined resin sounding:item/resin"><header><img loading="lazy" alt="" width="56" height="56" src="collector.png"><div><small>설비 / Outcrop collector</small><h3>노두 회수기</h3></div></header><code>sounding:building/collector</code><dl><div><dt>해금</dt><dd>자재 회수</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 6</dd></div><div><dt>건설</dt><dd>구리막대 3 / 내압 프레임 2 / 정제 수지 3</dd></div><div><dt>기능</dt><dd>창고 8칸 / 반경 6 이내 가까운 바닥 물품부터 최대 3개 / 청명석 / 줄무늬 이판암 / 지중 호박 / 압전 모래 / 층판 / 정제 수지 / 철 / 구리 / 전력 50% 이상</dd></div></dl><footer><a href="#sounding-research-salvage">자재 회수</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-item-resin">정제 수지</a></footer></article>
+<article id="sounding-building-etcher" tabindex="-1" data-kind="설비" data-q="설비 습식 식각대 wet etcher sounding:building/etcher 공명수 시추 2×2 / 18 구리 4 / 철 2 / 압전 모래 3 제작 ×1 / 초당 유체 입력 6 / 출력 6 (0,0) 서 공명수 입력 / (1,1) 동 분극 기체 입력 공명수 시추 brine drilling sounding:research/springfield 단일 웨이퍼 식각 etch wafers sounding:recipe/wafer 단일 기판 식각 etch readout boards sounding:recipe/board 펄스 전지 봉입 seal pulse cells sounding:recipe/cell 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch 압전 모래 piezo grit sounding:item/grit 공명수 resonant brine sounding:fluid/brine 분극 기체 polar gas sounding:fluid/mist"><header><img loading="lazy" alt="" width="56" height="56" src="etcher.png"><div><small>설비 / Wet etcher</small><h3>습식 식각대</h3></div></header><code>sounding:building/etcher</code><dl><div><dt>해금</dt><dd>공명수 시추</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 18</dd></div><div><dt>건설</dt><dd>구리 4 / 철 2 / 압전 모래 3</dd></div><div><dt>기능</dt><dd>제작 ×1 / 초당 유체 입력 6 / 출력 6</dd></div><div><dt>접점</dt><dd>(0,0) 서 공명수 입력 / (1,1) 동 분극 기체 입력</dd></div></dl><footer><a href="#sounding-research-springfield">공명수 시추</a><a href="#sounding-recipe-wafer">단일 웨이퍼 식각</a><a href="#sounding-recipe-board">단일 기판 식각</a><a href="#sounding-recipe-cell">펄스 전지 봉입</a><a href="#sounding-recipe-coetch">위상 결정 병행 식각</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-fluid-brine">공명수</a><a href="#sounding-fluid-mist">분극 기체</a></footer></article>
+<article id="sounding-building-winder" tabindex="-1" data-kind="설비" data-q="설비 정밀 권선기 coil winder sounding:building/winder 절연 권선 2×2 / 16 구리막대 3 / 내압 프레임 1 / 소결 애자 3 제작 ×1 / 초당 유체 입력 6 / 출력 6 (0,0) 서 절연 바니시 입력 절연 권선 insulated windings sounding:research/wind 검출 코일 권선 wind pickup coils sounding:recipe/coil 방진 직포 제직 weave damping cloth sounding:recipe/mat 스프링 피복 coat damping springs sounding:recipe/spring 소결 애자 fired insulator sounding:item/insulator 내압 프레임 pressure frame sounding:item/frame 절연 바니시 dielectric lacquer sounding:fluid/lacquer"><header><img loading="lazy" alt="" width="56" height="56" src="winder.png"><div><small>설비 / Coil winder</small><h3>정밀 권선기</h3></div></header><code>sounding:building/winder</code><dl><div><dt>해금</dt><dd>절연 권선</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 16</dd></div><div><dt>건설</dt><dd>구리막대 3 / 내압 프레임 1 / 소결 애자 3</dd></div><div><dt>기능</dt><dd>제작 ×1 / 초당 유체 입력 6 / 출력 6</dd></div><div><dt>접점</dt><dd>(0,0) 서 절연 바니시 입력</dd></div></dl><footer><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-recipe-coil">검출 코일 권선</a><a href="#sounding-recipe-mat">방진 직포 제직</a><a href="#sounding-recipe-spring">스프링 피복</a><a href="#sounding-item-insulator">소결 애자</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-fluid-lacquer">절연 바니시</a></footer></article>
+<article id="sounding-building-press" tabindex="-1" data-kind="설비" data-q="설비 내압 프레스 pressure press sounding:building/press 층상 소결 2×2 / 14 구리 1 / 철막대 2 / 층판 3 제작 ×1 층상 소결 layer sintering sounding:research/strata 프레임 압착 form pressure frames sounding:recipe/frame 층판 금형으로 철 막대 성형 stamp iron rods sounding:recipe/die_rod 진동막 타발 stamp diaphragms sounding:recipe/membrane 소리굽쇠 성형 form tuning forks sounding:recipe/fork 집속 반사판 성형 shape focusing dishes sounding:recipe/dish 층판 shale plate sounding:item/slate"><header><img loading="lazy" alt="" width="56" height="56" src="press.png"><div><small>설비 / Pressure press</small><h3>내압 프레스</h3></div></header><code>sounding:building/press</code><dl><div><dt>해금</dt><dd>층상 소결</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 14</dd></div><div><dt>건설</dt><dd>구리 1 / 철막대 2 / 층판 3</dd></div><div><dt>기능</dt><dd>제작 ×1</dd></div></dl><footer><a href="#sounding-research-strata">층상 소결</a><a href="#sounding-recipe-frame">프레임 압착</a><a href="#sounding-recipe-die_rod">층판 금형으로 철 막대 성형</a><a href="#sounding-recipe-membrane">진동막 타발</a><a href="#sounding-recipe-fork">소리굽쇠 성형</a><a href="#sounding-recipe-dish">집속 반사판 성형</a><a href="#sounding-item-slate">층판</a></footer></article>
+<article id="sounding-building-assembly" tabindex="-1" data-kind="설비" data-q="설비 방진 조립실 isolation hall sounding:building/assembly 진동 절연 3×3 / 22 검출 코일 2 / 내압 프레임 2 / 소결 애자 2 제작 ×1 / 초당 유체 입력 6 / 출력 6 (0,1) 서 결합 젤 입력 / (2,1) 동 절연 바니시 입력 진동 절연 vibration isolation sounding:research/damping 파형 기록계 조립 assemble recorders sounding:recipe/scope 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 지상 수신기 조립 assemble receivers sounding:recipe/receiver 현장 드론 한 쌍 조립 assemble a drone pair sounding:recipe/field_drones 내압 프레임 pressure frame sounding:item/frame 검출 코일 pickup coil sounding:item/coil 소결 애자 fired insulator sounding:item/insulator 결합 젤 coupling gel sounding:fluid/gel 절연 바니시 dielectric lacquer sounding:fluid/lacquer"><header><img loading="lazy" alt="" width="56" height="56" src="assembly.png"><div><small>설비 / Isolation hall</small><h3>방진 조립실</h3></div></header><code>sounding:building/assembly</code><dl><div><dt>해금</dt><dd>진동 절연</dd></div><div><dt>크기 / 작업 전력</dt><dd>3×3 / 22</dd></div><div><dt>건설</dt><dd>검출 코일 2 / 내압 프레임 2 / 소결 애자 2</dd></div><div><dt>기능</dt><dd>제작 ×1 / 초당 유체 입력 6 / 출력 6</dd></div><div><dt>접점</dt><dd>(0,1) 서 결합 젤 입력 / (2,1) 동 절연 바니시 입력</dd></div></dl><footer><a href="#sounding-research-damping">진동 절연</a><a href="#sounding-recipe-scope">파형 기록계 조립</a><a href="#sounding-recipe-sensor">삼축 감지기 정렬</a><a href="#sounding-recipe-probe">심부 탐침 내압 조립</a><a href="#sounding-recipe-receiver">지상 수신기 조립</a><a href="#sounding-recipe-field_drones">현장 드론 한 쌍 조립</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-item-coil">검출 코일</a><a href="#sounding-item-insulator">소결 애자</a><a href="#sounding-fluid-gel">결합 젤</a><a href="#sounding-fluid-lacquer">절연 바니시</a></footer></article>
+<article id="sounding-building-growth" tabindex="-1" data-kind="설비" data-q="설비 결정 성장조 crystal vat sounding:building/growth 결정 분극 2×2 / 24 도광 섬유 4 / 내압 프레임 1 / 공명 웨이퍼 3 제작 ×1 / 초당 유체 입력 6 / 출력 6 (1,1) 동 분극 기체 입력 / (0,0) 서 공명수 입력 결정 분극 crystal polarization sounding:research/phase 위상 결정 성장 grow phase crystals sounding:recipe/seed 렌즈 습식 연마 polish lenses sounding:recipe/lens 공명 웨이퍼 resonant wafer sounding:item/wafer 내압 프레임 pressure frame sounding:item/frame 도광 섬유 optical fibre sounding:item/fiber 분극 기체 polar gas sounding:fluid/mist 공명수 resonant brine sounding:fluid/brine"><header><img loading="lazy" alt="" width="56" height="56" src="growth.png"><div><small>설비 / Crystal vat</small><h3>결정 성장조</h3></div></header><code>sounding:building/growth</code><dl><div><dt>해금</dt><dd>결정 분극</dd></div><div><dt>크기 / 작업 전력</dt><dd>2×2 / 24</dd></div><div><dt>건설</dt><dd>도광 섬유 4 / 내압 프레임 1 / 공명 웨이퍼 3</dd></div><div><dt>기능</dt><dd>제작 ×1 / 초당 유체 입력 6 / 출력 6</dd></div><div><dt>접점</dt><dd>(1,1) 동 분극 기체 입력 / (0,0) 서 공명수 입력</dd></div></dl><footer><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-recipe-seed">위상 결정 성장</a><a href="#sounding-recipe-lens">렌즈 습식 연마</a><a href="#sounding-item-wafer">공명 웨이퍼</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-item-fiber">도광 섬유</a><a href="#sounding-fluid-mist">분극 기체</a><a href="#sounding-fluid-brine">공명수</a></footer></article>
+<article id="sounding-building-calibrator" tabindex="-1" data-kind="설비" data-q="설비 위상 교정대 phase calibrator sounding:building/calibrator 위상 동기 3×3 / 36 내압 프레임 2 / 방진 직포 2 / 파형 기록계 2 제작 ×1 / 초당 유체 입력 6 / 출력 6 / 투입 삼축 감지기 1 이상 / 산출 기준 자이로 2 미만 / 전력 80% 이상 (0,1) 서 결합 젤 입력 / (2,1) 동 분극 기체 입력 위상 동기 phase lock sounding:research/lock 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro 파형 기록계 wave recorder sounding:item/scope 방진 직포 damping weave sounding:item/mat 내압 프레임 pressure frame sounding:item/frame 결합 젤 coupling gel sounding:fluid/gel 분극 기체 polar gas sounding:fluid/mist"><header><img loading="lazy" alt="" width="56" height="56" src="calibrator.png"><div><small>설비 / Phase calibrator</small><h3>위상 교정대</h3></div></header><code>sounding:building/calibrator</code><dl><div><dt>해금</dt><dd>위상 동기</dd></div><div><dt>크기 / 작업 전력</dt><dd>3×3 / 36</dd></div><div><dt>건설</dt><dd>내압 프레임 2 / 방진 직포 2 / 파형 기록계 2</dd></div><div><dt>기능</dt><dd>제작 ×1 / 초당 유체 입력 6 / 출력 6 / 투입 삼축 감지기 1 이상 / 산출 기준 자이로 2 미만 / 전력 80% 이상</dd></div><div><dt>접점</dt><dd>(0,1) 서 결합 젤 입력 / (2,1) 동 분극 기체 입력</dd></div></dl><footer><a href="#sounding-research-lock">위상 동기</a><a href="#sounding-recipe-gyro">기준 자이로 교정</a><a href="#sounding-item-scope">파형 기록계</a><a href="#sounding-item-mat">방진 직포</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-fluid-gel">결합 젤</a><a href="#sounding-fluid-mist">분극 기체</a></footer></article>
+<article id="sounding-building-dynamo" tabindex="-1" data-kind="설비" data-q="설비 축열 터빈 thermal turbine sounding:building/dynamo 축열 발전 3×3 / 0 검출 코일 3 / 내압 프레임 3 / 진동막 2 발전 180 / 축열 탄봉 한 개당 에너지 2400 축열 발전 heat storage sounding:research/heat 내압 프레임 pressure frame sounding:item/frame 검출 코일 pickup coil sounding:item/coil 진동막 diaphragm sounding:item/membrane"><header><img loading="lazy" alt="" width="56" height="56" src="dynamo.png"><div><small>설비 / Thermal turbine</small><h3>축열 터빈</h3></div></header><code>sounding:building/dynamo</code><dl><div><dt>해금</dt><dd>축열 발전</dd></div><div><dt>크기 / 작업 전력</dt><dd>3×3 / 0</dd></div><div><dt>건설</dt><dd>검출 코일 3 / 내압 프레임 3 / 진동막 2</dd></div><div><dt>기능</dt><dd>발전 180 / 축열 탄봉 한 개당 에너지 2400</dd></div></dl><footer><a href="#sounding-research-heat">축열 발전</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-item-coil">검출 코일</a><a href="#sounding-item-membrane">진동막</a></footer></article>
+<article id="sounding-building-beacon" tabindex="-1" data-kind="설비" data-q="설비 심층 관측소 deep observatory sounding:building/beacon 삼각 측선 3×3 / 0 기준 자이로 3 / 심부 탐침 6 / 지상 수신기 6 발전 60 / 무연료 / 공급 거리 9 / 연결 거리 14 삼각 측선 triangulation sounding:research/array 심부 탐침 borehole probe sounding:item/probe 지상 수신기 surface receiver sounding:item/receiver 기준 자이로 reference gyro sounding:item/gyro"><header><img loading="lazy" alt="" width="56" height="56" src="beacon.png"><div><small>설비 / Deep observatory</small><h3>심층 관측소</h3></div></header><code>sounding:building/beacon</code><dl><div><dt>해금</dt><dd>삼각 측선</dd></div><div><dt>크기 / 작업 전력</dt><dd>3×3 / 0</dd></div><div><dt>건설</dt><dd>기준 자이로 3 / 심부 탐침 6 / 지상 수신기 6</dd></div><div><dt>기능</dt><dd>발전 60 / 무연료 / 공급 거리 9 / 연결 거리 14</dd></div></dl><footer><a href="#sounding-research-array">삼각 측선</a><a href="#sounding-item-probe">심부 탐침</a><a href="#sounding-item-receiver">지상 수신기</a><a href="#sounding-item-gyro">기준 자이로</a></footer></article>
+<article id="sounding-recipe-sift_quartz" tabindex="-1" data-kind="공정" data-q="공정 돌 속 청명석 선별 screen quartz from stone sounding:recipe/sift_quartz 기본 제작기 / 6초 돌 6 청명석 1 기본 노두 조사 노두 조사 outcrop survey sounding:research/survey 청명석 clear quartz sounding:item/quartz"><header><img loading="lazy" alt="" width="56" height="56" src="quartz.png"><div><small>공정 / Screen quartz from stone</small><h3>돌 속 청명석 선별</h3></div></header><code>sounding:recipe/sift_quartz</code><dl><div><dt>설비</dt><dd>기본 제작기 / 6초</dd></div><div><dt>소비</dt><dd>돌 6</dd></div><div><dt>산출</dt><dd>청명석 1</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>노두 조사</dd></div></dl><footer><a href="#sounding-research-survey">노두 조사</a><a href="#sounding-item-quartz">청명석</a></footer></article>
+<article id="sounding-recipe-sift_shale" tabindex="-1" data-kind="공정" data-q="공정 탄층 이판암 선별 sort shale with coal sounding:recipe/sift_shale 기본 제작기 / 5초 석탄 1 / 돌 5 줄무늬 이판암 2 기본 노두 조사 노두 조사 outcrop survey sounding:research/survey 줄무늬 이판암 banded shale sounding:item/shale"><header><img loading="lazy" alt="" width="56" height="56" src="shale.png"><div><small>공정 / Sort shale with coal</small><h3>탄층 이판암 선별</h3></div></header><code>sounding:recipe/sift_shale</code><dl><div><dt>설비</dt><dd>기본 제작기 / 5초</dd></div><div><dt>소비</dt><dd>석탄 1 / 돌 5</dd></div><div><dt>산출</dt><dd>줄무늬 이판암 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>노두 조사</dd></div></dl><footer><a href="#sounding-research-survey">노두 조사</a><a href="#sounding-item-shale">줄무늬 이판암</a></footer></article>
+<article id="sounding-recipe-sift_amber" tabindex="-1" data-kind="공정" data-q="공정 탄질 호박 추출 recover amber from coal sounding:recipe/sift_amber 기본 제작기 / 7초 석탄 4 / 돌 2 지중 호박 1 기본 노두 조사 노두 조사 outcrop survey sounding:research/survey 지중 호박 fossil amber sounding:item/amber"><header><img loading="lazy" alt="" width="56" height="56" src="amber.png"><div><small>공정 / Recover amber from coal</small><h3>탄질 호박 추출</h3></div></header><code>sounding:recipe/sift_amber</code><dl><div><dt>설비</dt><dd>기본 제작기 / 7초</dd></div><div><dt>소비</dt><dd>석탄 4 / 돌 2</dd></div><div><dt>산출</dt><dd>지중 호박 1</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>노두 조사</dd></div></dl><footer><a href="#sounding-research-survey">노두 조사</a><a href="#sounding-item-amber">지중 호박</a></footer></article>
+<article id="sounding-recipe-grit" tabindex="-1" data-kind="공정" data-q="공정 청명석 파쇄 crush quartz sounding:recipe/grit 쌍롤 파쇄기 / 2초 청명석 2 압전 모래 4 기본 노두 조사 쌍롤 파쇄기 twin-roll mill sounding:building/mill 노두 조사 outcrop survey sounding:research/survey 청명석 clear quartz sounding:item/quartz 압전 모래 piezo grit sounding:item/grit"><header><img loading="lazy" alt="" width="56" height="56" src="grit.png"><div><small>공정 / Crush quartz</small><h3>청명석 파쇄</h3></div></header><code>sounding:recipe/grit</code><dl><div><dt>설비</dt><dd>쌍롤 파쇄기 / 2초</dd></div><div><dt>소비</dt><dd>청명석 2</dd></div><div><dt>산출</dt><dd>압전 모래 4</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>노두 조사</dd></div></dl><footer><a href="#sounding-building-mill">쌍롤 파쇄기</a><a href="#sounding-research-survey">노두 조사</a><a href="#sounding-item-quartz">청명석</a><a href="#sounding-item-grit">압전 모래</a></footer></article>
+<article id="sounding-recipe-slate" tabindex="-1" data-kind="공정" data-q="공정 이판암 박리 split shale sounding:recipe/slate 쌍롤 파쇄기 / 2초 줄무늬 이판암 2 층판 4 기본 노두 조사 쌍롤 파쇄기 twin-roll mill sounding:building/mill 노두 조사 outcrop survey sounding:research/survey 줄무늬 이판암 banded shale sounding:item/shale 층판 shale plate sounding:item/slate"><header><img loading="lazy" alt="" width="56" height="56" src="slate.png"><div><small>공정 / Split shale</small><h3>이판암 박리</h3></div></header><code>sounding:recipe/slate</code><dl><div><dt>설비</dt><dd>쌍롤 파쇄기 / 2초</dd></div><div><dt>소비</dt><dd>줄무늬 이판암 2</dd></div><div><dt>산출</dt><dd>층판 4</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>노두 조사</dd></div></dl><footer><a href="#sounding-building-mill">쌍롤 파쇄기</a><a href="#sounding-research-survey">노두 조사</a><a href="#sounding-item-shale">줄무늬 이판암</a><a href="#sounding-item-slate">층판</a></footer></article>
+<article id="sounding-recipe-resin" tabindex="-1" data-kind="공정" data-q="공정 호박 수지 정제 refine amber sounding:recipe/resin 쌍롤 파쇄기 / 3초 지중 호박 2 정제 수지 3 기본 노두 조사 쌍롤 파쇄기 twin-roll mill sounding:building/mill 노두 조사 outcrop survey sounding:research/survey 지중 호박 fossil amber sounding:item/amber 정제 수지 refined resin sounding:item/resin"><header><img loading="lazy" alt="" width="56" height="56" src="resin.png"><div><small>공정 / Refine amber</small><h3>호박 수지 정제</h3></div></header><code>sounding:recipe/resin</code><dl><div><dt>설비</dt><dd>쌍롤 파쇄기 / 3초</dd></div><div><dt>소비</dt><dd>지중 호박 2</dd></div><div><dt>산출</dt><dd>정제 수지 3</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>노두 조사</dd></div></dl><footer><a href="#sounding-building-mill">쌍롤 파쇄기</a><a href="#sounding-research-survey">노두 조사</a><a href="#sounding-item-amber">지중 호박</a><a href="#sounding-item-resin">정제 수지</a></footer></article>
+<article id="sounding-recipe-insulator" tabindex="-1" data-kind="공정" data-q="공정 애자 소결 fire insulators sounding:recipe/insulator 층판 소결로 / 3초 압전 모래 1 / 층판 2 소결 애자 3 기본 층상 소결 층판 소결로 lamination kiln sounding:building/kiln 층상 소결 layer sintering sounding:research/strata 층판 shale plate sounding:item/slate 압전 모래 piezo grit sounding:item/grit 소결 애자 fired insulator sounding:item/insulator"><header><img loading="lazy" alt="" width="56" height="56" src="insulator.png"><div><small>공정 / Fire insulators</small><h3>애자 소결</h3></div></header><code>sounding:recipe/insulator</code><dl><div><dt>설비</dt><dd>층판 소결로 / 3초</dd></div><div><dt>소비</dt><dd>압전 모래 1 / 층판 2</dd></div><div><dt>산출</dt><dd>소결 애자 3</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>층상 소결</dd></div></dl><footer><a href="#sounding-building-kiln">층판 소결로</a><a href="#sounding-research-strata">층상 소결</a><a href="#sounding-item-slate">층판</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-item-insulator">소결 애자</a></footer></article>
+<article id="sounding-recipe-frame" tabindex="-1" data-kind="공정" data-q="공정 프레임 압착 form pressure frames sounding:recipe/frame 내압 프레스 / 3초 철 2 / 층판 2 내압 프레임 2 기본 층상 소결 내압 프레스 pressure press sounding:building/press 층상 소결 layer sintering sounding:research/strata 층판 shale plate sounding:item/slate 내압 프레임 pressure frame sounding:item/frame"><header><img loading="lazy" alt="" width="56" height="56" src="frame.png"><div><small>공정 / Form pressure frames</small><h3>프레임 압착</h3></div></header><code>sounding:recipe/frame</code><dl><div><dt>설비</dt><dd>내압 프레스 / 3초</dd></div><div><dt>소비</dt><dd>철 2 / 층판 2</dd></div><div><dt>산출</dt><dd>내압 프레임 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>층상 소결</dd></div></dl><footer><a href="#sounding-building-press">내압 프레스</a><a href="#sounding-research-strata">층상 소결</a><a href="#sounding-item-slate">층판</a><a href="#sounding-item-frame">내압 프레임</a></footer></article>
+<article id="sounding-recipe-die_rod" tabindex="-1" data-kind="공정" data-q="공정 층판 금형으로 철 막대 성형 stamp iron rods sounding:recipe/die_rod 내압 프레스 / 3초 철 4 / 층판 1 철막대 3 기본 층상 소결 내압 프레스 pressure press sounding:building/press 층상 소결 layer sintering sounding:research/strata 층판 shale plate sounding:item/slate"><header><img loading="lazy" alt="" width="56" height="56" src="press.png"><div><small>공정 / Stamp iron rods</small><h3>층판 금형으로 철 막대 성형</h3></div></header><code>sounding:recipe/die_rod</code><dl><div><dt>설비</dt><dd>내압 프레스 / 3초</dd></div><div><dt>소비</dt><dd>철 4 / 층판 1</dd></div><div><dt>산출</dt><dd>철막대 3</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>층상 소결</dd></div></dl><footer><a href="#sounding-building-press">내압 프레스</a><a href="#sounding-research-strata">층상 소결</a><a href="#sounding-item-slate">층판</a></footer></article>
+<article id="sounding-recipe-brine" tabindex="-1" data-kind="공정" data-q="공정 건식 공명수 용출 leach brine from plates sounding:recipe/brine 건식 추출탑 / 4초 압전 모래 1 / 층판 3 공명수 6 기본 공명수 시추 건식 추출탑 dry extractor sounding:building/still 공명수 시추 brine drilling sounding:research/springfield 층판 shale plate sounding:item/slate 압전 모래 piezo grit sounding:item/grit 공명수 resonant brine sounding:fluid/brine"><header><img loading="lazy" alt="" width="56" height="56" src="brine.png"><div><small>공정 / Leach brine from plates</small><h3>건식 공명수 용출</h3></div></header><code>sounding:recipe/brine</code><dl><div><dt>설비</dt><dd>건식 추출탑 / 4초</dd></div><div><dt>소비</dt><dd>압전 모래 1 / 층판 3</dd></div><div><dt>산출</dt><dd>공명수 6</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>공명수 시추</dd></div></dl><footer><a href="#sounding-building-still">건식 추출탑</a><a href="#sounding-research-springfield">공명수 시추</a><a href="#sounding-item-slate">층판</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-fluid-brine">공명수</a></footer></article>
+<article id="sounding-recipe-wafer" tabindex="-1" data-kind="공정" data-q="공정 단일 웨이퍼 식각 etch wafers sounding:recipe/wafer 습식 식각대 / 3초 공명수 6 / 압전 모래 2 공명 웨이퍼 2 기본 공명수 시추 습식 식각대 wet etcher sounding:building/etcher 공명수 시추 brine drilling sounding:research/springfield 압전 모래 piezo grit sounding:item/grit 공명수 resonant brine sounding:fluid/brine 공명 웨이퍼 resonant wafer sounding:item/wafer"><header><img loading="lazy" alt="" width="56" height="56" src="wafer.png"><div><small>공정 / Etch wafers</small><h3>단일 웨이퍼 식각</h3></div></header><code>sounding:recipe/wafer</code><dl><div><dt>설비</dt><dd>습식 식각대 / 3초</dd></div><div><dt>소비</dt><dd>공명수 6 / 압전 모래 2</dd></div><div><dt>산출</dt><dd>공명 웨이퍼 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>공명수 시추</dd></div></dl><footer><a href="#sounding-building-etcher">습식 식각대</a><a href="#sounding-research-springfield">공명수 시추</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-fluid-brine">공명수</a><a href="#sounding-item-wafer">공명 웨이퍼</a></footer></article>
+<article id="sounding-recipe-lacquer" tabindex="-1" data-kind="공정" data-q="공정 절연 바니시 증류 distil lacquer sounding:recipe/lacquer 건식 추출탑 / 3초 정제 수지 2 절연 바니시 9 기본 절연 권선 건식 추출탑 dry extractor sounding:building/still 절연 권선 insulated windings sounding:research/wind 정제 수지 refined resin sounding:item/resin 절연 바니시 dielectric lacquer sounding:fluid/lacquer"><header><img loading="lazy" alt="" width="56" height="56" src="lacquer.png"><div><small>공정 / Distil lacquer</small><h3>절연 바니시 증류</h3></div></header><code>sounding:recipe/lacquer</code><dl><div><dt>설비</dt><dd>건식 추출탑 / 3초</dd></div><div><dt>소비</dt><dd>정제 수지 2</dd></div><div><dt>산출</dt><dd>절연 바니시 9</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>절연 권선</dd></div></dl><footer><a href="#sounding-building-still">건식 추출탑</a><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-item-resin">정제 수지</a><a href="#sounding-fluid-lacquer">절연 바니시</a></footer></article>
+<article id="sounding-recipe-fiber" tabindex="-1" data-kind="공정" data-q="공정 도광 섬유 인발 draw optical fibre sounding:recipe/fiber 광섬유 인발대 / 3초 구리 1 / 절연 바니시 3 / 압전 모래 2 도광 섬유 4 기본 절연 권선 광섬유 인발대 fibre drawbench sounding:building/drawbench 절연 권선 insulated windings sounding:research/wind 압전 모래 piezo grit sounding:item/grit 절연 바니시 dielectric lacquer sounding:fluid/lacquer 도광 섬유 optical fibre sounding:item/fiber"><header><img loading="lazy" alt="" width="56" height="56" src="fiber.png"><div><small>공정 / Draw optical fibre</small><h3>도광 섬유 인발</h3></div></header><code>sounding:recipe/fiber</code><dl><div><dt>설비</dt><dd>광섬유 인발대 / 3초</dd></div><div><dt>소비</dt><dd>구리 1 / 절연 바니시 3 / 압전 모래 2</dd></div><div><dt>산출</dt><dd>도광 섬유 4</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>절연 권선</dd></div></dl><footer><a href="#sounding-building-drawbench">광섬유 인발대</a><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-fluid-lacquer">절연 바니시</a><a href="#sounding-item-fiber">도광 섬유</a></footer></article>
+<article id="sounding-recipe-coil" tabindex="-1" data-kind="공정" data-q="공정 검출 코일 권선 wind pickup coils sounding:recipe/coil 정밀 권선기 / 3초 구리막대 1 / 절연 바니시 3 / 소결 애자 1 검출 코일 2 기본 절연 권선 정밀 권선기 coil winder sounding:building/winder 절연 권선 insulated windings sounding:research/wind 소결 애자 fired insulator sounding:item/insulator 절연 바니시 dielectric lacquer sounding:fluid/lacquer 검출 코일 pickup coil sounding:item/coil"><header><img loading="lazy" alt="" width="56" height="56" src="coil.png"><div><small>공정 / Wind pickup coils</small><h3>검출 코일 권선</h3></div></header><code>sounding:recipe/coil</code><dl><div><dt>설비</dt><dd>정밀 권선기 / 3초</dd></div><div><dt>소비</dt><dd>구리막대 1 / 절연 바니시 3 / 소결 애자 1</dd></div><div><dt>산출</dt><dd>검출 코일 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>절연 권선</dd></div></dl><footer><a href="#sounding-building-winder">정밀 권선기</a><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-item-insulator">소결 애자</a><a href="#sounding-fluid-lacquer">절연 바니시</a><a href="#sounding-item-coil">검출 코일</a></footer></article>
+<article id="sounding-recipe-membrane" tabindex="-1" data-kind="공정" data-q="공정 진동막 타발 stamp diaphragms sounding:recipe/membrane 내압 프레스 / 2초 구리 2 / 층판 1 진동막 2 기본 절연 권선 내압 프레스 pressure press sounding:building/press 절연 권선 insulated windings sounding:research/wind 층판 shale plate sounding:item/slate 진동막 diaphragm sounding:item/membrane"><header><img loading="lazy" alt="" width="56" height="56" src="membrane.png"><div><small>공정 / Stamp diaphragms</small><h3>진동막 타발</h3></div></header><code>sounding:recipe/membrane</code><dl><div><dt>설비</dt><dd>내압 프레스 / 2초</dd></div><div><dt>소비</dt><dd>구리 2 / 층판 1</dd></div><div><dt>산출</dt><dd>진동막 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>절연 권선</dd></div></dl><footer><a href="#sounding-building-press">내압 프레스</a><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-item-slate">층판</a><a href="#sounding-item-membrane">진동막</a></footer></article>
+<article id="sounding-recipe-fuel" tabindex="-1" data-kind="공정" data-q="공정 축열 탄봉 소성 fire thermal rods sounding:recipe/fuel 층판 소결로 / 4초 석탄 3 / 정제 수지 2 / 층판 1 축열 탄봉 2 기본 축열 발전 층판 소결로 lamination kiln sounding:building/kiln 축열 발전 heat storage sounding:research/heat 정제 수지 refined resin sounding:item/resin 층판 shale plate sounding:item/slate 축열 탄봉 thermal rod sounding:item/fuel"><header><img loading="lazy" alt="" width="56" height="56" src="fuel.png"><div><small>공정 / Fire thermal rods</small><h3>축열 탄봉 소성</h3></div></header><code>sounding:recipe/fuel</code><dl><div><dt>설비</dt><dd>층판 소결로 / 4초</dd></div><div><dt>소비</dt><dd>석탄 3 / 정제 수지 2 / 층판 1</dd></div><div><dt>산출</dt><dd>축열 탄봉 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>축열 발전</dd></div></dl><footer><a href="#sounding-building-kiln">층판 소결로</a><a href="#sounding-research-heat">축열 발전</a><a href="#sounding-item-resin">정제 수지</a><a href="#sounding-item-slate">층판</a><a href="#sounding-item-fuel">축열 탄봉</a></footer></article>
+<article id="sounding-recipe-mist" tabindex="-1" data-kind="공정" data-q="공정 단일 기체 분극 separate polar gas sounding:recipe/mist 분극 반응기 / 4초 석탄 1 / 압전 모래 2 분극 기체 12 기본 결정 분극 분극 반응기 polarizer sounding:building/polarizer 결정 분극 crystal polarization sounding:research/phase 압전 모래 piezo grit sounding:item/grit 분극 기체 polar gas sounding:fluid/mist"><header><img loading="lazy" alt="" width="56" height="56" src="mist.png"><div><small>공정 / Separate polar gas</small><h3>단일 기체 분극</h3></div></header><code>sounding:recipe/mist</code><dl><div><dt>설비</dt><dd>분극 반응기 / 4초</dd></div><div><dt>소비</dt><dd>석탄 1 / 압전 모래 2</dd></div><div><dt>산출</dt><dd>분극 기체 12</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>결정 분극</dd></div></dl><footer><a href="#sounding-building-polarizer">분극 반응기</a><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-fluid-mist">분극 기체</a></footer></article>
+<article id="sounding-recipe-seed" tabindex="-1" data-kind="공정" data-q="공정 위상 결정 성장 grow phase crystals sounding:recipe/seed 결정 성장조 / 5초 분극 기체 6 / 정제 수지 1 / 공명 웨이퍼 2 위상 결정 2 기본 결정 분극 결정 성장조 crystal vat sounding:building/growth 결정 분극 crystal polarization sounding:research/phase 공명 웨이퍼 resonant wafer sounding:item/wafer 정제 수지 refined resin sounding:item/resin 분극 기체 polar gas sounding:fluid/mist 위상 결정 phase crystal sounding:item/seed"><header><img loading="lazy" alt="" width="56" height="56" src="seed.png"><div><small>공정 / Grow phase crystals</small><h3>위상 결정 성장</h3></div></header><code>sounding:recipe/seed</code><dl><div><dt>설비</dt><dd>결정 성장조 / 5초</dd></div><div><dt>소비</dt><dd>분극 기체 6 / 정제 수지 1 / 공명 웨이퍼 2</dd></div><div><dt>산출</dt><dd>위상 결정 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>결정 분극</dd></div></dl><footer><a href="#sounding-building-growth">결정 성장조</a><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-item-wafer">공명 웨이퍼</a><a href="#sounding-item-resin">정제 수지</a><a href="#sounding-fluid-mist">분극 기체</a><a href="#sounding-item-seed">위상 결정</a></footer></article>
+<article id="sounding-recipe-lens" tabindex="-1" data-kind="공정" data-q="공정 렌즈 습식 연마 polish lenses sounding:recipe/lens 결정 성장조 / 4초 공명수 4 / 압전 모래 1 / 공명 웨이퍼 1 집광 렌즈 2 기본 결정 분극 결정 성장조 crystal vat sounding:building/growth 결정 분극 crystal polarization sounding:research/phase 공명 웨이퍼 resonant wafer sounding:item/wafer 압전 모래 piezo grit sounding:item/grit 공명수 resonant brine sounding:fluid/brine 집광 렌즈 focusing lens sounding:item/lens"><header><img loading="lazy" alt="" width="56" height="56" src="lens.png"><div><small>공정 / Polish lenses</small><h3>렌즈 습식 연마</h3></div></header><code>sounding:recipe/lens</code><dl><div><dt>설비</dt><dd>결정 성장조 / 4초</dd></div><div><dt>소비</dt><dd>공명수 4 / 압전 모래 1 / 공명 웨이퍼 1</dd></div><div><dt>산출</dt><dd>집광 렌즈 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>결정 분극</dd></div></dl><footer><a href="#sounding-building-growth">결정 성장조</a><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-item-wafer">공명 웨이퍼</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-fluid-brine">공명수</a><a href="#sounding-item-lens">집광 렌즈</a></footer></article>
+<article id="sounding-recipe-board" tabindex="-1" data-kind="공정" data-q="공정 단일 기판 식각 etch readout boards sounding:recipe/board 습식 식각대 / 3초 구리 2 / 분극 기체 3 / 공명 웨이퍼 1 판독 기판 2 기본 결정 분극 습식 식각대 wet etcher sounding:building/etcher 결정 분극 crystal polarization sounding:research/phase 공명 웨이퍼 resonant wafer sounding:item/wafer 분극 기체 polar gas sounding:fluid/mist 판독 기판 readout board sounding:item/board"><header><img loading="lazy" alt="" width="56" height="56" src="board.png"><div><small>공정 / Etch readout boards</small><h3>단일 기판 식각</h3></div></header><code>sounding:recipe/board</code><dl><div><dt>설비</dt><dd>습식 식각대 / 3초</dd></div><div><dt>소비</dt><dd>구리 2 / 분극 기체 3 / 공명 웨이퍼 1</dd></div><div><dt>산출</dt><dd>판독 기판 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>결정 분극</dd></div></dl><footer><a href="#sounding-building-etcher">습식 식각대</a><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-item-wafer">공명 웨이퍼</a><a href="#sounding-fluid-mist">분극 기체</a><a href="#sounding-item-board">판독 기판</a></footer></article>
+<article id="sounding-recipe-fork" tabindex="-1" data-kind="공정" data-q="공정 소리굽쇠 성형 form tuning forks sounding:recipe/fork 내압 프레스 / 3초 철막대 1 / 소결 애자 1 기준 소리굽쇠 2 기본 결정 분극 내압 프레스 pressure press sounding:building/press 결정 분극 crystal polarization sounding:research/phase 소결 애자 fired insulator sounding:item/insulator 기준 소리굽쇠 tuning fork sounding:item/fork"><header><img loading="lazy" alt="" width="56" height="56" src="fork.png"><div><small>공정 / Form tuning forks</small><h3>소리굽쇠 성형</h3></div></header><code>sounding:recipe/fork</code><dl><div><dt>설비</dt><dd>내압 프레스 / 3초</dd></div><div><dt>소비</dt><dd>철막대 1 / 소결 애자 1</dd></div><div><dt>산출</dt><dd>기준 소리굽쇠 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>결정 분극</dd></div></dl><footer><a href="#sounding-building-press">내압 프레스</a><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-item-insulator">소결 애자</a><a href="#sounding-item-fork">기준 소리굽쇠</a></footer></article>
+<article id="sounding-recipe-mat" tabindex="-1" data-kind="공정" data-q="공정 방진 직포 제직 weave damping cloth sounding:recipe/mat 정밀 권선기 / 3초 도광 섬유 3 / 정제 수지 1 방진 직포 2 기본 진동 절연 정밀 권선기 coil winder sounding:building/winder 진동 절연 vibration isolation sounding:research/damping 도광 섬유 optical fibre sounding:item/fiber 정제 수지 refined resin sounding:item/resin 방진 직포 damping weave sounding:item/mat"><header><img loading="lazy" alt="" width="56" height="56" src="mat.png"><div><small>공정 / Weave damping cloth</small><h3>방진 직포 제직</h3></div></header><code>sounding:recipe/mat</code><dl><div><dt>설비</dt><dd>정밀 권선기 / 3초</dd></div><div><dt>소비</dt><dd>도광 섬유 3 / 정제 수지 1</dd></div><div><dt>산출</dt><dd>방진 직포 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>진동 절연</dd></div></dl><footer><a href="#sounding-building-winder">정밀 권선기</a><a href="#sounding-research-damping">진동 절연</a><a href="#sounding-item-fiber">도광 섬유</a><a href="#sounding-item-resin">정제 수지</a><a href="#sounding-item-mat">방진 직포</a></footer></article>
+<article id="sounding-recipe-spring" tabindex="-1" data-kind="공정" data-q="공정 스프링 피복 coat damping springs sounding:recipe/spring 정밀 권선기 / 3초 철막대 1 / 절연 바니시 2 / 층판 1 감쇠 스프링 2 기본 진동 절연 정밀 권선기 coil winder sounding:building/winder 진동 절연 vibration isolation sounding:research/damping 층판 shale plate sounding:item/slate 절연 바니시 dielectric lacquer sounding:fluid/lacquer 감쇠 스프링 damping spring sounding:item/spring"><header><img loading="lazy" alt="" width="56" height="56" src="spring.png"><div><small>공정 / Coat damping springs</small><h3>스프링 피복</h3></div></header><code>sounding:recipe/spring</code><dl><div><dt>설비</dt><dd>정밀 권선기 / 3초</dd></div><div><dt>소비</dt><dd>철막대 1 / 절연 바니시 2 / 층판 1</dd></div><div><dt>산출</dt><dd>감쇠 스프링 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>진동 절연</dd></div></dl><footer><a href="#sounding-building-winder">정밀 권선기</a><a href="#sounding-research-damping">진동 절연</a><a href="#sounding-item-slate">층판</a><a href="#sounding-fluid-lacquer">절연 바니시</a><a href="#sounding-item-spring">감쇠 스프링</a></footer></article>
+<article id="sounding-recipe-gel" tabindex="-1" data-kind="공정" data-q="공정 단일 젤 추출 extract coupling gel sounding:recipe/gel 건식 추출탑 / 4초 압전 모래 2 / 정제 수지 1 결합 젤 12 기본 진동 절연 건식 추출탑 dry extractor sounding:building/still 진동 절연 vibration isolation sounding:research/damping 압전 모래 piezo grit sounding:item/grit 정제 수지 refined resin sounding:item/resin 결합 젤 coupling gel sounding:fluid/gel"><header><img loading="lazy" alt="" width="56" height="56" src="gel.png"><div><small>공정 / Extract coupling gel</small><h3>단일 젤 추출</h3></div></header><code>sounding:recipe/gel</code><dl><div><dt>설비</dt><dd>건식 추출탑 / 4초</dd></div><div><dt>소비</dt><dd>압전 모래 2 / 정제 수지 1</dd></div><div><dt>산출</dt><dd>결합 젤 12</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>진동 절연</dd></div></dl><footer><a href="#sounding-building-still">건식 추출탑</a><a href="#sounding-research-damping">진동 절연</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-item-resin">정제 수지</a><a href="#sounding-fluid-gel">결합 젤</a></footer></article>
+<article id="sounding-recipe-cell" tabindex="-1" data-kind="공정" data-q="공정 펄스 전지 봉입 seal pulse cells sounding:recipe/cell 습식 식각대 / 4초 구리 2 / 공명수 4 / 검출 코일 1 / 위상 결정 1 펄스 전지 2 기본 파형 판독 습식 식각대 wet etcher sounding:building/etcher 파형 판독 wave readout sounding:research/readout 위상 결정 phase crystal sounding:item/seed 검출 코일 pickup coil sounding:item/coil 공명수 resonant brine sounding:fluid/brine 펄스 전지 pulse cell sounding:item/cell"><header><img loading="lazy" alt="" width="56" height="56" src="cell.png"><div><small>공정 / Seal pulse cells</small><h3>펄스 전지 봉입</h3></div></header><code>sounding:recipe/cell</code><dl><div><dt>설비</dt><dd>습식 식각대 / 4초</dd></div><div><dt>소비</dt><dd>구리 2 / 공명수 4 / 검출 코일 1 / 위상 결정 1</dd></div><div><dt>산출</dt><dd>펄스 전지 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>파형 판독</dd></div></dl><footer><a href="#sounding-building-etcher">습식 식각대</a><a href="#sounding-research-readout">파형 판독</a><a href="#sounding-item-seed">위상 결정</a><a href="#sounding-item-coil">검출 코일</a><a href="#sounding-fluid-brine">공명수</a><a href="#sounding-item-cell">펄스 전지</a></footer></article>
+<article id="sounding-recipe-scope" tabindex="-1" data-kind="공정" data-q="공정 파형 기록계 조립 assemble recorders sounding:recipe/scope 방진 조립실 / 5초 판독 기판 2 / 펄스 전지 1 / 도광 섬유 2 파형 기록계 1 기본 파형 판독 방진 조립실 isolation hall sounding:building/assembly 파형 판독 wave readout sounding:research/readout 판독 기판 readout board sounding:item/board 도광 섬유 optical fibre sounding:item/fiber 펄스 전지 pulse cell sounding:item/cell 파형 기록계 wave recorder sounding:item/scope"><header><img loading="lazy" alt="" width="56" height="56" src="scope.png"><div><small>공정 / Assemble recorders</small><h3>파형 기록계 조립</h3></div></header><code>sounding:recipe/scope</code><dl><div><dt>설비</dt><dd>방진 조립실 / 5초</dd></div><div><dt>소비</dt><dd>판독 기판 2 / 펄스 전지 1 / 도광 섬유 2</dd></div><div><dt>산출</dt><dd>파형 기록계 1</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>파형 판독</dd></div></dl><footer><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-research-readout">파형 판독</a><a href="#sounding-item-board">판독 기판</a><a href="#sounding-item-fiber">도광 섬유</a><a href="#sounding-item-cell">펄스 전지</a><a href="#sounding-item-scope">파형 기록계</a></footer></article>
+<article id="sounding-recipe-sensor" tabindex="-1" data-kind="공정" data-q="공정 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor 방진 조립실 / 6초 결합 젤 2 / 검출 코일 2 / 기준 소리굽쇠 1 / 집광 렌즈 1 / 위상 결정 1 삼축 감지기 1 기본 파형 판독 방진 조립실 isolation hall sounding:building/assembly 파형 판독 wave readout sounding:research/readout 집광 렌즈 focusing lens sounding:item/lens 기준 소리굽쇠 tuning fork sounding:item/fork 검출 코일 pickup coil sounding:item/coil 위상 결정 phase crystal sounding:item/seed 결합 젤 coupling gel sounding:fluid/gel 삼축 감지기 triaxial sensor sounding:item/sensor"><header><img loading="lazy" alt="" width="56" height="56" src="sensor.png"><div><small>공정 / Align triaxial sensors</small><h3>삼축 감지기 정렬</h3></div></header><code>sounding:recipe/sensor</code><dl><div><dt>설비</dt><dd>방진 조립실 / 6초</dd></div><div><dt>소비</dt><dd>결합 젤 2 / 검출 코일 2 / 기준 소리굽쇠 1 / 집광 렌즈 1 / 위상 결정 1</dd></div><div><dt>산출</dt><dd>삼축 감지기 1</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>파형 판독</dd></div></dl><footer><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-research-readout">파형 판독</a><a href="#sounding-item-lens">집광 렌즈</a><a href="#sounding-item-fork">기준 소리굽쇠</a><a href="#sounding-item-coil">검출 코일</a><a href="#sounding-item-seed">위상 결정</a><a href="#sounding-fluid-gel">결합 젤</a><a href="#sounding-item-sensor">삼축 감지기</a></footer></article>
+<article id="sounding-recipe-probe" tabindex="-1" data-kind="공정" data-q="공정 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 방진 조립실 / 8초 결합 젤 6 / 내압 프레임 2 / 방진 직포 1 / 삼축 감지기 1 / 감쇠 스프링 2 심부 탐침 1 기본 시추공 계측 방진 조립실 isolation hall sounding:building/assembly 시추공 계측 downhole instruments sounding:research/downhole 내압 프레임 pressure frame sounding:item/frame 삼축 감지기 triaxial sensor sounding:item/sensor 감쇠 스프링 damping spring sounding:item/spring 방진 직포 damping weave sounding:item/mat 결합 젤 coupling gel sounding:fluid/gel 심부 탐침 borehole probe sounding:item/probe"><header><img loading="lazy" alt="" width="56" height="56" src="probe.png"><div><small>공정 / Seal borehole probes</small><h3>심부 탐침 내압 조립</h3></div></header><code>sounding:recipe/probe</code><dl><div><dt>설비</dt><dd>방진 조립실 / 8초</dd></div><div><dt>소비</dt><dd>결합 젤 6 / 내압 프레임 2 / 방진 직포 1 / 삼축 감지기 1 / 감쇠 스프링 2</dd></div><div><dt>산출</dt><dd>심부 탐침 1</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>시추공 계측</dd></div></dl><footer><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-research-downhole">시추공 계측</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-item-sensor">삼축 감지기</a><a href="#sounding-item-spring">감쇠 스프링</a><a href="#sounding-item-mat">방진 직포</a><a href="#sounding-fluid-gel">결합 젤</a><a href="#sounding-item-probe">심부 탐침</a></footer></article>
+<article id="sounding-recipe-dish" tabindex="-1" data-kind="공정" data-q="공정 집속 반사판 성형 shape focusing dishes sounding:recipe/dish 내압 프레스 / 4초 도광 섬유 2 / 내압 프레임 1 / 진동막 2 집속 반사판 1 기본 지표 수신 내압 프레스 pressure press sounding:building/press 지표 수신 surface reception sounding:research/uplink 진동막 diaphragm sounding:item/membrane 내압 프레임 pressure frame sounding:item/frame 도광 섬유 optical fibre sounding:item/fiber 집속 반사판 focusing dish sounding:item/dish"><header><img loading="lazy" alt="" width="56" height="56" src="dish.png"><div><small>공정 / Shape focusing dishes</small><h3>집속 반사판 성형</h3></div></header><code>sounding:recipe/dish</code><dl><div><dt>설비</dt><dd>내압 프레스 / 4초</dd></div><div><dt>소비</dt><dd>도광 섬유 2 / 내압 프레임 1 / 진동막 2</dd></div><div><dt>산출</dt><dd>집속 반사판 1</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>지표 수신</dd></div></dl><footer><a href="#sounding-building-press">내압 프레스</a><a href="#sounding-research-uplink">지표 수신</a><a href="#sounding-item-membrane">진동막</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-item-fiber">도광 섬유</a><a href="#sounding-item-dish">집속 반사판</a></footer></article>
+<article id="sounding-recipe-receiver" tabindex="-1" data-kind="공정" data-q="공정 지상 수신기 조립 assemble receivers sounding:recipe/receiver 방진 조립실 / 8초 절연 바니시 4 / 검출 코일 1 / 집속 반사판 1 / 방진 직포 1 / 파형 기록계 1 지상 수신기 1 기본 지표 수신 방진 조립실 isolation hall sounding:building/assembly 지표 수신 surface reception sounding:research/uplink 집속 반사판 focusing dish sounding:item/dish 파형 기록계 wave recorder sounding:item/scope 검출 코일 pickup coil sounding:item/coil 방진 직포 damping weave sounding:item/mat 절연 바니시 dielectric lacquer sounding:fluid/lacquer 지상 수신기 surface receiver sounding:item/receiver"><header><img loading="lazy" alt="" width="56" height="56" src="receiver.png"><div><small>공정 / Assemble receivers</small><h3>지상 수신기 조립</h3></div></header><code>sounding:recipe/receiver</code><dl><div><dt>설비</dt><dd>방진 조립실 / 8초</dd></div><div><dt>소비</dt><dd>절연 바니시 4 / 검출 코일 1 / 집속 반사판 1 / 방진 직포 1 / 파형 기록계 1</dd></div><div><dt>산출</dt><dd>지상 수신기 1</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>지표 수신</dd></div></dl><footer><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-research-uplink">지표 수신</a><a href="#sounding-item-dish">집속 반사판</a><a href="#sounding-item-scope">파형 기록계</a><a href="#sounding-item-coil">검출 코일</a><a href="#sounding-item-mat">방진 직포</a><a href="#sounding-fluid-lacquer">절연 바니시</a><a href="#sounding-item-receiver">지상 수신기</a></footer></article>
+<article id="sounding-recipe-field_drones" tabindex="-1" data-kind="공정" data-q="공정 현장 드론 한 쌍 조립 assemble a drone pair sounding:recipe/field_drones 방진 조립실 / 6초 판독 기판 1 / 검출 코일 2 / 내압 프레임 2 드론 2 기본 지표 수신 방진 조립실 isolation hall sounding:building/assembly 지표 수신 surface reception sounding:research/uplink 내압 프레임 pressure frame sounding:item/frame 검출 코일 pickup coil sounding:item/coil 판독 기판 readout board sounding:item/board"><header><img loading="lazy" alt="" width="56" height="56" src="assembly.png"><div><small>공정 / Assemble a drone pair</small><h3>현장 드론 한 쌍 조립</h3></div></header><code>sounding:recipe/field_drones</code><dl><div><dt>설비</dt><dd>방진 조립실 / 6초</dd></div><div><dt>소비</dt><dd>판독 기판 1 / 검출 코일 2 / 내압 프레임 2</dd></div><div><dt>산출</dt><dd>드론 2</dd></div><div><dt>착수</dt><dd>기본</dd></div><div><dt>해금</dt><dd>지표 수신</dd></div></dl><footer><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-research-uplink">지표 수신</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-item-coil">검출 코일</a><a href="#sounding-item-board">판독 기판</a></footer></article>
+<article id="sounding-recipe-gyro" tabindex="-1" data-kind="공정" data-q="공정 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro 위상 교정대 / 12초 결합 젤 4 / 분극 기체 2 / 펄스 전지 1 / 내압 프레임 1 / 삼축 감지기 1 기준 자이로 1 투입 삼축 감지기 1 이상 / 산출 기준 자이로 2 미만 / 전력 80% 이상 위상 동기 위상 교정대 phase calibrator sounding:building/calibrator 위상 동기 phase lock sounding:research/lock 삼축 감지기 triaxial sensor sounding:item/sensor 펄스 전지 pulse cell sounding:item/cell 내압 프레임 pressure frame sounding:item/frame 결합 젤 coupling gel sounding:fluid/gel 분극 기체 polar gas sounding:fluid/mist 기준 자이로 reference gyro sounding:item/gyro"><header><img loading="lazy" alt="" width="56" height="56" src="gyro.png"><div><small>공정 / Calibrate a gyro</small><h3>기준 자이로 교정</h3></div></header><code>sounding:recipe/gyro</code><dl><div><dt>설비</dt><dd>위상 교정대 / 12초</dd></div><div><dt>소비</dt><dd>결합 젤 4 / 분극 기체 2 / 펄스 전지 1 / 내압 프레임 1 / 삼축 감지기 1</dd></div><div><dt>산출</dt><dd>기준 자이로 1</dd></div><div><dt>착수</dt><dd>투입 삼축 감지기 1 이상 / 산출 기준 자이로 2 미만 / 전력 80% 이상</dd></div><div><dt>해금</dt><dd>위상 동기</dd></div></dl><footer><a href="#sounding-building-calibrator">위상 교정대</a><a href="#sounding-research-lock">위상 동기</a><a href="#sounding-item-sensor">삼축 감지기</a><a href="#sounding-item-cell">펄스 전지</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-fluid-gel">결합 젤</a><a href="#sounding-fluid-mist">분극 기체</a><a href="#sounding-item-gyro">기준 자이로</a></footer></article>
+<article id="sounding-recipe-coetch" tabindex="-1" data-kind="공정" data-q="공정 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch 습식 식각대 / 6초 구리 1 / 공명수 8 / 분극 기체 2 / 압전 모래 5 위상 결정 1 공명 웨이퍼 4 / 판독 기판 1 전력 75% 이상 / 투입 공명수 8 이상 / 산출 판독 기판 3 미만 / 전체 산출 공간 필요 위상 환류 습식 식각대 wet etcher sounding:building/etcher 위상 환류 phase reflux sounding:research/reflux 압전 모래 piezo grit sounding:item/grit 공명수 resonant brine sounding:fluid/brine 분극 기체 polar gas sounding:fluid/mist 공명 웨이퍼 resonant wafer sounding:item/wafer 판독 기판 readout board sounding:item/board 위상 결정 phase crystal sounding:item/seed"><header><img loading="lazy" alt="" width="56" height="56" src="board.png"><div><small>공정 / Co-etch wafers and boards</small><h3>위상 결정 병행 식각</h3></div></header><code>sounding:recipe/coetch</code><dl><div><dt>설비</dt><dd>습식 식각대 / 6초</dd></div><div><dt>소비</dt><dd>구리 1 / 공명수 8 / 분극 기체 2 / 압전 모래 5</dd></div><div><dt>촉매 유지</dt><dd>위상 결정 1</dd></div><div><dt>산출</dt><dd>공명 웨이퍼 4 / 판독 기판 1</dd></div><div><dt>착수</dt><dd>전력 75% 이상 / 투입 공명수 8 이상 / 산출 판독 기판 3 미만 / 전체 산출 공간 필요</dd></div><div><dt>해금</dt><dd>위상 환류</dd></div></dl><footer><a href="#sounding-building-etcher">습식 식각대</a><a href="#sounding-research-reflux">위상 환류</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-fluid-brine">공명수</a><a href="#sounding-fluid-mist">분극 기체</a><a href="#sounding-item-wafer">공명 웨이퍼</a><a href="#sounding-item-board">판독 기판</a><a href="#sounding-item-seed">위상 결정</a></footer></article>
+<article id="sounding-recipe-duplex" tabindex="-1" data-kind="공정" data-q="공정 소리굽쇠 이중 분극 split gas and gel sounding:recipe/duplex 분극 반응기 / 5초 석탄 1 / 압전 모래 3 / 정제 수지 1 기준 소리굽쇠 1 분극 기체 8 / 결합 젤 8 산출 결합 젤 16 미만 / 산출 분극 기체 16 미만 / 전체 산출 공간 필요 위상 환류 분극 반응기 polarizer sounding:building/polarizer 위상 환류 phase reflux sounding:research/reflux 압전 모래 piezo grit sounding:item/grit 정제 수지 refined resin sounding:item/resin 분극 기체 polar gas sounding:fluid/mist 결합 젤 coupling gel sounding:fluid/gel 기준 소리굽쇠 tuning fork sounding:item/fork"><header><img loading="lazy" alt="" width="56" height="56" src="mist.png"><div><small>공정 / Split gas and gel</small><h3>소리굽쇠 이중 분극</h3></div></header><code>sounding:recipe/duplex</code><dl><div><dt>설비</dt><dd>분극 반응기 / 5초</dd></div><div><dt>소비</dt><dd>석탄 1 / 압전 모래 3 / 정제 수지 1</dd></div><div><dt>촉매 유지</dt><dd>기준 소리굽쇠 1</dd></div><div><dt>산출</dt><dd>분극 기체 8 / 결합 젤 8</dd></div><div><dt>착수</dt><dd>산출 결합 젤 16 미만 / 산출 분극 기체 16 미만 / 전체 산출 공간 필요</dd></div><div><dt>해금</dt><dd>위상 환류</dd></div></dl><footer><a href="#sounding-building-polarizer">분극 반응기</a><a href="#sounding-research-reflux">위상 환류</a><a href="#sounding-item-grit">압전 모래</a><a href="#sounding-item-resin">정제 수지</a><a href="#sounding-fluid-mist">분극 기체</a><a href="#sounding-fluid-gel">결합 젤</a><a href="#sounding-item-fork">기준 소리굽쇠</a></footer></article>
+<article id="sounding-research-survey" tabindex="-1" data-kind="연구" data-q="연구 노두 조사 outcrop survey sounding:research/survey 없음 3회 × 3초 구리 3 / 철 3 쌍롤 파쇄기 / 돌 속 청명석 선별 / 탄층 이판암 선별 / 탄질 호박 추출 / 청명석 파쇄 / 이판암 박리 / 호박 수지 정제 쌍롤 파쇄기 twin-roll mill sounding:building/mill 돌 속 청명석 선별 screen quartz from stone sounding:recipe/sift_quartz 탄층 이판암 선별 sort shale with coal sounding:recipe/sift_shale 탄질 호박 추출 recover amber from coal sounding:recipe/sift_amber 청명석 파쇄 crush quartz sounding:recipe/grit 이판암 박리 split shale sounding:recipe/slate 호박 수지 정제 refine amber sounding:recipe/resin"><header><img loading="lazy" alt="" width="56" height="56" src="mill.png"><div><small>연구 / Outcrop survey</small><h3>노두 조사</h3></div></header><code>sounding:research/survey</code><dl><div><dt>선행</dt><dd>없음</dd></div><div><dt>주기</dt><dd>3회 × 3초</dd></div><div><dt>전체 소모</dt><dd>구리 3 / 철 3</dd></div><div><dt>해금</dt><dd>쌍롤 파쇄기 / 돌 속 청명석 선별 / 탄층 이판암 선별 / 탄질 호박 추출 / 청명석 파쇄 / 이판암 박리 / 호박 수지 정제</dd></div></dl><footer><a href="#sounding-building-mill">쌍롤 파쇄기</a><a href="#sounding-recipe-sift_quartz">돌 속 청명석 선별</a><a href="#sounding-recipe-sift_shale">탄층 이판암 선별</a><a href="#sounding-recipe-sift_amber">탄질 호박 추출</a><a href="#sounding-recipe-grit">청명석 파쇄</a><a href="#sounding-recipe-slate">이판암 박리</a><a href="#sounding-recipe-resin">호박 수지 정제</a></footer></article>
+<article id="base-research-material_processing" tabindex="-1" data-kind="연구" data-q="연구 소재 가공 기본 연구 base:research/material_processing 없음 10회 × 5초 구리 10 / 철 10 기본 / 철막대 1 / 기본 / 구리막대 1"><header><span class="index">101</span><div><small>연구 / 기본 연구</small><h3>소재 가공</h3></div></header><code>base:research/material_processing</code><dl><div><dt>선행</dt><dd>없음</dd></div><div><dt>주기</dt><dd>10회 × 5초</dd></div><div><dt>전체 소모</dt><dd>구리 10 / 철 10</dd></div><div><dt>해금</dt><dd>기본 / 철막대 1 / 기본 / 구리막대 1</dd></div></dl><footer></footer></article>
+<article id="sounding-research-strata" tabindex="-1" data-kind="연구" data-q="연구 층상 소결 layer sintering sounding:research/strata 노두 조사 / 소재 가공 5회 × 4초 압전 모래 5 / 층판 10 층판 소결로 / 내압 프레스 / 애자 소결 / 프레임 압착 / 층판 금형으로 철 막대 성형 노두 조사 outcrop survey sounding:research/survey 소재 가공  base:research/material_processing 층판 소결로 lamination kiln sounding:building/kiln 내압 프레스 pressure press sounding:building/press 애자 소결 fire insulators sounding:recipe/insulator 프레임 압착 form pressure frames sounding:recipe/frame 층판 금형으로 철 막대 성형 stamp iron rods sounding:recipe/die_rod 층판 shale plate sounding:item/slate 압전 모래 piezo grit sounding:item/grit"><header><img loading="lazy" alt="" width="56" height="56" src="kiln.png"><div><small>연구 / Layer sintering</small><h3>층상 소결</h3></div></header><code>sounding:research/strata</code><dl><div><dt>선행</dt><dd>노두 조사 / 소재 가공</dd></div><div><dt>주기</dt><dd>5회 × 4초</dd></div><div><dt>전체 소모</dt><dd>압전 모래 5 / 층판 10</dd></div><div><dt>해금</dt><dd>층판 소결로 / 내압 프레스 / 애자 소결 / 프레임 압착 / 층판 금형으로 철 막대 성형</dd></div></dl><footer><a href="#sounding-research-survey">노두 조사</a><a href="#base-research-material_processing">소재 가공</a><a href="#sounding-building-kiln">층판 소결로</a><a href="#sounding-building-press">내압 프레스</a><a href="#sounding-recipe-insulator">애자 소결</a><a href="#sounding-recipe-frame">프레임 압착</a><a href="#sounding-recipe-die_rod">층판 금형으로 철 막대 성형</a><a href="#sounding-item-slate">층판</a><a href="#sounding-item-grit">압전 모래</a></footer></article>
+<article id="sounding-research-springfield" tabindex="-1" data-kind="연구" data-q="연구 공명수 시추 brine drilling sounding:research/springfield 노두 조사 5회 × 4초 구리 5 / 압전 모래 10 공명수 취수기 / 건식 추출탑 / 측선 완충조 / 습식 식각대 / 건식 공명수 용출 / 단일 웨이퍼 식각 노두 조사 outcrop survey sounding:research/survey 공명수 취수기 brine intake sounding:building/intake 건식 추출탑 dry extractor sounding:building/still 측선 완충조 survey buffer sounding:building/tank 습식 식각대 wet etcher sounding:building/etcher 건식 공명수 용출 leach brine from plates sounding:recipe/brine 단일 웨이퍼 식각 etch wafers sounding:recipe/wafer 압전 모래 piezo grit sounding:item/grit"><header><img loading="lazy" alt="" width="56" height="56" src="intake.png"><div><small>연구 / Brine drilling</small><h3>공명수 시추</h3></div></header><code>sounding:research/springfield</code><dl><div><dt>선행</dt><dd>노두 조사</dd></div><div><dt>주기</dt><dd>5회 × 4초</dd></div><div><dt>전체 소모</dt><dd>구리 5 / 압전 모래 10</dd></div><div><dt>해금</dt><dd>공명수 취수기 / 건식 추출탑 / 측선 완충조 / 습식 식각대 / 건식 공명수 용출 / 단일 웨이퍼 식각</dd></div></dl><footer><a href="#sounding-research-survey">노두 조사</a><a href="#sounding-building-intake">공명수 취수기</a><a href="#sounding-building-still">건식 추출탑</a><a href="#sounding-building-tank">측선 완충조</a><a href="#sounding-building-etcher">습식 식각대</a><a href="#sounding-recipe-brine">건식 공명수 용출</a><a href="#sounding-recipe-wafer">단일 웨이퍼 식각</a><a href="#sounding-item-grit">압전 모래</a></footer></article>
+<article id="sounding-research-wind" tabindex="-1" data-kind="연구" data-q="연구 절연 권선 insulated windings sounding:research/wind 층상 소결 / 공명수 시추 6회 × 4초 소결 애자 6 / 정제 수지 6 광섬유 인발대 / 정밀 권선기 / 절연 바니시 증류 / 도광 섬유 인발 / 검출 코일 권선 / 진동막 타발 층상 소결 layer sintering sounding:research/strata 공명수 시추 brine drilling sounding:research/springfield 광섬유 인발대 fibre drawbench sounding:building/drawbench 정밀 권선기 coil winder sounding:building/winder 절연 바니시 증류 distil lacquer sounding:recipe/lacquer 도광 섬유 인발 draw optical fibre sounding:recipe/fiber 검출 코일 권선 wind pickup coils sounding:recipe/coil 진동막 타발 stamp diaphragms sounding:recipe/membrane 소결 애자 fired insulator sounding:item/insulator 정제 수지 refined resin sounding:item/resin"><header><img loading="lazy" alt="" width="56" height="56" src="drawbench.png"><div><small>연구 / Insulated windings</small><h3>절연 권선</h3></div></header><code>sounding:research/wind</code><dl><div><dt>선행</dt><dd>층상 소결 / 공명수 시추</dd></div><div><dt>주기</dt><dd>6회 × 4초</dd></div><div><dt>전체 소모</dt><dd>소결 애자 6 / 정제 수지 6</dd></div><div><dt>해금</dt><dd>광섬유 인발대 / 정밀 권선기 / 절연 바니시 증류 / 도광 섬유 인발 / 검출 코일 권선 / 진동막 타발</dd></div></dl><footer><a href="#sounding-research-strata">층상 소결</a><a href="#sounding-research-springfield">공명수 시추</a><a href="#sounding-building-drawbench">광섬유 인발대</a><a href="#sounding-building-winder">정밀 권선기</a><a href="#sounding-recipe-lacquer">절연 바니시 증류</a><a href="#sounding-recipe-fiber">도광 섬유 인발</a><a href="#sounding-recipe-coil">검출 코일 권선</a><a href="#sounding-recipe-membrane">진동막 타발</a><a href="#sounding-item-insulator">소결 애자</a><a href="#sounding-item-resin">정제 수지</a></footer></article>
+<article id="base-research-logistics_distribution" tabindex="-1" data-kind="연구" data-q="연구 물류 분배 기본 연구 base:research/logistics_distribution 없음 10회 × 5초 구리 10 / 철 10 분배기 / 합류기"><header><span class="index">102</span><div><small>연구 / 기본 연구</small><h3>물류 분배</h3></div></header><code>base:research/logistics_distribution</code><dl><div><dt>선행</dt><dd>없음</dd></div><div><dt>주기</dt><dd>10회 × 5초</dd></div><div><dt>전체 소모</dt><dd>구리 10 / 철 10</dd></div><div><dt>해금</dt><dd>분배기 / 합류기</dd></div></dl><footer></footer></article>
+<article id="sounding-research-salvage" tabindex="-1" data-kind="연구" data-q="연구 자재 회수 material recovery sounding:research/salvage 층상 소결 / 물류 분배 3회 × 5초 내압 프레임 3 / 정제 수지 3 노두 회수기 층상 소결 layer sintering sounding:research/strata 물류 분배  base:research/logistics_distribution 노두 회수기 outcrop collector sounding:building/collector 내압 프레임 pressure frame sounding:item/frame 정제 수지 refined resin sounding:item/resin"><header><img loading="lazy" alt="" width="56" height="56" src="collector.png"><div><small>연구 / Material recovery</small><h3>자재 회수</h3></div></header><code>sounding:research/salvage</code><dl><div><dt>선행</dt><dd>층상 소결 / 물류 분배</dd></div><div><dt>주기</dt><dd>3회 × 5초</dd></div><div><dt>전체 소모</dt><dd>내압 프레임 3 / 정제 수지 3</dd></div><div><dt>해금</dt><dd>노두 회수기</dd></div></dl><footer><a href="#sounding-research-strata">층상 소결</a><a href="#base-research-logistics_distribution">물류 분배</a><a href="#sounding-building-collector">노두 회수기</a><a href="#sounding-item-frame">내압 프레임</a><a href="#sounding-item-resin">정제 수지</a></footer></article>
+<article id="base-research-coal_power" tabindex="-1" data-kind="연구" data-q="연구 석탄 발전 기본 연구 base:research/coal_power 소재 가공 10회 × 5초 구리막대 10 / 철막대 10 석탄 발전기 소재 가공  base:research/material_processing"><header><span class="index">103</span><div><small>연구 / 기본 연구</small><h3>석탄 발전</h3></div></header><code>base:research/coal_power</code><dl><div><dt>선행</dt><dd>소재 가공</dd></div><div><dt>주기</dt><dd>10회 × 5초</dd></div><div><dt>전체 소모</dt><dd>구리막대 10 / 철막대 10</dd></div><div><dt>해금</dt><dd>석탄 발전기</dd></div></dl><footer><a href="#base-research-material_processing">소재 가공</a></footer></article>
+<article id="sounding-research-heat" tabindex="-1" data-kind="연구" data-q="연구 축열 발전 heat storage sounding:research/heat 절연 권선 / 석탄 발전 5회 × 5초 검출 코일 5 / 층판 10 축열 터빈 / 축열 탄봉 소성 절연 권선 insulated windings sounding:research/wind 석탄 발전  base:research/coal_power 축열 터빈 thermal turbine sounding:building/dynamo 축열 탄봉 소성 fire thermal rods sounding:recipe/fuel 검출 코일 pickup coil sounding:item/coil 층판 shale plate sounding:item/slate"><header><img loading="lazy" alt="" width="56" height="56" src="dynamo.png"><div><small>연구 / Heat storage</small><h3>축열 발전</h3></div></header><code>sounding:research/heat</code><dl><div><dt>선행</dt><dd>절연 권선 / 석탄 발전</dd></div><div><dt>주기</dt><dd>5회 × 5초</dd></div><div><dt>전체 소모</dt><dd>검출 코일 5 / 층판 10</dd></div><div><dt>해금</dt><dd>축열 터빈 / 축열 탄봉 소성</dd></div></dl><footer><a href="#sounding-research-wind">절연 권선</a><a href="#base-research-coal_power">석탄 발전</a><a href="#sounding-building-dynamo">축열 터빈</a><a href="#sounding-recipe-fuel">축열 탄봉 소성</a><a href="#sounding-item-coil">검출 코일</a><a href="#sounding-item-slate">층판</a></footer></article>
+<article id="sounding-research-phase" tabindex="-1" data-kind="연구" data-q="연구 결정 분극 crystal polarization sounding:research/phase 절연 권선 6회 × 5초 도광 섬유 12 / 공명 웨이퍼 6 분극 반응기 / 결정 성장조 / 단일 기체 분극 / 위상 결정 성장 / 렌즈 습식 연마 / 단일 기판 식각 / 소리굽쇠 성형 절연 권선 insulated windings sounding:research/wind 분극 반응기 polarizer sounding:building/polarizer 결정 성장조 crystal vat sounding:building/growth 단일 기체 분극 separate polar gas sounding:recipe/mist 위상 결정 성장 grow phase crystals sounding:recipe/seed 렌즈 습식 연마 polish lenses sounding:recipe/lens 단일 기판 식각 etch readout boards sounding:recipe/board 소리굽쇠 성형 form tuning forks sounding:recipe/fork 공명 웨이퍼 resonant wafer sounding:item/wafer 도광 섬유 optical fibre sounding:item/fiber"><header><img loading="lazy" alt="" width="56" height="56" src="polarizer.png"><div><small>연구 / Crystal polarization</small><h3>결정 분극</h3></div></header><code>sounding:research/phase</code><dl><div><dt>선행</dt><dd>절연 권선</dd></div><div><dt>주기</dt><dd>6회 × 5초</dd></div><div><dt>전체 소모</dt><dd>도광 섬유 12 / 공명 웨이퍼 6</dd></div><div><dt>해금</dt><dd>분극 반응기 / 결정 성장조 / 단일 기체 분극 / 위상 결정 성장 / 렌즈 습식 연마 / 단일 기판 식각 / 소리굽쇠 성형</dd></div></dl><footer><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-building-polarizer">분극 반응기</a><a href="#sounding-building-growth">결정 성장조</a><a href="#sounding-recipe-mist">단일 기체 분극</a><a href="#sounding-recipe-seed">위상 결정 성장</a><a href="#sounding-recipe-lens">렌즈 습식 연마</a><a href="#sounding-recipe-board">단일 기판 식각</a><a href="#sounding-recipe-fork">소리굽쇠 성형</a><a href="#sounding-item-wafer">공명 웨이퍼</a><a href="#sounding-item-fiber">도광 섬유</a></footer></article>
+<article id="sounding-research-reflux" tabindex="-1" data-kind="연구" data-q="연구 위상 환류 phase reflux sounding:research/reflux 결정 분극 / 축열 발전 3회 × 6초 검출 코일 3 / 위상 결정 3 위상 결정 병행 식각 / 소리굽쇠 이중 분극 결정 분극 crystal polarization sounding:research/phase 축열 발전 heat storage sounding:research/heat 위상 결정 병행 식각 co-etch wafers and boards sounding:recipe/coetch 소리굽쇠 이중 분극 split gas and gel sounding:recipe/duplex 위상 결정 phase crystal sounding:item/seed 검출 코일 pickup coil sounding:item/coil"><header><img loading="lazy" alt="" width="56" height="56" src="board.png"><div><small>연구 / Phase reflux</small><h3>위상 환류</h3></div></header><code>sounding:research/reflux</code><dl><div><dt>선행</dt><dd>결정 분극 / 축열 발전</dd></div><div><dt>주기</dt><dd>3회 × 6초</dd></div><div><dt>전체 소모</dt><dd>검출 코일 3 / 위상 결정 3</dd></div><div><dt>해금</dt><dd>위상 결정 병행 식각 / 소리굽쇠 이중 분극</dd></div></dl><footer><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-research-heat">축열 발전</a><a href="#sounding-recipe-coetch">위상 결정 병행 식각</a><a href="#sounding-recipe-duplex">소리굽쇠 이중 분극</a><a href="#sounding-item-seed">위상 결정</a><a href="#sounding-item-coil">검출 코일</a></footer></article>
+<article id="sounding-research-damping" tabindex="-1" data-kind="연구" data-q="연구 진동 절연 vibration isolation sounding:research/damping 절연 권선 / 자재 회수 5회 × 5초 도광 섬유 5 / 진동막 5 방진 조립실 / 방진 직포 제직 / 스프링 피복 / 단일 젤 추출 절연 권선 insulated windings sounding:research/wind 자재 회수 material recovery sounding:research/salvage 방진 조립실 isolation hall sounding:building/assembly 방진 직포 제직 weave damping cloth sounding:recipe/mat 스프링 피복 coat damping springs sounding:recipe/spring 단일 젤 추출 extract coupling gel sounding:recipe/gel 진동막 diaphragm sounding:item/membrane 도광 섬유 optical fibre sounding:item/fiber"><header><img loading="lazy" alt="" width="56" height="56" src="assembly.png"><div><small>연구 / Vibration isolation</small><h3>진동 절연</h3></div></header><code>sounding:research/damping</code><dl><div><dt>선행</dt><dd>절연 권선 / 자재 회수</dd></div><div><dt>주기</dt><dd>5회 × 5초</dd></div><div><dt>전체 소모</dt><dd>도광 섬유 5 / 진동막 5</dd></div><div><dt>해금</dt><dd>방진 조립실 / 방진 직포 제직 / 스프링 피복 / 단일 젤 추출</dd></div></dl><footer><a href="#sounding-research-wind">절연 권선</a><a href="#sounding-research-salvage">자재 회수</a><a href="#sounding-building-assembly">방진 조립실</a><a href="#sounding-recipe-mat">방진 직포 제직</a><a href="#sounding-recipe-spring">스프링 피복</a><a href="#sounding-recipe-gel">단일 젤 추출</a><a href="#sounding-item-membrane">진동막</a><a href="#sounding-item-fiber">도광 섬유</a></footer></article>
+<article id="sounding-research-readout" tabindex="-1" data-kind="연구" data-q="연구 파형 판독 wave readout sounding:research/readout 결정 분극 / 축열 발전 / 진동 절연 5회 × 6초 판독 기판 5 / 위상 결정 5 펄스 전지 봉입 / 파형 기록계 조립 / 삼축 감지기 정렬 결정 분극 crystal polarization sounding:research/phase 축열 발전 heat storage sounding:research/heat 진동 절연 vibration isolation sounding:research/damping 펄스 전지 봉입 seal pulse cells sounding:recipe/cell 파형 기록계 조립 assemble recorders sounding:recipe/scope 삼축 감지기 정렬 align triaxial sensors sounding:recipe/sensor 판독 기판 readout board sounding:item/board 위상 결정 phase crystal sounding:item/seed"><header><img loading="lazy" alt="" width="56" height="56" src="cell.png"><div><small>연구 / Wave readout</small><h3>파형 판독</h3></div></header><code>sounding:research/readout</code><dl><div><dt>선행</dt><dd>결정 분극 / 축열 발전 / 진동 절연</dd></div><div><dt>주기</dt><dd>5회 × 6초</dd></div><div><dt>전체 소모</dt><dd>판독 기판 5 / 위상 결정 5</dd></div><div><dt>해금</dt><dd>펄스 전지 봉입 / 파형 기록계 조립 / 삼축 감지기 정렬</dd></div></dl><footer><a href="#sounding-research-phase">결정 분극</a><a href="#sounding-research-heat">축열 발전</a><a href="#sounding-research-damping">진동 절연</a><a href="#sounding-recipe-cell">펄스 전지 봉입</a><a href="#sounding-recipe-scope">파형 기록계 조립</a><a href="#sounding-recipe-sensor">삼축 감지기 정렬</a><a href="#sounding-item-board">판독 기판</a><a href="#sounding-item-seed">위상 결정</a></footer></article>
+<article id="base-research-drone_logistics" tabindex="-1" data-kind="연구" data-q="연구 드론 물류 기본 연구 base:research/drone_logistics 물류 분배 / 소재 가공 10회 × 5초 구리막대 20 / 철막대 20 드론 스테이션 / 기본 / 드론 1 물류 분배  base:research/logistics_distribution 소재 가공  base:research/material_processing"><header><span class="index">104</span><div><small>연구 / 기본 연구</small><h3>드론 물류</h3></div></header><code>base:research/drone_logistics</code><dl><div><dt>선행</dt><dd>물류 분배 / 소재 가공</dd></div><div><dt>주기</dt><dd>10회 × 5초</dd></div><div><dt>전체 소모</dt><dd>구리막대 20 / 철막대 20</dd></div><div><dt>해금</dt><dd>드론 스테이션 / 기본 / 드론 1</dd></div></dl><footer><a href="#base-research-logistics_distribution">물류 분배</a><a href="#base-research-material_processing">소재 가공</a></footer></article>
+<article id="sounding-research-downhole" tabindex="-1" data-kind="연구" data-q="연구 시추공 계측 downhole instruments sounding:research/downhole 파형 판독 / 진동 절연 4회 × 6초 펄스 전지 4 / 감쇠 스프링 4 심부 탐침 내압 조립 파형 판독 wave readout sounding:research/readout 진동 절연 vibration isolation sounding:research/damping 심부 탐침 내압 조립 seal borehole probes sounding:recipe/probe 감쇠 스프링 damping spring sounding:item/spring 펄스 전지 pulse cell sounding:item/cell"><header><img loading="lazy" alt="" width="56" height="56" src="probe.png"><div><small>연구 / Downhole instruments</small><h3>시추공 계측</h3></div></header><code>sounding:research/downhole</code><dl><div><dt>선행</dt><dd>파형 판독 / 진동 절연</dd></div><div><dt>주기</dt><dd>4회 × 6초</dd></div><div><dt>전체 소모</dt><dd>펄스 전지 4 / 감쇠 스프링 4</dd></div><div><dt>해금</dt><dd>심부 탐침 내압 조립</dd></div></dl><footer><a href="#sounding-research-readout">파형 판독</a><a href="#sounding-research-damping">진동 절연</a><a href="#sounding-recipe-probe">심부 탐침 내압 조립</a><a href="#sounding-item-spring">감쇠 스프링</a><a href="#sounding-item-cell">펄스 전지</a></footer></article>
+<article id="sounding-research-uplink" tabindex="-1" data-kind="연구" data-q="연구 지표 수신 surface reception sounding:research/uplink 파형 판독 / 진동 절연 / 드론 물류 4회 × 6초 방진 직포 4 / 파형 기록계 4 집속 반사판 성형 / 지상 수신기 조립 / 현장 드론 한 쌍 조립 파형 판독 wave readout sounding:research/readout 진동 절연 vibration isolation sounding:research/damping 드론 물류  base:research/drone_logistics 집속 반사판 성형 shape focusing dishes sounding:recipe/dish 지상 수신기 조립 assemble receivers sounding:recipe/receiver 현장 드론 한 쌍 조립 assemble a drone pair sounding:recipe/field_drones 파형 기록계 wave recorder sounding:item/scope 방진 직포 damping weave sounding:item/mat"><header><img loading="lazy" alt="" width="56" height="56" src="dish.png"><div><small>연구 / Surface reception</small><h3>지표 수신</h3></div></header><code>sounding:research/uplink</code><dl><div><dt>선행</dt><dd>파형 판독 / 진동 절연 / 드론 물류</dd></div><div><dt>주기</dt><dd>4회 × 6초</dd></div><div><dt>전체 소모</dt><dd>방진 직포 4 / 파형 기록계 4</dd></div><div><dt>해금</dt><dd>집속 반사판 성형 / 지상 수신기 조립 / 현장 드론 한 쌍 조립</dd></div></dl><footer><a href="#sounding-research-readout">파형 판독</a><a href="#sounding-research-damping">진동 절연</a><a href="#base-research-drone_logistics">드론 물류</a><a href="#sounding-recipe-dish">집속 반사판 성형</a><a href="#sounding-recipe-receiver">지상 수신기 조립</a><a href="#sounding-recipe-field_drones">현장 드론 한 쌍 조립</a><a href="#sounding-item-scope">파형 기록계</a><a href="#sounding-item-mat">방진 직포</a></footer></article>
+<article id="sounding-research-lock" tabindex="-1" data-kind="연구" data-q="연구 위상 동기 phase lock sounding:research/lock 지표 수신 / 시추공 계측 2회 × 10초 심부 탐침 2 / 지상 수신기 2 위상 교정대 / 기준 자이로 교정 지표 수신 surface reception sounding:research/uplink 시추공 계측 downhole instruments sounding:research/downhole 위상 교정대 phase calibrator sounding:building/calibrator 기준 자이로 교정 calibrate a gyro sounding:recipe/gyro 심부 탐침 borehole probe sounding:item/probe 지상 수신기 surface receiver sounding:item/receiver"><header><img loading="lazy" alt="" width="56" height="56" src="calibrator.png"><div><small>연구 / Phase lock</small><h3>위상 동기</h3></div></header><code>sounding:research/lock</code><dl><div><dt>선행</dt><dd>지표 수신 / 시추공 계측</dd></div><div><dt>주기</dt><dd>2회 × 10초</dd></div><div><dt>전체 소모</dt><dd>심부 탐침 2 / 지상 수신기 2</dd></div><div><dt>해금</dt><dd>위상 교정대 / 기준 자이로 교정</dd></div></dl><footer><a href="#sounding-research-uplink">지표 수신</a><a href="#sounding-research-downhole">시추공 계측</a><a href="#sounding-building-calibrator">위상 교정대</a><a href="#sounding-recipe-gyro">기준 자이로 교정</a><a href="#sounding-item-probe">심부 탐침</a><a href="#sounding-item-receiver">지상 수신기</a></footer></article>
+<article id="sounding-research-array" tabindex="-1" data-kind="연구" data-q="연구 삼각 측선 triangulation sounding:research/array 위상 동기 3회 × 12초 기준 자이로 3 / 심부 탐침 3 / 지상 수신기 3 심층 관측소 위상 동기 phase lock sounding:research/lock 심층 관측소 deep observatory sounding:building/beacon 기준 자이로 reference gyro sounding:item/gyro 지상 수신기 surface receiver sounding:item/receiver 심부 탐침 borehole probe sounding:item/probe"><header><img loading="lazy" alt="" width="56" height="56" src="beacon.png"><div><small>연구 / Triangulation</small><h3>삼각 측선</h3></div></header><code>sounding:research/array</code><dl><div><dt>선행</dt><dd>위상 동기</dd></div><div><dt>주기</dt><dd>3회 × 12초</dd></div><div><dt>전체 소모</dt><dd>기준 자이로 3 / 심부 탐침 3 / 지상 수신기 3</dd></div><div><dt>해금</dt><dd>심층 관측소</dd></div></dl><footer><a href="#sounding-research-lock">위상 동기</a><a href="#sounding-building-beacon">심층 관측소</a><a href="#sounding-item-gyro">기준 자이로</a><a href="#sounding-item-receiver">지상 수신기</a><a href="#sounding-item-probe">심부 탐침</a></footer></article>
+      </div>
+    </section>
+    <section id="compare" class="page" hidden>
+      <div class="eyebrow" lang="en">SUPPLY / 08</div>
+      <h2 tabindex="-1">조달 비교</h2>
+      <p class="intro">두 경로를 골라 필요한 원료와 작업량을 비교하세요. 차이는 비교 경로 B에서 기준 경로 A를 뺀 값입니다.</p>
+      <div class="compare-controls">
+        <label>기준 A<select id="base"><option value="one">관측소 한 곳 주문</option><option value="three">관측소 세 곳 일괄 주문</option><option value="standard">전 과정 / 환류 연구 생략</option><option value="all">전 과정 / 단일 생산</option><option value="lowEnergy">전 과정 / 병행 식각 27회</option><option value="paired">전 과정 / 병행 27회와 이중 3회</option><option value="strongDual">전 과정 / 병행 27회와 이중 35회</option><option value="dry">전 과정 / 새 광맥과 샘 없이 진행</option></select></label>
+        <button class="outline" type="button" id="swap" aria-label="기준과 비교 경로 맞바꾸기">⇄</button>
+        <label>비교 B<select id="alternative"><option value="one">관측소 한 곳 주문</option><option value="three">관측소 세 곳 일괄 주문</option><option value="standard">전 과정 / 환류 연구 생략</option><option value="all">전 과정 / 단일 생산</option><option value="lowEnergy">전 과정 / 병행 식각 27회</option><option value="paired">전 과정 / 병행 27회와 이중 3회</option><option value="strongDual">전 과정 / 병행 27회와 이중 35회</option><option value="dry">전 과정 / 새 광맥과 샘 없이 진행</option></select></label>
+      </div>
+      <div class="panel table-frame">
+        <table class="comparison" aria-label="조달 경로별 작업량과 자연 원료">
+          <thead><tr><th scope="col">항목</th><th scope="col">기준 A</th><th scope="col">비교 B</th><th scope="col">차이</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="scope" class="footnote" role="status"></p>
+      <p class="footnote">작업 에너지는 채굴, 제작, 연구에 드는 정격 작업량 기준입니다. 석탄은 제작에 쓰는 양만 셉니다. 운송망, 발전용 연료, 보조 전력, 배치와 대기 시간은 별도로 잡으세요. <a href="Guide.md">전체 산정 기준 ↗</a></p>
+      <div class="actions">
+        <button class="outline" type="button" id="defaults">기본 비교로 복원</button>
+        <a class="text" href="#sounding-recipe-coetch">병행 식각 보기 →</a>
+      </div>
+    </section>
+    <section id="start" class="page" hidden>
+      <div class="eyebrow" lang="en">FIELD NOTES / 01</div>
+      <h2 tabindex="-1">첫 표본까지</h2>
+      <p class="intro">압전 모래 4개와 층판 4개를 주 시설에 모으세요. 가까운 곳에 광맥이 없다면 기본 제작기에서 돌 17개와 석탄 1개로도 원료를 마련할 수 있습니다.</p>
+      <div class="walkthrough">
+        <ol class="steps">
+          <li><h3>빈 슬롯에서 시작하기</h3>
+            <p>모드 관리에서 심층 측선 1.1.0을 선택합니다. 시드 <strong>24681357</strong>로 자원 분포를 미리 보고 새 게임 시드로 지정하세요. 목록으로 돌아가 검증 후 적용합니다. <a href="README.md">설치와 저장 안내 ↗</a></p>
+          </li>
+          <li><h3>노두 조사 연구하기</h3>
+            <p>주 시설과 연구 시설을 전신주로 잇습니다. <a href="#sounding-research-survey">노두 조사</a>에 철과 구리를 매 주기 1개씩, 총 3개씩 넣으세요. 채굴기와 기본 제작기로 철과 구리를 계속 확보합니다.</p>
+          </li>
+          <li><h3>파쇄기에서 두 공정 돌리기</h3>
+            <p>철 3개와 구리 1개로 <a href="#sounding-building-mill">쌍롤 파쇄기</a>를 짓습니다. 청명석과 이판암을 2개씩 준비해 한 묶음씩 가공하세요. 공정을 바꿀 때는 생산품을 먼저 꺼냅니다.</p>
+          </li>
+          <li><h3>주 시설에서 납품하기</h3>
+            <p>일반 보관칸에 생산품을 넣고 목표에서 <a href="#sounding-goal-section">01 / 단층 표본</a>을 엽니다. 주 시설 물품 납품 및 완료 확인을 누르세요. 나눠 낼 수 있고, 납품한 물품은 돌려받을 수 없습니다.</p>
+          </li>
+        </ol>
+        <div class="panel">
+          <h3>첫 표본의 재료</h3>
+          <div class="drawing">
+            <div class="pair">
+              <a href="#sounding-item-quartz"><img src="quartz.png" alt="">청명석 2</a><span>→</span>
+              <a href="#sounding-recipe-grit"><img src="mill.png" alt="">파쇄</a><span>→</span>
+              <a href="#sounding-item-grit"><img src="grit.png" alt="">압전 모래 4</a>
+            </div>
+            <div class="pair">
+              <a href="#sounding-item-shale"><img src="shale.png" alt="">이판암 2</a><span>→</span>
+              <a href="#sounding-recipe-slate"><img src="mill.png" alt="">박리</a><span>→</span>
+              <a href="#sounding-item-slate"><img src="slate.png" alt="">층판 4</a>
+            </div>
+          </div>
+          <p class="footnote">기본 제작기의 <a href="#sounding-recipe-sift_quartz">청명석 선별</a>은 돌 6개로 청명석 1개를 만듭니다. <a href="#sounding-recipe-sift_shale">이판암 선별</a>은 돌 5개와 석탄 1개로 이판암 2개를 만듭니다.</p>
+          <div class="actions"><a class="primary" href="#sounding-goal-echo">다음 목표 / 반향 분리 →</a></div>
+        </div>
+      </div>
+      <div class="terrain">
+        <h3>지층과 자원 알아보기</h3>
+        <p class="footnote">지층 이름을 누르면 자원별 분포 가중치를 볼 수 있습니다. 광맥과 샘의 모습은 운반할 때 보이는 아이콘과 다릅니다.</p>
+        <div class="samples">
+          <a href="#sounding-biome-fault"><img src="fault_0.png" alt=""><img src="fault_1.png" alt=""><img src="fault_2.png" alt=""><span>청색 단층대 →</span></a>
+          <a href="#sounding-biome-shelf"><img src="shelf_0.png" alt=""><img src="shelf_1.png" alt=""><img src="shelf_2.png" alt=""><span>호박 퇴적대 →</span></a>
+        </div>
+        <div class="seams">
+          <a href="#sounding-item-quartz"><span><img src="quartz_seam.png" alt=""></span>청명석</a>
+          <a href="#sounding-item-shale"><span><img src="shale_seam.png" alt=""></span>줄무늬 이판암</a>
+          <a href="#sounding-item-amber"><span><img src="amber_seam.png" alt=""></span>지중 호박</a>
+          <a href="#sounding-fluid-brine"><span><img src="brine_seam.png" alt=""></span>공명수원</a>
+        </div>
+      </div>
+    </section>
+    <footer class="bottom">
+      <span>PLANET MINER / 심층 측선 1.1.0</span>
+      <div><a href="README.md">설치와 저장 ↗</a><a href="Guide.md">전체 제작표 ↗</a></div>
+    </footer>
+  </div>
+</main>
+<button type="button" class="outline back-top" aria-label="검색으로 돌아가기" hidden>↑</button>
+<noscript>
+  <style>.catalog-tools,.hero .actions,.mast nav{display:none}article{margin:24px 0}article footer a{display:inline-block;padding:6px}</style>
+  <p>검색과 경로 비교에는 자바스크립트가 필요합니다. 전체 표는 <a href="Guide.md">현장 수첩</a>에서 확인하세요.</p>
+</noscript>
+<script>
+const scenarios = {"one": {"label": "관측소 한 곳 주문", "energy": 17528, "cycles": 0, "batches": 357, "raw": {"석탄": 6, "구리광석": 75, "철광석": 44, "공명수": 120, "지중 호박": 30, "청명석": 42, "줄무늬 이판암": 24}}, "three": {"label": "관측소 세 곳 일괄 주문", "energy": 51270, "cycles": 0, "batches": 1037, "raw": {"석탄": 17, "구리광석": 218, "철광석": 128, "공명수": 335, "지중 호박": 88, "청명석": 120, "줄무늬 이판암": 70}}, "standard": {"label": "전 과정 / 환류 연구 생략", "energy": 91464, "cycles": 96, "batches": 1734, "raw": {"석탄": 28, "구리광석": 391, "철광석": 219, "공명수": 595, "지중 호박": 142, "청명석": 214, "줄무늬 이판암": 136}}, "all": {"label": "전 과정 / 단일 생산", "energy": 92364, "cycles": 99, "batches": 1746, "raw": {"석탄": 29, "구리광석": 395, "철광석": 219, "공명수": 600, "지중 호박": 142, "청명석": 216, "줄무늬 이판암": 136}}, "lowEnergy": {"label": "전 과정 / 병행 식각 27회", "energy": 91610, "cycles": 99, "batches": 1705, "raw": {"석탄": 30, "구리광석": 394, "철광석": 219, "공명수": 455, "지중 호박": 144, "청명석": 224, "줄무늬 이판암": 136}}, "paired": {"label": "전 과정 / 병행 27회와 이중 3회", "energy": 91816, "cycles": 99, "batches": 1709, "raw": {"석탄": 31, "구리광석": 394, "철광석": 221, "공명수": 455, "지중 호박": 144, "청명석": 224, "줄무늬 이판암": 136}}, "strongDual": {"label": "전 과정 / 병행 27회와 이중 35회", "energy": 92526, "cycles": 99, "batches": 1706, "raw": {"석탄": 42, "구리광석": 394, "철광석": 221, "공명수": 455, "지중 호박": 152, "청명석": 230, "줄무늬 이판암": 136}}, "dry": {"label": "전 과정 / 새 광맥과 샘 없이 진행", "energy": 172312, "cycles": 99, "batches": 2493, "raw": {"석탄": 739, "구리광석": 395, "철광석": 217, "돌": 2590}}}
+const get = id => document.getElementById(id)
+const select = css => document.querySelector(css)
+const cards = get('cards')
+const articles = Array.from(cards.children)
+const byId = new Map(articles.map(card => [card.id, card]))
+const query = get('query')
+const kind = get('kind')
+const base = get('base')
+const alternative = get('alternative')
+const topButton = select('.back-top')
+const normalize = value => value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+const number = value => value.toLocaleString('ko-KR')
+const element = (tag, text, style) => {
+  const node = document.createElement(tag)
+  node.textContent = text
+  if (style) node.className = style
+  return node
+}
+const notes = {
+  '공정':'수량은 한 묶음 기준입니다. 촉매는 투입칸에 두면 소모되지 않습니다. 작업 시간은 정격 전력 기준이며, 이송과 대기 시간은 별도입니다.',
+  '목표':'주 시설의 일반 보관칸에 물품을 넣고 목표 화면에서 납품하세요. 납품한 물품은 돌려받을 수 없습니다. 완료 시점에 설비 조건을 다시 확인합니다.',
+  '지층':'가중치는 지층과 자원을 뽑을 때의 상대적인 비중입니다. 실제 분포는 시드와 함께 켠 팩에 따라 달라집니다.',
+  '설비':'작업 전력은 가동할 때의 정격 소비량입니다. 유체 접점은 회전 전 기준입니다. 설비를 회전하면 접점과 방향도 함께 바뀝니다.',
+  '연구':'전체 소모는 모든 연구 주기에 필요한 재료를 더한 값입니다.'
+}
+
+function prepareCard(card) {
+  const heading = card.querySelector('h3')
+  const label = card.querySelector('small')
+  const translation = label.textContent.slice(card.dataset.kind.length + 3)
+  const title = heading.textContent
+  const key = card.querySelector('code').textContent
+  const open = element('a', '', 'open')
+  open.href = '#' + card.id
+  open.setAttribute('aria-label', card.dataset.kind + ' / ' + title)
+  card.append(open)
+  label.textContent = card.dataset.kind
+  heading.after(element('span', translation, 'translation'))
+
+  const footer = card.querySelector('footer')
+  const related = element('div', '', 'related')
+  for (const link of footer.querySelectorAll('a')) {
+    const target = byId.get(link.hash.slice(1))
+    const name = element('span', link.textContent)
+    name.prepend(element('small', target.dataset.kind))
+    link.dataset.kind = target.dataset.kind
+    link.replaceChildren(target.querySelector('header').firstElementChild.cloneNode(true), name)
+    related.append(link)
+  }
+  if (related.childElementCount) footer.replaceChildren(element('h4', '관련 카드'), related)
+  else footer.hidden = true
+  const hint = notes[card.dataset.kind]
+  if (hint) footer.before(element('p', hint, 'note'))
+  return {
+    card, title, open,
+    names:[title, translation, key].map(normalize),
+    words:normalize(card.dataset.q + ' ' + card.querySelector('dl').textContent)
+  }
+}
+
+const index = articles.map(prepareCard)
+const filters = Array.from(kind.options, option => {
+  const count = articles.filter(card => !option.value || card.dataset.kind === option.value).length
+  const button = element('button', option.text)
+  button.type = 'button'
+  button.value = option.value
+  button.append(element('span', count))
+  button.addEventListener('click', () => {
+    kind.value = option.value
+    updateFilter()
+  })
+  select('.filters').append(button)
+  return button
+})
+
+function updateFilter() {
+  save({query:query.value, kind:kind.value})
+  renderList()
+}
+
+function renderList() {
+  const terms = query.value.toLowerCase().trim().split(/\s+/).filter(Boolean).map(normalize)
+  const whole = normalize(query.value)
+  const matches = []
+  for (const entry of index) {
+    const {card, names, words} = entry
+    const visible = (!kind.value || card.dataset.kind === kind.value) && terms.every(t => words.includes(t))
+    card.hidden = !visible
+    card.classList.remove('chosen')
+    if (!visible) continue
+    const rank = names.includes(whole) ? 0 : names.some(n => n.includes(whole)) ? 1 : 2
+    matches.push({entry, rank})
+  }
+  matches.sort((a,b) => a.rank - b.rank)
+  // 키보드 이동 순서를 화면에 보이는 검색 순서와 맞춘다.
+  cards.append(...matches.map(match => match.entry.card))
+  for (const button of filters) button.setAttribute('aria-pressed', button.value === kind.value)
+  get('count').textContent = matches.length
+  get('count').setAttribute('aria-label', matches.length + '개')
+  get('empty').hidden = matches.length > 0
+  get('clear').hidden = !query.value
+  select('kbd').hidden = !!query.value
+}
+
+const metrics = [
+  {label:'작업 에너지', value:s => s.energy},
+  {label:'제작 횟수', value:s => s.batches},
+  {label:'연구 주기', value:s => s.cycles}
+]
+const resources = new Set(Object.values(scenarios).flatMap(s => Object.keys(s.raw)))
+for (const label of resources) {
+  const source = index.find(entry => entry.title === label)
+  metrics.push({label, source, value:s => s.raw[label] || 0})
+}
+for (const metric of metrics) {
+  const row = select('.comparison tbody').insertRow()
+  const name = element('th', metric.label)
+  name.scope = 'row'
+  if (metric.source) {
+    const link = element('a', metric.label, 'material')
+    link.href = '#' + metric.source.card.id
+    link.prepend(metric.source.card.querySelector('img').cloneNode(true))
+    name.replaceChildren(link)
+  }
+  row.append(name)
+  metric.left = row.insertCell()
+  metric.right = row.insertCell()
+  metric.diff = row.insertCell()
+  metric.left.className = 'a-number'
+  metric.right.className = 'b-number'
+}
+
+function compare() {
+  const a = scenarios[base.value]
+  const b = scenarios[alternative.value]
+  for (const metric of metrics) {
+    const left = metric.value(a)
+    const right = metric.value(b)
+    const diff = right - left
+    metric.left.textContent = number(left)
+    metric.right.textContent = number(right)
+    metric.diff.textContent = (diff > 0 ? '+' : '') + number(diff)
+    metric.diff.className = diff > 0 ? 'higher' : diff < 0 ? 'lower' : 'equal'
+  }
+  const scope = []
+  if (base.value === alternative.value) scope.push('같은 경로를 선택해 차이가 없습니다.')
+  else if (a.cycles !== b.cycles || !a.cycles) scope.push('두 경로에서 주문 수량이나 연구 범위가 다릅니다.')
+  if (!a.cycles || !b.cycles) scope.push('관측소 주문은 설비와 연구가 준비된 상태에서 새로 제작할 자재만 셉니다.')
+  if (a.cycles || b.cycles) scope.push('전 과정은 시작 지급품을 받고 설비와 연구를 갖춰 관측소 세 곳과 목표 네 개를 모두 완료할 때까지입니다.')
+  get('scope').textContent = scope.join(' ')
+}
+
+function setComparison(a, b) {
+  base.value = a
+  alternative.value = b
+  save({a,b})
+  compare()
+}
+
+const defaults = {a:'all', b:'lowEnergy'}
+const routes = ['catalog', 'start', 'compare']
+const links = Array.from(document.links)
+const readRoute = () => {
+  const route = location.hash.slice(1)
+  return byId.has(route) || routes.includes(route) ? route : 'catalog'
+}
+const first = () => ({...defaults, route:readRoute(), query:'', kind:'', depth:0, y:0, focus:-1})
+let state = history.state?.route === readRoute() ? history.state : first()
+history.scrollRestoration = 'manual'
+
+function save(changes) {
+  state = {...state, ...changes}
+  history.replaceState(state, '')
+}
+
+function navigate(link) {
+  const route = link.hash.slice(1)
+  if (route === state.route) {
+    window.scrollTo(0,0)
+    return
+  }
+  const position = {y:window.scrollY, focus:document.activeElement === query ? 'query' : links.indexOf(link)}
+  save(position)
+  const origin = state.route === 'catalog' ? position : state.origin
+  const destination = route === 'catalog' && origin ? origin : {y:0,focus:-1}
+  state = {...state, route, origin, ...destination, depth:state.depth + 1}
+  history.pushState(state, '', '#' + route)
+  render(true)
+}
+
+function render(moveFocus) {
+  const {route} = state
+  const card = byId.get(route)
+  const page = card ? 'catalog' : route
+  for (const id of routes) get(id).hidden = page !== id
+  for (const link of document.querySelectorAll('nav a')) {
+    if (link.hash === '#' + page) link.setAttribute('aria-current', 'page')
+    else link.removeAttribute('aria-current')
+  }
+  get('hero').hidden = route !== 'catalog'
+  get('tools').hidden = !!card
+  get('return').hidden = !card
+  get('back').hidden = !state.depth
+  get('to-list').textContent = state.query || state.kind ? '검색 결과로' : '전체 목록으로'
+  get('empty').hidden = true
+  cards.classList.toggle('list', !card)
+  if (card) {
+    for (const item of articles) {
+      item.hidden = item !== card
+      item.classList.toggle('chosen', item === card)
+    }
+  } else if (route === 'catalog') {
+    query.value = state.query
+    kind.value = state.kind
+    renderList()
+  } else if (route === 'compare') {
+    base.value = state.a
+    alternative.value = state.b
+    compare()
+  }
+  const heading = card || get(page).querySelector('h2')
+  document.title = (card ? card.querySelector('h3').textContent : heading.firstChild.textContent.trim()) + ' | 심층 측선 / 위상 환류'
+  if (moveFocus) {
+    const previous = state.focus === 'query' ? query : links[state.focus]
+    const target = previous?.getClientRects().length ? previous : heading
+    target.focus({preventScroll:true})
+    window.scrollTo(0,state.y)
+  }
+  updateTop()
+}
+
+function updateTop() {
+  topButton.hidden = state.route !== 'catalog' || window.scrollY < get('tools').offsetTop + get('tools').offsetHeight
+}
+function focusSearch() {
+  query.focus({preventScroll:true})
+  get('tools').scrollIntoView({block:'nearest'})
+}
+
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href^="#"]')
+  if (!link || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+  event.preventDefault()
+  navigate(link)
+})
+window.addEventListener('popstate', event => {
+  state = event.state?.route === readRoute() ? event.state : first()
+  render(true)
+})
+window.addEventListener('scroll', updateTop, {passive:true})
+document.addEventListener('keydown', event => {
+  if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || state.route !== 'catalog') return
+  if (event.key === '/' && !event.target.matches('input,select')) {
+    event.preventDefault()
+    focusSearch()
+  }
+})
+query.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.isComposing) select('article:not([hidden]) .open')?.click()
+})
+query.addEventListener('input', updateFilter)
+kind.addEventListener('change', updateFilter)
+get('clear').onclick = () => {
+  query.value = ''
+  updateFilter()
+  query.focus()
+}
+get('reset').onclick = () => {
+  kind.value = ''
+  get('clear').click()
+}
+get('back').onclick = () => history.back()
+topButton.onclick = focusSearch
+base.onchange = alternative.onchange = () => setComparison(base.value, alternative.value)
+get('swap').onclick = () => setComparison(alternative.value, base.value)
+get('defaults').onclick = () => setComparison(defaults.a, defaults.b)
+save({})
+render(!!location.hash)
+</script>
+</body>
+</html>

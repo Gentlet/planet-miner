@@ -1,0 +1,906 @@
+{
+  "zip": "ModKit-1.2.0.zip",
+  "sha256": "fa21c43d9d0469b0443a4b541e1c1edd85c6d771b59f96681607305317cc276a",
+  "bytes": 165735,
+  "reproduced": true,
+  "members": {
+    "__main__.py": "f13d1e94bda7354f9f33e4b03c1f670581255def96bbbcdedd5135218c2164a4",
+    "ModKit.pyw": "0f2da0ecb49053f660c3b18620f41cfc17a79e97cdc003484d3ce2fc15cd0c9b",
+    "manifest.schema.json": "8f817645cdc5cc312bb89e3dad2f1f1cc813afb15bbc666c2aa2177b31a97d5b",
+    "README.md": "11315b4043ea135428e8f9f280ca1a8fdd193ece1fe5610ff0bc325d67dd33bf",
+    "SlotList.py": "8019bf112fa2dfd84bed17a6ba51283fc43adccda4cfa77b693d916845982cfe",
+    "SlotList.pyw": "402d309ac4deb77a7ae5fa9cd15ae6970325d3bbba0a5a94e9c4286a46cef73b",
+    "TileStudio.html": "d90e6a17edaab50082ddf62abb622a426adb8ace37e7a229331a4da4e2ed7152",
+    "StartHere.md": "b02b5c9b20207d0947571feaae81e841495da12ddd87992b375d0c6b71712434",
+    "modkit/__init__.py": "96c3dfb0ea93fdfda5be626432d9e0b90d503170d752927a9ebcb9b29559ccde",
+    "modkit/analysis.py": "32e91c08f0ea5cab65417e1f4abeba712bfd5ccc09c6f5efaca1b075346a12f2",
+    "modkit/catalog.py": "ab9b897af19ee9f568555a8af4b682cdcd2fa14b049dcc70581764c8da7975aa",
+    "modkit/cli.py": "a3da65015de9794567f53dfa737b9cd82ef36e2353170b6d54f80e4398d0579d",
+    "modkit/diagnostics.py": "015f700a4688a59596b1d0cb55422a8c90ebb5cd84a5f7ee4fdd28383b4a3812",
+    "modkit/exports.py": "a337b7bb413fb7dc61c1434aa25710f743b28bcb332607e6ab7992cbcce340d6",
+    "modkit/gui.py": "a5cc4aabfaddf27e82170de8f85c4284876985acf45488932697f8b9f7600b18",
+    "modkit/identity.py": "acb80265d0541696d82c399abbedf5fa415c49fdc035502d2029552dea763776",
+    "modkit/progression.py": "b777a8aaf47acdcdb86f004bf084d2bfd69d0aec5c02656e480ad656262d106b",
+    "modkit/report.py": "a1dd6908e98d4689ff8d6b1c7a7cf3e34a3f0f7346388eed05ec7bfdab7980dd",
+    "modkit/rules.py": "090e05ec2dea11d7a9a7310e436292f1164ae9a3fee80e51dbf648fe468d2532",
+    "modkit/schema.py": "fea05a7871ddce50381d753e1b2320eb1a7561c999526f1ca7033d2f7e5ad1f0",
+    "modkit/sources.py": "724319560e5cb70c51bb46d46380e0f1f5796b3bea9b6322584c4d724fd3626f",
+    "modkit/slot_report.py": "1d03c085c7c58915d06a9ada1d04432e253f8196d30d50429eb13b90e5573f51",
+    "modkit/slot_gui.py": "b34d44f45d0a285fea8f17e118354d135d574ed8635fd9e656068ae1f7a2bc11",
+    "modkit/textures.py": "fd107f06e676d23961c0c09ef8a49c22166fd7fa92d1b7949f93c02dd8686388",
+    "modkit/view.css": "96b022595a496f78676e169d55876737eb026c424396e3461b7e25a5ea13e05c",
+    "modkit/view.html": "da92278d210ece56648030f13aafe820dc24b8ef51c2a05ace5df2273813eae9",
+    "modkit/view.js": "3fe6d380bb3e0e60c724fdff0b402b86a09c24b40f0712e2b7152f1125d81a88",
+    "Config/BuildingConstructionMaterials.json": "94fd5fde37410ea4f6828c3c9a4f71b40f97858674d9cd901ea6969530685628",
+    "Config/BuildingDefinitions.json": "6ef96463e920572423d0d3749ac0408321f706a5a3fc7e55a074933cc6ddede3",
+    "Config/ContentCatalog.json": "c6a7b08d957c62f764d8c219cc140d418c0cabda60b191d04963bdb22ea385a0",
+    "Config/CrafterRecipeConfig.json": "021b760ee645bd54393fe793f24a47c90ceedb966975fe504489cf63e178934c",
+    "Config/FluidConfig.json": "0d25514c4f5daa52dafa0d034478361744902cb6cd937d7208566d6858777375",
+    "Config/ItemConfig.json": "66516683a51e1ba8b4a74a886fd1c165273f40516211f56edbb860a83cd070a8",
+    "Config/ResearchConfig.json": "e2b8963d828b3789af57fc55479009f87e2af143b8e24e313cbacc702ae0cb02",
+    "Config/StartingItemConfig.json": "ea57ac8bb3176af6605580c8db4efd26c0d79026b63b5902d8e0ab5825f82c74",
+    "Config/WorldGenerationConfig.json": "61f77548665c5e90cd1f61cf8549e1e6e28bf5efd252b94b3643d3829de30217",
+    "Examples/Mods/ironworks/manifest.json": "fb11f184250ed8ffab7283a8a120beb54359e39142308be9695c80952d8341cb",
+    "Examples/Mods/automation/manifest.json": "6dbcccc1acb5ae2abab18adebccd4ff8d84674c37b03a3acb3081525fabcae3a",
+    "Examples/Mods/condensate/manifest.json": "349b4268efb48d2b02b8af4431ca6cba2416f80aac2f5e98bbbff3de07082909",
+    "Checksums.sha256": "3808b84247523a9d18bdeb52f79e550e61b892179da574abeb171a05801431f6"
+  },
+  "runs": [
+    {
+      "arguments": [
+        "ModKit",
+        "check",
+        "--base-only",
+        "--profile",
+        "base.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-B",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "arguments": [
+        "ModKit",
+        "check",
+        "<workspace>\\ModSystemResults\\Sounding-1.1.0.zip",
+        "--profile",
+        "current.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-B",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "arguments": [
+        "ModKit",
+        "check",
+        "<workspace>\\Sounding\\Sounding-1.0.0.zip",
+        "--profile",
+        "old.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-B",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Play10\\Saves\\slot-01.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "Play10-1.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 18,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Play10\\Saves\\slot-02.sav",
+        "--against",
+        "base.json",
+        "--json",
+        "Play10-2.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 15,
+      "container": 1,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Play10\\Saves\\slot-03.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "Play10-3.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 18,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7\\Saves\\slot-01.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "Player7-1.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 18,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7\\Saves\\slot-02.sav",
+        "--against",
+        "base.json",
+        "--json",
+        "Player7-2.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 15,
+      "container": 1,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7\\Saves\\slot-03.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "Player7-3.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 18,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7Control\\Saves\\slot-02.sav",
+        "--against",
+        "base.json",
+        "--json",
+        "Player7Control-2.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 15,
+      "container": 1,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\53e55dd2b9ff4d9b91b00b505887b16d\\input.sav",
+        "--against",
+        "old.json",
+        "--json",
+        "old-0.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 1,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\53e55dd2b9ff4d9b91b00b505887b16d\\adaa649c0c044ce1a81ac6a783881156\\Saves\\slot-02.sav",
+        "--against",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\53e55dd2b9ff4d9b91b00b505887b16d\\input.sav",
+        "--json",
+        "pair-0.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\53e55dd2b9ff4d9b91b00b505887b16d\\input.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "new-0.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 17,
+      "container": 1,
+      "status": "different"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\5f403bdcc48841e5a10f021a429d3535\\input.sav",
+        "--against",
+        "old.json",
+        "--json",
+        "old-1.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 17,
+      "container": 1,
+      "status": "different"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\5f403bdcc48841e5a10f021a429d3535\\7a246d3df47742568b15e394f84acef9\\Saves\\slot-02.sav",
+        "--against",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\5f403bdcc48841e5a10f021a429d3535\\input.sav",
+        "--json",
+        "pair-1.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\5f403bdcc48841e5a10f021a429d3535\\input.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "new-1.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 17,
+      "container": 1,
+      "status": "different"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\6b1872bc2b5142c39495ebaa9f641b28\\input.sav",
+        "--against",
+        "old.json",
+        "--json",
+        "old-2.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 1,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\6b1872bc2b5142c39495ebaa9f641b28\\c18b2834f8314efba76b171363c697e1\\Saves\\slot-02.sav",
+        "--against",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\6b1872bc2b5142c39495ebaa9f641b28\\input.sav",
+        "--json",
+        "pair-2.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\6b1872bc2b5142c39495ebaa9f641b28\\input.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "new-2.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 17,
+      "container": 1,
+      "status": "different"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\7b7dd475ead54be39fa595a7a95253fb\\input.sav",
+        "--against",
+        "old.json",
+        "--json",
+        "old-3.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 1,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\7b7dd475ead54be39fa595a7a95253fb\\ca291506967e44dcaa4d9153ba351565\\Saves\\slot-02.sav",
+        "--against",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\7b7dd475ead54be39fa595a7a95253fb\\input.sav",
+        "--json",
+        "pair-3.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\7b7dd475ead54be39fa595a7a95253fb\\input.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "new-3.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 17,
+      "container": 1,
+      "status": "different"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\a9da549b339d482f8c0bcf24931c2c69\\input.sav",
+        "--against",
+        "old.json",
+        "--json",
+        "old-4.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 1,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\a9da549b339d482f8c0bcf24931c2c69\\dd84ed64b8824800ad83f2a58e246bcc\\Saves\\slot-02.sav",
+        "--against",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\a9da549b339d482f8c0bcf24931c2c69\\input.sav",
+        "--json",
+        "pair-4.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\a9da549b339d482f8c0bcf24931c2c69\\input.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "new-4.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 17,
+      "container": 1,
+      "status": "different"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\d62419dfcdf34e048c55e0be405df95b\\input.sav",
+        "--against",
+        "old.json",
+        "--json",
+        "old-5.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 17,
+      "container": 1,
+      "status": "different"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\d62419dfcdf34e048c55e0be405df95b\\af68cace27ae4b6cabf9dbac55d5da4a\\Saves\\slot-02.sav",
+        "--against",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\d62419dfcdf34e048c55e0be405df95b\\input.sav",
+        "--json",
+        "pair-5.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0,
+      "schema": 17,
+      "container": 2,
+      "status": "same"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\Legacy\\d62419dfcdf34e048c55e0be405df95b\\input.sav",
+        "--against",
+        "current.json",
+        "--json",
+        "new-5.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 17,
+      "container": 1,
+      "status": "different"
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7\\Saves\\slot-03.sav",
+        "--json",
+        "Player7-3.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7\\Saves\\slot-03.sav",
+        "--json",
+        "controls.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7\\Saves\\slot-03.sav",
+        "--json",
+        "disabled-mods.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7\\Saves\\slot-03.sav",
+        "--json",
+        "manifest.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "arguments": [
+        "ModKit",
+        "check",
+        "variant",
+        "--profile",
+        "variant.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-B",
+        "-X",
+        "utf8"
+      ],
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "arguments": [
+        "ModKit/SlotList.py",
+        "<workspace>\\Library\\ModSystemValidation\\History-Player7\\Saves\\slot-03.sav",
+        "--against",
+        "variant.json",
+        "--json",
+        "recompressed.json"
+      ],
+      "interpreter": [
+        "-E",
+        "-s",
+        "-X",
+        "utf8"
+      ],
+      "expected": 3,
+      "actual": 3,
+      "schema": 18,
+      "container": 2,
+      "status": "different"
+    }
+  ],
+  "inputs": {
+    "Library/ModSystemValidation/History-Play10/Saves/slot-01.sav": "c498189d69cf3490ecbe713bf8118997b28312cff7f9f2417f268d6d43241c50",
+    "Library/ModSystemValidation/History-Play10/Saves/slot-02.sav": "e7341388ba8f9e411739cb89212f45a9b59902d1454c77e07a76ae58de1be0db",
+    "Library/ModSystemValidation/History-Play10/Saves/slot-03.sav": "6a6f51a616c685b52b8132010b93cb309fcfeb9b993757945e70ef25cedc24d5",
+    "Library/ModSystemValidation/History-Player7/Saves/slot-01.sav": "493053d6f3d109e255a1801ae2468d491da7a8764f648560720656fc26734c95",
+    "Library/ModSystemValidation/History-Player7/Saves/slot-02.sav": "04a03304f2b34cd72621d25563c83a39b898f2f8a2e2c9e4d99793a5204de6fe",
+    "Library/ModSystemValidation/History-Player7/Saves/slot-03.sav": "685722617bf601ab5afabd25614936e881a617546723586f297690288adc2506",
+    "Library/ModSystemValidation/History-Player7Control/Saves/slot-02.sav": "da6f9c672f5d7b8cec006af54dca71a440798255b0c8e89c6a1f91a7185e517c",
+    "Library/ModSystemValidation/Legacy/53e55dd2b9ff4d9b91b00b505887b16d/input.sav": "a757e4877420767ce7eb14efd6c603193eec3270697e4dfe75ee34ead0285bdb",
+    "Library/ModSystemValidation/Legacy/53e55dd2b9ff4d9b91b00b505887b16d/adaa649c0c044ce1a81ac6a783881156/Saves/slot-02.sav": "0bdf9245a4ca96da5941d1ffc81817117c377df7acb1d74a36a67b197b2da98a",
+    "Library/ModSystemValidation/Legacy/5f403bdcc48841e5a10f021a429d3535/input.sav": "fbbeae6cba4b904dafd84c603b061322b582514c9122cee44d05a0bee6c4f165",
+    "Library/ModSystemValidation/Legacy/5f403bdcc48841e5a10f021a429d3535/7a246d3df47742568b15e394f84acef9/Saves/slot-02.sav": "dbe3acdd78bdf678fec476c9c7c43da07ecfb6ba3224c3903f71c48d9261bdfd",
+    "Library/ModSystemValidation/Legacy/6b1872bc2b5142c39495ebaa9f641b28/input.sav": "2a3fa4571b6c6281862a2a99f721cb4be67f47766195ee5a482985a2f4bcbd4f",
+    "Library/ModSystemValidation/Legacy/6b1872bc2b5142c39495ebaa9f641b28/c18b2834f8314efba76b171363c697e1/Saves/slot-02.sav": "201bf819a2d72a23eddb47c3c2e6548106783099aad9ccedbd57239dcf32cf96",
+    "Library/ModSystemValidation/Legacy/7b7dd475ead54be39fa595a7a95253fb/input.sav": "d0ae0147bc3c6e691da31c5f4e915f1865c156cf6b8385d66d8109ca533dbcd2",
+    "Library/ModSystemValidation/Legacy/7b7dd475ead54be39fa595a7a95253fb/ca291506967e44dcaa4d9153ba351565/Saves/slot-02.sav": "d62bb38223c0f0ce2f38d3e3efb65bba85a21be29f019a7fb4238a23fa3c9116",
+    "Library/ModSystemValidation/Legacy/a9da549b339d482f8c0bcf24931c2c69/input.sav": "a61df16daa5717bb5939cffb0a2bb7f803895c6bdc68de209be0d4132a023f7d",
+    "Library/ModSystemValidation/Legacy/a9da549b339d482f8c0bcf24931c2c69/dd84ed64b8824800ad83f2a58e246bcc/Saves/slot-02.sav": "b625aec843e38dc30020261ce43b709b083d6f235556ef7fde679c73deeea5d5",
+    "Library/ModSystemValidation/Legacy/d62419dfcdf34e048c55e0be405df95b/input.sav": "6f7046ae5fcf0f577cf167dc443135e88660a336b4c45c69e32eb490f8d95ecf",
+    "Library/ModSystemValidation/Legacy/d62419dfcdf34e048c55e0be405df95b/af68cace27ae4b6cabf9dbac55d5da4a/Saves/slot-02.sav": "59f3f7876dc5408c9878c8647b736c4aa152e1280110938627437ed7ebb7bb21"
+  },
+  "verified": 40,
+  "links": [
+    [
+      "StartHere.md",
+      "ModKit.pyw"
+    ],
+    [
+      "StartHere.md",
+      "README.md"
+    ],
+    [
+      "StartHere.md",
+      "SlotList.pyw"
+    ],
+    [
+      "StartHere.md",
+      "SlotList.py"
+    ],
+    [
+      "StartHere.md",
+      "TileStudio.html"
+    ],
+    [
+      "StartHere.md",
+      "README.md"
+    ],
+    [
+      "StartHere.md",
+      "TileStudio.html"
+    ],
+    [
+      "README.md",
+      "StartHere.md"
+    ],
+    [
+      "README.md",
+      "ModKit.pyw"
+    ],
+    [
+      "README.md",
+      "SlotList.pyw"
+    ],
+    [
+      "README.md",
+      "TileStudio.html"
+    ],
+    [
+      "README.md",
+      "manifest.schema.json"
+    ],
+    [
+      "README.md",
+      "__main__.py"
+    ],
+    [
+      "README.md",
+      "Examples/Mods/condensate/manifest.json"
+    ],
+    [
+      "README.md",
+      "Examples/Mods/condensate/manifest.json"
+    ]
+  ],
+  "guideRuns": [
+    {
+      "root": false,
+      "command": "ModKit check ModKit/Examples/Mods/ironworks --html First.html --profile First.json",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": false,
+      "command": "ModKit check ModKit/Examples/Mods/condensate --strict --html Line.html --zip Line.zip",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": false,
+      "command": "ModKit check --mods ModKit/Examples/Mods --against First.json --json Check.json --profile Next.json --html Next.html",
+      "expected": 3,
+      "actual": 3
+    },
+    {
+      "root": false,
+      "command": "ModKit diff First.json Next.json --json Change.json",
+      "expected": 3,
+      "actual": 3
+    },
+    {
+      "root": false,
+      "command": "ModKit check --mods ModKit/Examples/Mods --zip Rods.zip --pack-id ironworks --strict",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": false,
+      "command": "ModKit check Rods.zip --against First.json",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": false,
+      "command": "ModKit check --mods ModKit/Examples/Mods --snapshot MySet",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": false,
+      "command": "ModKit check --mods MySet/Mods --against MySet/Profile.json",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": false,
+      "command": "ModKit check --base-only --profile Base.json",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": false,
+      "command": "ModKit power 40 36 14 --ratio 0.8 --tick 0.1 --tick 0.0625 --tick 60",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": false,
+      "command": "ModKit power 40 100 --fuel-generator 50 --fuel-generator 100 --ratio 1",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": true,
+      "command": "Tools/ModKit check Examples/Mods/ironworks",
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "root": true,
+      "command": "Tools/ModKit check Examples/Mods/ironworks Examples/Mods/automation Tools/ModKit/Examples/Mods/condensate --strict",
+      "expected": 0,
+      "actual": 0
+    }
+  ],
+  "recompressed": [
+    "digest",
+    "amber_seam.png",
+    "brine_seam.png",
+    "quartz_seam.png",
+    "shale_seam.png"
+  ],
+  "portableUnchanged": true,
+  "sourcesUnchanged": 19,
+  "profileRemoved": true
+}

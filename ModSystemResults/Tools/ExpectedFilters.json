@@ -1,0 +1,94 @@
+{
+  "Verified-Game": {
+    "Game15": [
+      "BuildingDefinitionsTests",
+      "BuildingInfoInteractionTests",
+      "CameraChunkLoadingTests",
+      "ConstructionClearanceTests",
+      "ConstructionToolTests",
+      "ContentCatalogTests",
+      "ContentCompatibilityTests",
+      "ContentSaveCompatibilityTests",
+      "DroneChargingTests",
+      "DroneConfigurationTests",
+      "DroneDeliveryTests",
+      "FluidLogisticsTests",
+      "FluidSupplyOrderTests",
+      "GameBootstrapTests",
+      "GameDataPathTests",
+      "GamePackFileArchiveTests",
+      "GameSessionStartViewTests",
+      "LocalContentTests",
+      "ModInspectionTests",
+      "ModLocalizationTests",
+      "ModPowerThresholdTests",
+      "ModSelectionTests",
+      "PackBehaviorTests",
+      "PackBiomeTests",
+      "PackBiomeWeightTests",
+      "PackBuildingTests",
+      "PackFluidPortTests",
+      "PackFluidTests",
+      "PackGoalTests",
+      "PackItemTests",
+      "PackResourceAtlasTests",
+      "Phase3BuildingRuntimeConfigTests",
+      "Phase3ItemConfigTests",
+      "Phase3StorageDecisionTests",
+      "Phase4ChunkLifecycleTests",
+      "Phase4EndToEndPipelineTests",
+      "Phase4FloorBiomeGenerationTests",
+      "Phase4MinerPipelineTests",
+      "Phase4ResourceAuthoringAndSpawnTests",
+      "Phase4ResourceGenerationTests",
+      "Phase4WorldGenerationConfigTests",
+      "Phase5CrafterExecutionTests",
+      "Phase5CrafterInputPipelineTests",
+      "Phase5CrafterInputSlotTests",
+      "Phase5RecipeChangePipelineTests",
+      "Phase5RecipeConfigTests",
+      "Phase7BuildingDemolishTests",
+      "Phase7BuildingLifecycleTests",
+      "Phase7ConstructionCancelTests",
+      "Phase7ConstructionCompletionTests",
+      "Phase7EndToEndConstructionPipelineTests",
+      "Phase7ItemCreationDemolitionTests",
+      "Phase7PlacementCommandTests",
+      "Phase8PowerContractTests",
+      "Phase8PowerTopologyTests",
+      "PrefabDatabaseInitializationTests",
+      "RecipeGuideTests",
+      "ResearchConfigurationTests",
+      "ResearchFullPipelineTests",
+      "ResearchProductionTests",
+      "ResearchRewardTests",
+      "ResearchSelectionTests",
+      "ResourceDebugNameTests",
+      "ResourceTilePresentationTests",
+      "RuntimePrefabLifetimeTests",
+      "SimulationOverviewTests",
+      "SpatialIndexRefactorTests",
+      "StartingItemConfigurationTests",
+      "UndergroundTransportTests",
+      "WorldInputPipelineTests",
+      "WorldResourcePreviewTests"
+    ]
+  },
+  "Verified-External": {
+    "B14": [
+      "ModKitLoaderTests"
+    ],
+    "Oracle14": [
+      "PowerBudgetCasesTests"
+    ],
+    "Legacy14": [
+      "SessionBLegacyTests"
+    ],
+    "Race5": [
+      "SessionBWriterRaceTests"
+    ],
+    "Campaign14": [
+      "ExpandedCampaignTests"
+    ]
+  }
+}

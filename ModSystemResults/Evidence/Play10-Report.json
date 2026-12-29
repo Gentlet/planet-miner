@@ -1,0 +1,1113 @@
+{
+  "status": "passed",
+  "startedUtc": "2026-12-26T11:12:57.5570684Z",
+  "profile": "C:\\Users\\cyc07\\orca\\workspaces\\planet miner\\planetminer-content-mod\\Library\\ModSystemValidation\\EditorProfile",
+  "scene": "Assets/Scenes/V2 Test Scene.unity",
+  "editor": true,
+  "batch": true,
+  "unity": "6000.6.8f1",
+  "graphics": "Direct3D12",
+  "company": "SessionB26b713c4",
+  "product": "ModProbe18e6af97",
+  "seed": 24681357,
+  "input": "UI Toolkit NavigationSubmitEvent / field value changes / gameplay requests",
+  "events": [
+    {
+      "step": "begin",
+      "detail": "C:/Users/cyc07/orca/workspaces/planet miner/planetminer-content-mod/Assets",
+      "frame": 0,
+      "seconds": 0.002
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 3,
+      "seconds": 2.193
+    },
+    {
+      "step": "submit slot-list",
+      "detail": "슬롯 선택",
+      "frame": 3,
+      "seconds": 2.195
+    },
+    {
+      "step": "submit select-slot-02",
+      "detail": "슬롯 02 선택",
+      "frame": 5,
+      "seconds": 2.234
+    },
+    {
+      "step": "empty slot",
+      "detail": "슬롯 02",
+      "frame": 7,
+      "seconds": 2.259
+    },
+    {
+      "step": "submit slot-list",
+      "detail": "슬롯 선택",
+      "frame": 7,
+      "seconds": 2.259
+    },
+    {
+      "step": "submit select-slot-01",
+      "detail": "슬롯 01 선택",
+      "frame": 9,
+      "seconds": 2.275
+    },
+    {
+      "step": "empty slot",
+      "detail": "슬롯 01",
+      "frame": 11,
+      "seconds": 2.293
+    },
+    {
+      "step": "submit title-mods",
+      "detail": "모드 관리",
+      "frame": 11,
+      "seconds": 2.295
+    },
+    {
+      "step": "language and choices",
+      "detail": "English disabled / restored 원문 enabled",
+      "frame": 15,
+      "seconds": 2.38
+    },
+    {
+      "step": "submit mod-inspect",
+      "detail": "미리보기",
+      "frame": 15,
+      "seconds": 2.381
+    },
+    {
+      "step": "preview",
+      "detail": "슬롯 01 / 시드 24681357 / 후보 월드 준비 성공 / 주의 0건\n현재 월드와 파일을 유지합니다. 새 게임 시드 선택은 타이틀 입력란에만 반영됩니다.",
+      "frame": 20,
+      "seconds": 3.522
+    },
+    {
+      "step": "submit inspection-terrain",
+      "detail": "자원 분포",
+      "frame": 20,
+      "seconds": 3.523
+    },
+    {
+      "step": "preview terrain",
+      "detail": "12 rows / 바이옴 / 청색 단층대 / sounding:biome/fault / 바이옴 / 호박 퇴적대 / sounding:biome/shelf / 원점 중심 3×3 / 9×9 청크의 생성 셀 수입니다. 넓은 범위는 안쪽을 포함합니다. 셀 수와 매장량은 다릅니다. / 광맥 / sounding:item/quartz / 근처\n3×3에 33칸 / 9×9에 265칸 / 광맥 / sounding:item/amber / 근처\n3×3에 7칸 / 9×9에 311칸",
+      "frame": 22,
+      "seconds": 3.55
+    },
+    {
+      "step": "screenshot skipped preview",
+      "detail": "batch or null graphics",
+      "frame": 22,
+      "seconds": 3.551
+    },
+    {
+      "step": "submit inspection-route",
+      "detail": "진행 순서",
+      "frame": 22,
+      "seconds": 3.551
+    },
+    {
+      "step": "preview route",
+      "detail": "99 rows / 지급품으로 기본 설비를 한 대씩 짓고 연구와 생산을 순차 실행하는 예시입니다. 반복 조달은 고갈 전 재채굴과 추가 건설을 가정합니다. 실제 배치, 동시 전력과 운송은 확인이 필요합니다. / 시작 지급 / base:item/iron × 30, base:item/copper × 30, base:item/iron_stick × 30, base:item/copper_stick × 30, base:item/drone × 10 / 건설 / base:building/main_facility\n추가 소비 없음 / 건설 / base:building/power_pole\nbase:item/copper × 1 / 건설 / base:building/belt\nbase:item/iron × 1",
+      "frame": 24,
+      "seconds": 3.59
+    },
+    {
+      "step": "submit inspection-packs",
+      "detail": "저장과 비교",
+      "frame": 24,
+      "seconds": 3.592
+    },
+    {
+      "step": "preview packs",
+      "detail": "2 rows / 선택 1개 / 외부 정의 100개\n비교할 수 있는 저장이 없습니다. / 선택 / sounding 1.1.0 / 5bbfc0f6cced",
+      "frame": 26,
+      "seconds": 3.607
+    },
+    {
+      "step": "submit inspection-select-seed",
+      "detail": "새 게임 시드로 사용",
+      "frame": 26,
+      "seconds": 3.608
+    },
+    {
+      "step": "submit inspection-back",
+      "detail": "목록으로",
+      "frame": 28,
+      "seconds": 3.62
+    },
+    {
+      "step": "submit mod-apply",
+      "detail": "검증 후 적용",
+      "frame": 30,
+      "seconds": 3.638
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 34,
+      "seconds": 4.7
+    },
+    {
+      "step": "submit new-game",
+      "detail": "새 게임",
+      "frame": 34,
+      "seconds": 4.701
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 38,
+      "seconds": 5.328
+    },
+    {
+      "step": "new game",
+      "detail": "seed 24681357 / main facility Entity(12332:1)",
+      "frame": 38,
+      "seconds": 5.33
+    },
+    {
+      "step": "screenshot skipped world",
+      "detail": "batch or null graphics",
+      "frame": 38,
+      "seconds": 5.33
+    },
+    {
+      "step": "placement request",
+      "detail": "pole int2(0, -3) / lab int2(-4, -3) / crafter int2(3, -3) / game construction",
+      "frame": 38,
+      "seconds": 5.353
+    },
+    {
+      "step": "powered",
+      "detail": "3 completed buildings / same grid as main facility",
+      "frame": 178,
+      "seconds": 7.418
+    },
+    {
+      "step": "screenshot skipped construction",
+      "detail": "batch or null graphics",
+      "frame": 178,
+      "seconds": 7.418
+    },
+    {
+      "step": "submit open-recipes",
+      "detail": "공정",
+      "frame": 178,
+      "seconds": 7.423
+    },
+    {
+      "step": "guide locked",
+      "detail": "sounding:recipe/sift_quartz / 일치하는 공정 없음",
+      "frame": 182,
+      "seconds": 7.523
+    },
+    {
+      "step": "screenshot skipped locked",
+      "detail": "batch or null graphics",
+      "frame": 182,
+      "seconds": 7.525
+    },
+    {
+      "step": "submit guide-research-13099970",
+      "detail": "연구 / 노두 조사",
+      "frame": 182,
+      "seconds": 7.526
+    },
+    {
+      "step": "submit start-research",
+      "detail": "연구 시작",
+      "frame": 184,
+      "seconds": 7.605
+    },
+    {
+      "step": "submit close-overview",
+      "detail": "닫기",
+      "frame": 186,
+      "seconds": 7.642
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8417:1) / Iron x 1 / slot 0",
+      "frame": 188,
+      "seconds": 7.67
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8417:1) / Copper x 1 / slot 1",
+      "frame": 188,
+      "seconds": 7.671
+    },
+    {
+      "step": "survey progress",
+      "detail": "cycle 1 / 1 / complete False",
+      "frame": 501,
+      "seconds": 10.671
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8417:1) / Iron x 1 / slot 0",
+      "frame": 501,
+      "seconds": 10.672
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8417:1) / Copper x 1 / slot 1",
+      "frame": 501,
+      "seconds": 10.672
+    },
+    {
+      "step": "survey progress",
+      "detail": "cycle 2 / 2 / complete False",
+      "frame": 772,
+      "seconds": 13.678
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8417:1) / Iron x 1 / slot 0",
+      "frame": 772,
+      "seconds": 13.679
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8417:1) / Copper x 1 / slot 1",
+      "frame": 772,
+      "seconds": 13.679
+    },
+    {
+      "step": "survey progress",
+      "detail": "cycle 3 / 3 / complete True",
+      "frame": 1084,
+      "seconds": 16.682
+    },
+    {
+      "step": "submit open-recipes",
+      "detail": "공정",
+      "frame": 1084,
+      "seconds": 16.685
+    },
+    {
+      "step": "guide unlocked",
+      "detail": "sounding:recipe/sift_quartz / 1~1 / 1개",
+      "frame": 1088,
+      "seconds": 16.759
+    },
+    {
+      "step": "screenshot skipped unlocked",
+      "detail": "batch or null graphics",
+      "frame": 1088,
+      "seconds": 16.761
+    },
+    {
+      "step": "submit close-overview",
+      "detail": "닫기",
+      "frame": 1088,
+      "seconds": 16.762
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8416:1) / Stone x 6 / slot 0",
+      "frame": 1091,
+      "seconds": 16.815
+    },
+    {
+      "step": "crafting progress",
+      "detail": "0.0039",
+      "frame": 1092,
+      "seconds": 16.828
+    },
+    {
+      "step": "product",
+      "detail": "6 stone / 1 sounding:item/quartz",
+      "frame": 1674,
+      "seconds": 22.812
+    },
+    {
+      "step": "screenshot skipped production",
+      "detail": "batch or null graphics",
+      "frame": 1674,
+      "seconds": 22.813
+    },
+    {
+      "step": "submit open-mod-goals",
+      "detail": "목표",
+      "frame": 1674,
+      "seconds": 22.815
+    },
+    {
+      "step": "goals",
+      "detail": "완료한 목표   0 / 4 / 진행 가능 / 01 / 단층 표본 / 잠김 / 02 / 반향 분리 / 잠김 / 03 / 교정 창 / 잠김 / 04 / 삼각 측선 개통",
+      "frame": 1676,
+      "seconds": 22.86
+    },
+    {
+      "step": "submit mod-goal-17099997",
+      "detail": "진행 가능 / 01 / 단층 표본",
+      "frame": 1676,
+      "seconds": 22.862
+    },
+    {
+      "step": "goal conditions",
+      "detail": "sounding:goal/section / 완공 건물\n쌍롤 파쇄기   0 / 1\n누적 납품\n압전 모래   0 / 4   주 시설 0\n층판   0 / 4   주 시설 0",
+      "frame": 1678,
+      "seconds": 22.883
+    },
+    {
+      "step": "screenshot skipped goals",
+      "detail": "batch or null graphics",
+      "frame": 1678,
+      "seconds": 22.884
+    },
+    {
+      "step": "submit mod-goal-submit",
+      "detail": "주 시설 물품 납품 및 완료 확인",
+      "frame": 1678,
+      "seconds": 22.885
+    },
+    {
+      "step": "goal response",
+      "detail": "sounding:goal/section / Waiting / 0 / 목표 요청을 처리하고 있습니다.",
+      "frame": 1680,
+      "seconds": 22.919
+    },
+    {
+      "step": "submit close-overview",
+      "detail": "닫기",
+      "frame": 1680,
+      "seconds": 22.921
+    },
+    {
+      "step": "milestone placement",
+      "detail": "쌍롤 파쇄기 / 11099989 at int2(1, -4) / iron 24 / copper 26",
+      "frame": 1682,
+      "seconds": 22.953
+    },
+    {
+      "step": "milestone construction powered",
+      "detail": "11099989 at int2(1, -4) / main storage -3 iron, -1 copper",
+      "frame": 1862,
+      "seconds": 24.717
+    },
+    {
+      "step": "milestone placement",
+      "detail": "Crafter / 11000003 at int2(-1, -2) / iron 21 / copper 25",
+      "frame": 1862,
+      "seconds": 24.72
+    },
+    {
+      "step": "milestone construction powered",
+      "detail": "11000003 at int2(-1, -2) / main storage -3 iron, -0 copper",
+      "frame": 2050,
+      "seconds": 26.635
+    },
+    {
+      "step": "milestone recipe selected",
+      "detail": "Entity(8419:1) / 13099969",
+      "frame": 2051,
+      "seconds": 26.65
+    },
+    {
+      "step": "milestone recipe selected",
+      "detail": "Entity(8418:1) / 13099985",
+      "frame": 2052,
+      "seconds": 26.663
+    },
+    {
+      "step": "screenshot skipped mill-built",
+      "detail": "batch or null graphics",
+      "frame": 2052,
+      "seconds": 26.664
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8416:1) / Stone x 12 / slot 0",
+      "frame": 2052,
+      "seconds": 26.664
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8419:1) / Stone x 5 / slot 0",
+      "frame": 2052,
+      "seconds": 26.665
+    },
+    {
+      "step": "fixture input",
+      "detail": "Entity(8419:1) / Coal x 1 / slot 1",
+      "frame": 2052,
+      "seconds": 26.666
+    },
+    {
+      "step": "sifted inputs",
+      "detail": "fixture stone 17 + coal 1 / quartz 1 -> 3 / shale 0 -> 2",
+      "frame": 3281,
+      "seconds": 38.937
+    },
+    {
+      "step": "fixture transport",
+      "detail": "Item #26 / Entity(8416:1) product 3 -> 1 / Entity(8418:1) slot 0 0 -> 2",
+      "frame": 3281,
+      "seconds": 38.938
+    },
+    {
+      "step": "mill working grit",
+      "detail": "0.0044",
+      "frame": 3282,
+      "seconds": 38.95
+    },
+    {
+      "step": "mill output",
+      "detail": "2 inputs / 4 grit / actual product buffer",
+      "frame": 3475,
+      "seconds": 40.958
+    },
+    {
+      "step": "screenshot skipped mill-grit",
+      "detail": "batch or null graphics",
+      "frame": 3475,
+      "seconds": 40.959
+    },
+    {
+      "step": "fixture transport",
+      "detail": "Item #19 / Entity(8418:1) product 4 -> 0 / Entity(12332:1) slot 4 0 -> 4",
+      "frame": 3475,
+      "seconds": 40.96
+    },
+    {
+      "step": "submit open-mod-goals",
+      "detail": "목표",
+      "frame": 3475,
+      "seconds": 40.963
+    },
+    {
+      "step": "submit mod-goal-17099997",
+      "detail": "진행 가능 / 01 / 단층 표본",
+      "frame": 3477,
+      "seconds": 41.001
+    },
+    {
+      "step": "submit mod-goal-submit",
+      "detail": "주 시설 물품 납품 및 완료 확인",
+      "frame": 3479,
+      "seconds": 41.028
+    },
+    {
+      "step": "section submission",
+      "detail": "Item #19 / accepted 4 / Delivered / False,False,False,False,0,0,0,0,4,0,0,0,0",
+      "frame": 3481,
+      "seconds": 41.06
+    },
+    {
+      "step": "screenshot skipped section-partial",
+      "detail": "batch or null graphics",
+      "frame": 3481,
+      "seconds": 41.061
+    },
+    {
+      "step": "submit close-overview",
+      "detail": "닫기",
+      "frame": 3481,
+      "seconds": 41.063
+    },
+    {
+      "step": "milestone recipe selected",
+      "detail": "Entity(8418:1) / 13099968",
+      "frame": 3484,
+      "seconds": 41.11
+    },
+    {
+      "step": "fixture transport",
+      "detail": "Item #32 / Entity(8419:1) product 2 -> 0 / Entity(8418:1) slot 0 0 -> 2",
+      "frame": 3484,
+      "seconds": 41.111
+    },
+    {
+      "step": "mill working slate",
+      "detail": "0.0068",
+      "frame": 3485,
+      "seconds": 41.124
+    },
+    {
+      "step": "mill output",
+      "detail": "2 inputs / 4 slate / actual product buffer",
+      "frame": 3679,
+      "seconds": 43.119
+    },
+    {
+      "step": "screenshot skipped mill-slate",
+      "detail": "batch or null graphics",
+      "frame": 3679,
+      "seconds": 43.12
+    },
+    {
+      "step": "fixture transport",
+      "detail": "Item #33 / Entity(8418:1) product 4 -> 0 / Entity(12332:1) slot 4 0 -> 4",
+      "frame": 3679,
+      "seconds": 43.121
+    },
+    {
+      "step": "submit open-mod-goals",
+      "detail": "목표",
+      "frame": 3679,
+      "seconds": 43.123
+    },
+    {
+      "step": "submit mod-goal-17099997",
+      "detail": "진행 가능 / 01 / 단층 표본",
+      "frame": 3681,
+      "seconds": 43.157
+    },
+    {
+      "step": "submit mod-goal-submit",
+      "detail": "주 시설 물품 납품 및 완료 확인",
+      "frame": 3683,
+      "seconds": 43.181
+    },
+    {
+      "step": "section submission",
+      "detail": "Item #33 / accepted 4 / Completed / False,False,True,False,0,0,0,0,4,4,0,0,0",
+      "frame": 3685,
+      "seconds": 43.203
+    },
+    {
+      "step": "submit mod-goal-17099998",
+      "detail": "잠김 / 02 / 반향 분리",
+      "frame": 3685,
+      "seconds": 43.205
+    },
+    {
+      "step": "echo available",
+      "detail": "완료한 목표   1 / 4 / 02 / 반향 분리",
+      "frame": 3687,
+      "seconds": 43.233
+    },
+    {
+      "step": "screenshot skipped echo-unlocked",
+      "detail": "batch or null graphics",
+      "frame": 3687,
+      "seconds": 43.234
+    },
+    {
+      "step": "submit close-overview",
+      "detail": "닫기",
+      "frame": 3687,
+      "seconds": 43.235
+    },
+    {
+      "step": "section completed",
+      "detail": "grit 4 + slate 4 / echo unlocked / 1 original quartz preserved",
+      "frame": 3689,
+      "seconds": 43.262
+    },
+    {
+      "step": "submit pause-game",
+      "detail": "메뉴",
+      "frame": 3689,
+      "seconds": 43.266
+    },
+    {
+      "step": "submit return-to-title",
+      "detail": "타이틀로 돌아가기",
+      "frame": 3691,
+      "seconds": 43.301
+    },
+    {
+      "step": "submit save-and-exit",
+      "detail": "저장하고 돌아가기",
+      "frame": 3693,
+      "seconds": 43.321
+    },
+    {
+      "step": "saved",
+      "detail": "slot 01 / 11094 bytes / goals False,False,True,False,0,0,0,0,4,4,0,0,0",
+      "frame": 3779,
+      "seconds": 44.466
+    },
+    {
+      "step": "submit slot-list",
+      "detail": "슬롯 선택",
+      "frame": 3779,
+      "seconds": 44.468
+    },
+    {
+      "step": "slot list",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced / 저장된 게임이 없습니다. / 저장된 게임이 없습니다.",
+      "frame": 3782,
+      "seconds": 44.492
+    },
+    {
+      "step": "submit select-slot-01",
+      "detail": "슬롯 01 / 현재 선택",
+      "frame": 3782,
+      "seconds": 44.493
+    },
+    {
+      "step": "submit title-mods",
+      "detail": "모드 관리",
+      "frame": 3867,
+      "seconds": 44.86
+    },
+    {
+      "step": "submit mod-none",
+      "detail": "전체 끄기",
+      "frame": 3869,
+      "seconds": 44.884
+    },
+    {
+      "step": "submit mod-apply",
+      "detail": "검증 후 적용",
+      "frame": 3871,
+      "seconds": 44.899
+    },
+    {
+      "step": "disabled save protected",
+      "detail": "저장 형식 18\n호환 상태 / 비호환 / 필요한 팩 누락 / sounding 1.1.0",
+      "frame": 3875,
+      "seconds": 45.148
+    },
+    {
+      "step": "screenshot skipped mismatch",
+      "detail": "batch or null graphics",
+      "frame": 3875,
+      "seconds": 45.149
+    },
+    {
+      "step": "submit slot-list",
+      "detail": "슬롯 선택",
+      "frame": 3875,
+      "seconds": 45.152
+    },
+    {
+      "step": "submit select-slot-02",
+      "detail": "슬롯 02 선택",
+      "frame": 3877,
+      "seconds": 45.184
+    },
+    {
+      "step": "empty slot",
+      "detail": "슬롯 02",
+      "frame": 3879,
+      "seconds": 45.205
+    },
+    {
+      "step": "submit new-game",
+      "detail": "새 게임",
+      "frame": 3879,
+      "seconds": 45.208
+    },
+    {
+      "step": "submit pause-game",
+      "detail": "메뉴",
+      "frame": 3883,
+      "seconds": 45.316
+    },
+    {
+      "step": "submit return-to-title",
+      "detail": "타이틀로 돌아가기",
+      "frame": 3885,
+      "seconds": 45.351
+    },
+    {
+      "step": "submit save-and-exit",
+      "detail": "저장하고 돌아가기",
+      "frame": 3887,
+      "seconds": 45.372
+    },
+    {
+      "step": "base saved",
+      "detail": "slot 02 / seed 13579246 / schema 15 / 5159 bytes / no pack or goal",
+      "frame": 3895,
+      "seconds": 45.587
+    },
+    {
+      "step": "submit slot-list",
+      "detail": "슬롯 선택",
+      "frame": 3895,
+      "seconds": 45.59
+    },
+    {
+      "step": "submit select-slot-01",
+      "detail": "슬롯 01 선택",
+      "frame": 3897,
+      "seconds": 45.61
+    },
+    {
+      "step": "submit title-mods",
+      "detail": "모드 관리",
+      "frame": 3899,
+      "seconds": 45.63
+    },
+    {
+      "step": "submit mod-match",
+      "detail": "저장에 맞추기",
+      "frame": 3901,
+      "seconds": 45.657
+    },
+    {
+      "step": "submit mod-apply",
+      "detail": "검증 후 적용",
+      "frame": 3903,
+      "seconds": 46.02
+    },
+    {
+      "step": "slot matched",
+      "detail": "slot 01 / sounding True / base bytes preserved",
+      "frame": 3974,
+      "seconds": 47.461
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 3974,
+      "seconds": 47.462
+    },
+    {
+      "step": "submit slot-list",
+      "detail": "슬롯 선택",
+      "frame": 3974,
+      "seconds": 47.465
+    },
+    {
+      "step": "submit select-slot-02",
+      "detail": "슬롯 02 선택",
+      "frame": 3976,
+      "seconds": 47.488
+    },
+    {
+      "step": "submit title-mods",
+      "detail": "모드 관리",
+      "frame": 4040,
+      "seconds": 47.917
+    },
+    {
+      "step": "submit mod-match",
+      "detail": "저장에 맞추기",
+      "frame": 4042,
+      "seconds": 47.946
+    },
+    {
+      "step": "submit mod-apply",
+      "detail": "검증 후 적용",
+      "frame": 4044,
+      "seconds": 47.963
+    },
+    {
+      "step": "slot matched",
+      "detail": "slot 02 / sounding False / base bytes preserved",
+      "frame": 4049,
+      "seconds": 48.146
+    },
+    {
+      "step": "submit continue-game",
+      "detail": "이어하기",
+      "frame": 4049,
+      "seconds": 48.149
+    },
+    {
+      "step": "base restored",
+      "detail": "slot 02 / seed 13579246 / no pack or goal",
+      "frame": 4054,
+      "seconds": 48.444
+    },
+    {
+      "step": "submit pause-game",
+      "detail": "메뉴",
+      "frame": 4054,
+      "seconds": 48.449
+    },
+    {
+      "step": "submit return-to-title",
+      "detail": "타이틀로 돌아가기",
+      "frame": 4056,
+      "seconds": 48.514
+    },
+    {
+      "step": "submit save-and-exit",
+      "detail": "저장하고 돌아가기",
+      "frame": 4058,
+      "seconds": 48.539
+    },
+    {
+      "step": "submit slot-list",
+      "detail": "슬롯 선택",
+      "frame": 4066,
+      "seconds": 48.753
+    },
+    {
+      "step": "submit select-slot-01",
+      "detail": "슬롯 01 선택",
+      "frame": 4068,
+      "seconds": 48.777
+    },
+    {
+      "step": "submit title-mods",
+      "detail": "모드 관리",
+      "frame": 4070,
+      "seconds": 48.819
+    },
+    {
+      "step": "submit mod-match",
+      "detail": "저장에 맞추기",
+      "frame": 4072,
+      "seconds": 48.85
+    },
+    {
+      "step": "submit mod-apply",
+      "detail": "검증 후 적용",
+      "frame": 4074,
+      "seconds": 49.21
+    },
+    {
+      "step": "slot matched",
+      "detail": "slot 01 / sounding True / base bytes preserved",
+      "frame": 4154,
+      "seconds": 50.537
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 4154,
+      "seconds": 50.538
+    },
+    {
+      "step": "submit continue-game",
+      "detail": "이어하기",
+      "frame": 4154,
+      "seconds": 50.54
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 4160,
+      "seconds": 51.359
+    },
+    {
+      "step": "restored",
+      "detail": "new World / seed 24681357 / 3 original buildings / sounding:research/survey / sounding:recipe/sift_quartz / 1 quartz / goals False,False,True,False,0,0,0,0,4,4,0,0,0",
+      "frame": 4160,
+      "seconds": 51.362
+    },
+    {
+      "step": "screenshot skipped restored",
+      "detail": "batch or null graphics",
+      "frame": 4160,
+      "seconds": 51.363
+    },
+    {
+      "step": "section restored",
+      "detail": "mill / slate, auxiliary crafter / shale, section 4 + 4, echo unlocked",
+      "frame": 4160,
+      "seconds": 51.365
+    },
+    {
+      "step": "submit pause-game",
+      "detail": "메뉴",
+      "frame": 4160,
+      "seconds": 51.37
+    },
+    {
+      "step": "submit return-to-title",
+      "detail": "타이틀로 돌아가기",
+      "frame": 4162,
+      "seconds": 51.441
+    },
+    {
+      "step": "submit confirm-return",
+      "detail": "저장 없이 돌아가기",
+      "frame": 4164,
+      "seconds": 51.462
+    },
+    {
+      "step": "submit slot-list",
+      "detail": "슬롯 선택",
+      "frame": 4236,
+      "seconds": 52.484
+    },
+    {
+      "step": "submit select-slot-03",
+      "detail": "슬롯 03 선택",
+      "frame": 4240,
+      "seconds": 52.521
+    },
+    {
+      "step": "submit continue-game",
+      "detail": "이어하기",
+      "frame": 4329,
+      "seconds": 52.899
+    },
+    {
+      "step": "rejected restore",
+      "detail": "복원 실패 / 저장 데이터에 위치가 겹치는 건물이 있습니다. (3, 5) / 기존 파일을 보호합니다. 백업 복원 후 새로고침하거나 다른 슬롯을 선택하세요.",
+      "frame": 4335,
+      "seconds": 53.54
+    },
+    {
+      "step": "submit refresh-slot",
+      "detail": "슬롯 새로고침",
+      "frame": 4335,
+      "seconds": 53.542
+    },
+    {
+      "step": "submit refresh-slot",
+      "detail": "슬롯 새로고침",
+      "frame": 4411,
+      "seconds": 53.941
+    },
+    {
+      "step": "replaced test copy",
+      "detail": "same title / slot 03 repaired / both originals preserved",
+      "frame": 4487,
+      "seconds": 54.335
+    },
+    {
+      "step": "submit continue-game",
+      "detail": "이어하기",
+      "frame": 4487,
+      "seconds": 54.34
+    },
+    {
+      "step": "stations at activation",
+      "detail": "built 3 / generating 0",
+      "frame": 4493,
+      "seconds": 55.346
+    },
+    {
+      "step": "stations after power decision",
+      "detail": "built 3 / generating 3",
+      "frame": 4494,
+      "seconds": 55.457
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 4494,
+      "seconds": 55.459
+    },
+    {
+      "step": "survey pending",
+      "detail": "slot 03 / seed 1 / research 18 / beacons 3 / goals True,True,True,False,1,1,8,2,4,4,0,0,0",
+      "frame": 4494,
+      "seconds": 55.461
+    },
+    {
+      "step": "submit open-mod-goals",
+      "detail": "목표",
+      "frame": 4494,
+      "seconds": 55.465
+    },
+    {
+      "step": "submit mod-goal-17099996",
+      "detail": "진행 가능 / 04 / 삼각 측선 개통",
+      "frame": 4496,
+      "seconds": 55.518
+    },
+    {
+      "step": "last goal requirements",
+      "detail": "선행 / 03 / 교정 창 / 완료\n완공 건물\n심층 관측소   3 / 3\n누적 납품\n심부 탐침   0 / 1   주 시설 1\n지상 수신기   0 / 1   주 시설 1\n기준 자이로   0 / 1   주 시설 1",
+      "frame": 4498,
+      "seconds": 55.551
+    },
+    {
+      "step": "submit mod-goal-submit",
+      "detail": "주 시설 물품 납품 및 완료 확인",
+      "frame": 4498,
+      "seconds": 55.555
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 4500,
+      "seconds": 55.599
+    },
+    {
+      "step": "survey complete",
+      "detail": "slot 03 / seed 1 / research 18 / beacons 3 / goals True,True,True,True,1,1,8,2,4,4,1,1,1",
+      "frame": 4500,
+      "seconds": 55.601
+    },
+    {
+      "step": "submit close-overview",
+      "detail": "닫기",
+      "frame": 4500,
+      "seconds": 55.604
+    },
+    {
+      "step": "submit pause-game",
+      "detail": "메뉴",
+      "frame": 4502,
+      "seconds": 55.646
+    },
+    {
+      "step": "submit return-to-title",
+      "detail": "타이틀로 돌아가기",
+      "frame": 4504,
+      "seconds": 55.688
+    },
+    {
+      "step": "submit save-and-exit",
+      "detail": "저장하고 돌아가기",
+      "frame": 4506,
+      "seconds": 55.712
+    },
+    {
+      "step": "submit continue-game",
+      "detail": "이어하기",
+      "frame": 4590,
+      "seconds": 56.853
+    },
+    {
+      "step": "stations at activation",
+      "detail": "built 3 / generating 0",
+      "frame": 4597,
+      "seconds": 57.813
+    },
+    {
+      "step": "stations after power decision",
+      "detail": "built 3 / generating 3",
+      "frame": 4598,
+      "seconds": 57.88
+    },
+    {
+      "step": "active pack",
+      "detail": "sounding 1.1.0 / 5bbfc0f6cced4dea6b1facd6dd8f46a0a64b996ef58dd98368b4e0933c5c8a0b / goals 4",
+      "frame": 4598,
+      "seconds": 57.882
+    },
+    {
+      "step": "survey complete",
+      "detail": "slot 03 / seed 1 / research 18 / beacons 3 / goals True,True,True,True,1,1,8,2,4,4,1,1,1",
+      "frame": 4598,
+      "seconds": 57.883
+    },
+    {
+      "step": "submit open-mod-goals",
+      "detail": "목표",
+      "frame": 4598,
+      "seconds": 57.889
+    },
+    {
+      "step": "submit mod-goal-17099996",
+      "detail": "완료 / 04 / 삼각 측선 개통",
+      "frame": 4600,
+      "seconds": 57.929
+    },
+    {
+      "step": "final checkpoint restored",
+      "detail": "slot 01 preserved, slot 03 32621 -> 32976 bytes / 완료한 목표   4 / 4 / 04 / 삼각 측선 개통 / 선행 / 03 / 교정 창 / 완료\n완공 건물\n심층 관측소   3개 달성\n누적 납품\n심부 탐침   1 / 1   주 시설 0\n지상 수신기   1 / 1   주 시설 0\n기준 자이로   1 / 1   주 시설 0",
+      "frame": 4602,
+      "seconds": 57.957
+    },
+    {
+      "step": "completed",
+      "detail": "UI, research, production, goals, save, mismatch, restore",
+      "frame": 4602,
+      "seconds": 57.959
+    }
+  ],
+  "warnings": [],
+  "errors": [],
+  "step": "completed",
+  "seconds": 57.961,
+  "finishedUtc": "2026-12-26T11:13:55.5176228Z"
+}

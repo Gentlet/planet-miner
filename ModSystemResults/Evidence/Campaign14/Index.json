@@ -1,0 +1,103 @@
+[
+  {
+    "test": "AuthoringErrorsAreRejectedWithoutTouchingTheRelease",
+    "id": "c9b8a3974e7d4c7a89dbb6396c2522dd",
+    "seconds": 2.3641152,
+    "status": "Passed",
+    "files": {
+      "AuthoringErrorsAreRejectedWithoutTouchingTheRelease.txt": "0b3d23a3d0e159ad2be1861058581d14ec3e5360a13feeee3cd9c54bb104756e"
+    }
+  },
+  {
+    "test": "CalibratorWaitsAtPartialPowerAndStartsAtEightyPercent",
+    "id": "5a40a8ed526444f88b6d425795f44901",
+    "seconds": 9.715539,
+    "status": "Passed",
+    "files": {
+      "CalibratorWaitsAtPartialPowerAndStartsAtEightyPercent.txt": "db0a188be0e2d8a3b3c21519369b32b5a054b673f781444790965c32b79efefe"
+    }
+  },
+  {
+    "test": "FullCampaignFromFiniteRawMaterials",
+    "id": "2a2b3a4e53bc4f5fb27f14d77c4088b2",
+    "seconds": 197.6563266,
+    "status": "Passed",
+    "files": {
+      "FullCampaignFromFiniteRawMaterials.txt": "7c986618e658acfea06060a9bc886003080be1d14af6e06bb940809f7c82fdd2"
+    }
+  },
+  {
+    "test": "GeneratesDepositsAndSourcesAndMinesEveryOre",
+    "id": "d0df9e470000463784498b3f4f4d11d5",
+    "seconds": 2.3806847,
+    "status": "Passed",
+    "files": {
+      "GeneratesDepositsAndSourcesAndMinesEveryOre.txt": "dd771950cf3d63846d578409288b745ae42212e56616bc72794bae84fc29d4a9"
+    }
+  },
+  {
+    "test": "NewGameInspectionAndTranslatedGuideUseTheSameUnlockedDefinitions",
+    "id": "5c6b5c0e7dd04b3b89e06ccfb98bf5be",
+    "seconds": 8.6876016,
+    "status": "Passed",
+    "files": {
+      "NewGameInspectionAndTranslatedGuideUseTheSameUnlockedDefinitions.txt": "ffaa07e3d4d45d9061af686aba2f26d9a85104afd116f6a97733fd0254180822",
+      "inspection.json": "cbac68460a0582e8ee8a2b406e8ae2e10d9e618cc995f12c1a1e62d4a859baf4"
+    }
+  },
+  {
+    "test": "OneBeaconFromFiniteRawMaterialsWithDroneDelivery",
+    "id": "b78065621aaa483894d446002f683f86",
+    "seconds": 43.4192111,
+    "status": "Passed",
+    "files": {
+      "OneBeaconFromFiniteRawMaterialsWithDroneDelivery.txt": "8f16f8a7dde56373ea6dface742b4620d4d6dbb73a04a491c1885a58cfbad447"
+    }
+  },
+  {
+    "test": "SelectionDetectsChangedImageAndManifestAndAcceptsExactPack",
+    "id": "c1addf78016b451ab8b636cab41863d3",
+    "seconds": 3.3951861,
+    "status": "Passed",
+    "files": {
+      "SelectionDetectsChangedImageAndManifestAndAcceptsExactPack.txt": "eb5e8a69d8e2ae684c9d6d8b1324bdce4f33dbf2cfd1dcd4be8c7bba236f6215"
+    }
+  },
+  {
+    "test": "StartsTogetherWithFiveExamplePacks",
+    "id": "9868c5b388324eb2a8380dcb36e4c503",
+    "seconds": 1.6988352,
+    "status": "Passed",
+    "files": {
+      "StartsTogetherWithFiveExamplePacks.txt": "637b87916743a138c196743b914b6deab7a8f45a4e472b04a825c804db4882ef"
+    }
+  },
+  {
+    "test": "StoneAndNaturalBrineReachWafersByBeltsAndPipe",
+    "id": "0d6c2981e8fb4c3c8ea8a8f2814828a1",
+    "seconds": 4.0745683,
+    "status": "Passed",
+    "files": {
+      "StoneAndNaturalBrineReachWafersByBeltsAndPipe.txt": "40b65531a64f0b6ed1767176cec7a740b21c5b542956bfe7b788c55de01568e8"
+    }
+  },
+  {
+    "test": "SurveysNewBiomesAndSixteenStartingRegions",
+    "id": "2f70a41b048d46229c99ace325d92ff8",
+    "seconds": 2.35889,
+    "status": "Passed",
+    "files": {
+      "SurveysNewBiomesAndSixteenStartingRegions.txt": "631d3e11db3e0c684dd1db95e1e62f44a9e6b62a93bfba0ae40051a72510f84a",
+      "starting-regions.csv": "97465557e8ee6fce663bad2969ef54d9cc57a923e8e5178fd8c66ae2725663e9"
+    }
+  },
+  {
+    "test": "UnlocksBuildsProducesEveryRecipeAndRestoresTheCampaign",
+    "id": "7065b254df754b0faf5c90d3e6f1fdee",
+    "seconds": 22.0380075,
+    "status": "Passed",
+    "files": {
+      "UnlocksBuildsProducesEveryRecipeAndRestoresTheCampaign.txt": "a986febf1f748fad4fe0fd335821974985f72b671376cd785d4880d61d5cf127"
+    }
+  }
+]

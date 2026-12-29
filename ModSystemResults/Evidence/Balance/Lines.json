@@ -1,0 +1,4644 @@
+{
+  "audit": {
+    "candidatesChecked": 1008,
+    "ordersChecked": 9,
+    "outsideOrders": [
+      "sounding:recipe/die_rod",
+      "sounding:recipe/fuel",
+      "sounding:recipe/field_drones"
+    ],
+    "requiredResearch": [
+      "base:research/coal_power",
+      "base:research/drone_logistics",
+      "base:research/logistics_distribution",
+      "base:research/material_processing",
+      "sounding:research/array",
+      "sounding:research/damping",
+      "sounding:research/downhole",
+      "sounding:research/heat",
+      "sounding:research/lock",
+      "sounding:research/phase",
+      "sounding:research/readout",
+      "sounding:research/salvage",
+      "sounding:research/springfield",
+      "sounding:research/strata",
+      "sounding:research/survey",
+      "sounding:research/uplink",
+      "sounding:research/wind"
+    ],
+    "unused": []
+  },
+  "inputs": {
+    "Assets/Resources/Config/BuildingConstructionMaterials.json": "94fd5fde37410ea4f6828c3c9a4f71b40f97858674d9cd901ea6969530685628",
+    "Assets/Resources/Config/BuildingDefinitions.json": "6ef96463e920572423d0d3749ac0408321f706a5a3fc7e55a074933cc6ddede3",
+    "Assets/Resources/Config/ContentCatalog.json": "c6a7b08d957c62f764d8c219cc140d418c0cabda60b191d04963bdb22ea385a0",
+    "Assets/Resources/Config/CrafterRecipeConfig.json": "021b760ee645bd54393fe793f24a47c90ceedb966975fe504489cf63e178934c",
+    "Assets/Resources/Config/ResearchConfig.json": "e2b8963d828b3789af57fc55479009f87e2af143b8e24e313cbacc702ae0cb02",
+    "Assets/Resources/Config/StartingItemConfig.json": "ea57ac8bb3176af6605580c8db4efd26c0d79026b63b5902d8e0ab5825f82c74",
+    "Assets/Resources/Config/WorldGenerationConfig.json": "61f77548665c5e90cd1f61cf8549e1e6e28bf5efd252b94b3643d3829de30217",
+    "ModSystemResults/Release/sounding/manifest.json": "d6a7aabdad98177ea694d95b53589f3d39302ca93309fadc0598239b4a496af4"
+  },
+  "routes": {
+    "combo": {
+      "fluids": {
+        "sounding:fluid/brine": {
+          "made": 250,
+          "madeAtFullRate": 5,
+          "madePerSecond": 0.6944444444444444,
+          "used": 246,
+          "usedAtFullRate": 5.333333333333333,
+          "usedPerSecond": 0.6833333333333333
+        },
+        "sounding:fluid/gel": {
+          "made": 200,
+          "madeAtFullRate": 4.6,
+          "madePerSecond": 0.5555555555555556,
+          "used": 198,
+          "usedAtFullRate": 1.4166666666666667,
+          "usedPerSecond": 0.55
+        },
+        "sounding:fluid/lacquer": {
+          "made": 333,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.925,
+          "used": 333,
+          "usedAtFullRate": 3.1666666666666665,
+          "usedPerSecond": 0.925
+        },
+        "sounding:fluid/mist": {
+          "made": 212,
+          "madeAtFullRate": 4.6,
+          "madePerSecond": 0.5888888888888889,
+          "used": 206,
+          "usedAtFullRate": 2.7,
+          "usedPerSecond": 0.5722222222222222
+        }
+      },
+      "held": {
+        "sounding:item/fork": 1,
+        "sounding:item/seed": 1
+      },
+      "left": {
+        "sounding:fluid/brine": 4,
+        "sounding:fluid/gel": 2,
+        "sounding:fluid/mist": 6,
+        "sounding:item/cell": 1,
+        "sounding:item/fiber": 2,
+        "sounding:item/frame": 1,
+        "sounding:item/lens": 1,
+        "sounding:item/resin": 2,
+        "sounding:item/slate": 2
+      },
+      "machines": {
+        "base:building/crafter": {
+          "busySeconds": 458.5,
+          "dedicated": 4,
+          "energy": 9170,
+          "pooledLowerBound": 2,
+          "pooledPower": 40,
+          "ratedPower": 80
+        },
+        "base:building/miner": {
+          "busySeconds": 129.2,
+          "dedicated": 6,
+          "energy": 1292,
+          "pooledLowerBound": 6,
+          "pooledPower": 60,
+          "ratedPower": 60
+        },
+        "sounding:building/assembly": {
+          "busySeconds": 540,
+          "dedicated": 4,
+          "energy": 11880,
+          "pooledLowerBound": 2,
+          "pooledPower": 44,
+          "ratedPower": 88
+        },
+        "sounding:building/calibrator": {
+          "busySeconds": 108,
+          "dedicated": 1,
+          "energy": 3888,
+          "pooledLowerBound": 1,
+          "pooledPower": 36,
+          "ratedPower": 36
+        },
+        "sounding:building/drawbench": {
+          "busySeconds": 96,
+          "dedicated": 1,
+          "energy": 1344,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 14
+        },
+        "sounding:building/etcher": {
+          "busySeconds": 185,
+          "dedicated": 4,
+          "energy": 3330,
+          "pooledLowerBound": 1,
+          "pooledPower": 18,
+          "ratedPower": 72
+        },
+        "sounding:building/growth": {
+          "busySeconds": 161,
+          "dedicated": 2,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/intake": {
+          "busySeconds": 50,
+          "dedicated": 1,
+          "energy": 0,
+          "pooledLowerBound": 1,
+          "pooledPower": 0,
+          "ratedPower": 0
+        },
+        "sounding:building/kiln": {
+          "busySeconds": 57,
+          "dedicated": 1,
+          "energy": 912,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 16
+        },
+        "sounding:building/mill": {
+          "busySeconds": 326,
+          "dedicated": 3,
+          "energy": 3260,
+          "pooledLowerBound": 1,
+          "pooledPower": 10,
+          "ratedPower": 30
+        },
+        "sounding:building/polarizer": {
+          "busySeconds": 73,
+          "dedicated": 2,
+          "energy": 1752,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/press": {
+          "busySeconds": 246,
+          "dedicated": 4,
+          "energy": 3444,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 56
+        },
+        "sounding:building/still": {
+          "busySeconds": 175,
+          "dedicated": 2,
+          "energy": 2800,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 32
+        },
+        "sounding:building/winder": {
+          "busySeconds": 237,
+          "dedicated": 3,
+          "energy": 3792,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        }
+      },
+      "processes": {
+        "base:item/coal": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 3.6
+        },
+        "base:item/copper_ore": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 43.6
+        },
+        "base:item/iron_ore": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 25.6
+        },
+        "base:recipe/copper": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 218
+        },
+        "base:recipe/copper_stick": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 64.5
+        },
+        "base:recipe/iron": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 128
+        },
+        "base:recipe/iron_stick": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 48
+        },
+        "sounding:fluid/brine": {
+          "batches": 50,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0.5,
+          "period": 1,
+          "seconds": 50
+        },
+        "sounding:item/amber": {
+          "batches": 88,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 17.6
+        },
+        "sounding:item/quartz": {
+          "batches": 124,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 24.8
+        },
+        "sounding:item/shale": {
+          "batches": 70,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 14
+        },
+        "sounding:recipe/board": {
+          "batches": 10,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 30
+        },
+        "sounding:recipe/cell": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/coetch": {
+          "batches": 16,
+          "dedicated": 1,
+          "inputSeconds": 1.6666666666666667,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 96
+        },
+        "sounding:recipe/coil": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 129
+        },
+        "sounding:recipe/dish": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/duplex": {
+          "batches": 1,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 2.6666666666666665,
+          "period": 5,
+          "seconds": 5
+        },
+        "sounding:recipe/fiber": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/fork": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 42
+        },
+        "sounding:recipe/frame": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/gel": {
+          "batches": 16,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 64
+        },
+        "sounding:recipe/grit": {
+          "batches": 62,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 124
+        },
+        "sounding:recipe/gyro": {
+          "batches": 9,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 30,
+          "outputSeconds": 0,
+          "period": 12,
+          "seconds": 108
+        },
+        "sounding:recipe/insulator": {
+          "batches": 19,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 57
+        },
+        "sounding:recipe/lacquer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 1.5,
+          "period": 3,
+          "seconds": 111
+        },
+        "sounding:recipe/lens": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/mat": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/membrane": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 36
+        },
+        "sounding:recipe/mist": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/probe": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/receiver": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/resin": {
+          "batches": 44,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 132
+        },
+        "sounding:recipe/scope": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 90
+        },
+        "sounding:recipe/seed": {
+          "batches": 21,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 105
+        },
+        "sounding:recipe/sensor": {
+          "batches": 27,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 162
+        },
+        "sounding:recipe/slate": {
+          "batches": 35,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 70
+        },
+        "sounding:recipe/spring": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/wafer": {
+          "batches": 1,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 3
+        }
+      },
+      "produced": {
+        "base:item/coal": 18,
+        "base:item/copper": 218,
+        "base:item/copper_ore": 218,
+        "base:item/copper_stick": 43,
+        "base:item/iron": 128,
+        "base:item/iron_ore": 128,
+        "base:item/iron_stick": 32,
+        "sounding:fluid/brine": 250,
+        "sounding:fluid/gel": 200,
+        "sounding:fluid/lacquer": 333,
+        "sounding:fluid/mist": 212,
+        "sounding:item/amber": 88,
+        "sounding:item/board": 36,
+        "sounding:item/cell": 28,
+        "sounding:item/coil": 86,
+        "sounding:item/dish": 18,
+        "sounding:item/fiber": 128,
+        "sounding:item/fork": 28,
+        "sounding:item/frame": 64,
+        "sounding:item/grit": 248,
+        "sounding:item/gyro": 9,
+        "sounding:item/insulator": 57,
+        "sounding:item/lens": 28,
+        "sounding:item/mat": 36,
+        "sounding:item/membrane": 36,
+        "sounding:item/probe": 18,
+        "sounding:item/quartz": 124,
+        "sounding:item/receiver": 18,
+        "sounding:item/resin": 132,
+        "sounding:item/scope": 18,
+        "sounding:item/seed": 42,
+        "sounding:item/sensor": 27,
+        "sounding:item/shale": 70,
+        "sounding:item/slate": 140,
+        "sounding:item/spring": 36,
+        "sounding:item/wafer": 66
+      },
+      "raw": {
+        "base:item/coal": 18,
+        "base:item/copper_ore": 218,
+        "base:item/iron_ore": 128,
+        "sounding:fluid/brine": 250,
+        "sounding:item/amber": 88,
+        "sounding:item/quartz": 124,
+        "sounding:item/shale": 70
+      },
+      "separateBuildCost": {
+        "base:item/copper": 31,
+        "base:item/copper_stick": 9,
+        "base:item/iron": 58,
+        "base:item/iron_stick": 10,
+        "sounding:item/coil": 12,
+        "sounding:item/fiber": 8,
+        "sounding:item/frame": 17,
+        "sounding:item/grit": 12,
+        "sounding:item/insulator": 25,
+        "sounding:item/mat": 2,
+        "sounding:item/scope": 2,
+        "sounding:item/slate": 27,
+        "sounding:item/wafer": 6
+      },
+      "totals": {
+        "busySeconds": 2841.7,
+        "craftBatches": 1011,
+        "dedicated": 38,
+        "energy": 50728,
+        "meanPower": 140.9111111111111,
+        "pooledLowerBound": 21,
+        "pooledPower": 332,
+        "ratedPower": 628
+      }
+    },
+    "die": {
+      "fluids": {
+        "sounding:fluid/brine": {
+          "made": 335,
+          "madeAtFullRate": 5,
+          "madePerSecond": 0.9305555555555556,
+          "used": 334,
+          "usedAtFullRate": 4,
+          "usedPerSecond": 0.9277777777777778
+        },
+        "sounding:fluid/gel": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 1.4166666666666667,
+          "usedPerSecond": 0.55
+        },
+        "sounding:fluid/lacquer": {
+          "made": 333,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.925,
+          "used": 333,
+          "usedAtFullRate": 3.1666666666666665,
+          "usedPerSecond": 0.925
+        },
+        "sounding:fluid/mist": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 2.3666666666666667,
+          "usedPerSecond": 0.55
+        }
+      },
+      "held": {},
+      "left": {
+        "base:item/iron_stick": 1,
+        "sounding:fluid/brine": 1,
+        "sounding:fluid/gel": 6,
+        "sounding:fluid/mist": 6,
+        "sounding:item/cell": 1,
+        "sounding:item/fiber": 2,
+        "sounding:item/fork": 1,
+        "sounding:item/frame": 1,
+        "sounding:item/grit": 1,
+        "sounding:item/lens": 1,
+        "sounding:item/resin": 2,
+        "sounding:item/seed": 1,
+        "sounding:item/slate": 3
+      },
+      "machines": {
+        "base:building/crafter": {
+          "busySeconds": 390.5,
+          "dedicated": 3,
+          "energy": 7810,
+          "pooledLowerBound": 2,
+          "pooledPower": 40,
+          "ratedPower": 60
+        },
+        "base:building/miner": {
+          "busySeconds": 125.4,
+          "dedicated": 6,
+          "energy": 1254,
+          "pooledLowerBound": 6,
+          "pooledPower": 60,
+          "ratedPower": 60
+        },
+        "sounding:building/assembly": {
+          "busySeconds": 540,
+          "dedicated": 4,
+          "energy": 11880,
+          "pooledLowerBound": 2,
+          "pooledPower": 44,
+          "ratedPower": 88
+        },
+        "sounding:building/calibrator": {
+          "busySeconds": 108,
+          "dedicated": 1,
+          "energy": 3888,
+          "pooledLowerBound": 1,
+          "pooledPower": 36,
+          "ratedPower": 36
+        },
+        "sounding:building/drawbench": {
+          "busySeconds": 96,
+          "dedicated": 1,
+          "energy": 1344,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 14
+        },
+        "sounding:building/etcher": {
+          "busySeconds": 221,
+          "dedicated": 3,
+          "energy": 3978,
+          "pooledLowerBound": 1,
+          "pooledPower": 18,
+          "ratedPower": 54
+        },
+        "sounding:building/growth": {
+          "busySeconds": 161,
+          "dedicated": 2,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/intake": {
+          "busySeconds": 67,
+          "dedicated": 1,
+          "energy": 0,
+          "pooledLowerBound": 1,
+          "pooledPower": 0,
+          "ratedPower": 0
+        },
+        "sounding:building/kiln": {
+          "busySeconds": 57,
+          "dedicated": 1,
+          "energy": 912,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 16
+        },
+        "sounding:building/mill": {
+          "busySeconds": 328,
+          "dedicated": 3,
+          "energy": 3280,
+          "pooledLowerBound": 1,
+          "pooledPower": 10,
+          "ratedPower": 30
+        },
+        "sounding:building/polarizer": {
+          "busySeconds": 68,
+          "dedicated": 1,
+          "energy": 1632,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 24
+        },
+        "sounding:building/press": {
+          "busySeconds": 279,
+          "dedicated": 5,
+          "energy": 3906,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 70
+        },
+        "sounding:building/still": {
+          "busySeconds": 179,
+          "dedicated": 2,
+          "energy": 2864,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 32
+        },
+        "sounding:building/winder": {
+          "busySeconds": 237,
+          "dedicated": 3,
+          "energy": 3792,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        }
+      },
+      "processes": {
+        "base:item/coal": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 3.4
+        },
+        "base:item/copper_ore": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 43.6
+        },
+        "base:item/iron_ore": {
+          "batches": 108,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 21.6
+        },
+        "base:recipe/copper": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 218
+        },
+        "base:recipe/copper_stick": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 64.5
+        },
+        "base:recipe/iron": {
+          "batches": 108,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 108
+        },
+        "sounding:fluid/brine": {
+          "batches": 67,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0.5,
+          "period": 1,
+          "seconds": 67
+        },
+        "sounding:item/amber": {
+          "batches": 88,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 17.6
+        },
+        "sounding:item/quartz": {
+          "batches": 120,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 24
+        },
+        "sounding:item/shale": {
+          "batches": 76,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 15.2
+        },
+        "sounding:recipe/board": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/cell": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/coil": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 129
+        },
+        "sounding:recipe/die_rod": {
+          "batches": 11,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 33
+        },
+        "sounding:recipe/dish": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/fiber": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/fork": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 42
+        },
+        "sounding:recipe/frame": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/gel": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/grit": {
+          "batches": 60,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 120
+        },
+        "sounding:recipe/gyro": {
+          "batches": 9,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 30,
+          "outputSeconds": 0,
+          "period": 12,
+          "seconds": 108
+        },
+        "sounding:recipe/insulator": {
+          "batches": 19,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 57
+        },
+        "sounding:recipe/lacquer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 1.5,
+          "period": 3,
+          "seconds": 111
+        },
+        "sounding:recipe/lens": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/mat": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/membrane": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 36
+        },
+        "sounding:recipe/mist": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/probe": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/receiver": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/resin": {
+          "batches": 44,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 132
+        },
+        "sounding:recipe/scope": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 90
+        },
+        "sounding:recipe/seed": {
+          "batches": 21,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 105
+        },
+        "sounding:recipe/sensor": {
+          "batches": 27,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 162
+        },
+        "sounding:recipe/slate": {
+          "batches": 38,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 76
+        },
+        "sounding:recipe/spring": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/wafer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 111
+        }
+      },
+      "produced": {
+        "base:item/coal": 17,
+        "base:item/copper": 218,
+        "base:item/copper_ore": 218,
+        "base:item/copper_stick": 43,
+        "base:item/iron": 108,
+        "base:item/iron_ore": 108,
+        "base:item/iron_stick": 33,
+        "sounding:fluid/brine": 335,
+        "sounding:fluid/gel": 204,
+        "sounding:fluid/lacquer": 333,
+        "sounding:fluid/mist": 204,
+        "sounding:item/amber": 88,
+        "sounding:item/board": 36,
+        "sounding:item/cell": 28,
+        "sounding:item/coil": 86,
+        "sounding:item/dish": 18,
+        "sounding:item/fiber": 128,
+        "sounding:item/fork": 28,
+        "sounding:item/frame": 64,
+        "sounding:item/grit": 240,
+        "sounding:item/gyro": 9,
+        "sounding:item/insulator": 57,
+        "sounding:item/lens": 28,
+        "sounding:item/mat": 36,
+        "sounding:item/membrane": 36,
+        "sounding:item/probe": 18,
+        "sounding:item/quartz": 120,
+        "sounding:item/receiver": 18,
+        "sounding:item/resin": 132,
+        "sounding:item/scope": 18,
+        "sounding:item/seed": 42,
+        "sounding:item/sensor": 27,
+        "sounding:item/shale": 76,
+        "sounding:item/slate": 152,
+        "sounding:item/spring": 36,
+        "sounding:item/wafer": 74
+      },
+      "raw": {
+        "base:item/coal": 17,
+        "base:item/copper_ore": 218,
+        "base:item/iron_ore": 108,
+        "sounding:fluid/brine": 335,
+        "sounding:item/amber": 88,
+        "sounding:item/quartz": 120,
+        "sounding:item/shale": 76
+      },
+      "separateBuildCost": {
+        "base:item/copper": 28,
+        "base:item/copper_stick": 9,
+        "base:item/iron": 53,
+        "base:item/iron_stick": 12,
+        "sounding:item/coil": 10,
+        "sounding:item/fiber": 8,
+        "sounding:item/frame": 16,
+        "sounding:item/grit": 9,
+        "sounding:item/insulator": 22,
+        "sounding:item/mat": 2,
+        "sounding:item/scope": 2,
+        "sounding:item/slate": 30,
+        "sounding:item/wafer": 6
+      },
+      "totals": {
+        "busySeconds": 2856.9,
+        "craftBatches": 999,
+        "dedicated": 36,
+        "energy": 50404,
+        "meanPower": 140.01111111111112,
+        "pooledLowerBound": 21,
+        "pooledPower": 332,
+        "ratedPower": 580
+      }
+    },
+    "dry": {
+      "fluids": {
+        "sounding:fluid/brine": {
+          "made": 336,
+          "madeAtFullRate": 1.5,
+          "madePerSecond": 0.9333333333333333,
+          "used": 334,
+          "usedAtFullRate": 4,
+          "usedPerSecond": 0.9277777777777778
+        },
+        "sounding:fluid/gel": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 1.4166666666666667,
+          "usedPerSecond": 0.55
+        },
+        "sounding:fluid/lacquer": {
+          "made": 333,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.925,
+          "used": 333,
+          "usedAtFullRate": 3.1666666666666665,
+          "usedPerSecond": 0.925
+        },
+        "sounding:fluid/mist": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 2.3666666666666667,
+          "usedPerSecond": 0.55
+        }
+      },
+      "held": {},
+      "left": {
+        "sounding:fluid/brine": 2,
+        "sounding:fluid/gel": 6,
+        "sounding:fluid/mist": 6,
+        "sounding:item/cell": 1,
+        "sounding:item/fiber": 2,
+        "sounding:item/fork": 1,
+        "sounding:item/frame": 1,
+        "sounding:item/grit": 1,
+        "sounding:item/lens": 1,
+        "sounding:item/resin": 2,
+        "sounding:item/seed": 1,
+        "sounding:item/slate": 2
+      },
+      "machines": {
+        "base:building/crafter": {
+          "busySeconds": 2347.5,
+          "dedicated": 11,
+          "energy": 46950,
+          "pooledLowerBound": 7,
+          "pooledPower": 140,
+          "ratedPower": 220
+        },
+        "base:building/miner": {
+          "busySeconds": 448.2,
+          "dedicated": 4,
+          "energy": 4482,
+          "pooledLowerBound": 4,
+          "pooledPower": 40,
+          "ratedPower": 40
+        },
+        "sounding:building/assembly": {
+          "busySeconds": 540,
+          "dedicated": 4,
+          "energy": 11880,
+          "pooledLowerBound": 2,
+          "pooledPower": 44,
+          "ratedPower": 88
+        },
+        "sounding:building/calibrator": {
+          "busySeconds": 108,
+          "dedicated": 1,
+          "energy": 3888,
+          "pooledLowerBound": 1,
+          "pooledPower": 36,
+          "ratedPower": 36
+        },
+        "sounding:building/drawbench": {
+          "busySeconds": 96,
+          "dedicated": 1,
+          "energy": 1344,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 14
+        },
+        "sounding:building/etcher": {
+          "busySeconds": 221,
+          "dedicated": 3,
+          "energy": 3978,
+          "pooledLowerBound": 1,
+          "pooledPower": 18,
+          "ratedPower": 54
+        },
+        "sounding:building/growth": {
+          "busySeconds": 161,
+          "dedicated": 2,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/kiln": {
+          "busySeconds": 57,
+          "dedicated": 1,
+          "energy": 912,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 16
+        },
+        "sounding:building/mill": {
+          "busySeconds": 434,
+          "dedicated": 3,
+          "energy": 4340,
+          "pooledLowerBound": 2,
+          "pooledPower": 20,
+          "ratedPower": 30
+        },
+        "sounding:building/polarizer": {
+          "busySeconds": 68,
+          "dedicated": 1,
+          "energy": 1632,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 24
+        },
+        "sounding:building/press": {
+          "busySeconds": 246,
+          "dedicated": 4,
+          "energy": 3444,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 56
+        },
+        "sounding:building/still": {
+          "busySeconds": 403,
+          "dedicated": 3,
+          "energy": 6448,
+          "pooledLowerBound": 2,
+          "pooledPower": 32,
+          "ratedPower": 48
+        },
+        "sounding:building/winder": {
+          "busySeconds": 237,
+          "dedicated": 3,
+          "energy": 3792,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        }
+      },
+      "processes": {
+        "base:item/coal": {
+          "batches": 446,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 89.2
+        },
+        "base:item/copper_ore": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 43.6
+        },
+        "base:item/iron_ore": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 25.6
+        },
+        "base:item/stone": {
+          "batches": 1449,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 289.8
+        },
+        "base:recipe/copper": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 218
+        },
+        "base:recipe/copper_stick": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 64.5
+        },
+        "base:recipe/iron": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 128
+        },
+        "base:recipe/iron_stick": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 48
+        },
+        "sounding:recipe/board": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/brine": {
+          "batches": 56,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 1,
+          "period": 4,
+          "seconds": 224
+        },
+        "sounding:recipe/cell": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/coil": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 129
+        },
+        "sounding:recipe/dish": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/fiber": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/fork": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 42
+        },
+        "sounding:recipe/frame": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/gel": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/grit": {
+          "batches": 74,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 148
+        },
+        "sounding:recipe/gyro": {
+          "batches": 9,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 30,
+          "outputSeconds": 0,
+          "period": 12,
+          "seconds": 108
+        },
+        "sounding:recipe/insulator": {
+          "batches": 19,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 57
+        },
+        "sounding:recipe/lacquer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 1.5,
+          "period": 3,
+          "seconds": 111
+        },
+        "sounding:recipe/lens": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/mat": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/membrane": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 36
+        },
+        "sounding:recipe/mist": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/probe": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/receiver": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/resin": {
+          "batches": 44,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 132
+        },
+        "sounding:recipe/scope": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 90
+        },
+        "sounding:recipe/seed": {
+          "batches": 21,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 105
+        },
+        "sounding:recipe/sensor": {
+          "batches": 27,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 162
+        },
+        "sounding:recipe/sift_amber": {
+          "batches": 88,
+          "dedicated": 2,
+          "inputSeconds": 0,
+          "limitEach": 51,
+          "outputSeconds": 0,
+          "period": 7,
+          "seconds": 616
+        },
+        "sounding:recipe/sift_quartz": {
+          "batches": 148,
+          "dedicated": 3,
+          "inputSeconds": 0,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 888
+        },
+        "sounding:recipe/sift_shale": {
+          "batches": 77,
+          "dedicated": 2,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 385
+        },
+        "sounding:recipe/slate": {
+          "batches": 77,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 154
+        },
+        "sounding:recipe/spring": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/wafer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 111
+        }
+      },
+      "produced": {
+        "base:item/coal": 446,
+        "base:item/copper": 218,
+        "base:item/copper_ore": 218,
+        "base:item/copper_stick": 43,
+        "base:item/iron": 128,
+        "base:item/iron_ore": 128,
+        "base:item/iron_stick": 32,
+        "base:item/stone": 1449,
+        "sounding:fluid/brine": 336,
+        "sounding:fluid/gel": 204,
+        "sounding:fluid/lacquer": 333,
+        "sounding:fluid/mist": 204,
+        "sounding:item/amber": 88,
+        "sounding:item/board": 36,
+        "sounding:item/cell": 28,
+        "sounding:item/coil": 86,
+        "sounding:item/dish": 18,
+        "sounding:item/fiber": 128,
+        "sounding:item/fork": 28,
+        "sounding:item/frame": 64,
+        "sounding:item/grit": 296,
+        "sounding:item/gyro": 9,
+        "sounding:item/insulator": 57,
+        "sounding:item/lens": 28,
+        "sounding:item/mat": 36,
+        "sounding:item/membrane": 36,
+        "sounding:item/probe": 18,
+        "sounding:item/quartz": 148,
+        "sounding:item/receiver": 18,
+        "sounding:item/resin": 132,
+        "sounding:item/scope": 18,
+        "sounding:item/seed": 42,
+        "sounding:item/sensor": 27,
+        "sounding:item/shale": 154,
+        "sounding:item/slate": 308,
+        "sounding:item/spring": 36,
+        "sounding:item/wafer": 74
+      },
+      "raw": {
+        "base:item/coal": 446,
+        "base:item/copper_ore": 218,
+        "base:item/iron_ore": 128,
+        "base:item/stone": 1449
+      },
+      "separateBuildCost": {
+        "base:item/copper": 29,
+        "base:item/copper_stick": 9,
+        "base:item/iron": 72,
+        "base:item/iron_stick": 10,
+        "sounding:item/coil": 10,
+        "sounding:item/fiber": 8,
+        "sounding:item/frame": 16,
+        "sounding:item/grit": 9,
+        "sounding:item/insulator": 22,
+        "sounding:item/mat": 2,
+        "sounding:item/scope": 2,
+        "sounding:item/slate": 28,
+        "sounding:item/wafer": 6
+      },
+      "totals": {
+        "busySeconds": 5366.7,
+        "craftBatches": 1462,
+        "dedicated": 41,
+        "energy": 96954,
+        "meanPower": 269.31666666666666,
+        "pooledLowerBound": 25,
+        "pooledPower": 438,
+        "ratedPower": 722
+      }
+    },
+    "dryCombo": {
+      "fluids": {
+        "sounding:fluid/brine": {
+          "made": 246,
+          "madeAtFullRate": 1.5,
+          "madePerSecond": 0.6833333333333333,
+          "used": 246,
+          "usedAtFullRate": 5.333333333333333,
+          "usedPerSecond": 0.6833333333333333
+        },
+        "sounding:fluid/gel": {
+          "made": 200,
+          "madeAtFullRate": 4.6,
+          "madePerSecond": 0.5555555555555556,
+          "used": 198,
+          "usedAtFullRate": 1.4166666666666667,
+          "usedPerSecond": 0.55
+        },
+        "sounding:fluid/lacquer": {
+          "made": 333,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.925,
+          "used": 333,
+          "usedAtFullRate": 3.1666666666666665,
+          "usedPerSecond": 0.925
+        },
+        "sounding:fluid/mist": {
+          "made": 212,
+          "madeAtFullRate": 4.6,
+          "madePerSecond": 0.5888888888888889,
+          "used": 206,
+          "usedAtFullRate": 2.7,
+          "usedPerSecond": 0.5722222222222222
+        }
+      },
+      "held": {
+        "sounding:item/fork": 1,
+        "sounding:item/seed": 1
+      },
+      "left": {
+        "sounding:fluid/gel": 2,
+        "sounding:fluid/mist": 6,
+        "sounding:item/cell": 1,
+        "sounding:item/fiber": 2,
+        "sounding:item/frame": 1,
+        "sounding:item/grit": 3,
+        "sounding:item/lens": 1,
+        "sounding:item/resin": 2,
+        "sounding:item/slate": 3
+      },
+      "machines": {
+        "base:building/crafter": {
+          "busySeconds": 2280.5,
+          "dedicated": 10,
+          "energy": 45610,
+          "pooledLowerBound": 7,
+          "pooledPower": 140,
+          "ratedPower": 200
+        },
+        "base:building/miner": {
+          "busySeconds": 432.8,
+          "dedicated": 4,
+          "energy": 4328,
+          "pooledLowerBound": 4,
+          "pooledPower": 40,
+          "ratedPower": 40
+        },
+        "sounding:building/assembly": {
+          "busySeconds": 540,
+          "dedicated": 4,
+          "energy": 11880,
+          "pooledLowerBound": 2,
+          "pooledPower": 44,
+          "ratedPower": 88
+        },
+        "sounding:building/calibrator": {
+          "busySeconds": 108,
+          "dedicated": 1,
+          "energy": 3888,
+          "pooledLowerBound": 1,
+          "pooledPower": 36,
+          "ratedPower": 36
+        },
+        "sounding:building/drawbench": {
+          "busySeconds": 96,
+          "dedicated": 1,
+          "energy": 1344,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 14
+        },
+        "sounding:building/etcher": {
+          "busySeconds": 185,
+          "dedicated": 4,
+          "energy": 3330,
+          "pooledLowerBound": 1,
+          "pooledPower": 18,
+          "ratedPower": 72
+        },
+        "sounding:building/growth": {
+          "busySeconds": 161,
+          "dedicated": 2,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/kiln": {
+          "busySeconds": 57,
+          "dedicated": 1,
+          "energy": 912,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 16
+        },
+        "sounding:building/mill": {
+          "busySeconds": 410,
+          "dedicated": 3,
+          "energy": 4100,
+          "pooledLowerBound": 2,
+          "pooledPower": 20,
+          "ratedPower": 30
+        },
+        "sounding:building/polarizer": {
+          "busySeconds": 73,
+          "dedicated": 2,
+          "energy": 1752,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/press": {
+          "busySeconds": 246,
+          "dedicated": 4,
+          "energy": 3444,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 56
+        },
+        "sounding:building/still": {
+          "busySeconds": 339,
+          "dedicated": 3,
+          "energy": 5424,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        },
+        "sounding:building/winder": {
+          "busySeconds": 237,
+          "dedicated": 3,
+          "energy": 3792,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        }
+      },
+      "processes": {
+        "base:item/coal": {
+          "batches": 436,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 87.2
+        },
+        "base:item/copper_ore": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 43.6
+        },
+        "base:item/iron_ore": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 25.6
+        },
+        "base:item/stone": {
+          "batches": 1382,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 276.4
+        },
+        "base:recipe/copper": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 218
+        },
+        "base:recipe/copper_stick": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 64.5
+        },
+        "base:recipe/iron": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 128
+        },
+        "base:recipe/iron_stick": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 48
+        },
+        "sounding:recipe/board": {
+          "batches": 10,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 30
+        },
+        "sounding:recipe/brine": {
+          "batches": 41,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 1,
+          "period": 4,
+          "seconds": 164
+        },
+        "sounding:recipe/cell": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/coetch": {
+          "batches": 16,
+          "dedicated": 1,
+          "inputSeconds": 1.6666666666666667,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 96
+        },
+        "sounding:recipe/coil": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 129
+        },
+        "sounding:recipe/dish": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/duplex": {
+          "batches": 1,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 2.6666666666666665,
+          "period": 5,
+          "seconds": 5
+        },
+        "sounding:recipe/fiber": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/fork": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 42
+        },
+        "sounding:recipe/frame": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/gel": {
+          "batches": 16,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 64
+        },
+        "sounding:recipe/grit": {
+          "batches": 73,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 146
+        },
+        "sounding:recipe/gyro": {
+          "batches": 9,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 30,
+          "outputSeconds": 0,
+          "period": 12,
+          "seconds": 108
+        },
+        "sounding:recipe/insulator": {
+          "batches": 19,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 57
+        },
+        "sounding:recipe/lacquer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 1.5,
+          "period": 3,
+          "seconds": 111
+        },
+        "sounding:recipe/lens": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/mat": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/membrane": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 36
+        },
+        "sounding:recipe/mist": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/probe": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/receiver": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/resin": {
+          "batches": 44,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 132
+        },
+        "sounding:recipe/scope": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 90
+        },
+        "sounding:recipe/seed": {
+          "batches": 21,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 105
+        },
+        "sounding:recipe/sensor": {
+          "batches": 27,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 162
+        },
+        "sounding:recipe/sift_amber": {
+          "batches": 88,
+          "dedicated": 2,
+          "inputSeconds": 0,
+          "limitEach": 51,
+          "outputSeconds": 0,
+          "period": 7,
+          "seconds": 616
+        },
+        "sounding:recipe/sift_quartz": {
+          "batches": 146,
+          "dedicated": 3,
+          "inputSeconds": 0,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 876
+        },
+        "sounding:recipe/sift_shale": {
+          "batches": 66,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 330
+        },
+        "sounding:recipe/slate": {
+          "batches": 66,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 132
+        },
+        "sounding:recipe/spring": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/wafer": {
+          "batches": 1,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 3
+        }
+      },
+      "produced": {
+        "base:item/coal": 436,
+        "base:item/copper": 218,
+        "base:item/copper_ore": 218,
+        "base:item/copper_stick": 43,
+        "base:item/iron": 128,
+        "base:item/iron_ore": 128,
+        "base:item/iron_stick": 32,
+        "base:item/stone": 1382,
+        "sounding:fluid/brine": 246,
+        "sounding:fluid/gel": 200,
+        "sounding:fluid/lacquer": 333,
+        "sounding:fluid/mist": 212,
+        "sounding:item/amber": 88,
+        "sounding:item/board": 36,
+        "sounding:item/cell": 28,
+        "sounding:item/coil": 86,
+        "sounding:item/dish": 18,
+        "sounding:item/fiber": 128,
+        "sounding:item/fork": 28,
+        "sounding:item/frame": 64,
+        "sounding:item/grit": 292,
+        "sounding:item/gyro": 9,
+        "sounding:item/insulator": 57,
+        "sounding:item/lens": 28,
+        "sounding:item/mat": 36,
+        "sounding:item/membrane": 36,
+        "sounding:item/probe": 18,
+        "sounding:item/quartz": 146,
+        "sounding:item/receiver": 18,
+        "sounding:item/resin": 132,
+        "sounding:item/scope": 18,
+        "sounding:item/seed": 42,
+        "sounding:item/sensor": 27,
+        "sounding:item/shale": 132,
+        "sounding:item/slate": 264,
+        "sounding:item/spring": 36,
+        "sounding:item/wafer": 66
+      },
+      "raw": {
+        "base:item/coal": 436,
+        "base:item/copper_ore": 218,
+        "base:item/iron_ore": 128,
+        "base:item/stone": 1382
+      },
+      "separateBuildCost": {
+        "base:item/copper": 33,
+        "base:item/copper_stick": 9,
+        "base:item/iron": 71,
+        "base:item/iron_stick": 10,
+        "sounding:item/coil": 12,
+        "sounding:item/fiber": 8,
+        "sounding:item/frame": 17,
+        "sounding:item/grit": 12,
+        "sounding:item/insulator": 25,
+        "sounding:item/mat": 2,
+        "sounding:item/scope": 2,
+        "sounding:item/slate": 28,
+        "sounding:item/wafer": 6
+      },
+      "totals": {
+        "busySeconds": 5165.3,
+        "craftBatches": 1394,
+        "dedicated": 42,
+        "energy": 93668,
+        "meanPower": 260.18888888888887,
+        "pooledLowerBound": 24,
+        "pooledPower": 422,
+        "ratedPower": 744
+      }
+    },
+    "etch": {
+      "fluids": {
+        "sounding:fluid/brine": {
+          "made": 250,
+          "madeAtFullRate": 5,
+          "madePerSecond": 0.6944444444444444,
+          "used": 246,
+          "usedAtFullRate": 5.333333333333333,
+          "usedPerSecond": 0.6833333333333333
+        },
+        "sounding:fluid/gel": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 1.4166666666666667,
+          "usedPerSecond": 0.55
+        },
+        "sounding:fluid/lacquer": {
+          "made": 333,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.925,
+          "used": 333,
+          "usedAtFullRate": 3.1666666666666665,
+          "usedPerSecond": 0.925
+        },
+        "sounding:fluid/mist": {
+          "made": 216,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.6,
+          "used": 206,
+          "usedAtFullRate": 2.7,
+          "usedPerSecond": 0.5722222222222222
+        }
+      },
+      "held": {
+        "sounding:item/seed": 1
+      },
+      "left": {
+        "sounding:fluid/brine": 4,
+        "sounding:fluid/gel": 6,
+        "sounding:fluid/mist": 10,
+        "sounding:item/cell": 1,
+        "sounding:item/fiber": 2,
+        "sounding:item/fork": 1,
+        "sounding:item/frame": 1,
+        "sounding:item/grit": 3,
+        "sounding:item/lens": 1,
+        "sounding:item/resin": 2,
+        "sounding:item/slate": 2
+      },
+      "machines": {
+        "base:building/crafter": {
+          "busySeconds": 458.5,
+          "dedicated": 4,
+          "energy": 9170,
+          "pooledLowerBound": 2,
+          "pooledPower": 40,
+          "ratedPower": 80
+        },
+        "base:building/miner": {
+          "busySeconds": 129.6,
+          "dedicated": 6,
+          "energy": 1296,
+          "pooledLowerBound": 6,
+          "pooledPower": 60,
+          "ratedPower": 60
+        },
+        "sounding:building/assembly": {
+          "busySeconds": 540,
+          "dedicated": 4,
+          "energy": 11880,
+          "pooledLowerBound": 2,
+          "pooledPower": 44,
+          "ratedPower": 88
+        },
+        "sounding:building/calibrator": {
+          "busySeconds": 108,
+          "dedicated": 1,
+          "energy": 3888,
+          "pooledLowerBound": 1,
+          "pooledPower": 36,
+          "ratedPower": 36
+        },
+        "sounding:building/drawbench": {
+          "busySeconds": 96,
+          "dedicated": 1,
+          "energy": 1344,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 14
+        },
+        "sounding:building/etcher": {
+          "busySeconds": 185,
+          "dedicated": 4,
+          "energy": 3330,
+          "pooledLowerBound": 1,
+          "pooledPower": 18,
+          "ratedPower": 72
+        },
+        "sounding:building/growth": {
+          "busySeconds": 161,
+          "dedicated": 2,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/intake": {
+          "busySeconds": 50,
+          "dedicated": 1,
+          "energy": 0,
+          "pooledLowerBound": 1,
+          "pooledPower": 0,
+          "ratedPower": 0
+        },
+        "sounding:building/kiln": {
+          "busySeconds": 57,
+          "dedicated": 1,
+          "energy": 912,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 16
+        },
+        "sounding:building/mill": {
+          "busySeconds": 328,
+          "dedicated": 3,
+          "energy": 3280,
+          "pooledLowerBound": 1,
+          "pooledPower": 10,
+          "ratedPower": 30
+        },
+        "sounding:building/polarizer": {
+          "busySeconds": 72,
+          "dedicated": 1,
+          "energy": 1728,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 24
+        },
+        "sounding:building/press": {
+          "busySeconds": 246,
+          "dedicated": 4,
+          "energy": 3444,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 56
+        },
+        "sounding:building/still": {
+          "busySeconds": 179,
+          "dedicated": 2,
+          "energy": 2864,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 32
+        },
+        "sounding:building/winder": {
+          "busySeconds": 237,
+          "dedicated": 3,
+          "energy": 3792,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        }
+      },
+      "processes": {
+        "base:item/coal": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 3.6
+        },
+        "base:item/copper_ore": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 43.6
+        },
+        "base:item/iron_ore": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 25.6
+        },
+        "base:recipe/copper": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 218
+        },
+        "base:recipe/copper_stick": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 64.5
+        },
+        "base:recipe/iron": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 128
+        },
+        "base:recipe/iron_stick": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 48
+        },
+        "sounding:fluid/brine": {
+          "batches": 50,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0.5,
+          "period": 1,
+          "seconds": 50
+        },
+        "sounding:item/amber": {
+          "batches": 88,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 17.6
+        },
+        "sounding:item/quartz": {
+          "batches": 126,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 25.2
+        },
+        "sounding:item/shale": {
+          "batches": 70,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 14
+        },
+        "sounding:recipe/board": {
+          "batches": 10,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 30
+        },
+        "sounding:recipe/cell": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/coetch": {
+          "batches": 16,
+          "dedicated": 1,
+          "inputSeconds": 1.6666666666666667,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 96
+        },
+        "sounding:recipe/coil": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 129
+        },
+        "sounding:recipe/dish": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/fiber": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/fork": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 42
+        },
+        "sounding:recipe/frame": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/gel": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/grit": {
+          "batches": 63,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 126
+        },
+        "sounding:recipe/gyro": {
+          "batches": 9,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 30,
+          "outputSeconds": 0,
+          "period": 12,
+          "seconds": 108
+        },
+        "sounding:recipe/insulator": {
+          "batches": 19,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 57
+        },
+        "sounding:recipe/lacquer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 1.5,
+          "period": 3,
+          "seconds": 111
+        },
+        "sounding:recipe/lens": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/mat": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/membrane": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 36
+        },
+        "sounding:recipe/mist": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/probe": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/receiver": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/resin": {
+          "batches": 44,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 132
+        },
+        "sounding:recipe/scope": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 90
+        },
+        "sounding:recipe/seed": {
+          "batches": 21,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 105
+        },
+        "sounding:recipe/sensor": {
+          "batches": 27,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 162
+        },
+        "sounding:recipe/slate": {
+          "batches": 35,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 70
+        },
+        "sounding:recipe/spring": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/wafer": {
+          "batches": 1,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 3
+        }
+      },
+      "produced": {
+        "base:item/coal": 18,
+        "base:item/copper": 218,
+        "base:item/copper_ore": 218,
+        "base:item/copper_stick": 43,
+        "base:item/iron": 128,
+        "base:item/iron_ore": 128,
+        "base:item/iron_stick": 32,
+        "sounding:fluid/brine": 250,
+        "sounding:fluid/gel": 204,
+        "sounding:fluid/lacquer": 333,
+        "sounding:fluid/mist": 216,
+        "sounding:item/amber": 88,
+        "sounding:item/board": 36,
+        "sounding:item/cell": 28,
+        "sounding:item/coil": 86,
+        "sounding:item/dish": 18,
+        "sounding:item/fiber": 128,
+        "sounding:item/fork": 28,
+        "sounding:item/frame": 64,
+        "sounding:item/grit": 252,
+        "sounding:item/gyro": 9,
+        "sounding:item/insulator": 57,
+        "sounding:item/lens": 28,
+        "sounding:item/mat": 36,
+        "sounding:item/membrane": 36,
+        "sounding:item/probe": 18,
+        "sounding:item/quartz": 126,
+        "sounding:item/receiver": 18,
+        "sounding:item/resin": 132,
+        "sounding:item/scope": 18,
+        "sounding:item/seed": 42,
+        "sounding:item/sensor": 27,
+        "sounding:item/shale": 70,
+        "sounding:item/slate": 140,
+        "sounding:item/spring": 36,
+        "sounding:item/wafer": 66
+      },
+      "raw": {
+        "base:item/coal": 18,
+        "base:item/copper_ore": 218,
+        "base:item/iron_ore": 128,
+        "sounding:fluid/brine": 250,
+        "sounding:item/amber": 88,
+        "sounding:item/quartz": 126,
+        "sounding:item/shale": 70
+      },
+      "separateBuildCost": {
+        "base:item/copper": 31,
+        "base:item/copper_stick": 9,
+        "base:item/iron": 58,
+        "base:item/iron_stick": 10,
+        "sounding:item/coil": 10,
+        "sounding:item/fiber": 8,
+        "sounding:item/frame": 16,
+        "sounding:item/grit": 12,
+        "sounding:item/insulator": 22,
+        "sounding:item/mat": 2,
+        "sounding:item/scope": 2,
+        "sounding:item/slate": 27,
+        "sounding:item/wafer": 6
+      },
+      "totals": {
+        "busySeconds": 2847.1,
+        "craftBatches": 1013,
+        "dedicated": 37,
+        "energy": 50792,
+        "meanPower": 141.0888888888889,
+        "pooledLowerBound": 21,
+        "pooledPower": 332,
+        "ratedPower": 604
+      }
+    },
+    "mixed": {
+      "fluids": {
+        "sounding:fluid/brine": {
+          "made": 335,
+          "madeAtFullRate": 5,
+          "madePerSecond": 0.9305555555555556,
+          "used": 334,
+          "usedAtFullRate": 4,
+          "usedPerSecond": 0.9277777777777778
+        },
+        "sounding:fluid/gel": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 1.4166666666666667,
+          "usedPerSecond": 0.55
+        },
+        "sounding:fluid/lacquer": {
+          "made": 333,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.925,
+          "used": 333,
+          "usedAtFullRate": 3.1666666666666665,
+          "usedPerSecond": 0.925
+        },
+        "sounding:fluid/mist": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 2.3666666666666667,
+          "usedPerSecond": 0.55
+        }
+      },
+      "held": {},
+      "left": {
+        "sounding:fluid/brine": 1,
+        "sounding:fluid/gel": 6,
+        "sounding:fluid/mist": 6,
+        "sounding:item/cell": 1,
+        "sounding:item/fiber": 2,
+        "sounding:item/fork": 1,
+        "sounding:item/frame": 1,
+        "sounding:item/grit": 1,
+        "sounding:item/lens": 1,
+        "sounding:item/resin": 2,
+        "sounding:item/seed": 1
+      },
+      "machines": {
+        "base:building/crafter": {
+          "busySeconds": 393.5,
+          "dedicated": 4,
+          "energy": 7870,
+          "pooledLowerBound": 2,
+          "pooledPower": 40,
+          "ratedPower": 80
+        },
+        "base:building/miner": {
+          "busySeconds": 125,
+          "dedicated": 6,
+          "energy": 1250,
+          "pooledLowerBound": 6,
+          "pooledPower": 60,
+          "ratedPower": 60
+        },
+        "sounding:building/assembly": {
+          "busySeconds": 540,
+          "dedicated": 4,
+          "energy": 11880,
+          "pooledLowerBound": 2,
+          "pooledPower": 44,
+          "ratedPower": 88
+        },
+        "sounding:building/calibrator": {
+          "busySeconds": 108,
+          "dedicated": 1,
+          "energy": 3888,
+          "pooledLowerBound": 1,
+          "pooledPower": 36,
+          "ratedPower": 36
+        },
+        "sounding:building/drawbench": {
+          "busySeconds": 96,
+          "dedicated": 1,
+          "energy": 1344,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 14
+        },
+        "sounding:building/etcher": {
+          "busySeconds": 221,
+          "dedicated": 3,
+          "energy": 3978,
+          "pooledLowerBound": 1,
+          "pooledPower": 18,
+          "ratedPower": 54
+        },
+        "sounding:building/growth": {
+          "busySeconds": 161,
+          "dedicated": 2,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/intake": {
+          "busySeconds": 67,
+          "dedicated": 1,
+          "energy": 0,
+          "pooledLowerBound": 1,
+          "pooledPower": 0,
+          "ratedPower": 0
+        },
+        "sounding:building/kiln": {
+          "busySeconds": 57,
+          "dedicated": 1,
+          "energy": 912,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 16
+        },
+        "sounding:building/mill": {
+          "busySeconds": 326,
+          "dedicated": 3,
+          "energy": 3260,
+          "pooledLowerBound": 1,
+          "pooledPower": 10,
+          "ratedPower": 30
+        },
+        "sounding:building/polarizer": {
+          "busySeconds": 68,
+          "dedicated": 1,
+          "energy": 1632,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 24
+        },
+        "sounding:building/press": {
+          "busySeconds": 276,
+          "dedicated": 5,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 70
+        },
+        "sounding:building/still": {
+          "busySeconds": 179,
+          "dedicated": 2,
+          "energy": 2864,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 32
+        },
+        "sounding:building/winder": {
+          "busySeconds": 237,
+          "dedicated": 3,
+          "energy": 3792,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        }
+      },
+      "processes": {
+        "base:item/coal": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 3.4
+        },
+        "base:item/copper_ore": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 43.6
+        },
+        "base:item/iron_ore": {
+          "batches": 108,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 21.6
+        },
+        "base:recipe/copper": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 218
+        },
+        "base:recipe/copper_stick": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 64.5
+        },
+        "base:recipe/iron": {
+          "batches": 108,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 108
+        },
+        "base:recipe/iron_stick": {
+          "batches": 2,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 3
+        },
+        "sounding:fluid/brine": {
+          "batches": 67,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0.5,
+          "period": 1,
+          "seconds": 67
+        },
+        "sounding:item/amber": {
+          "batches": 88,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 17.6
+        },
+        "sounding:item/quartz": {
+          "batches": 120,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 24
+        },
+        "sounding:item/shale": {
+          "batches": 74,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 14.8
+        },
+        "sounding:recipe/board": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/cell": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/coil": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 129
+        },
+        "sounding:recipe/die_rod": {
+          "batches": 10,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 30
+        },
+        "sounding:recipe/dish": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/fiber": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/fork": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 42
+        },
+        "sounding:recipe/frame": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/gel": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/grit": {
+          "batches": 60,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 120
+        },
+        "sounding:recipe/gyro": {
+          "batches": 9,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 30,
+          "outputSeconds": 0,
+          "period": 12,
+          "seconds": 108
+        },
+        "sounding:recipe/insulator": {
+          "batches": 19,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 57
+        },
+        "sounding:recipe/lacquer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 1.5,
+          "period": 3,
+          "seconds": 111
+        },
+        "sounding:recipe/lens": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/mat": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/membrane": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 36
+        },
+        "sounding:recipe/mist": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/probe": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/receiver": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/resin": {
+          "batches": 44,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 132
+        },
+        "sounding:recipe/scope": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 90
+        },
+        "sounding:recipe/seed": {
+          "batches": 21,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 105
+        },
+        "sounding:recipe/sensor": {
+          "batches": 27,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 162
+        },
+        "sounding:recipe/slate": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 74
+        },
+        "sounding:recipe/spring": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/wafer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 111
+        }
+      },
+      "produced": {
+        "base:item/coal": 17,
+        "base:item/copper": 218,
+        "base:item/copper_ore": 218,
+        "base:item/copper_stick": 43,
+        "base:item/iron": 108,
+        "base:item/iron_ore": 108,
+        "base:item/iron_stick": 32,
+        "sounding:fluid/brine": 335,
+        "sounding:fluid/gel": 204,
+        "sounding:fluid/lacquer": 333,
+        "sounding:fluid/mist": 204,
+        "sounding:item/amber": 88,
+        "sounding:item/board": 36,
+        "sounding:item/cell": 28,
+        "sounding:item/coil": 86,
+        "sounding:item/dish": 18,
+        "sounding:item/fiber": 128,
+        "sounding:item/fork": 28,
+        "sounding:item/frame": 64,
+        "sounding:item/grit": 240,
+        "sounding:item/gyro": 9,
+        "sounding:item/insulator": 57,
+        "sounding:item/lens": 28,
+        "sounding:item/mat": 36,
+        "sounding:item/membrane": 36,
+        "sounding:item/probe": 18,
+        "sounding:item/quartz": 120,
+        "sounding:item/receiver": 18,
+        "sounding:item/resin": 132,
+        "sounding:item/scope": 18,
+        "sounding:item/seed": 42,
+        "sounding:item/sensor": 27,
+        "sounding:item/shale": 74,
+        "sounding:item/slate": 148,
+        "sounding:item/spring": 36,
+        "sounding:item/wafer": 74
+      },
+      "raw": {
+        "base:item/coal": 17,
+        "base:item/copper_ore": 218,
+        "base:item/iron_ore": 108,
+        "sounding:fluid/brine": 335,
+        "sounding:item/amber": 88,
+        "sounding:item/quartz": 120,
+        "sounding:item/shale": 74
+      },
+      "separateBuildCost": {
+        "base:item/copper": 28,
+        "base:item/copper_stick": 9,
+        "base:item/iron": 56,
+        "base:item/iron_stick": 12,
+        "sounding:item/coil": 10,
+        "sounding:item/fiber": 8,
+        "sounding:item/frame": 16,
+        "sounding:item/grit": 9,
+        "sounding:item/insulator": 22,
+        "sounding:item/mat": 2,
+        "sounding:item/scope": 2,
+        "sounding:item/slate": 30,
+        "sounding:item/wafer": 6
+      },
+      "totals": {
+        "busySeconds": 2854.5,
+        "craftBatches": 999,
+        "dedicated": 37,
+        "energy": 50398,
+        "meanPower": 139.99444444444444,
+        "pooledLowerBound": 21,
+        "pooledPower": 332,
+        "ratedPower": 600
+      }
+    },
+    "mixedCombo": {
+      "fluids": {
+        "sounding:fluid/brine": {
+          "made": 250,
+          "madeAtFullRate": 5,
+          "madePerSecond": 0.6944444444444444,
+          "used": 246,
+          "usedAtFullRate": 5.333333333333333,
+          "usedPerSecond": 0.6833333333333333
+        },
+        "sounding:fluid/gel": {
+          "made": 200,
+          "madeAtFullRate": 4.6,
+          "madePerSecond": 0.5555555555555556,
+          "used": 198,
+          "usedAtFullRate": 1.4166666666666667,
+          "usedPerSecond": 0.55
+        },
+        "sounding:fluid/lacquer": {
+          "made": 333,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.925,
+          "used": 333,
+          "usedAtFullRate": 3.1666666666666665,
+          "usedPerSecond": 0.925
+        },
+        "sounding:fluid/mist": {
+          "made": 212,
+          "madeAtFullRate": 4.6,
+          "madePerSecond": 0.5888888888888889,
+          "used": 206,
+          "usedAtFullRate": 2.7,
+          "usedPerSecond": 0.5722222222222222
+        }
+      },
+      "held": {
+        "sounding:item/fork": 1,
+        "sounding:item/seed": 1
+      },
+      "left": {
+        "sounding:fluid/brine": 4,
+        "sounding:fluid/gel": 2,
+        "sounding:fluid/mist": 6,
+        "sounding:item/cell": 1,
+        "sounding:item/fiber": 2,
+        "sounding:item/frame": 1,
+        "sounding:item/lens": 1,
+        "sounding:item/resin": 2
+      },
+      "machines": {
+        "base:building/crafter": {
+          "busySeconds": 393.5,
+          "dedicated": 4,
+          "energy": 7870,
+          "pooledLowerBound": 2,
+          "pooledPower": 40,
+          "ratedPower": 80
+        },
+        "base:building/miner": {
+          "busySeconds": 126,
+          "dedicated": 6,
+          "energy": 1260,
+          "pooledLowerBound": 6,
+          "pooledPower": 60,
+          "ratedPower": 60
+        },
+        "sounding:building/assembly": {
+          "busySeconds": 540,
+          "dedicated": 4,
+          "energy": 11880,
+          "pooledLowerBound": 2,
+          "pooledPower": 44,
+          "ratedPower": 88
+        },
+        "sounding:building/calibrator": {
+          "busySeconds": 108,
+          "dedicated": 1,
+          "energy": 3888,
+          "pooledLowerBound": 1,
+          "pooledPower": 36,
+          "ratedPower": 36
+        },
+        "sounding:building/drawbench": {
+          "busySeconds": 96,
+          "dedicated": 1,
+          "energy": 1344,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 14
+        },
+        "sounding:building/etcher": {
+          "busySeconds": 185,
+          "dedicated": 4,
+          "energy": 3330,
+          "pooledLowerBound": 1,
+          "pooledPower": 18,
+          "ratedPower": 72
+        },
+        "sounding:building/growth": {
+          "busySeconds": 161,
+          "dedicated": 2,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/intake": {
+          "busySeconds": 50,
+          "dedicated": 1,
+          "energy": 0,
+          "pooledLowerBound": 1,
+          "pooledPower": 0,
+          "ratedPower": 0
+        },
+        "sounding:building/kiln": {
+          "busySeconds": 57,
+          "dedicated": 1,
+          "energy": 912,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 16
+        },
+        "sounding:building/mill": {
+          "busySeconds": 330,
+          "dedicated": 3,
+          "energy": 3300,
+          "pooledLowerBound": 1,
+          "pooledPower": 10,
+          "ratedPower": 30
+        },
+        "sounding:building/polarizer": {
+          "busySeconds": 73,
+          "dedicated": 2,
+          "energy": 1752,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/press": {
+          "busySeconds": 276,
+          "dedicated": 5,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 70
+        },
+        "sounding:building/still": {
+          "busySeconds": 175,
+          "dedicated": 2,
+          "energy": 2800,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 32
+        },
+        "sounding:building/winder": {
+          "busySeconds": 237,
+          "dedicated": 3,
+          "energy": 3792,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        }
+      },
+      "processes": {
+        "base:item/coal": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 3.6
+        },
+        "base:item/copper_ore": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 43.6
+        },
+        "base:item/iron_ore": {
+          "batches": 108,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 21.6
+        },
+        "base:recipe/copper": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 218
+        },
+        "base:recipe/copper_stick": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 64.5
+        },
+        "base:recipe/iron": {
+          "batches": 108,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 108
+        },
+        "base:recipe/iron_stick": {
+          "batches": 2,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 3
+        },
+        "sounding:fluid/brine": {
+          "batches": 50,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0.5,
+          "period": 1,
+          "seconds": 50
+        },
+        "sounding:item/amber": {
+          "batches": 88,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 17.6
+        },
+        "sounding:item/quartz": {
+          "batches": 124,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 24.8
+        },
+        "sounding:item/shale": {
+          "batches": 74,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 14.8
+        },
+        "sounding:recipe/board": {
+          "batches": 10,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 30
+        },
+        "sounding:recipe/cell": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/coetch": {
+          "batches": 16,
+          "dedicated": 1,
+          "inputSeconds": 1.6666666666666667,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 96
+        },
+        "sounding:recipe/coil": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 129
+        },
+        "sounding:recipe/die_rod": {
+          "batches": 10,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 30
+        },
+        "sounding:recipe/dish": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/duplex": {
+          "batches": 1,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 2.6666666666666665,
+          "period": 5,
+          "seconds": 5
+        },
+        "sounding:recipe/fiber": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/fork": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 42
+        },
+        "sounding:recipe/frame": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/gel": {
+          "batches": 16,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 64
+        },
+        "sounding:recipe/grit": {
+          "batches": 62,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 124
+        },
+        "sounding:recipe/gyro": {
+          "batches": 9,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 30,
+          "outputSeconds": 0,
+          "period": 12,
+          "seconds": 108
+        },
+        "sounding:recipe/insulator": {
+          "batches": 19,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 57
+        },
+        "sounding:recipe/lacquer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 1.5,
+          "period": 3,
+          "seconds": 111
+        },
+        "sounding:recipe/lens": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/mat": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/membrane": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 36
+        },
+        "sounding:recipe/mist": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/probe": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/receiver": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/resin": {
+          "batches": 44,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 132
+        },
+        "sounding:recipe/scope": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 90
+        },
+        "sounding:recipe/seed": {
+          "batches": 21,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 105
+        },
+        "sounding:recipe/sensor": {
+          "batches": 27,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 162
+        },
+        "sounding:recipe/slate": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 74
+        },
+        "sounding:recipe/spring": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/wafer": {
+          "batches": 1,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 3
+        }
+      },
+      "produced": {
+        "base:item/coal": 18,
+        "base:item/copper": 218,
+        "base:item/copper_ore": 218,
+        "base:item/copper_stick": 43,
+        "base:item/iron": 108,
+        "base:item/iron_ore": 108,
+        "base:item/iron_stick": 32,
+        "sounding:fluid/brine": 250,
+        "sounding:fluid/gel": 200,
+        "sounding:fluid/lacquer": 333,
+        "sounding:fluid/mist": 212,
+        "sounding:item/amber": 88,
+        "sounding:item/board": 36,
+        "sounding:item/cell": 28,
+        "sounding:item/coil": 86,
+        "sounding:item/dish": 18,
+        "sounding:item/fiber": 128,
+        "sounding:item/fork": 28,
+        "sounding:item/frame": 64,
+        "sounding:item/grit": 248,
+        "sounding:item/gyro": 9,
+        "sounding:item/insulator": 57,
+        "sounding:item/lens": 28,
+        "sounding:item/mat": 36,
+        "sounding:item/membrane": 36,
+        "sounding:item/probe": 18,
+        "sounding:item/quartz": 124,
+        "sounding:item/receiver": 18,
+        "sounding:item/resin": 132,
+        "sounding:item/scope": 18,
+        "sounding:item/seed": 42,
+        "sounding:item/sensor": 27,
+        "sounding:item/shale": 74,
+        "sounding:item/slate": 148,
+        "sounding:item/spring": 36,
+        "sounding:item/wafer": 66
+      },
+      "raw": {
+        "base:item/coal": 18,
+        "base:item/copper_ore": 218,
+        "base:item/iron_ore": 108,
+        "sounding:fluid/brine": 250,
+        "sounding:item/amber": 88,
+        "sounding:item/quartz": 124,
+        "sounding:item/shale": 74
+      },
+      "separateBuildCost": {
+        "base:item/copper": 32,
+        "base:item/copper_stick": 9,
+        "base:item/iron": 58,
+        "base:item/iron_stick": 12,
+        "sounding:item/coil": 12,
+        "sounding:item/fiber": 8,
+        "sounding:item/frame": 17,
+        "sounding:item/grit": 12,
+        "sounding:item/insulator": 25,
+        "sounding:item/mat": 2,
+        "sounding:item/scope": 2,
+        "sounding:item/slate": 30,
+        "sounding:item/wafer": 6
+      },
+      "totals": {
+        "busySeconds": 2807.5,
+        "craftBatches": 973,
+        "dedicated": 39,
+        "energy": 49856,
+        "meanPower": 138.48888888888888,
+        "pooledLowerBound": 21,
+        "pooledPower": 332,
+        "ratedPower": 642
+      }
+    },
+    "single": {
+      "fluids": {
+        "sounding:fluid/brine": {
+          "made": 335,
+          "madeAtFullRate": 5,
+          "madePerSecond": 0.9305555555555556,
+          "used": 334,
+          "usedAtFullRate": 4,
+          "usedPerSecond": 0.9277777777777778
+        },
+        "sounding:fluid/gel": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 1.4166666666666667,
+          "usedPerSecond": 0.55
+        },
+        "sounding:fluid/lacquer": {
+          "made": 333,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.925,
+          "used": 333,
+          "usedAtFullRate": 3.1666666666666665,
+          "usedPerSecond": 0.925
+        },
+        "sounding:fluid/mist": {
+          "made": 204,
+          "madeAtFullRate": 3,
+          "madePerSecond": 0.5666666666666667,
+          "used": 198,
+          "usedAtFullRate": 2.3666666666666667,
+          "usedPerSecond": 0.55
+        }
+      },
+      "held": {},
+      "left": {
+        "sounding:fluid/brine": 1,
+        "sounding:fluid/gel": 6,
+        "sounding:fluid/mist": 6,
+        "sounding:item/cell": 1,
+        "sounding:item/fiber": 2,
+        "sounding:item/fork": 1,
+        "sounding:item/frame": 1,
+        "sounding:item/grit": 1,
+        "sounding:item/lens": 1,
+        "sounding:item/resin": 2,
+        "sounding:item/seed": 1,
+        "sounding:item/slate": 2
+      },
+      "machines": {
+        "base:building/crafter": {
+          "busySeconds": 458.5,
+          "dedicated": 4,
+          "energy": 9170,
+          "pooledLowerBound": 2,
+          "pooledPower": 40,
+          "ratedPower": 80
+        },
+        "base:building/miner": {
+          "busySeconds": 128.2,
+          "dedicated": 6,
+          "energy": 1282,
+          "pooledLowerBound": 6,
+          "pooledPower": 60,
+          "ratedPower": 60
+        },
+        "sounding:building/assembly": {
+          "busySeconds": 540,
+          "dedicated": 4,
+          "energy": 11880,
+          "pooledLowerBound": 2,
+          "pooledPower": 44,
+          "ratedPower": 88
+        },
+        "sounding:building/calibrator": {
+          "busySeconds": 108,
+          "dedicated": 1,
+          "energy": 3888,
+          "pooledLowerBound": 1,
+          "pooledPower": 36,
+          "ratedPower": 36
+        },
+        "sounding:building/drawbench": {
+          "busySeconds": 96,
+          "dedicated": 1,
+          "energy": 1344,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 14
+        },
+        "sounding:building/etcher": {
+          "busySeconds": 221,
+          "dedicated": 3,
+          "energy": 3978,
+          "pooledLowerBound": 1,
+          "pooledPower": 18,
+          "ratedPower": 54
+        },
+        "sounding:building/growth": {
+          "busySeconds": 161,
+          "dedicated": 2,
+          "energy": 3864,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 48
+        },
+        "sounding:building/intake": {
+          "busySeconds": 67,
+          "dedicated": 1,
+          "energy": 0,
+          "pooledLowerBound": 1,
+          "pooledPower": 0,
+          "ratedPower": 0
+        },
+        "sounding:building/kiln": {
+          "busySeconds": 57,
+          "dedicated": 1,
+          "energy": 912,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 16
+        },
+        "sounding:building/mill": {
+          "busySeconds": 322,
+          "dedicated": 3,
+          "energy": 3220,
+          "pooledLowerBound": 1,
+          "pooledPower": 10,
+          "ratedPower": 30
+        },
+        "sounding:building/polarizer": {
+          "busySeconds": 68,
+          "dedicated": 1,
+          "energy": 1632,
+          "pooledLowerBound": 1,
+          "pooledPower": 24,
+          "ratedPower": 24
+        },
+        "sounding:building/press": {
+          "busySeconds": 246,
+          "dedicated": 4,
+          "energy": 3444,
+          "pooledLowerBound": 1,
+          "pooledPower": 14,
+          "ratedPower": 56
+        },
+        "sounding:building/still": {
+          "busySeconds": 179,
+          "dedicated": 2,
+          "energy": 2864,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 32
+        },
+        "sounding:building/winder": {
+          "busySeconds": 237,
+          "dedicated": 3,
+          "energy": 3792,
+          "pooledLowerBound": 1,
+          "pooledPower": 16,
+          "ratedPower": 48
+        }
+      },
+      "processes": {
+        "base:item/coal": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 3.4
+        },
+        "base:item/copper_ore": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 43.6
+        },
+        "base:item/iron_ore": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 25.6
+        },
+        "base:recipe/copper": {
+          "batches": 218,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 218
+        },
+        "base:recipe/copper_stick": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 64.5
+        },
+        "base:recipe/iron": {
+          "batches": 128,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0,
+          "period": 1,
+          "seconds": 128
+        },
+        "base:recipe/iron_stick": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 240,
+          "outputSeconds": 0,
+          "period": 1.5,
+          "seconds": 48
+        },
+        "sounding:fluid/brine": {
+          "batches": 67,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 360,
+          "outputSeconds": 0.5,
+          "period": 1,
+          "seconds": 67
+        },
+        "sounding:item/amber": {
+          "batches": 88,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 17.6
+        },
+        "sounding:item/quartz": {
+          "batches": 120,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 24
+        },
+        "sounding:item/shale": {
+          "batches": 70,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 1800,
+          "outputSeconds": 0,
+          "period": 0.2,
+          "seconds": 14
+        },
+        "sounding:recipe/board": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/cell": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/coil": {
+          "batches": 43,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 129
+        },
+        "sounding:recipe/dish": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 72
+        },
+        "sounding:recipe/fiber": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0.5,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/fork": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 42
+        },
+        "sounding:recipe/frame": {
+          "batches": 32,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 96
+        },
+        "sounding:recipe/gel": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/grit": {
+          "batches": 60,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 120
+        },
+        "sounding:recipe/gyro": {
+          "batches": 9,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 30,
+          "outputSeconds": 0,
+          "period": 12,
+          "seconds": 108
+        },
+        "sounding:recipe/insulator": {
+          "batches": 19,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 57
+        },
+        "sounding:recipe/lacquer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 1.5,
+          "period": 3,
+          "seconds": 111
+        },
+        "sounding:recipe/lens": {
+          "batches": 14,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 90,
+          "outputSeconds": 0,
+          "period": 4,
+          "seconds": 56
+        },
+        "sounding:recipe/mat": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/membrane": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 36
+        },
+        "sounding:recipe/mist": {
+          "batches": 17,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 90,
+          "outputSeconds": 2,
+          "period": 4,
+          "seconds": 68
+        },
+        "sounding:recipe/probe": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/receiver": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.6666666666666666,
+          "limitEach": 45,
+          "outputSeconds": 0,
+          "period": 8,
+          "seconds": 144
+        },
+        "sounding:recipe/resin": {
+          "batches": 44,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 132
+        },
+        "sounding:recipe/scope": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 90
+        },
+        "sounding:recipe/seed": {
+          "batches": 21,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 72,
+          "outputSeconds": 0,
+          "period": 5,
+          "seconds": 105
+        },
+        "sounding:recipe/sensor": {
+          "batches": 27,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 60,
+          "outputSeconds": 0,
+          "period": 6,
+          "seconds": 162
+        },
+        "sounding:recipe/slate": {
+          "batches": 35,
+          "dedicated": 1,
+          "inputSeconds": 0,
+          "limitEach": 180,
+          "outputSeconds": 0,
+          "period": 2,
+          "seconds": 70
+        },
+        "sounding:recipe/spring": {
+          "batches": 18,
+          "dedicated": 1,
+          "inputSeconds": 0.3333333333333333,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 54
+        },
+        "sounding:recipe/wafer": {
+          "batches": 37,
+          "dedicated": 1,
+          "inputSeconds": 1,
+          "limitEach": 120,
+          "outputSeconds": 0,
+          "period": 3,
+          "seconds": 111
+        }
+      },
+      "produced": {
+        "base:item/coal": 17,
+        "base:item/copper": 218,
+        "base:item/copper_ore": 218,
+        "base:item/copper_stick": 43,
+        "base:item/iron": 128,
+        "base:item/iron_ore": 128,
+        "base:item/iron_stick": 32,
+        "sounding:fluid/brine": 335,
+        "sounding:fluid/gel": 204,
+        "sounding:fluid/lacquer": 333,
+        "sounding:fluid/mist": 204,
+        "sounding:item/amber": 88,
+        "sounding:item/board": 36,
+        "sounding:item/cell": 28,
+        "sounding:item/coil": 86,
+        "sounding:item/dish": 18,
+        "sounding:item/fiber": 128,
+        "sounding:item/fork": 28,
+        "sounding:item/frame": 64,
+        "sounding:item/grit": 240,
+        "sounding:item/gyro": 9,
+        "sounding:item/insulator": 57,
+        "sounding:item/lens": 28,
+        "sounding:item/mat": 36,
+        "sounding:item/membrane": 36,
+        "sounding:item/probe": 18,
+        "sounding:item/quartz": 120,
+        "sounding:item/receiver": 18,
+        "sounding:item/resin": 132,
+        "sounding:item/scope": 18,
+        "sounding:item/seed": 42,
+        "sounding:item/sensor": 27,
+        "sounding:item/shale": 70,
+        "sounding:item/slate": 140,
+        "sounding:item/spring": 36,
+        "sounding:item/wafer": 74
+      },
+      "raw": {
+        "base:item/coal": 17,
+        "base:item/copper_ore": 218,
+        "base:item/iron_ore": 128,
+        "sounding:fluid/brine": 335,
+        "sounding:item/amber": 88,
+        "sounding:item/quartz": 120,
+        "sounding:item/shale": 70
+      },
+      "separateBuildCost": {
+        "base:item/copper": 27,
+        "base:item/copper_stick": 9,
+        "base:item/iron": 56,
+        "base:item/iron_stick": 10,
+        "sounding:item/coil": 10,
+        "sounding:item/fiber": 8,
+        "sounding:item/frame": 16,
+        "sounding:item/grit": 9,
+        "sounding:item/insulator": 22,
+        "sounding:item/mat": 2,
+        "sounding:item/scope": 2,
+        "sounding:item/slate": 27,
+        "sounding:item/wafer": 6
+      },
+      "totals": {
+        "busySeconds": 2888.7,
+        "craftBatches": 1037,
+        "dedicated": 36,
+        "energy": 51270,
+        "meanPower": 142.41666666666666,
+        "pooledLowerBound": 21,
+        "pooledPower": 332,
+        "ratedPower": 586
+      }
+    }
+  },
+  "search": {
+    "bounds": [
+      0,
+      36
+    ],
+    "kept": 407,
+    "lowestEnergy": [
+      16,
+      1
+    ],
+    "shortest": [
+      16,
+      1
+    ],
+    "tried": 1369
+  },
+  "target": 3,
+  "windowSeconds": 360
+}

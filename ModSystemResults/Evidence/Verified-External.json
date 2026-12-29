@@ -1,0 +1,516 @@
+{
+  "ok": true,
+  "issues": [],
+  "summary": {
+    "runs": 5,
+    "counts": {
+      "total": 28,
+      "passed": 28,
+      "failed": 0,
+      "skipped": 0,
+      "inconclusive": 0
+    },
+    "uniqueFullNames": [
+      "ExpandedCampaignTests.AuthoringErrorsAreRejectedWithoutTouchingTheRelease",
+      "ExpandedCampaignTests.CalibratorWaitsAtPartialPowerAndStartsAtEightyPercent",
+      "ExpandedCampaignTests.FullCampaignFromFiniteRawMaterials",
+      "ExpandedCampaignTests.GeneratesDepositsAndSourcesAndMinesEveryOre",
+      "ExpandedCampaignTests.NewGameInspectionAndTranslatedGuideUseTheSameUnlockedDefinitions",
+      "ExpandedCampaignTests.OneBeaconFromFiniteRawMaterialsWithDroneDelivery",
+      "ExpandedCampaignTests.SelectionDetectsChangedImageAndManifestAndAcceptsExactPack",
+      "ExpandedCampaignTests.StartsTogetherWithFiveExamplePacks",
+      "ExpandedCampaignTests.StoneAndNaturalBrineReachWafersByBeltsAndPipe",
+      "ExpandedCampaignTests.SurveysNewBiomesAndSixteenStartingRegions",
+      "ExpandedCampaignTests.UnlocksBuildsProducesEveryRecipeAndRestoresTheCampaign",
+      "ModKitLoaderTests.ComparePublishedVariantIntervals",
+      "ModKitLoaderTests.DepositAndFluidSourceResolveWithoutReplacingOrdinaryIcons",
+      "ModKitLoaderTests.LoadManifestCases",
+      "ModKitLoaderTests.SamplePackSet",
+      "ModKitLoaderTests.SampleRecipePortsGoalsAndTranslationResolveTogether",
+      "ModKitLoaderTests.SampleSinglePack",
+      "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"PowerCases\",1940,False)",
+      "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"PowerCases\",1940,True)",
+      "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"WidePowerCases\",2400,False)",
+      "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"WidePowerCases\",2400,True)",
+      "SessionBLegacyTests.ReadOldFileAndResave(\"53e55dd2b9ff4d9b91b00b505887b16d\")",
+      "SessionBLegacyTests.ReadOldFileAndResave(\"5f403bdcc48841e5a10f021a429d3535\")",
+      "SessionBLegacyTests.ReadOldFileAndResave(\"6b1872bc2b5142c39495ebaa9f641b28\")",
+      "SessionBLegacyTests.ReadOldFileAndResave(\"7b7dd475ead54be39fa595a7a95253fb\")",
+      "SessionBLegacyTests.ReadOldFileAndResave(\"a9da549b339d482f8c0bcf24931c2c69\")",
+      "SessionBLegacyTests.ReadOldFileAndResave(\"d62419dfcdf34e048c55e0be405df95b\")",
+      "SessionBWriterRaceTests.ForeignReplacementDuringTemporarySaveDoesNotAuthorizePublication"
+    ],
+    "uniqueFullNameCount": 28,
+    "uniqueNamesByOutcome": {
+      "passed": 28,
+      "failed": 0,
+      "skipped": 0,
+      "inconclusive": 0
+    },
+    "mixedOutcomes": {},
+    "statuses": {
+      "compile": {
+        "completed": 3,
+        "up_to_date": 2
+      },
+      "receipt": {
+        "queued": 5
+      },
+      "job": {
+        "completed": 5
+      },
+      "final": {
+        "completed": 5
+      }
+    },
+    "durationSeconds": 331.53000000000003
+  },
+  "labels": {
+    "B14": {
+      "summary": {
+        "runs": 1,
+        "counts": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "uniqueFullNames": [
+          "ModKitLoaderTests.ComparePublishedVariantIntervals",
+          "ModKitLoaderTests.DepositAndFluidSourceResolveWithoutReplacingOrdinaryIcons",
+          "ModKitLoaderTests.LoadManifestCases",
+          "ModKitLoaderTests.SamplePackSet",
+          "ModKitLoaderTests.SampleRecipePortsGoalsAndTranslationResolveTogether",
+          "ModKitLoaderTests.SampleSinglePack"
+        ],
+        "uniqueFullNameCount": 6,
+        "uniqueNamesByOutcome": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "mixedOutcomes": {},
+        "statuses": {
+          "compile": {
+            "completed": 1
+          },
+          "receipt": {
+            "queued": 1
+          },
+          "job": {
+            "completed": 1
+          },
+          "final": {
+            "completed": 1
+          }
+        },
+        "durationSeconds": 12.08
+      },
+      "runs": [
+        {
+          "filter": "ModKitLoaderTests",
+          "compile": {
+            "status": "completed",
+            "valid": true
+          },
+          "receipt": {
+            "state": "queued",
+            "jobId": "e23146957ff8429c81336c45bff29404",
+            "valid": true
+          },
+          "job": {
+            "state": "completed",
+            "jobId": "e23146957ff8429c81336c45bff29404",
+            "completed": true
+          },
+          "final": {
+            "status": "completed",
+            "durationSeconds": 12.08,
+            "counts": {
+              "total": 6,
+              "passed": 6,
+              "failed": 0,
+              "skipped": 0,
+              "inconclusive": 0
+            },
+            "fullNames": [
+              "ModKitLoaderTests.ComparePublishedVariantIntervals",
+              "ModKitLoaderTests.DepositAndFluidSourceResolveWithoutReplacingOrdinaryIcons",
+              "ModKitLoaderTests.LoadManifestCases",
+              "ModKitLoaderTests.SamplePackSet",
+              "ModKitLoaderTests.SampleRecipePortsGoalsAndTranslationResolveTogether",
+              "ModKitLoaderTests.SampleSinglePack"
+            ],
+            "nonPassingResults": []
+          },
+          "issues": [],
+          "sha256": {
+            "B14-ModKitLoaderTests-Before.json": "c8c379d41c14ab6cd163670749f9e04e61a96ebd4e3d7afc9f50bc0f4e245557",
+            "B14-ModKitLoaderTests-Compile.json": "bc4793c7e2bad1b6e347e8ac1e792ddbdd10b1d4a9fb36522f9648e5396cb624",
+            "B14-ModKitLoaderTests-Job.json": "c2702cce60496811866432af1a95066bd0ce142fc4a6a6c660c8308a2fc47be7",
+            "B14-ModKitLoaderTests-Receipt.json": "5ac1447e0aebe66e1d5033fdb663269774dc760a3d53eddc11ae124ab088c312",
+            "B14-ModKitLoaderTests-Final.json": "2b5d62d50ff23231cad97e6d9e61346d5627ea4132586654f0e7fe662bf4a363"
+          }
+        }
+      ]
+    },
+    "Legacy14": {
+      "summary": {
+        "runs": 1,
+        "counts": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "uniqueFullNames": [
+          "SessionBLegacyTests.ReadOldFileAndResave(\"53e55dd2b9ff4d9b91b00b505887b16d\")",
+          "SessionBLegacyTests.ReadOldFileAndResave(\"5f403bdcc48841e5a10f021a429d3535\")",
+          "SessionBLegacyTests.ReadOldFileAndResave(\"6b1872bc2b5142c39495ebaa9f641b28\")",
+          "SessionBLegacyTests.ReadOldFileAndResave(\"7b7dd475ead54be39fa595a7a95253fb\")",
+          "SessionBLegacyTests.ReadOldFileAndResave(\"a9da549b339d482f8c0bcf24931c2c69\")",
+          "SessionBLegacyTests.ReadOldFileAndResave(\"d62419dfcdf34e048c55e0be405df95b\")"
+        ],
+        "uniqueFullNameCount": 6,
+        "uniqueNamesByOutcome": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "mixedOutcomes": {},
+        "statuses": {
+          "compile": {
+            "completed": 1
+          },
+          "receipt": {
+            "queued": 1
+          },
+          "job": {
+            "completed": 1
+          },
+          "final": {
+            "completed": 1
+          }
+        },
+        "durationSeconds": 18.78
+      },
+      "runs": [
+        {
+          "filter": "SessionBLegacyTests",
+          "compile": {
+            "status": "completed",
+            "valid": true
+          },
+          "receipt": {
+            "state": "queued",
+            "jobId": "2d7baa20ff4f422ab379ddca55538b31",
+            "valid": true
+          },
+          "job": {
+            "state": "completed",
+            "jobId": "2d7baa20ff4f422ab379ddca55538b31",
+            "completed": true
+          },
+          "final": {
+            "status": "completed",
+            "durationSeconds": 18.78,
+            "counts": {
+              "total": 6,
+              "passed": 6,
+              "failed": 0,
+              "skipped": 0,
+              "inconclusive": 0
+            },
+            "fullNames": [
+              "SessionBLegacyTests.ReadOldFileAndResave(\"53e55dd2b9ff4d9b91b00b505887b16d\")",
+              "SessionBLegacyTests.ReadOldFileAndResave(\"5f403bdcc48841e5a10f021a429d3535\")",
+              "SessionBLegacyTests.ReadOldFileAndResave(\"6b1872bc2b5142c39495ebaa9f641b28\")",
+              "SessionBLegacyTests.ReadOldFileAndResave(\"7b7dd475ead54be39fa595a7a95253fb\")",
+              "SessionBLegacyTests.ReadOldFileAndResave(\"a9da549b339d482f8c0bcf24931c2c69\")",
+              "SessionBLegacyTests.ReadOldFileAndResave(\"d62419dfcdf34e048c55e0be405df95b\")"
+            ],
+            "nonPassingResults": []
+          },
+          "issues": [],
+          "sha256": {
+            "Legacy14-SessionBLegacyTests-Before.json": "fa7559b17982a4d6eefe382f418d80966ce8c8ad40e15bdfd3c36bd43ad62670",
+            "Legacy14-SessionBLegacyTests-Compile.json": "bc4793c7e2bad1b6e347e8ac1e792ddbdd10b1d4a9fb36522f9648e5396cb624",
+            "Legacy14-SessionBLegacyTests-Job.json": "4e3282c72a74b2cae0203e36a899aad2b958a203dd1de08f2bf37731f9d6d673",
+            "Legacy14-SessionBLegacyTests-Receipt.json": "ab31ed1644f39be2216db46fa95a8d90bb090a5c6629cdddcb6ebb383c79af31",
+            "Legacy14-SessionBLegacyTests-Final.json": "200e77b58ddbabb14b425aeb698190f1f7d28e1ea086ddef3aeda457f5101b21"
+          }
+        }
+      ]
+    },
+    "Oracle14": {
+      "summary": {
+        "runs": 1,
+        "counts": {
+          "total": 4,
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "uniqueFullNames": [
+          "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"PowerCases\",1940,False)",
+          "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"PowerCases\",1940,True)",
+          "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"WidePowerCases\",2400,False)",
+          "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"WidePowerCases\",2400,True)"
+        ],
+        "uniqueFullNameCount": 4,
+        "uniqueNamesByOutcome": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "mixedOutcomes": {},
+        "statuses": {
+          "compile": {
+            "completed": 1
+          },
+          "receipt": {
+            "queued": 1
+          },
+          "job": {
+            "completed": 1
+          },
+          "final": {
+            "completed": 1
+          }
+        },
+        "durationSeconds": 1.72
+      },
+      "runs": [
+        {
+          "filter": "PowerBudgetCasesTests",
+          "compile": {
+            "status": "completed",
+            "valid": true
+          },
+          "receipt": {
+            "state": "queued",
+            "jobId": "475366b84f5d47e4be2730cb45a8b153",
+            "valid": true
+          },
+          "job": {
+            "state": "completed",
+            "jobId": "475366b84f5d47e4be2730cb45a8b153",
+            "completed": true
+          },
+          "final": {
+            "status": "completed",
+            "durationSeconds": 1.72,
+            "counts": {
+              "total": 4,
+              "passed": 4,
+              "failed": 0,
+              "skipped": 0,
+              "inconclusive": 0
+            },
+            "fullNames": [
+              "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"PowerCases\",1940,False)",
+              "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"PowerCases\",1940,True)",
+              "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"WidePowerCases\",2400,False)",
+              "PowerBudgetCasesTests.ExactFloatResultsMatchIndependentRationalReference(\"WidePowerCases\",2400,True)"
+            ],
+            "nonPassingResults": []
+          },
+          "issues": [],
+          "sha256": {
+            "Oracle14-PowerBudgetCasesTests-Before.json": "2b5d62d50ff23231cad97e6d9e61346d5627ea4132586654f0e7fe662bf4a363",
+            "Oracle14-PowerBudgetCasesTests-Compile.json": "bc4793c7e2bad1b6e347e8ac1e792ddbdd10b1d4a9fb36522f9648e5396cb624",
+            "Oracle14-PowerBudgetCasesTests-Job.json": "e0deafb551ea230fdb4e92c3c498c1b34af68535711f1e47fc0920f99a687801",
+            "Oracle14-PowerBudgetCasesTests-Receipt.json": "77d3a56089f1cbd0607366a3f5e38cf387e2faae105c1bebd78b4232d55b7215",
+            "Oracle14-PowerBudgetCasesTests-Final.json": "fa7559b17982a4d6eefe382f418d80966ce8c8ad40e15bdfd3c36bd43ad62670"
+          }
+        }
+      ]
+    },
+    "Race5": {
+      "summary": {
+        "runs": 1,
+        "counts": {
+          "total": 1,
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "uniqueFullNames": [
+          "SessionBWriterRaceTests.ForeignReplacementDuringTemporarySaveDoesNotAuthorizePublication"
+        ],
+        "uniqueFullNameCount": 1,
+        "uniqueNamesByOutcome": {
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "mixedOutcomes": {},
+        "statuses": {
+          "compile": {
+            "up_to_date": 1
+          },
+          "receipt": {
+            "queued": 1
+          },
+          "job": {
+            "completed": 1
+          },
+          "final": {
+            "completed": 1
+          }
+        },
+        "durationSeconds": 1.1
+      },
+      "runs": [
+        {
+          "filter": "SessionBWriterRaceTests",
+          "compile": {
+            "status": "up_to_date",
+            "valid": true
+          },
+          "receipt": {
+            "state": "queued",
+            "jobId": "e1bc4a4c17d7445388b58af69c2166dd",
+            "valid": true
+          },
+          "job": {
+            "state": "completed",
+            "jobId": "e1bc4a4c17d7445388b58af69c2166dd",
+            "completed": true
+          },
+          "final": {
+            "status": "completed",
+            "durationSeconds": 1.1,
+            "counts": {
+              "total": 1,
+              "passed": 1,
+              "failed": 0,
+              "skipped": 0,
+              "inconclusive": 0
+            },
+            "fullNames": [
+              "SessionBWriterRaceTests.ForeignReplacementDuringTemporarySaveDoesNotAuthorizePublication"
+            ],
+            "nonPassingResults": []
+          },
+          "issues": [],
+          "sha256": {
+            "Race5-SessionBWriterRaceTests-Before.json": "200e77b58ddbabb14b425aeb698190f1f7d28e1ea086ddef3aeda457f5101b21",
+            "Race5-SessionBWriterRaceTests-Compile.json": "684662c90b8d30758df1523bc8ee66a065eb6752d0b6639c931e02eb2554f55d",
+            "Race5-SessionBWriterRaceTests-Job.json": "e64479d22e592cd9a353963906d0cfbd738da4f48b117e060e5c7bc02e72e644",
+            "Race5-SessionBWriterRaceTests-Receipt.json": "2efcf8f67f154d2c5e4cda7595ea1591024520573c9c07d6851348143fb2f4be",
+            "Race5-SessionBWriterRaceTests-Final.json": "ad44c7bc026dcb4a0078b82477da462aed8d7bb132c1b171c71b62e29958d89f"
+          }
+        }
+      ]
+    },
+    "Campaign14": {
+      "summary": {
+        "runs": 1,
+        "counts": {
+          "total": 11,
+          "passed": 11,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "uniqueFullNames": [
+          "ExpandedCampaignTests.AuthoringErrorsAreRejectedWithoutTouchingTheRelease",
+          "ExpandedCampaignTests.CalibratorWaitsAtPartialPowerAndStartsAtEightyPercent",
+          "ExpandedCampaignTests.FullCampaignFromFiniteRawMaterials",
+          "ExpandedCampaignTests.GeneratesDepositsAndSourcesAndMinesEveryOre",
+          "ExpandedCampaignTests.NewGameInspectionAndTranslatedGuideUseTheSameUnlockedDefinitions",
+          "ExpandedCampaignTests.OneBeaconFromFiniteRawMaterialsWithDroneDelivery",
+          "ExpandedCampaignTests.SelectionDetectsChangedImageAndManifestAndAcceptsExactPack",
+          "ExpandedCampaignTests.StartsTogetherWithFiveExamplePacks",
+          "ExpandedCampaignTests.StoneAndNaturalBrineReachWafersByBeltsAndPipe",
+          "ExpandedCampaignTests.SurveysNewBiomesAndSixteenStartingRegions",
+          "ExpandedCampaignTests.UnlocksBuildsProducesEveryRecipeAndRestoresTheCampaign"
+        ],
+        "uniqueFullNameCount": 11,
+        "uniqueNamesByOutcome": {
+          "passed": 11,
+          "failed": 0,
+          "skipped": 0,
+          "inconclusive": 0
+        },
+        "mixedOutcomes": {},
+        "statuses": {
+          "compile": {
+            "up_to_date": 1
+          },
+          "receipt": {
+            "queued": 1
+          },
+          "job": {
+            "completed": 1
+          },
+          "final": {
+            "completed": 1
+          }
+        },
+        "durationSeconds": 297.85
+      },
+      "runs": [
+        {
+          "filter": "ExpandedCampaignTests",
+          "compile": {
+            "status": "up_to_date",
+            "valid": true
+          },
+          "receipt": {
+            "state": "queued",
+            "jobId": "8a184d42159c4e378fe68a5b82bb2d9a",
+            "valid": true
+          },
+          "job": {
+            "state": "completed",
+            "jobId": "8a184d42159c4e378fe68a5b82bb2d9a",
+            "completed": true
+          },
+          "final": {
+            "status": "completed",
+            "durationSeconds": 297.85,
+            "counts": {
+              "total": 11,
+              "passed": 11,
+              "failed": 0,
+              "skipped": 0,
+              "inconclusive": 0
+            },
+            "fullNames": [
+              "ExpandedCampaignTests.AuthoringErrorsAreRejectedWithoutTouchingTheRelease",
+              "ExpandedCampaignTests.CalibratorWaitsAtPartialPowerAndStartsAtEightyPercent",
+              "ExpandedCampaignTests.FullCampaignFromFiniteRawMaterials",
+              "ExpandedCampaignTests.GeneratesDepositsAndSourcesAndMinesEveryOre",
+              "ExpandedCampaignTests.NewGameInspectionAndTranslatedGuideUseTheSameUnlockedDefinitions",
+              "ExpandedCampaignTests.OneBeaconFromFiniteRawMaterialsWithDroneDelivery",
+              "ExpandedCampaignTests.SelectionDetectsChangedImageAndManifestAndAcceptsExactPack",
+              "ExpandedCampaignTests.StartsTogetherWithFiveExamplePacks",
+              "ExpandedCampaignTests.StoneAndNaturalBrineReachWafersByBeltsAndPipe",
+              "ExpandedCampaignTests.SurveysNewBiomesAndSixteenStartingRegions",
+              "ExpandedCampaignTests.UnlocksBuildsProducesEveryRecipeAndRestoresTheCampaign"
+            ],
+            "nonPassingResults": []
+          },
+          "issues": [],
+          "sha256": {
+            "Campaign14-ExpandedCampaignTests-Before.json": "ad44c7bc026dcb4a0078b82477da462aed8d7bb132c1b171c71b62e29958d89f",
+            "Campaign14-ExpandedCampaignTests-Compile.json": "684662c90b8d30758df1523bc8ee66a065eb6752d0b6639c931e02eb2554f55d",
+            "Campaign14-ExpandedCampaignTests-Job.json": "10dab3668c556411f28882a9206ed8a69a0fc3dde5284b31062274de60f7473c",
+            "Campaign14-ExpandedCampaignTests-Receipt.json": "4ddd0ef7ae5d6e6079cc6ba74ecd6777d26dde7073dcba7915cfd3200e7dccff",
+            "Campaign14-ExpandedCampaignTests-Final.json": "1f163cdc036d254b1852d926213ba03a55bb19177c1dcad827e5f5bb96fb3185"
+          }
+        }
+      ]
+    }
+  }
+}

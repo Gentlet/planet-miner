@@ -1,0 +1,2775 @@
+{
+  "format": 1,
+  "id": "sounding",
+  "version": "1.1.0",
+  "title": "심층 측선 / 위상 환류",
+  "description": "세 관측소의 기준 신호를 맞춰 지층이 보내는 반향을 읽으세요. 노두 조사부터 시작해 목표 탭에서 시료를 납품하세요. 새로운 병행 식각과 이중 유체 공정으로 배관을 줄일 수 있습니다.",
+  "items": [
+    {
+      "id": "sounding:item/quartz",
+      "displayName": "청명석",
+      "template": "base:item/stone",
+      "texture": "quartz.png",
+      "maxStack": 50,
+      "deposit": {
+        "weight": 0.23,
+        "minPatchRadius": 2,
+        "maxPatchRadius": 4,
+        "cellFillChance": 0.86,
+        "minAmount": 110,
+        "maxAmount": 240,
+        "texture": "quartz_seam.png"
+      }
+    },
+    {
+      "id": "sounding:item/shale",
+      "displayName": "줄무늬 이판암",
+      "template": "base:item/stone",
+      "texture": "shale.png",
+      "maxStack": 50,
+      "deposit": {
+        "weight": 0.22,
+        "minPatchRadius": 2,
+        "maxPatchRadius": 4,
+        "cellFillChance": 0.86,
+        "minAmount": 110,
+        "maxAmount": 240,
+        "texture": "shale_seam.png"
+      }
+    },
+    {
+      "id": "sounding:item/amber",
+      "displayName": "지중 호박",
+      "template": "base:item/stone",
+      "texture": "amber.png",
+      "maxStack": 50,
+      "deposit": {
+        "weight": 0.19,
+        "minPatchRadius": 2,
+        "maxPatchRadius": 4,
+        "cellFillChance": 0.86,
+        "minAmount": 110,
+        "maxAmount": 240,
+        "texture": "amber_seam.png"
+      }
+    },
+    {
+      "id": "sounding:item/grit",
+      "displayName": "압전 모래",
+      "template": "base:item/stone",
+      "texture": "grit.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/slate",
+      "displayName": "층판",
+      "template": "base:item/stone",
+      "texture": "slate.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/resin",
+      "displayName": "정제 수지",
+      "template": "base:item/stone",
+      "texture": "resin.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/insulator",
+      "displayName": "소결 애자",
+      "template": "base:item/iron",
+      "texture": "insulator.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/wafer",
+      "displayName": "공명 웨이퍼",
+      "template": "base:item/iron",
+      "texture": "wafer.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/fiber",
+      "displayName": "도광 섬유",
+      "template": "base:item/iron",
+      "texture": "fiber.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/mat",
+      "displayName": "방진 직포",
+      "template": "base:item/iron",
+      "texture": "mat.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/board",
+      "displayName": "판독 기판",
+      "template": "base:item/iron",
+      "texture": "board.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/coil",
+      "displayName": "검출 코일",
+      "template": "base:item/iron",
+      "texture": "coil.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/fork",
+      "displayName": "기준 소리굽쇠",
+      "template": "base:item/iron",
+      "texture": "fork.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/spring",
+      "displayName": "감쇠 스프링",
+      "template": "base:item/iron",
+      "texture": "spring.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/membrane",
+      "displayName": "진동막",
+      "template": "base:item/iron",
+      "texture": "membrane.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/frame",
+      "displayName": "내압 프레임",
+      "template": "base:item/iron",
+      "texture": "frame.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/seed",
+      "displayName": "위상 결정",
+      "template": "base:item/iron",
+      "texture": "seed.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/fuel",
+      "displayName": "축열 탄봉",
+      "template": "base:item/iron",
+      "texture": "fuel.png",
+      "maxStack": 50
+    },
+    {
+      "id": "sounding:item/lens",
+      "displayName": "집광 렌즈",
+      "template": "base:item/iron",
+      "texture": "lens.png",
+      "maxStack": 20
+    },
+    {
+      "id": "sounding:item/cell",
+      "displayName": "펄스 전지",
+      "template": "base:item/iron",
+      "texture": "cell.png",
+      "maxStack": 20
+    },
+    {
+      "id": "sounding:item/scope",
+      "displayName": "파형 기록계",
+      "template": "base:item/iron",
+      "texture": "scope.png",
+      "maxStack": 20
+    },
+    {
+      "id": "sounding:item/sensor",
+      "displayName": "삼축 감지기",
+      "template": "base:item/iron",
+      "texture": "sensor.png",
+      "maxStack": 20
+    },
+    {
+      "id": "sounding:item/dish",
+      "displayName": "집속 반사판",
+      "template": "base:item/iron",
+      "texture": "dish.png",
+      "maxStack": 20
+    },
+    {
+      "id": "sounding:item/probe",
+      "displayName": "심부 탐침",
+      "template": "base:item/iron",
+      "texture": "probe.png",
+      "maxStack": 20
+    },
+    {
+      "id": "sounding:item/gyro",
+      "displayName": "기준 자이로",
+      "template": "base:item/iron",
+      "texture": "gyro.png",
+      "maxStack": 20
+    },
+    {
+      "id": "sounding:item/receiver",
+      "displayName": "지상 수신기",
+      "template": "base:item/iron",
+      "texture": "receiver.png",
+      "maxStack": 20
+    }
+  ],
+  "fluids": [
+    {
+      "id": "sounding:fluid/brine",
+      "displayName": "공명수",
+      "phase": "Liquid",
+      "maxStack": 100,
+      "texture": "brine.png",
+      "source": {
+        "template": "base:fluid/water",
+        "weight": 0.19,
+        "minPatchRadius": 2,
+        "maxPatchRadius": 4,
+        "cellFillChance": 0.82,
+        "texture": "brine_seam.png"
+      }
+    },
+    {
+      "id": "sounding:fluid/mist",
+      "displayName": "분극 기체",
+      "phase": "Gas",
+      "maxStack": 100,
+      "texture": "mist.png"
+    },
+    {
+      "id": "sounding:fluid/lacquer",
+      "displayName": "절연 바니시",
+      "phase": "Liquid",
+      "maxStack": 100,
+      "texture": "lacquer.png"
+    },
+    {
+      "id": "sounding:fluid/gel",
+      "displayName": "결합 젤",
+      "phase": "Liquid",
+      "maxStack": 100,
+      "texture": "gel.png"
+    }
+  ],
+  "biomes": [
+    {
+      "id": "sounding:biome/fault",
+      "displayName": "청색 단층대",
+      "selectionWeight": 0.54,
+      "floorVariants": [
+        {
+          "texture": "fault_0.png",
+          "weight": 5
+        },
+        {
+          "texture": "fault_1.png",
+          "weight": 3
+        },
+        {
+          "texture": "fault_2.png",
+          "weight": 2
+        }
+      ],
+      "resources": [
+        {
+          "resource": "sounding:item/quartz",
+          "weight": 0.66
+        },
+        {
+          "resource": "sounding:item/shale",
+          "weight": 0.52
+        },
+        {
+          "resource": "sounding:item/amber",
+          "weight": 0.12
+        },
+        {
+          "resource": "sounding:fluid/brine",
+          "weight": 0.42
+        }
+      ]
+    },
+    {
+      "id": "sounding:biome/shelf",
+      "displayName": "호박 퇴적대",
+      "selectionWeight": 0.54,
+      "floorVariants": [
+        {
+          "texture": "shelf_0.png",
+          "weight": 5
+        },
+        {
+          "texture": "shelf_1.png",
+          "weight": 3
+        },
+        {
+          "texture": "shelf_2.png",
+          "weight": 2
+        }
+      ],
+      "resources": [
+        {
+          "resource": "sounding:item/quartz",
+          "weight": 0.16
+        },
+        {
+          "resource": "sounding:item/shale",
+          "weight": 0.27
+        },
+        {
+          "resource": "sounding:item/amber",
+          "weight": 0.68
+        },
+        {
+          "resource": "sounding:fluid/brine",
+          "weight": 0.31
+        }
+      ]
+    }
+  ],
+  "buildings": [
+    {
+      "id": "sounding:building/mill",
+      "displayName": "쌍롤 파쇄기",
+      "template": "base:building/crafter",
+      "texture": "mill.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/survey",
+      "materials": [
+        {
+          "item": "base:item/iron",
+          "amount": 3
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 1
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 10
+        }
+      }
+    },
+    {
+      "id": "sounding:building/kiln",
+      "displayName": "층판 소결로",
+      "template": "base:building/crafter",
+      "texture": "kiln.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/strata",
+      "materials": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 4
+        },
+        {
+          "item": "base:item/iron",
+          "amount": 3
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 16
+        }
+      }
+    },
+    {
+      "id": "sounding:building/drawbench",
+      "displayName": "광섬유 인발대",
+      "template": "base:building/crafter",
+      "texture": "drawbench.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/wind",
+      "materials": [
+        {
+          "item": "sounding:item/insulator",
+          "amount": 2
+        },
+        {
+          "item": "base:item/iron_stick",
+          "amount": 2
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 4
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 14
+        }
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            0,
+            0
+          ],
+          "side": "West",
+          "direction": "Input",
+          "fluid": "sounding:fluid/lacquer"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/intake",
+      "displayName": "공명수 취수기",
+      "template": "base:building/water_intake",
+      "texture": "intake.png",
+      "footprint": [
+        1,
+        1
+      ],
+      "requiredResearch": "sounding:research/springfield",
+      "materials": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 3
+        },
+        {
+          "item": "base:item/iron",
+          "amount": 2
+        }
+      ],
+      "features": {
+        "waterIntake": {
+          "fluid": "sounding:fluid/brine",
+          "cycleSeconds": 1,
+          "amountPerCycle": 5,
+          "outputCapacity": 15,
+          "maximumTransferPerSecond": 10
+        }
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            0,
+            0
+          ],
+          "side": "North",
+          "direction": "Output",
+          "fluid": "sounding:fluid/brine"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/still",
+      "displayName": "건식 추출탑",
+      "template": "base:building/crafter",
+      "texture": "still.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/springfield",
+      "materials": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 4
+        },
+        {
+          "item": "base:item/iron",
+          "amount": 3
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 2
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 16
+        }
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            0,
+            1
+          ],
+          "side": "West",
+          "direction": "Output",
+          "fluid": "sounding:fluid/brine"
+        },
+        {
+          "cell": [
+            1,
+            0
+          ],
+          "side": "South",
+          "direction": "Output",
+          "fluid": "sounding:fluid/lacquer"
+        },
+        {
+          "cell": [
+            1,
+            1
+          ],
+          "side": "East",
+          "direction": "Output",
+          "fluid": "sounding:fluid/gel"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/polarizer",
+      "displayName": "분극 반응기",
+      "template": "base:building/crafter",
+      "texture": "polarizer.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/phase",
+      "materials": [
+        {
+          "item": "sounding:item/coil",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/insulator",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/frame",
+          "amount": 1
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 24
+        }
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            0,
+            1
+          ],
+          "side": "West",
+          "direction": "Output",
+          "fluid": "sounding:fluid/mist"
+        },
+        {
+          "cell": [
+            1,
+            0
+          ],
+          "side": "East",
+          "direction": "Output",
+          "fluid": "sounding:fluid/gel"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/tank",
+      "displayName": "측선 완충조",
+      "template": "base:building/fluid_tank",
+      "texture": "tank.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/springfield",
+      "materials": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 4
+        },
+        {
+          "item": "base:item/iron",
+          "amount": 3
+        }
+      ],
+      "features": {
+        "fluidStorage": {
+          "kind": "Tank",
+          "capacity": 180
+        }
+      }
+    },
+    {
+      "id": "sounding:building/collector",
+      "displayName": "노두 회수기",
+      "template": "base:building/storage",
+      "texture": "collector.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/salvage",
+      "materials": [
+        {
+          "item": "sounding:item/frame",
+          "amount": 2
+        },
+        {
+          "item": "base:item/copper_stick",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/resin",
+          "amount": 3
+        }
+      ],
+      "features": {
+        "itemStorage": {
+          "slots": 8,
+          "filterEditable": true
+        },
+        "workPower": {
+          "maximumConsumption": 6
+        }
+      },
+      "behavior": {
+        "when": [
+          {
+            "type": "powerAtLeast",
+            "ratio": 0.5
+          }
+        ],
+        "actions": [
+          {
+            "type": "scanGround",
+            "radius": 6,
+            "order": "nearest"
+          },
+          {
+            "type": "filterItems",
+            "mode": "include",
+            "items": [
+              "sounding:item/quartz",
+              "sounding:item/shale",
+              "sounding:item/amber",
+              "sounding:item/grit",
+              "sounding:item/slate",
+              "sounding:item/resin",
+              "base:item/iron",
+              "base:item/copper"
+            ]
+          },
+          {
+            "type": "collect",
+            "limit": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "sounding:building/etcher",
+      "displayName": "습식 식각대",
+      "template": "base:building/crafter",
+      "texture": "etcher.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/springfield",
+      "materials": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 3
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 4
+        },
+        {
+          "item": "base:item/iron",
+          "amount": 2
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 18
+        }
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            0,
+            0
+          ],
+          "side": "West",
+          "direction": "Input",
+          "fluid": "sounding:fluid/brine"
+        },
+        {
+          "cell": [
+            1,
+            1
+          ],
+          "side": "East",
+          "direction": "Input",
+          "fluid": "sounding:fluid/mist"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/winder",
+      "displayName": "정밀 권선기",
+      "template": "base:building/crafter",
+      "texture": "winder.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/wind",
+      "materials": [
+        {
+          "item": "sounding:item/insulator",
+          "amount": 3
+        },
+        {
+          "item": "base:item/copper_stick",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/frame",
+          "amount": 1
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 16
+        }
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            0,
+            0
+          ],
+          "side": "West",
+          "direction": "Input",
+          "fluid": "sounding:fluid/lacquer"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/press",
+      "displayName": "내압 프레스",
+      "template": "base:building/crafter",
+      "texture": "press.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/strata",
+      "materials": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 3
+        },
+        {
+          "item": "base:item/iron_stick",
+          "amount": 2
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 1
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 14
+        }
+      }
+    },
+    {
+      "id": "sounding:building/assembly",
+      "displayName": "방진 조립실",
+      "template": "base:building/crafter",
+      "texture": "assembly.png",
+      "footprint": [
+        3,
+        3
+      ],
+      "requiredResearch": "sounding:research/damping",
+      "materials": [
+        {
+          "item": "sounding:item/frame",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/coil",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/insulator",
+          "amount": 2
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 22
+        }
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            0,
+            1
+          ],
+          "side": "West",
+          "direction": "Input",
+          "fluid": "sounding:fluid/gel"
+        },
+        {
+          "cell": [
+            2,
+            1
+          ],
+          "side": "East",
+          "direction": "Input",
+          "fluid": "sounding:fluid/lacquer"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/growth",
+      "displayName": "결정 성장조",
+      "template": "base:building/crafter",
+      "texture": "growth.png",
+      "footprint": [
+        2,
+        2
+      ],
+      "requiredResearch": "sounding:research/phase",
+      "materials": [
+        {
+          "item": "sounding:item/wafer",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/frame",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/fiber",
+          "amount": 4
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 24
+        }
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            1,
+            1
+          ],
+          "side": "East",
+          "direction": "Input",
+          "fluid": "sounding:fluid/mist"
+        },
+        {
+          "cell": [
+            0,
+            0
+          ],
+          "side": "West",
+          "direction": "Input",
+          "fluid": "sounding:fluid/brine"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/calibrator",
+      "displayName": "위상 교정대",
+      "template": "base:building/crafter",
+      "texture": "calibrator.png",
+      "footprint": [
+        3,
+        3
+      ],
+      "requiredResearch": "sounding:research/lock",
+      "materials": [
+        {
+          "item": "sounding:item/scope",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/mat",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/frame",
+          "amount": 2
+        }
+      ],
+      "features": {
+        "crafting": {
+          "speed": 1,
+          "fluidInputPerSecond": 6,
+          "fluidOutputPerSecond": 6
+        },
+        "workPower": {
+          "maximumConsumption": 36
+        }
+      },
+      "behavior": {
+        "when": [
+          {
+            "type": "storedAtLeast",
+            "item": "sounding:item/sensor",
+            "amount": 1
+          },
+          {
+            "type": "outputBelow",
+            "item": "sounding:item/gyro",
+            "amount": 2
+          },
+          {
+            "type": "powerAtLeast",
+            "ratio": 0.8
+          }
+        ],
+        "actions": [
+          {
+            "type": "produce"
+          }
+        ]
+      },
+      "fluidPorts": [
+        {
+          "cell": [
+            0,
+            1
+          ],
+          "side": "West",
+          "direction": "Input",
+          "fluid": "sounding:fluid/gel"
+        },
+        {
+          "cell": [
+            2,
+            1
+          ],
+          "side": "East",
+          "direction": "Input",
+          "fluid": "sounding:fluid/mist"
+        }
+      ]
+    },
+    {
+      "id": "sounding:building/dynamo",
+      "displayName": "축열 터빈",
+      "template": "base:building/coal_generator",
+      "texture": "dynamo.png",
+      "footprint": [
+        3,
+        3
+      ],
+      "requiredResearch": "sounding:research/heat",
+      "materials": [
+        {
+          "item": "sounding:item/frame",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/coil",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/membrane",
+          "amount": 2
+        }
+      ],
+      "features": {
+        "powerGeneration": {
+          "maximumGeneration": 180,
+          "fuelStorage": {
+            "slots": 2,
+            "beltOutput": false,
+            "fuels": [
+              {
+                "item": "sounding:item/fuel",
+                "energyPerItem": 2400
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "sounding:building/beacon",
+      "displayName": "심층 관측소",
+      "template": "base:building/research_building",
+      "texture": "beacon.png",
+      "footprint": [
+        3,
+        3
+      ],
+      "requiredResearch": "sounding:research/array",
+      "materials": [
+        {
+          "item": "sounding:item/probe",
+          "amount": 6
+        },
+        {
+          "item": "sounding:item/receiver",
+          "amount": 6
+        },
+        {
+          "item": "sounding:item/gyro",
+          "amount": 3
+        }
+      ],
+      "features": {
+        "powerGrid": {
+          "supplyRange": 9,
+          "connectionRange": 14
+        },
+        "powerGeneration": {
+          "maximumGeneration": 60
+        }
+      }
+    }
+  ],
+  "recipes": [
+    {
+      "id": "sounding:recipe/sift_quartz",
+      "building": "base:building/crafter",
+      "craftTime": 6,
+      "ingredients": [
+        {
+          "item": "base:item/stone",
+          "amount": 6
+        }
+      ],
+      "output": {
+        "item": "sounding:item/quartz",
+        "amount": 1
+      },
+      "displayName": "돌 속 청명석 선별"
+    },
+    {
+      "id": "sounding:recipe/sift_shale",
+      "building": "base:building/crafter",
+      "craftTime": 5,
+      "ingredients": [
+        {
+          "item": "base:item/stone",
+          "amount": 5
+        },
+        {
+          "item": "base:item/coal",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "sounding:item/shale",
+        "amount": 2
+      },
+      "displayName": "탄층 이판암 선별"
+    },
+    {
+      "id": "sounding:recipe/sift_amber",
+      "building": "base:building/crafter",
+      "craftTime": 7,
+      "ingredients": [
+        {
+          "item": "base:item/coal",
+          "amount": 4
+        },
+        {
+          "item": "base:item/stone",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/amber",
+        "amount": 1
+      },
+      "displayName": "탄질 호박 추출"
+    },
+    {
+      "id": "sounding:recipe/grit",
+      "building": "sounding:building/mill",
+      "craftTime": 2,
+      "ingredients": [
+        {
+          "item": "sounding:item/quartz",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/grit",
+        "amount": 4
+      },
+      "displayName": "청명석 파쇄"
+    },
+    {
+      "id": "sounding:recipe/slate",
+      "building": "sounding:building/mill",
+      "craftTime": 2,
+      "ingredients": [
+        {
+          "item": "sounding:item/shale",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/slate",
+        "amount": 4
+      },
+      "displayName": "이판암 박리"
+    },
+    {
+      "id": "sounding:recipe/resin",
+      "building": "sounding:building/mill",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "sounding:item/amber",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/resin",
+        "amount": 3
+      },
+      "displayName": "호박 수지 정제"
+    },
+    {
+      "id": "sounding:recipe/insulator",
+      "building": "sounding:building/kiln",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/grit",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "sounding:item/insulator",
+        "amount": 3
+      },
+      "displayName": "애자 소결"
+    },
+    {
+      "id": "sounding:recipe/frame",
+      "building": "sounding:building/press",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 2
+        },
+        {
+          "item": "base:item/iron",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/frame",
+        "amount": 2
+      },
+      "displayName": "프레임 압착"
+    },
+    {
+      "id": "sounding:recipe/die_rod",
+      "building": "sounding:building/press",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "base:item/iron",
+          "amount": 4
+        },
+        {
+          "item": "sounding:item/slate",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "base:item/iron_stick",
+        "amount": 3
+      },
+      "displayName": "층판 금형으로 철 막대 성형"
+    },
+    {
+      "id": "sounding:recipe/brine",
+      "building": "sounding:building/still",
+      "craftTime": 4,
+      "ingredients": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/grit",
+          "amount": 1
+        }
+      ],
+      "fluidOutputs": [
+        {
+          "fluid": "sounding:fluid/brine",
+          "amount": 6
+        }
+      ],
+      "displayName": "건식 공명수 용출"
+    },
+    {
+      "id": "sounding:recipe/wafer",
+      "building": "sounding:building/etcher",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 2
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/brine",
+          "amount": 6
+        }
+      ],
+      "output": {
+        "item": "sounding:item/wafer",
+        "amount": 2
+      },
+      "displayName": "단일 웨이퍼 식각"
+    },
+    {
+      "id": "sounding:recipe/lacquer",
+      "building": "sounding:building/still",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "sounding:item/resin",
+          "amount": 2
+        }
+      ],
+      "fluidOutputs": [
+        {
+          "fluid": "sounding:fluid/lacquer",
+          "amount": 9
+        }
+      ],
+      "displayName": "절연 바니시 증류"
+    },
+    {
+      "id": "sounding:recipe/fiber",
+      "building": "sounding:building/drawbench",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 2
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/lacquer",
+          "amount": 3
+        }
+      ],
+      "output": {
+        "item": "sounding:item/fiber",
+        "amount": 4
+      },
+      "displayName": "도광 섬유 인발"
+    },
+    {
+      "id": "sounding:recipe/coil",
+      "building": "sounding:building/winder",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "base:item/copper_stick",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/insulator",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/lacquer",
+          "amount": 3
+        }
+      ],
+      "output": {
+        "item": "sounding:item/coil",
+        "amount": 2
+      },
+      "displayName": "검출 코일 권선"
+    },
+    {
+      "id": "sounding:recipe/membrane",
+      "building": "sounding:building/press",
+      "craftTime": 2,
+      "ingredients": [
+        {
+          "item": "base:item/copper",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/slate",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "sounding:item/membrane",
+        "amount": 2
+      },
+      "displayName": "진동막 타발"
+    },
+    {
+      "id": "sounding:recipe/fuel",
+      "building": "sounding:building/kiln",
+      "craftTime": 4,
+      "ingredients": [
+        {
+          "item": "base:item/coal",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/resin",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/slate",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "sounding:item/fuel",
+        "amount": 2
+      },
+      "displayName": "축열 탄봉 소성"
+    },
+    {
+      "id": "sounding:recipe/mist",
+      "building": "sounding:building/polarizer",
+      "craftTime": 4,
+      "ingredients": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 2
+        },
+        {
+          "item": "base:item/coal",
+          "amount": 1
+        }
+      ],
+      "fluidOutputs": [
+        {
+          "fluid": "sounding:fluid/mist",
+          "amount": 12
+        }
+      ],
+      "displayName": "단일 기체 분극"
+    },
+    {
+      "id": "sounding:recipe/seed",
+      "building": "sounding:building/growth",
+      "craftTime": 5,
+      "ingredients": [
+        {
+          "item": "sounding:item/wafer",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/resin",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/mist",
+          "amount": 6
+        }
+      ],
+      "output": {
+        "item": "sounding:item/seed",
+        "amount": 2
+      },
+      "displayName": "위상 결정 성장"
+    },
+    {
+      "id": "sounding:recipe/lens",
+      "building": "sounding:building/growth",
+      "craftTime": 4,
+      "ingredients": [
+        {
+          "item": "sounding:item/wafer",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/grit",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/brine",
+          "amount": 4
+        }
+      ],
+      "output": {
+        "item": "sounding:item/lens",
+        "amount": 2
+      },
+      "displayName": "렌즈 습식 연마"
+    },
+    {
+      "id": "sounding:recipe/board",
+      "building": "sounding:building/etcher",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "sounding:item/wafer",
+          "amount": 1
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 2
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/mist",
+          "amount": 3
+        }
+      ],
+      "output": {
+        "item": "sounding:item/board",
+        "amount": 2
+      },
+      "displayName": "단일 기판 식각"
+    },
+    {
+      "id": "sounding:recipe/fork",
+      "building": "sounding:building/press",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "base:item/iron_stick",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/insulator",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "sounding:item/fork",
+        "amount": 2
+      },
+      "displayName": "소리굽쇠 성형"
+    },
+    {
+      "id": "sounding:recipe/mat",
+      "building": "sounding:building/winder",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "sounding:item/fiber",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/resin",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "sounding:item/mat",
+        "amount": 2
+      },
+      "displayName": "방진 직포 제직"
+    },
+    {
+      "id": "sounding:recipe/spring",
+      "building": "sounding:building/winder",
+      "craftTime": 3,
+      "ingredients": [
+        {
+          "item": "base:item/iron_stick",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/slate",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/lacquer",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/spring",
+        "amount": 2
+      },
+      "displayName": "스프링 피복"
+    },
+    {
+      "id": "sounding:recipe/gel",
+      "building": "sounding:building/still",
+      "craftTime": 4,
+      "ingredients": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/resin",
+          "amount": 1
+        }
+      ],
+      "fluidOutputs": [
+        {
+          "fluid": "sounding:fluid/gel",
+          "amount": 12
+        }
+      ],
+      "displayName": "단일 젤 추출"
+    },
+    {
+      "id": "sounding:recipe/cell",
+      "building": "sounding:building/etcher",
+      "craftTime": 4,
+      "ingredients": [
+        {
+          "item": "sounding:item/seed",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/coil",
+          "amount": 1
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 2
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/brine",
+          "amount": 4
+        }
+      ],
+      "output": {
+        "item": "sounding:item/cell",
+        "amount": 2
+      },
+      "displayName": "펄스 전지 봉입"
+    },
+    {
+      "id": "sounding:recipe/scope",
+      "building": "sounding:building/assembly",
+      "craftTime": 5,
+      "ingredients": [
+        {
+          "item": "sounding:item/board",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/fiber",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/cell",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "sounding:item/scope",
+        "amount": 1
+      },
+      "displayName": "파형 기록계 조립"
+    },
+    {
+      "id": "sounding:recipe/sensor",
+      "building": "sounding:building/assembly",
+      "craftTime": 6,
+      "ingredients": [
+        {
+          "item": "sounding:item/lens",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/fork",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/coil",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/seed",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/gel",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/sensor",
+        "amount": 1
+      },
+      "displayName": "삼축 감지기 정렬"
+    },
+    {
+      "id": "sounding:recipe/probe",
+      "building": "sounding:building/assembly",
+      "craftTime": 8,
+      "ingredients": [
+        {
+          "item": "sounding:item/frame",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/sensor",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/spring",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/mat",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/gel",
+          "amount": 6
+        }
+      ],
+      "output": {
+        "item": "sounding:item/probe",
+        "amount": 1
+      },
+      "displayName": "심부 탐침 내압 조립"
+    },
+    {
+      "id": "sounding:recipe/dish",
+      "building": "sounding:building/press",
+      "craftTime": 4,
+      "ingredients": [
+        {
+          "item": "sounding:item/membrane",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/frame",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/fiber",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/dish",
+        "amount": 1
+      },
+      "displayName": "집속 반사판 성형"
+    },
+    {
+      "id": "sounding:recipe/receiver",
+      "building": "sounding:building/assembly",
+      "craftTime": 8,
+      "ingredients": [
+        {
+          "item": "sounding:item/dish",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/scope",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/coil",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/mat",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/lacquer",
+          "amount": 4
+        }
+      ],
+      "output": {
+        "item": "sounding:item/receiver",
+        "amount": 1
+      },
+      "displayName": "지상 수신기 조립"
+    },
+    {
+      "id": "sounding:recipe/field_drones",
+      "building": "sounding:building/assembly",
+      "craftTime": 6,
+      "ingredients": [
+        {
+          "item": "sounding:item/frame",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/coil",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/board",
+          "amount": 1
+        }
+      ],
+      "output": {
+        "item": "base:item/drone",
+        "amount": 2
+      },
+      "displayName": "현장 드론 한 쌍 조립"
+    },
+    {
+      "id": "sounding:recipe/gyro",
+      "building": "sounding:building/calibrator",
+      "craftTime": 12,
+      "ingredients": [
+        {
+          "item": "sounding:item/sensor",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/cell",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/frame",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/gel",
+          "amount": 4
+        },
+        {
+          "fluid": "sounding:fluid/mist",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/gyro",
+        "amount": 1
+      },
+      "displayName": "기준 자이로 교정"
+    },
+    {
+      "id": "sounding:recipe/coetch",
+      "building": "sounding:building/etcher",
+      "craftTime": 6,
+      "ingredients": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 5
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 1
+        }
+      ],
+      "catalysts": [
+        {
+          "item": "sounding:item/seed",
+          "amount": 1
+        }
+      ],
+      "fluidIngredients": [
+        {
+          "fluid": "sounding:fluid/brine",
+          "amount": 8
+        },
+        {
+          "fluid": "sounding:fluid/mist",
+          "amount": 2
+        }
+      ],
+      "output": {
+        "item": "sounding:item/wafer",
+        "amount": 4
+      },
+      "byproducts": [
+        {
+          "item": "sounding:item/board",
+          "amount": 1
+        }
+      ],
+      "when": [
+        {
+          "type": "powerAtLeast",
+          "ratio": 0.75
+        },
+        {
+          "type": "storedAtLeast",
+          "fluid": "sounding:fluid/brine",
+          "amount": 8
+        },
+        {
+          "type": "outputBelow",
+          "item": "sounding:item/board",
+          "amount": 3
+        }
+      ],
+      "waitForOutputs": true,
+      "displayName": "위상 결정 병행 식각"
+    },
+    {
+      "id": "sounding:recipe/duplex",
+      "building": "sounding:building/polarizer",
+      "craftTime": 5,
+      "ingredients": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 3
+        },
+        {
+          "item": "sounding:item/resin",
+          "amount": 1
+        },
+        {
+          "item": "base:item/coal",
+          "amount": 1
+        }
+      ],
+      "catalysts": [
+        {
+          "item": "sounding:item/fork",
+          "amount": 1
+        }
+      ],
+      "fluidOutputs": [
+        {
+          "fluid": "sounding:fluid/mist",
+          "amount": 8
+        },
+        {
+          "fluid": "sounding:fluid/gel",
+          "amount": 8
+        }
+      ],
+      "when": [
+        {
+          "type": "outputBelow",
+          "fluid": "sounding:fluid/gel",
+          "amount": 16
+        },
+        {
+          "type": "outputBelow",
+          "fluid": "sounding:fluid/mist",
+          "amount": 16
+        }
+      ],
+      "waitForOutputs": true,
+      "displayName": "소리굽쇠 이중 분극"
+    }
+  ],
+  "researches": [
+    {
+      "id": "sounding:research/survey",
+      "displayName": "노두 조사",
+      "description": "청명석과 이판암을 파쇄하고 호박을 정제합니다. 노두가 멀면 기본 제작기에서 돌과 석탄으로 소량을 확보하세요.",
+      "prerequisites": [],
+      "ingredients": [
+        {
+          "item": "base:item/iron",
+          "amount": 1
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 3,
+      "progressPerCycle": 1,
+      "requiredProgress": 3,
+      "unlocks": [
+        "sounding:building/mill",
+        "sounding:recipe/sift_quartz",
+        "sounding:recipe/sift_shale",
+        "sounding:recipe/sift_amber",
+        "sounding:recipe/grit",
+        "sounding:recipe/slate",
+        "sounding:recipe/resin"
+      ]
+    },
+    {
+      "id": "sounding:research/strata",
+      "displayName": "층상 소결",
+      "description": "층판을 구워 애자를 만들고 구조재를 성형합니다. 프레스마다 철 막대 또는 내압 프레임을 지정하세요.",
+      "prerequisites": [
+        "sounding:research/survey",
+        "base:research/material_processing"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/slate",
+          "amount": 2
+        },
+        {
+          "item": "sounding:item/grit",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 4,
+      "progressPerCycle": 1,
+      "requiredProgress": 5,
+      "unlocks": [
+        "sounding:building/kiln",
+        "sounding:building/press",
+        "sounding:recipe/insulator",
+        "sounding:recipe/frame",
+        "sounding:recipe/die_rod"
+      ]
+    },
+    {
+      "id": "sounding:research/springfield",
+      "displayName": "공명수 시추",
+      "description": "공명수 취수기는 북쪽으로 내보냅니다. 샘이 멀면 추출탑 서쪽에서 받으세요. 식각대는 서쪽 공명수, 동쪽 분극 기체를 씁니다. 방향은 회전 전 기준입니다.",
+      "prerequisites": [
+        "sounding:research/survey"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 2
+        },
+        {
+          "item": "base:item/copper",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 4,
+      "progressPerCycle": 1,
+      "requiredProgress": 5,
+      "unlocks": [
+        "sounding:building/intake",
+        "sounding:building/still",
+        "sounding:building/tank",
+        "sounding:building/etcher",
+        "sounding:recipe/brine",
+        "sounding:recipe/wafer"
+      ]
+    },
+    {
+      "id": "sounding:research/wind",
+      "displayName": "절연 권선",
+      "description": "추출탑마다 배관을 분리해 바니시를 만드세요. 인발대에서 섬유를 뽑고 권선기에서 코일을 감고 내압 프레스에서 진동막을 만듭니다.",
+      "prerequisites": [
+        "sounding:research/strata",
+        "sounding:research/springfield"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/insulator",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/resin",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 4,
+      "progressPerCycle": 1,
+      "requiredProgress": 6,
+      "unlocks": [
+        "sounding:building/drawbench",
+        "sounding:building/winder",
+        "sounding:recipe/lacquer",
+        "sounding:recipe/fiber",
+        "sounding:recipe/coil",
+        "sounding:recipe/membrane"
+      ]
+    },
+    {
+      "id": "sounding:research/salvage",
+      "displayName": "자재 회수",
+      "description": "철과 구리, 세 신광석과 1차 가공품을 반경 6칸에서 회수합니다. 벨트 위 물품과 드론 작업 대상은 제외됩니다.",
+      "prerequisites": [
+        "sounding:research/strata",
+        "base:research/logistics_distribution"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/frame",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/resin",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 5,
+      "progressPerCycle": 1,
+      "requiredProgress": 3,
+      "unlocks": [
+        "sounding:building/collector"
+      ]
+    },
+    {
+      "id": "sounding:research/heat",
+      "displayName": "축열 발전",
+      "description": "석탄을 수지로 감싸 축열 탄봉을 만들고 전용 터빈에 공급합니다. 탄봉을 비축한 뒤 부하를 늘리세요.",
+      "prerequisites": [
+        "sounding:research/wind",
+        "base:research/coal_power"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/coil",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/slate",
+          "amount": 2
+        }
+      ],
+      "cycleDuration": 5,
+      "progressPerCycle": 1,
+      "requiredProgress": 5,
+      "unlocks": [
+        "sounding:building/dynamo",
+        "sounding:recipe/fuel"
+      ]
+    },
+    {
+      "id": "sounding:research/phase",
+      "displayName": "결정 분극",
+      "description": "성장조 서쪽에 공명수, 동쪽에 분극 기체를 연결하세요. 공명 웨이퍼 일부는 첫 위상 결정용으로 남겨 두세요.",
+      "prerequisites": [
+        "sounding:research/wind"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/wafer",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/fiber",
+          "amount": 2
+        }
+      ],
+      "cycleDuration": 5,
+      "progressPerCycle": 1,
+      "requiredProgress": 6,
+      "unlocks": [
+        "sounding:building/polarizer",
+        "sounding:building/growth",
+        "sounding:recipe/mist",
+        "sounding:recipe/seed",
+        "sounding:recipe/lens",
+        "sounding:recipe/board",
+        "sounding:recipe/fork"
+      ]
+    },
+    {
+      "id": "sounding:research/damping",
+      "displayName": "진동 절연",
+      "description": "방진 직포와 감쇠 스프링으로 진동을 차단합니다. 추출탑의 결합 젤 공급선을 조립실까지 분리하세요.",
+      "prerequisites": [
+        "sounding:research/wind",
+        "sounding:research/salvage"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/membrane",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/fiber",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 5,
+      "progressPerCycle": 1,
+      "requiredProgress": 5,
+      "unlocks": [
+        "sounding:building/assembly",
+        "sounding:recipe/mat",
+        "sounding:recipe/spring",
+        "sounding:recipe/gel"
+      ]
+    },
+    {
+      "id": "sounding:research/readout",
+      "displayName": "파형 판독",
+      "description": "펄스 전지와 기록계를 각각 식각대와 조립실에서 만드세요. 광학 계통은 렌즈와 기준 소리굽쇠를 삼축 감지기로 묶습니다.",
+      "prerequisites": [
+        "sounding:research/phase",
+        "sounding:research/heat",
+        "sounding:research/damping"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/board",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/seed",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 6,
+      "progressPerCycle": 1,
+      "requiredProgress": 5,
+      "unlocks": [
+        "sounding:recipe/cell",
+        "sounding:recipe/scope",
+        "sounding:recipe/sensor"
+      ]
+    },
+    {
+      "id": "sounding:research/downhole",
+      "displayName": "시추공 계측",
+      "description": "심부 탐침을 양산합니다. 전용 조립실에 결합 젤과 내압 프레임을 공급하고 감지기 물량을 교정용으로 나누세요.",
+      "prerequisites": [
+        "sounding:research/readout",
+        "sounding:research/damping"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/spring",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/cell",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 6,
+      "progressPerCycle": 1,
+      "requiredProgress": 4,
+      "unlocks": [
+        "sounding:recipe/probe"
+      ]
+    },
+    {
+      "id": "sounding:research/uplink",
+      "displayName": "지표 수신",
+      "description": "집속 반사판과 기록계로 지상 수신기를 생산하세요. 조립실의 별도 공정으로 드론을 묶음 제작할 수도 있습니다.",
+      "prerequisites": [
+        "sounding:research/readout",
+        "sounding:research/damping",
+        "base:research/drone_logistics"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/scope",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/mat",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 6,
+      "progressPerCycle": 1,
+      "requiredProgress": 4,
+      "unlocks": [
+        "sounding:recipe/dish",
+        "sounding:recipe/receiver",
+        "sounding:recipe/field_drones"
+      ]
+    },
+    {
+      "id": "sounding:research/lock",
+      "displayName": "위상 동기",
+      "description": "위상 교정대 양쪽에 결합 젤과 분극 기체를 따로 공급하세요. 전력 공급률 80% 이상에서 보정을 시작합니다. 자이로 출력 칸에 2개가 쌓이면 다음 작업이 멈추므로 창고로 빼세요.",
+      "prerequisites": [
+        "sounding:research/uplink",
+        "sounding:research/downhole"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/probe",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/receiver",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 10,
+      "progressPerCycle": 1,
+      "requiredProgress": 2,
+      "unlocks": [
+        "sounding:building/calibrator",
+        "sounding:recipe/gyro"
+      ]
+    },
+    {
+      "id": "sounding:research/array",
+      "displayName": "삼각 측선",
+      "description": "관측소마다 탐침 6개, 수신기 6개, 자이로 3개가 필요합니다. 세 곳 완공 후 별도 기준기를 납품하세요. 세 곳을 한 전력망으로 연결하는 것은 선택 도전입니다.",
+      "prerequisites": [
+        "sounding:research/lock"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/gyro",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/receiver",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/probe",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 12,
+      "progressPerCycle": 1,
+      "requiredProgress": 3,
+      "unlocks": [
+        "sounding:building/beacon"
+      ]
+    },
+    {
+      "id": "sounding:research/reflux",
+      "displayName": "위상 환류",
+      "description": "위상 결정을 남겨 두는 병행 식각과 소리굽쇠를 고정한 이중 분극을 엽니다. 두 산출물을 모두 빼야 계속 가동합니다. 수요가 한쪽에 몰리면 단일 공정을 함께 쓰세요.",
+      "prerequisites": [
+        "sounding:research/phase",
+        "sounding:research/heat"
+      ],
+      "ingredients": [
+        {
+          "item": "sounding:item/seed",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/coil",
+          "amount": 1
+        }
+      ],
+      "cycleDuration": 6,
+      "progressPerCycle": 1,
+      "requiredProgress": 3,
+      "unlocks": [
+        "sounding:recipe/coetch",
+        "sounding:recipe/duplex"
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "id": "sounding:goal/section",
+      "displayName": "01 / 단층 표본",
+      "description": "파쇄기 1대를 완공하세요. 압전 모래 4개와 층판 4개를 주 시설에 넣어 표본으로 납품하세요.",
+      "prerequisites": [],
+      "buildings": [
+        {
+          "building": "sounding:building/mill",
+          "count": 1
+        }
+      ],
+      "deliveries": [
+        {
+          "item": "sounding:item/grit",
+          "amount": 4
+        },
+        {
+          "item": "sounding:item/slate",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "id": "sounding:goal/echo",
+      "displayName": "02 / 반향 분리",
+      "description": "식각대와 분극 반응기를 완공하고 시료를 보내세요. 병행 식각에서는 웨이퍼와 기판을 모두 빼내야 정체를 막을 수 있습니다.",
+      "prerequisites": [
+        "sounding:goal/section"
+      ],
+      "buildings": [
+        {
+          "building": "sounding:building/etcher",
+          "count": 1
+        },
+        {
+          "building": "sounding:building/polarizer",
+          "count": 1
+        }
+      ],
+      "deliveries": [
+        {
+          "item": "sounding:item/wafer",
+          "amount": 8
+        },
+        {
+          "item": "sounding:item/board",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "sounding:goal/baseline",
+      "displayName": "03 / 교정 창",
+      "description": "위상 교정대가 실제 작업 전력을 받는 동안 기준 시료를 납품하세요. 자이로를 두 개 쌓아 두면 다음 교정은 대기합니다.",
+      "prerequisites": [
+        "sounding:goal/echo"
+      ],
+      "buildings": [
+        {
+          "building": "sounding:building/calibrator",
+          "count": 1,
+          "powered": true
+        },
+        {
+          "building": "sounding:building/assembly",
+          "count": 2
+        }
+      ],
+      "deliveries": [
+        {
+          "item": "sounding:item/scope",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/sensor",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": "sounding:goal/triangle",
+      "displayName": "04 / 삼각 측선 개통",
+      "description": "관측소 세 곳을 완공하고 주 시설에 예비 탐침, 수신기, 자이로를 하나씩 납품하세요. 한 망에 연결하면 발전량 180을 공유합니다.",
+      "prerequisites": [
+        "sounding:goal/baseline"
+      ],
+      "buildings": [
+        {
+          "building": "sounding:building/beacon",
+          "count": 3
+        }
+      ],
+      "deliveries": [
+        {
+          "item": "sounding:item/probe",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/receiver",
+          "amount": 1
+        },
+        {
+          "item": "sounding:item/gyro",
+          "amount": 1
+        }
+      ]
+    }
+  ],
+  "translations": {
+    "en": {
+      "@pack": {
+        "displayName": "Sounding / Phase Reflux",
+        "description": "Tune three observatories to the returning echoes. Start with Outcrop survey. Deliver samples through the goals panel and balance two coupled production lines."
+      },
+      "sounding:item/quartz": {
+        "displayName": "Clear quartz"
+      },
+      "sounding:item/shale": {
+        "displayName": "Banded shale"
+      },
+      "sounding:item/amber": {
+        "displayName": "Fossil amber"
+      },
+      "sounding:item/grit": {
+        "displayName": "Piezo grit"
+      },
+      "sounding:item/slate": {
+        "displayName": "Shale plate"
+      },
+      "sounding:item/resin": {
+        "displayName": "Refined resin"
+      },
+      "sounding:item/insulator": {
+        "displayName": "Fired insulator"
+      },
+      "sounding:item/wafer": {
+        "displayName": "Resonant wafer"
+      },
+      "sounding:item/fiber": {
+        "displayName": "Optical fibre"
+      },
+      "sounding:item/mat": {
+        "displayName": "Damping weave"
+      },
+      "sounding:item/board": {
+        "displayName": "Readout board"
+      },
+      "sounding:item/coil": {
+        "displayName": "Pickup coil"
+      },
+      "sounding:item/fork": {
+        "displayName": "Tuning fork"
+      },
+      "sounding:item/spring": {
+        "displayName": "Damping spring"
+      },
+      "sounding:item/membrane": {
+        "displayName": "Diaphragm"
+      },
+      "sounding:item/frame": {
+        "displayName": "Pressure frame"
+      },
+      "sounding:item/seed": {
+        "displayName": "Phase crystal"
+      },
+      "sounding:item/fuel": {
+        "displayName": "Thermal rod"
+      },
+      "sounding:item/lens": {
+        "displayName": "Focusing lens"
+      },
+      "sounding:item/cell": {
+        "displayName": "Pulse cell"
+      },
+      "sounding:item/scope": {
+        "displayName": "Wave recorder"
+      },
+      "sounding:item/sensor": {
+        "displayName": "Triaxial sensor"
+      },
+      "sounding:item/dish": {
+        "displayName": "Focusing dish"
+      },
+      "sounding:item/probe": {
+        "displayName": "Borehole probe"
+      },
+      "sounding:item/gyro": {
+        "displayName": "Reference gyro"
+      },
+      "sounding:item/receiver": {
+        "displayName": "Surface receiver"
+      },
+      "sounding:building/mill": {
+        "displayName": "Twin-roll mill"
+      },
+      "sounding:building/kiln": {
+        "displayName": "Lamination kiln"
+      },
+      "sounding:building/drawbench": {
+        "displayName": "Fibre drawbench"
+      },
+      "sounding:building/intake": {
+        "displayName": "Brine intake"
+      },
+      "sounding:building/still": {
+        "displayName": "Dry extractor"
+      },
+      "sounding:building/polarizer": {
+        "displayName": "Polarizer"
+      },
+      "sounding:building/tank": {
+        "displayName": "Survey buffer"
+      },
+      "sounding:building/collector": {
+        "displayName": "Outcrop collector"
+      },
+      "sounding:building/etcher": {
+        "displayName": "Wet etcher"
+      },
+      "sounding:building/winder": {
+        "displayName": "Coil winder"
+      },
+      "sounding:building/press": {
+        "displayName": "Pressure press"
+      },
+      "sounding:building/assembly": {
+        "displayName": "Isolation hall"
+      },
+      "sounding:building/growth": {
+        "displayName": "Crystal vat"
+      },
+      "sounding:building/calibrator": {
+        "displayName": "Phase calibrator"
+      },
+      "sounding:building/dynamo": {
+        "displayName": "Thermal turbine"
+      },
+      "sounding:building/beacon": {
+        "displayName": "Deep observatory"
+      },
+      "sounding:fluid/brine": {
+        "displayName": "Resonant brine"
+      },
+      "sounding:fluid/mist": {
+        "displayName": "Polar gas"
+      },
+      "sounding:fluid/lacquer": {
+        "displayName": "Dielectric lacquer"
+      },
+      "sounding:fluid/gel": {
+        "displayName": "Coupling gel"
+      },
+      "sounding:biome/fault": {
+        "displayName": "Blue fault"
+      },
+      "sounding:biome/shelf": {
+        "displayName": "Amber shelf"
+      },
+      "sounding:research/survey": {
+        "displayName": "Outcrop survey",
+        "description": "Mill quartz, shale and amber. Use stone and coal at a standard crafter when deposits are far away."
+      },
+      "sounding:research/strata": {
+        "displayName": "Layer sintering",
+        "description": "Fire insulators and press structural stock. Assign separate presses to frames and rods."
+      },
+      "sounding:research/springfield": {
+        "displayName": "Brine drilling",
+        "description": "Draw brine north from a spring or west from the extractor. On an unrotated etcher, brine enters on the west and gas on the east."
+      },
+      "sounding:research/wind": {
+        "displayName": "Insulated windings",
+        "description": "Distil lacquer for the drawbench and winder. Stamp diaphragms at the pressure press."
+      },
+      "sounding:research/salvage": {
+        "displayName": "Material recovery",
+        "description": "Collect iron, copper, the three new minerals and first-stage products within six cells. Belt items and drone jobs are excluded."
+      },
+      "sounding:research/heat": {
+        "displayName": "Heat storage",
+        "description": "Bind coal with resin. Stock thermal rods at the dedicated turbine before increasing demand."
+      },
+      "sounding:research/phase": {
+        "displayName": "Crystal polarization",
+        "description": "Pipe brine to the west and polar gas to the east of the vat. Reserve wafers for your first phase crystal."
+      },
+      "sounding:research/damping": {
+        "displayName": "Vibration isolation",
+        "description": "Isolate vibration with woven fibre and coated springs. Run a separate gel line to the isolation hall."
+      },
+      "sounding:research/readout": {
+        "displayName": "Wave readout",
+        "description": "Seal cells at the etcher and assemble recorders at the hall. Combine a lens and tuning fork in each triaxial sensor."
+      },
+      "sounding:research/downhole": {
+        "displayName": "Downhole instruments",
+        "description": "Feed gel and frames to a dedicated hall. Split sensor production between probes and calibration."
+      },
+      "sounding:research/uplink": {
+        "displayName": "Surface reception",
+        "description": "Combine dishes and recorders. A spare hall can also assemble drones in pairs."
+      },
+      "sounding:research/lock": {
+        "displayName": "Phase lock",
+        "description": "Keep gel and gas separate. A new calibration requires 80% supply. Remove gyros before two accumulate in the output."
+      },
+      "sounding:research/array": {
+        "displayName": "Triangulation",
+        "description": "Each observatory needs six probes, six receivers and three gyros. Deliver a spare set after building three sites. Linking the grid is optional."
+      },
+      "sounding:research/reflux": {
+        "displayName": "Phase reflux",
+        "description": "Co-etch with a retained phase crystal. Split gas and gel with a fixed tuning fork. Drain both outputs and use single-product lines to trim imbalances."
+      },
+      "sounding:goal/section": {
+        "displayName": "01 / Fault samples",
+        "description": "Finish a mill. Put four piezo grit and four shale plates in the main facility and submit them as samples."
+      },
+      "sounding:goal/echo": {
+        "displayName": "02 / Separate the echoes",
+        "description": "Build an etcher and a polarizer. Deliver eight wafers and two boards. Keep both outputs clear during co-etching."
+      },
+      "sounding:goal/baseline": {
+        "displayName": "03 / Calibration window",
+        "description": "Submit a recorder and a sensor while a calibrator draws working power. Two gyros left inside prevent another cycle."
+      },
+      "sounding:goal/triangle": {
+        "displayName": "04 / Open the triangle",
+        "description": "Finish three observatories and deliver one spare probe, receiver and gyro. A shared grid can pool 180 generation."
+      },
+      "sounding:recipe/sift_quartz": {
+        "displayName": "Screen quartz from stone"
+      },
+      "sounding:recipe/sift_shale": {
+        "displayName": "Sort shale with coal"
+      },
+      "sounding:recipe/sift_amber": {
+        "displayName": "Recover amber from coal"
+      },
+      "sounding:recipe/grit": {
+        "displayName": "Crush quartz"
+      },
+      "sounding:recipe/slate": {
+        "displayName": "Split shale"
+      },
+      "sounding:recipe/resin": {
+        "displayName": "Refine amber"
+      },
+      "sounding:recipe/insulator": {
+        "displayName": "Fire insulators"
+      },
+      "sounding:recipe/frame": {
+        "displayName": "Form pressure frames"
+      },
+      "sounding:recipe/die_rod": {
+        "displayName": "Stamp iron rods"
+      },
+      "sounding:recipe/brine": {
+        "displayName": "Leach brine from plates"
+      },
+      "sounding:recipe/wafer": {
+        "displayName": "Etch wafers"
+      },
+      "sounding:recipe/lacquer": {
+        "displayName": "Distil lacquer"
+      },
+      "sounding:recipe/fiber": {
+        "displayName": "Draw optical fibre"
+      },
+      "sounding:recipe/coil": {
+        "displayName": "Wind pickup coils"
+      },
+      "sounding:recipe/membrane": {
+        "displayName": "Stamp diaphragms"
+      },
+      "sounding:recipe/fuel": {
+        "displayName": "Fire thermal rods"
+      },
+      "sounding:recipe/mist": {
+        "displayName": "Separate polar gas"
+      },
+      "sounding:recipe/seed": {
+        "displayName": "Grow phase crystals"
+      },
+      "sounding:recipe/lens": {
+        "displayName": "Polish lenses"
+      },
+      "sounding:recipe/board": {
+        "displayName": "Etch readout boards"
+      },
+      "sounding:recipe/fork": {
+        "displayName": "Form tuning forks"
+      },
+      "sounding:recipe/mat": {
+        "displayName": "Weave damping cloth"
+      },
+      "sounding:recipe/spring": {
+        "displayName": "Coat damping springs"
+      },
+      "sounding:recipe/gel": {
+        "displayName": "Extract coupling gel"
+      },
+      "sounding:recipe/cell": {
+        "displayName": "Seal pulse cells"
+      },
+      "sounding:recipe/scope": {
+        "displayName": "Assemble recorders"
+      },
+      "sounding:recipe/sensor": {
+        "displayName": "Align triaxial sensors"
+      },
+      "sounding:recipe/probe": {
+        "displayName": "Seal borehole probes"
+      },
+      "sounding:recipe/dish": {
+        "displayName": "Shape focusing dishes"
+      },
+      "sounding:recipe/receiver": {
+        "displayName": "Assemble receivers"
+      },
+      "sounding:recipe/field_drones": {
+        "displayName": "Assemble a drone pair"
+      },
+      "sounding:recipe/gyro": {
+        "displayName": "Calibrate a gyro"
+      },
+      "sounding:recipe/coetch": {
+        "displayName": "Co-etch wafers and boards"
+      },
+      "sounding:recipe/duplex": {
+        "displayName": "Split gas and gel"
+      }
+    }
+  }
+}

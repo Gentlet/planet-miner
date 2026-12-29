@@ -1,0 +1,40 @@
+{
+  "pack": {
+    "sha256": "00dc2cbf705faa3a6280b5d2a8629582e09c1b028ae67b44696f5f2c4c3ddbd0",
+    "files": 60,
+    "decoded": 56
+  },
+  "kit": {
+    "sha256": "fa21c43d9d0469b0443a4b541e1c1edd85c6d771b59f96681607305317cc276a",
+    "members": 40,
+    "links": 15,
+    "guideExamples": 13,
+    "checkedSaveCopies": 19,
+    "previous": "26c86e014158e48d12eda18f144acc337b7a6bdc2b314da7ca03e5770d6c7830",
+    "extractedCommands": [
+      18,
+      34
+    ]
+  },
+  "tiles": {
+    "tool": "d90e6a17edaab50082ddf62abb622a426adb8ace37e7a229331a4da4e2ed7152",
+    "pngs": 4,
+    "pixels": 4194304,
+    "mismatchingPixels": 0,
+    "differentFiles": 4
+  },
+  "pythonAgainstArchivedUnity": {
+    "command": "unity_cases.py compare",
+    "newUnityRun": false,
+    "verified": {
+      "observations.json": "254e65f65d45145491278397eeec3f93f3fbb3267b9d6ab3716dfb3f21c9a577",
+      "comparison.json": "50d4398ba84bc1c76f15cfeb60128bad357589ad5519c0cdaef7906796946aa9",
+      "cases.json": "8f6414e45b5b956096e69120bbce30c163d27f21423f8dd5979e7c0e46b0e701",
+      "tables.json": "334fa2822c3154e093e4056fa9dfcdd8e1887234adaf91230c11f80b91a431d8"
+    },
+    "output": [
+      "127 cases / mismatches [] / Unity observations 127",
+      "Compared 52 certain digests / uncertain ['precise']"
+    ]
+  }
+}

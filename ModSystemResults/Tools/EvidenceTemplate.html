@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light">
+<title>심층 측선 1.1 / 모드 시스템 검증 기록</title>
+<style>
+*{box-sizing:border-box}
+:root{--night:#132f34;--ink:#122d32;--paper:#f6f6ed;--sub:#476369;--green:#146353;--line:#d2ddd5;--yellow:#ffcb6a;--white:#fffffb}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.62 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+a{color:#105d61;text-decoration-thickness:1px;text-underline-offset:3px}
+button,select,input{font:inherit;color:inherit}
+button,select,summary{cursor:pointer}
+:focus-visible{outline:3px solid #db7710;outline-offset:3px}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{line-height:1.28;letter-spacing:-.04em}
+h1{font-size:clamp(29px,3.5vw,50px);margin:.3em 0}
+h2{font-size:clamp(23px,2.3vw,33px);margin-bottom:10px}
+h3{font-size:19px}
+code,.num{font-family:Consolas,"Courier New",monospace;word-break:break-word;font-variant-numeric:tabular-nums}
+.wrap{width:min(1190px,92%);margin-inline:auto}
+header{background:var(--night);color:#f8f8e9;padding:25px 0 29px}
+.bar,.grow,.flex,.links{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.grow{flex:1}
+.bar{justify-content:space-between;margin-bottom:20px}
+.brand{font:bold 14px Consolas,monospace;letter-spacing:.1em;display:flex;align-items:center;gap:11px}
+.brand img{width:39px;height:39px;object-fit:contain}
+header a{color:#c4eede;font-size:14px}
+.hero{display:grid;grid-template-columns:1fr 1.02fr;gap:32px;align-items:center}
+.intro{color:#d4e7dd;font-size:16px;max-width:44em}
+.kicker{color:var(--yellow);font:bold 15px/1.5 Consolas,monospace;letter-spacing:.09em}
+.photo{display:block;border-radius:6px;overflow:hidden;position:relative;box-shadow:0 9px 24px #0017155e}
+.photo img{display:block;width:100%;height:auto}
+.photo span{display:block;background:#061d21e8;color:#faffed;font-size:13px;padding:6px 12px;position:absolute;bottom:0;right:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:26px}
+.stat{border-top:1px solid #4b6b69;padding-top:9px;color:#c9e1d9;font-size:13px}
+.stat strong{display:block;color:#fffef0;font:700 clamp(24px,3vw,34px)/1.35 Consolas,monospace}
+.stat:first-child strong{color:var(--yellow)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #c7d7d1;padding:18px 0 14px}
+.tabs button,.filters button{background:transparent;border:1px solid transparent;padding:8px 16px;font-weight:bold;border-radius:5px;font-size:15px}
+.tabs button:hover,.filters button:hover{background:#d8e8e0}
+.tabs button[aria-pressed=true],.filters button[aria-pressed=true]{background:#165849;color:#fffef8}
+section{padding:24px 0}
+[hidden]{display:none!important}
+.sub,small{color:var(--sub)}
+.sub{max-width:78ch;margin:0 0 15px}
+.notice{border-left:4px solid #cb8134;background:#fff1d6;color:#503612;padding:13px 17px;font-size:15px;margin:16px auto}
+.tiers,.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:18px 0}
+.card{border:1px solid var(--line);border-radius:8px;padding:19px;background:var(--white);display:flex;flex-direction:column;gap:10px;min-width:0}
+.card p,.desc{font-size:15px}
+.card .links{margin-top:auto;gap:10px;font-size:14px}
+.card .links button{padding:0;border:0;color:#105d61;background:none;text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.rank,.pill{font-size:13px;padding:2px 8px;color:#236357;background:#e1f3e9;border-radius:4px;display:inline-block;font-weight:bold}
+.rank.p2{background:#e5edf1;color:#32566f}
+.rank.p3{background:#eee6f6;color:#654382}
+.badge{font-weight:bold;color:#7b421e;border:1px solid #edc895;background:#fff0d3;padding:4px 9px;border-radius:4px;font-size:13px}
+.art{object-fit:contain;width:48px;height:48px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:15px 0}
+.filters button{border-color:#9fb7af;font-size:14px;padding:6px 12px}
+fieldset{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:0;border:0;min-width:0;margin:16px 0}
+input,select{border:1px solid #9ab1aa;background:#fff;padding:10px;border-radius:4px;max-width:100%;min-width:0}
+select{padding-right:12px}
+input[type=search]{flex:1 1 310px}
+output{display:block;color:#235d56;font-weight:bold;font-size:15px;margin:12px 0}
+.results{margin:7px 0}
+details{background:var(--white);border:1px solid var(--line);border-radius:5px;margin:8px 0;min-width:0;overflow-wrap:anywhere}
+summary{padding:14px;font-size:15px;font-weight:bold}
+summary::marker{color:#146353}
+summary .pill{margin-right:9px}
+details[open] summary{border-bottom:1px solid var(--line)}
+.inside{padding:15px}
+ol{margin:10px 0;padding-inline-start:26px}
+li{padding:5px 0;font-size:14px;overflow-wrap:anywhere;word-break:break-word}
+.failure{padding:.6em .9em;border-left:3px solid #e4ae72;margin:8px 0;background:#f8f3e8;font-size:14px}
+.failure a{display:block;font-family:Consolas,monospace}
+.seeds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.sample{padding:13px;border:1px solid var(--line);background:#fff;border-radius:6px;color:var(--green)}
+.sample.missing{border-color:#dcbb88;background:#fff6e8;color:#783f14}
+.sample .flex{justify-content:space-between;gap:4px;font-size:14px}
+.resources{display:grid;grid-template-columns:repeat(4,1fr);margin-top:9px;text-align:center;gap:4px;font:700 16px/1.4 Consolas,monospace}
+.resources img{max-width:100%;width:36px;height:36px;object-fit:contain;display:block;margin:auto}
+.resources .zero{color:#9f3f1d;background:#fde0b8;border-radius:3px}
+.stream{margin-top:16px;display:grid;gap:5px}
+.event{padding:11px;display:grid;grid-template-columns:88px minmax(132px,1fr) minmax(0,2.7fr);gap:14px;background:var(--white);align-items:baseline;font-size:14px;border-left:3px solid #c0d6ce}
+.event.important{border-color:var(--green);background:#e3efe5}
+.event p{white-space:pre-wrap}
+.event strong{color:var(--green)}
+.caption{font-size:13px;color:var(--sub);margin:8px 0}
+footer{padding:18px 0 30px;border-top:1px solid var(--line);font-size:13px}
+footer .links{margin-bottom:10px}
+@media(max-width:930px){.tiers,.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-template-columns:1fr;gap:18px}.seeds{grid-template-columns:repeat(3,minmax(0,1fr))}.photo{max-width:660px}.event{grid-template-columns:78px 1fr}.event p{grid-column:1 / -1}.bar{margin-bottom:13px}}
+@media(max-width:640px){.tiers,.cards{grid-template-columns:1fr}.stats{gap:10px}.seeds{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs button,.filters button{padding:7px 9px;font-size:14px}.card{padding:15px}.notice{font-size:14px}.stat{font-size:12px}.sample{padding:8px}h1{font-size:30px}.links{gap:9px}.stat strong{font-size:23px}.photo span{font-size:11px}.wrap{width:92%}fieldset select{width:100%}}
+@media(max-width:450px){.seeds{grid-template-columns:1fr}.brand{font-size:13px}.tabs button{padding:8px}.event{gap:7px}summary{padding:10px;font-size:14px}.inside{padding:12px}.photo span{position:static}}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .12s}}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+<div class="bar"><div class="brand"><img src="Release/sounding/gyro.png" alt="">PLANET MINER &nbsp;/&nbsp; 검증 기록</div>
+<div class="links"><a href="README.md">설치 및 개선 내역</a><a href="Release/sounding/Handbook.html">공정 도감</a><a href="Verification.md">검증 보고서</a></div></div>
+<div class="hero">
+<div><div class="kicker">SOUNDING &nbsp;/&nbsp; 1.1.0</div>
+<h1>심층 측선 검증 기록</h1>
+<p class="intro">관측소 세 곳을 완공하고 마지막 장치 세 개를 납품했습니다. 저장 장면과 개발 Player에서 각각 슬롯을 전환하고 다시 열어 4개 목표가 모두 완료된 것을 확인했습니다.</p>
+<div class="stats">
+<div class="stat"><strong id="gameCount">…</strong>프로젝트 EditMode 통과</div>
+<div class="stat"><strong id="otherCount">…</strong>검증용 EditMode 통과</div>
+<div class="stat"><strong>2 / 2</strong>Player 정상 종료</div>
+</div></div>
+<a class="photo" href="Evidence/Screens/Play10-Finale.png"><img src="Evidence/Screens/Play10-Finale.png" width="1280" height="697" alt="심층 관측소 세 곳을 완공한 월드에서 네 번째 목표와 세 품목의 납품 완료를 보여 주는 저장 장면"><span>Editor Play / 1280 × 697 / 원본 열기</span></a>
+</div></div>
+</header>
+<main class="wrap">
+<noscript>검색하려면 JavaScript가 필요합니다. <a href="Verification.md">검증 문서 보기</a></noscript>
+<nav class="tabs" aria-label="검증 기록 분류">
+<button data-to="work" aria-pressed="true">개선 과제</button>
+<button data-to="tests" aria-pressed="false">시험 검색</button>
+<button data-to="old" aria-pressed="false">실패와 재검증</button>
+<button data-to="map" aria-pressed="false">자원 분포</button>
+<button data-to="play" aria-pressed="false">장면과 Player</button>
+</nav>
+<section id="work">
+<h2>우선순위별 개선 결과</h2>
+<p class="sub">설치와 저장, 진행을 막는 문제를 먼저 다뤘습니다. 과제별로 대표 시험을 열거나 실제 기록을 읽을 수 있습니다. 사례 수와 시험 함수 수는 각각 따로 집계했습니다.</p>
+<div class="notice"><b>시험의 범위</b>　유한 수량 완주 시험은 실제 생산과 연구를 처리했고 일부 자재 운반과 투입은 시험 코드가 맡았습니다. 01의 첫 목표와 03의 최종 납품은 다른 월드입니다. <a href="Balance.md">자재와 병목 보기</a></div>
+<div class="filters" id="priorities" aria-label="우선순위 필터"></div>
+<div id="tasks" class="tiers"></div>
+</section>
+<section hidden id="tests">
+<h2>어떤 시험을 실행했나요?</h2>
+<p class="sub">프로젝트에 남긴 시험과 검증 도구로 추가한 EditMode 기록을 구분했습니다. 선택한 클래스만 실행했으며 전체 프로젝트의 시험 수와는 다릅니다. 접수 기록과 최종 결과를 각각 열 수 있습니다.</p>
+<fieldset><select id="kind" aria-label="검증 구간"><option value="">전체 구간</option></select><input type="search" aria-label="시험 검색어" id="query" placeholder="클래스나 시험 이름 검색" autocomplete="off"></fieldset>
+<output id="total" aria-live="polite"></output><div class="results" id="groups"></div>
+</section>
+<section hidden id="old"><h2>실패했던 시험의 재검증</h2>
+<p class="sub">예전 실패와 통과 기록을 연결했습니다. 이름이 같아도 당시의 코드와 입력은 달라질 수 있습니다. 체크포인트와 시험 인수가 바뀐 곳에는 변경 표시를 붙였습니다.</p>
+<fieldset><input type="search" id="past" aria-label="실패 검색어" placeholder="시험 이름, 실패 메시지 또는 파일명" autocomplete="off"></fieldset>
+<output id="oldTotal" aria-live="polite"></output><div class="results" id="records"></div>
+</section>
+<section hidden id="map"><h2>시작 지점 주변의 자원</h2>
+<p class="sub">각 시드에서 생성된 청명석, 이판암, 지중 호박, 공명수 원천의 셀 수를 순서대로 표시합니다. 매장량과 채굴 속도는 별도입니다. 한 곳도 없는 경우를 강조해 표시했습니다.</p>
+<fieldset><select id="mix" aria-label="팩 조합"><option value="sounding">심층 측선만</option><option value="combined">심층 측선과 예제 5개</option></select>
+<select id="radius" aria-label="청크 범위"><option value="1">3 × 3 청크</option><option value="4">9 × 9 청크</option></select><a id="survey" href="Evidence/ReleaseSurvey/sounding-survey.json">원본 조사표</a></fieldset>
+<output id="mapTotal" aria-live="polite"></output><div id="seeds" class="seeds"></div>
+<p class="notice">서로 다른 16개 시드를 조사했습니다. 이 표본에서 관찰한 분포가 모든 시드에 보장되지는 않습니다.</p>
+</section>
+<section hidden id="play">
+<h2>저장 장면과 Windows 개발 빌드</h2>
+<p class="sub">이벤트는 실제 실행 중 하니스가 기록한 순서입니다. 경과 시간은 대기와 화면 전환을 포함하며 성능 비교에 사용하지 않습니다. UI Toolkit 이벤트로 입력했습니다.</p>
+<div class="notice">두 Player 모두 종료 코드 0입니다. 별도 Unity 로그에는 D3D12 정보 큐와 종료 시 그래픽 버퍼 4,096바이트 경고가 있습니다. <a href="Evidence/Player7-Logs.json">두 로그 대조</a></div>
+<div id="runTabs" class="filters" aria-label="실행 환경"></div>
+<div class="links" id="runLinks"></div>
+<fieldset><select id="detail" aria-label="이벤트 범위"><option value="key">주요 단계</option><option value="all">전체 이벤트</option></select>
+<input id="eventSearch" type="search" aria-label="이벤트 검색어" placeholder="슬롯, 시드, 재료 또는 단계명" autocomplete="off"></fieldset>
+<output id="runTotal" aria-live="polite"></output>
+<div class="stream" id="events"></div>
+</section>
+</main>
+<footer class="wrap"><div class="links"><a href="Evidence/ArchiveIntegrity.json">ZIP 대조</a><a href="Evidence/Verified-Game.json">프로젝트 시험</a><a href="Evidence/Verified-External.json">검증 도구 시험</a><a href="Evidence/RegressionIndex.json">실패 대조표</a><a href="Evidence/Player7-Build.json">빌드</a><a href="Review.md">독립 검수</a></div>
+<div>Unity 6000.6.8f1 / 기준 커밋 <code>8df579a3</code>에 작업 폴더 변경을 적용한 상태</div><div class="caption">게임 스크립트 목록 지문　<code id="fingerprint"></code></div></footer>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+"use strict"
+const id = name => document.getElementById(name)
+const data = JSON.parse(id("data").textContent)
+const q = (node, query) => [...node.querySelectorAll(query)]
+const tag = (type, text, css) => {
+  const el = document.createElement(type)
+  if (text != null) el.textContent = text
+  if (css) el.className = css
+  return el
+}
+const link = (title, path) => {
+  const a = tag("a", title)
+  a.href = "Evidence/" + path
+  return a
+}
+const art = (file, alt = "") => {
+  const img = tag("img", null, "art")
+  img.src = "Release/sounding/" + file + ".png"
+  img.alt = alt
+  return img
+}
+const filter = (host, options, callback) => {
+  for (const [index, label] of options.entries()) {
+    const b = tag("button", label)
+    b.setAttribute("aria-pressed", String(index === 0))
+    b.addEventListener("click", () => {
+      for (const c of host.children) c.setAttribute("aria-pressed", String(c === b))
+      callback(index)
+    })
+    host.append(b)
+  }
+}
+const isMatch = (a, b) => a.toLowerCase().includes(b.trim().toLowerCase())
+const tabs = q(document, "button[data-to]")
+function show(key, focus) {
+  for (const tab of tabs) {
+    const active = key === tab.dataset.to
+    tab.setAttribute("aria-pressed", String(active))
+    id(tab.dataset.to).hidden = !active
+    if (active && focus) {
+      tab.focus({ preventScroll:true })
+      tab.parentNode.scrollIntoView({ block:"start" })
+    }
+  }
+}
+for (const tab of tabs) tab.addEventListener("click", () => show(tab.dataset.to, false))
+id("gameCount").textContent = data.counts["Verified-Game"].toLocaleString("ko-KR")
+id("otherCount").textContent = data.counts["Verified-External"]
+id("fingerprint").textContent = data.code
+const cards = [
+  [1,"manifest 오류 위치","board","잘못된 선언은 팩 키와 필드 경로를 확인합니다. 로더와 도구가 127건의 허용과 거절에 동의했습니다. 정밀 소수 한 건의 지문은 달랐습니다.","LoaderMatrixB14/comparison.json","ModKitLoaderTests"],
+  [1,"시작 재료와 연구 순서","grit","시작 재고로 지을 수 있는 설비와 반복 조달이 가능한 재료를 구분합니다. 미리보기의 경로는 가능한 순서 하나입니다.","Campaign14/inspection.json","ModInspectionTests"],
+  [1,"슬롯과 팩 복원","cell","저장별로 정확한 팩을 찾습니다. 이전 저장 6개를 각각 원래 팩으로 복원하고 새 슬롯에 저장해 다시 읽었습니다.","Legacy14RoundTrips.json","ModSelectionTests"],
+  [1,"전력 하한과 실배정","dynamo","발전 정격과 별개로 틱별 실제 배정량을 보존합니다. 4,340개 망의 일반 계산과 Burst Job을 독립 기준값과 대조했습니다.","Oracle14-Inputs.json","PowerBudgetCasesTests"],
+  [1,"시드와 희귀 바이옴","quartz","실제 분포와 선택할 수 없는 가중치의 경고를 구분합니다. 단독 설치 시 조사한 16개 시드 중 7개에서 근처 원천이 빠졌습니다.","ReleaseSurvey/sounding-survey.json","PackBiomeWeightTests"],
+  [2,"유체를 나누는 포트","polarizer","방향과 유체를 지정합니다. 결합 젤만 들어올 때 대기하고, 별도 배관으로 분극 기체가 들어와야 자이로를 만듭니다.","Campaign14/UnlocksBuildsProducesEveryRecipeAndRestoresTheCampaign.txt","PackFluidPortTests"],
+  [2,"조건과 부산물","calibrator","공정별 착수 재고, 비소모 촉매와 동시 산출 공간을 확인합니다. 대기 중인 새 묶음은 재료를 미리 소비하지 않습니다.","Campaign14/FullCampaignFromFiniteRawMaterials.txt","Phase5CrafterExecutionTests"],
+  [2,"광맥과 유체원의 외형","amber","아이콘과 지형이 서로 다른 그림을 씁니다. 원천 선택과 광맥의 인접 타일 표현은 각 월드에 적용됩니다.","Screens/Play2-Amber.png","PackResourceAtlasTests"],
+  [3,"검색과 목표 납품","beacon","공정과 번역명을 검색하고 목표에서 완공과 가동을 확인합니다. 마지막 납품 뒤 저장을 열어 중복 차감 없이 4/4를 확인했습니다.","Screens/Play10-Finale.png","PackGoalTests"]
+]
+function tasks(rank) {
+  id("tasks").replaceChildren()
+  for (const [p,title,icon,desc,file,test] of cards) {
+    if (rank && rank !== p) continue
+    const box = tag("article",null,"card")
+    const head = tag("div", null, "flex")
+    head.append(art(icon),tag("span","P"+p,"rank p"+p))
+    const links = tag("div",null,"links")
+    const action = tag("button","대표 시험")
+    action.addEventListener("click",()=> {
+      id("kind").value = ""
+      id("query").value = test + "."
+      groups()
+      show("tests",true)
+      const row = id("groups").querySelector("details")
+      if (row) row.open = true
+    })
+    links.append(link("근거 열기",file), action)
+    box.append(head,tag("h3",title),tag("p",desc),links)
+    id("tasks").append(box)
+  }
+}
+filter(id("priorities"),["전체 9건","P1  5건","P2  3건","P3  1건"],tasks)
+tasks(0)
+function groups() {
+  let count = 0
+  const host = id("groups")
+  host.replaceChildren()
+  for (const row of data.groups) {
+    if (id("kind").value && row.type !== id("kind").value) continue
+    const names = row.names.filter(name=>isMatch(name,id("query").value))
+    if (!names.length) continue
+    const box = tag("details")
+    const sum = tag("summary")
+    sum.append(tag("span",row.type,"pill"), document.createTextNode(row.filter + " / " + names.length + "개 통과"))
+    const inner = tag("div",null,"inside")
+    const refs = tag("div",null,"links")
+    for (const [to,label] of [["Compile","컴파일"],["Receipt","실행 접수"],["Job","작업 확인"],["Final","최종 결과"]]) {
+      refs.append(link(label,row.file.replace(/-Final\.json$/,"-"+to+".json")))
+    }
+    inner.append(refs,tag("p","묶음 전체 " + row.names.length + "건 / 시험기 경과 " + row.seconds.toFixed(2) + "초","caption"))
+    const list = tag("ol")
+    for (const name of names) {
+      const li = tag("li")
+      li.append(tag("code", name.replace(row.filter+".","")))
+      list.append(li)
+    }
+    inner.append(list)
+    box.append(sum,inner)
+    count += names.length
+    host.append(box)
+  }
+  id("total").textContent = count ? host.childElementCount + "개 묶음 / " + count + "개 시험" : "일치하는 시험이 없습니다."
+}
+for (const label of [...new Set(data.groups.map(g=>g.type))].sort((a,b)=>a.localeCompare(b,"ko"))) id("kind").add(new Option(label,label))
+id("query").addEventListener("input",groups)
+id("kind").addEventListener("change",groups)
+groups()
+function old() {
+  const host = id("records")
+  let failures = 0
+  host.replaceChildren()
+  for (const record of data.history) {
+    if (!isMatch(JSON.stringify(record),id("past").value)) continue
+    const details = tag("details")
+    const head = tag("summary")
+    const changed = record.scope !== "same name"
+    head.append(tag("span",changed?"입력 변경":"같은 이름",changed?"badge":"pill"),document.createTextNode(" "+record.name))
+    const inner = tag("div",null,"inside")
+    for (const f of record.failures) {
+      const item = tag("div",null,"failure")
+      item.append(link(f.file,f.file),tag("p",f.message))
+      inner.append(item)
+      failures += 1
+    }
+    if (changed) {
+      const text = record.name === record.testedAs ?
+        "건물이 겹친 파일과 정상 체크포인트는 다릅니다. 정상 파일로 점유 검사를 다시 수행하고 거부 경로는 장면에서 별도 검사했습니다." :
+        "입력 또는 검증 범위를 조정한 후속 시험입니다. 이전 사례의 단순 반복으로 집계하지 않았습니다."
+      inner.append(tag("p",text),tag("code",record.testedAs))
+    }
+    if (record.earlierRepair.length) {
+      inner.append(tag("p","당시 같은 이름으로 통과한 기록","caption"))
+      for (const f of record.earlierRepair) inner.append(link(f,f))
+    }
+    inner.append(tag("p","대조에 사용한 통과 기록","caption"))
+    for (const f of record.passingFiles) inner.append(link(f,f))
+    details.append(head,inner)
+    host.append(details)
+  }
+  id("oldTotal").textContent = host.childElementCount + "개 시험명 / 이전 실패 기록 " + failures + "건"
+}
+id("past").addEventListener("input",old)
+old()
+function map() {
+  const mode = id("mix").value, radius = id("radius").value
+  const host = id("seeds")
+  const names = [["quartz","청명석"],["shale","이판암"],["amber","지중 호박"],["brine","공명수"]]
+  id("survey").href = "Evidence/ReleaseSurvey/" + mode + "-survey.json"
+  host.replaceChildren()
+  let missing = 0
+  for(let seed=1; seed<=16; seed++) {
+    const counts = data.sources[mode][seed+"/"+radius]
+    const absent = counts.indexOf(0)>=0
+    if (absent) missing++
+    const sample = tag("article",null,"sample"+(absent?" missing":""))
+    const head = tag("div",null,"flex")
+    head.append(tag("b","시드 "+seed),tag("span",absent?"원천 누락":"4종 확인"))
+    const row = tag("div",null,"resources")
+    for (let i=0;i<4;i++) {
+      const part = tag("div",null,counts[i]?"":"zero")
+      part.title = names[i][1]+" "+counts[i]+"셀"
+      part.append(art(...names[i]),tag("div",counts[i]))
+      row.append(part)
+    }
+    sample.append(head,row)
+    host.append(sample)
+  }
+  id("mapTotal").textContent = "16개 시드 중 4종 확인 "+(16-missing)+"개 / 원천 누락 "+missing+"개"
+}
+id("mix").addEventListener("change",map)
+id("radius").addEventListener("change",map)
+map()
+let picked = 0
+const events = () => {
+  const run = data.runs[picked]
+  const host = id("events")
+  const links = id("runLinks")
+  links.replaceChildren(link("실행 기록",run.file+"-Report.json"),link("시작 파일",run.file+"-Isolation.json"))
+  if (!run.editor) links.append(link("종료 코드",run.file+"-Process.json"))
+  const major = new Set(["new game","base saved","base restored","slot matched","restored","disabled save protected",
+                          "final checkpoint restored","completed","survey complete","replaced test copy","saved","begin"])
+  host.replaceChildren()
+  for (const e of run.events) {
+    const important = major.has(e.step)
+    if (id("detail").value==="key" && !important) continue
+    if (!isMatch(e.step+" "+e.detail,id("eventSearch").value)) continue
+    const item = tag("div",null,"event"+(important?" important":""))
+    item.append(tag("span",e.seconds.toFixed(3)+"s","num"),tag("strong",e.step),tag("p",e.detail))
+    host.append(item)
+  }
+  id("runTotal").textContent = "기록한 시간 "+run.seconds.toFixed(3)+"초 / 표시 중인 이벤트 "+host.childElementCount+"개 / 전체 "+run.events.length+"개"
+}
+filter(id("runTabs"),data.runs.map(r=>r.title),i=>{picked=i;events()})
+id("eventSearch").addEventListener("input", events)
+id("detail").addEventListener("change", events)
+events()
+</script>
+</body>
+</html>
