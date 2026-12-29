@@ -16,15 +16,17 @@ internal sealed class PackItem
     internal readonly string DisplayName;
     internal readonly PackImage Image;
     internal readonly ResourceGenerationConfigElement? Deposit;
+    internal readonly PackImage DepositAtlas;
 
     internal PackItem(ItemConfigElement config, ItemIndex template, string displayName, PackImage image,
-        ResourceGenerationConfigElement? deposit)
+        ResourceGenerationConfigElement? deposit, PackImage depositAtlas)
     {
         Config = config;
         Template = template;
         DisplayName = displayName;
         Image = image;
         Deposit = deposit;
+        DepositAtlas = depositAtlas;
     }
 }
 
@@ -35,13 +37,16 @@ internal readonly struct PackFluid
 
     internal readonly int SourceTemplate;
     internal readonly ResourceGenerationConfigElement? Source;
+    internal readonly PackImage SourceAtlas;
 
-    internal PackFluid(FluidDefinitionElement definition, PackImage image, int sourceTemplate, ResourceGenerationConfigElement? source)
+    internal PackFluid(FluidDefinitionElement definition, PackImage image, int sourceTemplate,
+        ResourceGenerationConfigElement? source, PackImage sourceAtlas = null)
     {
         Definition = definition;
         Image = image;
         SourceTemplate = sourceTemplate;
         Source = source;
+        SourceAtlas = sourceAtlas;
     }
 }
 
@@ -481,7 +486,7 @@ internal sealed class LocalContentLoader
                 return new PackFluid(fluid, Image(row), 0, null);
             }
             var source = ObjectValue(row["source"]);
-            RequireFields(source, "template", "weight", "minPatchRadius", "maxPatchRadius", "cellFillChance");
+            RequireFields(source, "template", "weight", "minPatchRadius", "maxPatchRadius", "cellFillChance", "texture?");
             int template = Reference(source["template"], ContentKindEnum.Fluid);
             if (fluid.Phase != FluidPhase.Liquid || !_sourceAtlases.TryGetValue(template, out string atlas))
             {
@@ -499,7 +504,7 @@ internal sealed class LocalContentLoader
             {
                 throw new InvalidDataException($"{FieldLocation(row, "source")} / {error}");
             }
-            return new PackFluid(fluid, Image(row), template, config);
+            return new PackFluid(fluid, Image(row), template, config, ResourceAtlas(definition.Key, source));
         }
         catch (Exception error)
         {
@@ -524,10 +529,12 @@ internal sealed class LocalContentLoader
                 throw new InvalidDataException($"{FieldLocation(row, "maxStack")} / 양수가 필요합니다.");
             }
             ItemIndex type = _packSet.ResolveItem(id);
-            var deposit = row["deposit"] == null ? (ResourceGenerationConfigElement?)null :
-                BuildDeposit(definition.Key, type, template, ObjectValue(row["deposit"]));
+            var source = row["deposit"] == null ? null : ObjectValue(row["deposit"]);
+            var deposit = source == null ? (ResourceGenerationConfigElement?)null :
+                BuildDeposit(definition.Key, type, template, source);
             return new PackItem(new ItemConfigElement(type, stack, id), template,
-                Label(row["displayName"], default(FixedString128Bytes).Capacity), Image(row), deposit);
+                Label(row["displayName"], default(FixedString128Bytes).Capacity), Image(row), deposit,
+                ResourceAtlas(definition.Key, source));
         }
         catch (Exception error)
         {
@@ -537,7 +544,7 @@ internal sealed class LocalContentLoader
 
     private static ResourceGenerationConfigElement BuildDeposit(string key, ItemIndex type, ItemIndex template, JObject row)
     {
-        RequireFields(row, "weight", "minPatchRadius", "maxPatchRadius", "cellFillChance", "minAmount", "maxAmount");
+        RequireFields(row, "weight", "minPatchRadius", "maxPatchRadius", "cellFillChance", "minAmount", "maxAmount", "texture?");
         if (template.Value < ItemIndex.Iron_Ore.Value || template.Value > ItemIndex.Stone.Value)
         {
             throw new InvalidDataException($"{Location(row)} / 기본 광물 원형이 필요합니다.");
@@ -551,6 +558,20 @@ internal sealed class LocalContentLoader
         }
         config.PackSeed = ResourceSeed(key);
         return config;
+    }
+
+    private PackImage ResourceAtlas(string key, JObject source)
+    {
+        if (source == null) return null;
+        var image = VariantImage(key, source);
+        if (image != null && !ResourceTileAtlasLayout.IsSupportedAtlas(image.Width, image.Height))
+        {
+            const int simple = ResourceTileAtlasLayout.AtlasSize;
+            const int connected = ResourceTileAtlasLayout.ConnectedAtlasSize;
+            throw new InvalidDataException($"{Location(source["texture"])} / {image.Width}×{image.Height} / " +
+                $"광맥과 유체원은 {simple}×{simple} 또는 {connected}×{connected} 자원 아틀라스가 필요합니다.");
+        }
+        return image;
     }
 
     // 광맥과 유체원은 실행 중 배정된 번호가 아닌 영구 키로 후보를 계산한다.

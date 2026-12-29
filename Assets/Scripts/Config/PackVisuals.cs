@@ -40,9 +40,11 @@ internal sealed class PackVisuals : IDisposable
             foreach (var item in content.Items)
             {
                 result.Decode(item.Image);
+                result.Decode(item.DepositAtlas);
             }
             foreach (var fluid in content.Fluids)
             {
+                result.Decode(fluid.SourceAtlas);
                 if (fluid.Image == null) continue;
                 result.Decode(fluid.Image);
                 result._fluidIcons.Add(fluid.Definition.FluidId, result.Texture(fluid.Image));
@@ -131,7 +133,10 @@ internal sealed class PackVisuals : IDisposable
                 {
                     throw new InvalidDataException($"광물 원형 누락 / {item.Template}");
                 }
-                resourceEntries.Add(new ResourcePrefabElement(type, CreateVisual(manager, mineral, item.Image, clones)));
+                // 아틀라스가 없는 광맥은 기존 팩의 품목 이미지 전체를 표시한다.
+                var deposit = CreateVisual(manager, mineral, item.DepositAtlas ?? item.Image, clones,
+                    isResourceAtlas: item.DepositAtlas != null);
+                resourceEntries.Add(new ResourcePrefabElement(type, deposit));
             }
             foreach (var fluid in fluids)
             {
@@ -141,7 +146,8 @@ internal sealed class PackVisuals : IDisposable
                 {
                     throw new InvalidDataException($"유체원 원형 누락 / {fluid.SourceTemplate}");
                 }
-                resourceEntries.Add(new ResourcePrefabElement(ItemIndex.None, prefab, fluid.Definition.FluidId));
+                var source = CreateVisual(manager, prefab, fluid.SourceAtlas, clones, isResourceAtlas: true);
+                resourceEntries.Add(new ResourcePrefabElement(ItemIndex.None, source, fluid.Definition.FluidId));
             }
             if (buildings != null)
             {
@@ -183,7 +189,8 @@ internal sealed class PackVisuals : IDisposable
         }
     }
 
-    private Entity CreateVisual(EntityManager manager, Entity source, PackImage image, List<Entity> clones)
+    private Entity CreateVisual(EntityManager manager, Entity source, PackImage image, List<Entity> clones,
+        bool isResourceAtlas = false)
     {
         if (image == null)
         {
@@ -226,10 +233,14 @@ internal sealed class PackVisuals : IDisposable
             }
             var material = new Material(original) { hideFlags = HideFlags.HideAndDontSave };
             _materials.Add(material);
-            ApplyTexture(material, "_BaseMap", Texture(image));
+            // 첫 타일은 원형 머티리얼을 그대로 쓰며 나머지는 ResourceTilePresentationSystem이 선택한다.
+            var uv = isResourceAtlas
+                ? ResourceTileAtlasLayout.GetTileUv(0, image.Width == ResourceTileAtlasLayout.ConnectedAtlasSize)
+                : new Rect(0f, 0f, 1f, 1f);
+            ApplyTexture(material, "_BaseMap", Texture(image), uv);
             if (material.HasProperty("_MainTex"))
             {
-                ApplyTexture(material, "_MainTex", Texture(image));
+                ApplyTexture(material, "_MainTex", Texture(image), uv);
             }
             manager.SetSharedComponent(member, new RenderMeshArray(new[] { material }, new[] { mesh }));
             manager.SetComponentData(member, MaterialMeshInfo.FromRenderMeshArrayIndices(0, 0, info.SubMesh));
@@ -242,11 +253,11 @@ internal sealed class PackVisuals : IDisposable
         return root;
     }
 
-    private static void ApplyTexture(Material material, string property, Texture2D texture)
+    private static void ApplyTexture(Material material, string property, Texture2D texture, Rect uv)
     {
         material.SetTexture(property, texture);
-        material.SetTextureScale(property, Vector2.one);
-        material.SetTextureOffset(property, Vector2.zero);
+        material.SetTextureScale(property, uv.size);
+        material.SetTextureOffset(property, uv.position);
     }
 
     public void Dispose()

@@ -45,7 +45,7 @@
 
 ## 원본과 표시
 
-- 자원 행은 품목 ID 또는 액체 유체 ID를 사용한다. 참조와 반경 0~5칸은 테이블과 `WorldGenerationConfigLoader`가 검사한다. 가중치나 채움 확률 0은 신규 생성 필수 프리팹 요구에서 제외되지만, 저장에 남은 자원의 복원에는 프리팹 등록이 필요하다.
+- 자원 행은 품목 ID 또는 액체 유체 ID를 사용한다. 참조와 반경 0~5칸은 테이블과 `WorldGenerationConfigLoader`가 검사한다. 패치의 유효 가중치는 바이옴별 가중치 표가 있으면 그 최댓값, 없으면 기본 가중치다. 기본 가중치가 0이어도 특정 바이옴의 양의 가중치로 생성할 수 있다. 유효 가중치나 채움 확률이 0인 자원은 신규 생성 필수 프리팹 요구에서 제외되지만 저장에 남은 자원의 복원에는 프리팹 등록이 필요하다.
 - 광물과 유체원은 자원 프리팹과 `ResourceNode`로 생성한다. 재고 있는 광물만 채굴 자격에 기여한다. 유체원 위치/종류의 공개 계약은 `FluidSourceElement`, 같은 Command에서 일반 건설 충돌을 막는 입력은 `FluidSourcePendingElement`다. 취수기는 공개 유체 ID와 설정을 대조한다.
 - `ResourceTilePresentationSystem`은 `ResourceSpatialIndexFence`를 따라 같은 `TileId`의 이웃을 읽고 `ResourceTileSelector`로 아틀라스 칸을 고른다. 월드 최초 준비 시 렌더러와 연결 목록을 쓰던 작업이 완료된 뒤 프리팹을 조회한다. 준비가 실패하면 부분 등록한 머티리얼과 선택 표를 해제하고 다음 갱신에서 다시 준비한다. 이전 타일 선택이 있고 관련 Writer가 완료된 상태에서 자원의 구성, 위치, 종류, 렌더러 연결과 시드 변경이 감지되지 않으면 기존 선택을 유지한다. 자원 타일 머티리얼 선택은 이 시스템이 소유하며 저장에 넣지 않는다. [아틀라스 원본과 생성](../../Tools/TableBuilder/README.md#자원-아틀라스)
 - `FloorBiomeSampler`가 시드와 좌표로 바이옴을 정한다. `FloorChunkRenderController`는 완료 청크 중 시야+여유 범위에 메시를 만들고 범위 밖 표시 객체를 회수한다. 표시 회수 뒤에도 시뮬레이션 청크와 완료 이력이 남는다.
@@ -53,3 +53,17 @@
   - [바닥 셰이더](../../Assets/Settings/FloorBiome.shader)는 혼합 셀에서 네 꼭짓점의 거리와 월드 좌표에 고정한 노이즈로 바이옴 비율을 조절한다. 셀 변에서는 공유하는 두 꼭짓점만 기여한다. 바닥 무늬와 혼합 비율은 표시 전용이며 자원 배치와 저장 데이터에 쓰지 않는다.
   - `FloorBiomeTextures`는 [기본 바이옴 호환 번호](../../Assets/Scripts/Config/ContentCatalog.cs)로 초원/모래/붉은 흙의 첫 레이어를 찾는다. [바닥 머티리얼](../../Assets/Settings/FloorChunk.mat)에 연결된 그림에서 시드와 위치로 구역별 시작점과 좌우 방향을 선택해 기존 변형과 섞는다. 외부 바이옴은 등록한 변형만 사용한다.
 - 완료 알림이 Tracker에 아직 반영되지 않은 저장은 실제 완료 좌표를 합쳐 처리한다. [게임 저장](SaveLoad.md)
+
+## 팩의 광맥과 유체원 아틀라스
+
+[로컬 모드](../LocalMods.md)의 품목과 유체에서 대표 그림은 최상위 `texture`에 지정한다. 땅에 생성되는 광맥은 `items[].deposit.texture`, 유체원은 `fluids[].source.texture`로 별도 PNG를 선택한다. 새 필드가 없으면 광맥은 종전처럼 품목 이미지 전체를 사용하고 이미지가 없으면 광물 원형을 쓴다. 유체원은 기본 유체원 원형을 그대로 쓴다.
+
+| PNG 크기 | 배열과 실제 타일 | 셀 선택 |
+| --- | --- | --- |
+| 672×672 | 4×4, 칸 간격 168px, 그림 160×160 | 첫 행은 중앙 변형 4장, 둘째 행은 열린 변 N/E/S/W, 셋째와 넷째 행은 안쪽/바깥쪽 모서리 NE/SE/SW/NW |
+| 1024×1024 | 8×8, 칸 간격 128px, 그림 120×120 | 0~46번을 사용한다. 0은 모두 연결된 표면, 1은 고립된 셀이다. [타일 선택](../../Assets/Scripts/Chunks/ResourceTileSelector.cs)의 `SelectConnected`가 연결된 두 변 사이에서만 대각선을 구분한다. |
+
+두 배열 모두 PNG 왼쪽 위부터 오른쪽으로 읽고 각 칸의 사방 4px은 가장자리 색을 늘린 패딩이다. `ResourceTileAtlasLayout.GetTileUv`가 패딩을 뺀 좌표를 제공한다. [기본 이미지 생성기](../../Assets/Editor/ResourceTileAtlasPostprocessor.cs)의 160×160 표면 입력은 제작 단계의 원본이다. 배포하는 팩에는 완성한 아틀라스 PNG를 넣는다.
+
+- 파일은 `manifest.json`과 같은 폴더에 둔다. 경로, 해상도, 파일당 4 MiB, 활성 팩 전체 32 MiB/16,777,216픽셀 한도와 지문에 기존 PNG 규칙을 적용한다. 같은 파일은 한 번 읽어 디코드한다. 아틀라스 파일의 바이트만 바뀌어도 기존 저장의 팩과 일치하지 않는다.
+- `PackVisuals`는 해당 World의 원형을 복제해 새 텍스처와 0번 UV를 붙인다. 대표 그림, 기본 프리팹과 다른 World의 머티리얼은 유지한다. `ResourceTilePresentationSystem`이 같은 `TileId`의 인접 셀을 읽어 새 PNG 크기에 맞는 타일을 선택한다. World를 폐기할 때는 각 소유자가 생성한 머티리얼과 텍스처를 해제하고 복원 후보는 독립적으로 다시 만든다.

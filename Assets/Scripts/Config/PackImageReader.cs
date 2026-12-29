@@ -84,6 +84,14 @@ internal sealed class PackImageReader
                     continue;
                 }
                 AppendTexture(row["texture"]);
+                if (table == "items" && row["deposit"] is JObject deposit)
+                {
+                    AppendTexture(deposit["texture"]);
+                }
+                if (table == "fluids" && row["source"] is JObject fluidSource)
+                {
+                    AppendTexture(fluidSource["texture"]);
+                }
             }
         }
         if (manifest["biomes"] is JArray biomes)

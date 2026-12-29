@@ -130,9 +130,11 @@ internal partial class ResourceTilePresentationSystem : SystemBase
     {
         _tileMaterials = new NativeParallelHashMap<int, ResourceTileMaterialRange>(prefabs.Length, Allocator.Persistent);
         _materialSelections = new NativeList<int>(Allocator.Persistent);
+        var content = World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
         foreach (var config in configs)
         {
-            if (config.AtlasResourcePath.IsEmpty)
+            // 외부 광맥의 PNG는 Resources 경로가 없다. 팩 유체원은 기본 유체원 경로와 원형을 검증해 둔다.
+            if (config.AtlasResourcePath.IsEmpty && content?.FindItem(config.ResourceType)?.DepositAtlas == null)
             {
                 continue;
             }
