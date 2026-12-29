@@ -38,6 +38,7 @@ public static class FloorBiomeSampler
     private const float RotationCos = 0.9238795f;
     private const float RotationSin = 0.38268343f;
     private const float MaxWarpLengthRatio = 0.95f;
+    private const int DrawCount = 1 << 24;
 
     /// <summary>
     /// 유효한 바닥 수치에서 int 월드 셀 전체의 노이즈/영역 좌표 변환과 이웃 +1/-1이 표현 가능한지 검사한다.
@@ -373,7 +374,29 @@ public static class FloorBiomeSampler
         return WorldGenerationHash.Mix(hash);
     }
 
-    private static float HashToUnitFloat(uint hash) => (hash & 0x00FFFFFFu) / 16777216f;
+    // 선택식의 반올림까지 포함해 해당 행을 뽑는 해시 하위 24비트의 개수를 센다.
+    // 마지막 행은 부동소수점 반올림으로 누적합과 같아진 추첨값도 받는다.
+    internal static int CountDraws(float start, float end, float totalWeight, bool last)
+    {
+        int stop = last ? DrawCount : FirstDrawAtOrAbove(end, totalWeight);
+        return stop - FirstDrawAtOrAbove(start, totalWeight);
+    }
+
+    private static int FirstDrawAtOrAbove(float edge, float totalWeight)
+    {
+        int low = 0;
+        int high = DrawCount;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            float threshold = HashToUnitFloat((uint)middle) * totalWeight;
+            if (threshold < edge) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    private static float HashToUnitFloat(uint hash) => (hash & 0x00FFFFFFu) / (float)DrawCount;
     private static float SmoothStep(float value)
     {
         float clamped = math.saturate(value);

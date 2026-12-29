@@ -18,6 +18,7 @@ public partial class ContentCatalogInitializationSystem : SystemBase
 
     internal System.Collections.Generic.IReadOnlyList<PackFluid> Fluids => _content?.Fluids ?? Array.Empty<PackFluid>();
     internal PackBiomes Biomes => _content?.Biomes;
+    internal System.Collections.Generic.IReadOnlyList<string> Warnings => _content?.Warnings ?? Array.Empty<string>();
     internal PackBuildings Buildings => _content?.Buildings;
     internal PackVisuals Visuals { get; private set; }
 

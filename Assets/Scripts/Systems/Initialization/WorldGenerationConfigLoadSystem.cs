@@ -70,7 +70,7 @@ public partial struct WorldGenerationConfigLoadSystem : ISystem
                             config.Resources.Add(item.Deposit.Value);
                         }
                     }
-                    content.Biomes?.AppendTo(ref config);
+                    content.Biomes?.AppendTo(ref config, content.Catalog);
                 }
                 WorldGenerationConfigLoader.PublishConfig(state.EntityManager, config);
             }

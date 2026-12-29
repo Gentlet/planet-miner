@@ -56,11 +56,12 @@ internal sealed class WorldContent
     internal readonly PackBuildings Buildings;
     internal readonly IReadOnlyList<PackFluid> Fluids;
     internal readonly PackBiomes Biomes;
+    internal readonly IReadOnlyList<string> Warnings;
     internal bool HasDeposits => Items.Any(i => i.Deposit.HasValue) || Fluids.Any(f => f.Source.HasValue);
 
     internal WorldContent(ContentCatalog catalog, ContentPackSet packs, RecipeConfigData recipes, ResearchConfigData research,
         IReadOnlyList<PackItem> items = null, PackBuildings buildings = null, IReadOnlyList<PackFluid> fluids = null,
-        PackBiomes biomes = null)
+        PackBiomes biomes = null, IReadOnlyList<string> warnings = null)
     {
         Catalog = catalog;
         Packs = packs;
@@ -70,6 +71,7 @@ internal sealed class WorldContent
         Buildings = buildings;
         Fluids = fluids ?? Array.Empty<PackFluid>();
         Biomes = biomes;
+        Warnings = warnings ?? Array.Empty<string>();
     }
 }
 
@@ -85,6 +87,9 @@ internal sealed class PackRegistration
 internal sealed class LocalContentLoader
 {
     private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, string>> _dependencies = new(StringComparer.Ordinal);
+    private readonly HashSet<(string, string)> _undeclared = new();
+    private readonly List<string> _warnings = new();
     private readonly List<ContentPackSet.Pack> _packs = new();
     private readonly List<ContentDefinition> _definitions = new();
     private readonly Dictionary<string, JObject> _rows = new(StringComparer.Ordinal);
@@ -182,6 +187,7 @@ internal sealed class LocalContentLoader
             throw new InvalidDataException($"{FieldLocation(root, "id")} / 중복 팩 '{package}' / {_sources[package]}");
         }
         _packs.Add(new ContentPackSet.Pack(package, manifest.Version, manifest.Digest, "manifest", manifest.Files));
+        _dependencies.Add(package, manifest.Dependencies);
         int start = _definitions.Count;
         if (root["items"] != null)
         {
@@ -326,7 +332,8 @@ internal sealed class LocalContentLoader
             var researchData = ResearchConfigLoader.ParseJson(research.ToString(Formatting.None), items, DescribeResearchCycle);
             ValidateResearchCapacity(researchData, items);
             ResearchConfigLoader.ValidateUnlocksAndBonuses(researchData, recipeData.Recipes.Select(row => row.Id).ToHashSet(), buildings);
-            return new WorldContent(_catalog, _packSet, recipeData, researchData, packItems.AsReadOnly(), _buildings, packFluids.AsReadOnly(), biomes);
+            return new WorldContent(_catalog, _packSet, recipeData, researchData, packItems.AsReadOnly(), _buildings,
+                packFluids.AsReadOnly(), biomes, _warnings.AsReadOnly());
         }
         catch (ArgumentException error)
         {
@@ -748,6 +755,18 @@ internal sealed class LocalContentLoader
             throw new InvalidDataException($"{Location(token)} / 영구 키 필요 '{key}'");
         }
         var definition = _catalog[_catalog.Resolve(kind, key, Location(token))];
+        // 기존 팩의 암묵적인 교차 참조는 계속 읽되, 독립 배포에 필요한 버전을 미리보기에서 안내한다.
+        if (definition.LegacyId == 0 && token.Root is JObject root && root["id"]?.Type == JTokenType.String)
+        {
+            string owner = (string)root["id"];
+            string target = key.Split(':')[0];
+            if (owner != target && _dependencies.TryGetValue(owner, out var declared) &&
+                !declared.ContainsKey(target) && _undeclared.Add((owner, target)))
+            {
+                string version = _packs.First(pack => pack.Id == target).Version;
+                _warnings.Add($"{owner} / {Location(token)} / {key} 참조에 필요한 {target} {version}을 dependencies에 선언하세요.");
+            }
+        }
         return definition.LegacyId != 0 ? definition.LegacyId : _packSet.Resolve(key, kind);
     }
 }
