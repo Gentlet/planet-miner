@@ -1,0 +1,823 @@
+{
+  "library": "4.25.1",
+  "draft": 7,
+  "metaSchema": true,
+  "cases": 56,
+  "manifests": 62,
+  "accepted": 45,
+  "extraChecks": [
+    "stack_fraction",
+    "too_many_bytes"
+  ],
+  "casesDetail": [
+    {
+      "case": "automation",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "foundry",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "ironworks",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "saltworks",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "sounding",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "sounding",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "volcanic",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "volcanic",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "combined",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [],
+          "modkit": []
+        },
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        },
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        },
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        },
+        {
+          "pack": "sounding",
+          "draft7": [],
+          "modkit": []
+        },
+        {
+          "pack": "volcanic",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "missing_id",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "sounding",
+          "draft7": [
+            "required"
+          ],
+          "modkit": [
+            "SCHEMA_REQUIRED"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "bad_stack",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "stack_fraction",
+      "accepted": true,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": [
+            "SCHEMA_TYPE"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "unknown_item",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "wrong_type",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [
+            "pattern"
+          ],
+          "modkit": [
+            "SCHEMA_PATTERN"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "not_crafter",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "recipe_condition",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [
+            "additionalProperties"
+          ],
+          "modkit": [
+            "SCHEMA_UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "missing_reward",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [
+            "minItems"
+          ],
+          "modkit": [
+            "SCHEMA_SIZE"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "research_self",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "research_cycle",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "sounding",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "tiny_duration",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [
+            "minimum"
+          ],
+          "modkit": [
+            "SCHEMA_RANGE"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "boundary_duration",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "too_many_bytes",
+      "accepted": true,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": [
+            "SCHEMA_UTF8"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "utf8_boundary",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "missing_dependency",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "reserved",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "base",
+          "draft7": [
+            "pattern"
+          ],
+          "modkit": [
+            "SCHEMA_PATTERN"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "charging",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "shared_slots",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "no_power",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "two_workers",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "mineral_range",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "unsupported_template",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "pipe_template",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "png_missing",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "building_pair",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "collector_shape",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [
+            "oneOf"
+          ],
+          "modkit": [
+            "SCHEMA_ENUM"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "collector_no_last",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [
+            "oneOf"
+          ],
+          "modkit": [
+            "SCHEMA_REQUIRED",
+            "SCHEMA_ENUM",
+            "SCHEMA_UNKNOWN",
+            "SCHEMA_UNKNOWN"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "collector_slot",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [
+            "maximum"
+          ],
+          "modkit": [
+            "SCHEMA_RANGE"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "collector_duplicate_filter",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [
+            "oneOf"
+          ],
+          "modkit": [
+            "SCHEMA_DUPLICATE"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "collector_limit",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "duplicate_condition",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "conflicting_stock",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "empty_output_start",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "automation",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "tank_footprint",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "intake_power",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "intake_capacity",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "intake_gas",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "source_gas",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "intake_boundary",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "large_input",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "pipe_picture",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "saltworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "biome_repeat",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "volcanic",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "biome_metal",
+      "accepted": true,
+      "structure": true,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "volcanic",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "biome_range",
+      "accepted": false,
+      "structure": false,
+      "unity": false,
+      "entries": [
+        {
+          "pack": "volcanic",
+          "draft7": [
+            "maximum"
+          ],
+          "modkit": [
+            "SCHEMA_RANGE"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "ordered",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "volcanic",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "narrow",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "volcanic",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "half",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "precise",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    },
+    {
+      "case": "hidden_dependency",
+      "accepted": true,
+      "structure": true,
+      "unity": true,
+      "entries": [
+        {
+          "pack": "foundry",
+          "draft7": [],
+          "modkit": []
+        },
+        {
+          "pack": "ironworks",
+          "draft7": [],
+          "modkit": []
+        }
+      ]
+    }
+  ]
+}

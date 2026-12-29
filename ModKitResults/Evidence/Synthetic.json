@@ -1,0 +1,2425 @@
+{
+  "format": "planetminer-check-v1",
+  "issues": [
+    {
+      "severity": "info",
+      "code": "FLOW_PLACEMENT",
+      "file": "Sounding\\Sounding-1.0.0.zip!/sounding/manifest.json",
+      "pack": "sounding",
+      "key": "sounding:building/intake",
+      "line": 427,
+      "column": 7,
+      "path": "$.buildings[3].id",
+      "message": "sounding:building/intake / 배치에 필요한 같은 유체의 샘이 없습니다. sounding:fluid/brine",
+      "hint": "합성 경로와 설비의 배치 조건은 별개입니다. 탐색 범위를 넓히거나 자원 생성 조건을 확인하세요."
+    }
+  ],
+  "counts": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "images": {
+    "files": 52,
+    "bytes": 5012787,
+    "pixels": 2451840
+  },
+  "sources": {
+    "sounding": "Sounding\\Sounding-1.0.0.zip!/sounding/manifest.json"
+  },
+  "tables": {
+    "BuildingConstructionMaterials": "94fd5fde37410ea4f6828c3c9a4f71b40f97858674d9cd901ea6969530685628",
+    "BuildingDefinitions": "6ef96463e920572423d0d3749ac0408321f706a5a3fc7e55a074933cc6ddede3",
+    "ContentCatalog": "c6a7b08d957c62f764d8c219cc140d418c0cabda60b191d04963bdb22ea385a0",
+    "CrafterRecipeConfig": "021b760ee645bd54393fe793f24a47c90ceedb966975fe504489cf63e178934c",
+    "FluidConfig": "0d25514c4f5daa52dafa0d034478361744902cb6cd937d7208566d6858777375",
+    "ItemConfig": "66516683a51e1ba8b4a74a886fd1c165273f40516211f56edbb860a83cd070a8",
+    "ResearchConfig": "e2b8963d828b3789af57fc55479009f87e2af143b8e24e313cbacc702ae0cb02",
+    "StartingItemConfig": "ea57ac8bb3176af6605580c8db4efd26c0d79026b63b5902d8e0ab5825f82c74",
+    "WorldGenerationConfig": "61f77548665c5e90cd1f61cf8549e1e6e28bf5efd252b94b3643d3829de30217"
+  },
+  "definitions": {
+    "items": 26,
+    "fluids": 4,
+    "biomes": 2,
+    "buildings": 16,
+    "recipes": 32,
+    "researches": 13
+  },
+  "researchSlots": {
+    "base:item/iron": 1,
+    "base:item/copper": 1,
+    "base:item/iron_stick": 1,
+    "base:item/copper_stick": 1,
+    "sounding:item/slate": 1,
+    "sounding:item/grit": 1,
+    "sounding:item/insulator": 1,
+    "sounding:item/resin": 1,
+    "sounding:item/frame": 1,
+    "sounding:item/coil": 1,
+    "sounding:item/wafer": 1,
+    "sounding:item/fiber": 1,
+    "sounding:item/membrane": 1,
+    "sounding:item/board": 1,
+    "sounding:item/seed": 1,
+    "sounding:item/spring": 1,
+    "sounding:item/cell": 1,
+    "sounding:item/scope": 1,
+    "sounding:item/mat": 1,
+    "sounding:item/probe": 1,
+    "sounding:item/receiver": 1,
+    "sounding:item/gyro": 1
+  },
+  "progression": {
+    "researchOrder": [
+      "base:research/logistics_distribution",
+      "base:research/material_processing",
+      "sounding:research/survey",
+      "base:research/coal_power",
+      "base:research/drone_logistics",
+      "sounding:research/springfield",
+      "sounding:research/strata",
+      "sounding:research/salvage",
+      "sounding:research/wind",
+      "sounding:research/damping",
+      "sounding:research/heat",
+      "sounding:research/phase",
+      "sounding:research/readout",
+      "sounding:research/downhole",
+      "sounding:research/uplink",
+      "sounding:research/lock",
+      "sounding:research/array"
+    ],
+    "researchCycles": {
+      "base:research/logistics_distribution": 10,
+      "base:research/material_processing": 10,
+      "base:research/coal_power": 10,
+      "base:research/drone_logistics": 10,
+      "sounding:research/survey": 3,
+      "sounding:research/strata": 5,
+      "sounding:research/springfield": 5,
+      "sounding:research/wind": 6,
+      "sounding:research/salvage": 3,
+      "sounding:research/heat": 5,
+      "sounding:research/phase": 6,
+      "sounding:research/damping": 5,
+      "sounding:research/readout": 5,
+      "sounding:research/downhole": 4,
+      "sounding:research/uplink": 4,
+      "sounding:research/lock": 2,
+      "sounding:research/array": 3
+    },
+    "reachable": [
+      "base:building/belt",
+      "base:building/coal_generator",
+      "base:building/crafter",
+      "base:building/drone_station",
+      "base:building/fluid_pipe",
+      "base:building/fluid_pump",
+      "base:building/fluid_tank",
+      "base:building/main_facility",
+      "base:building/merger",
+      "base:building/miner",
+      "base:building/power_pole",
+      "base:building/research_building",
+      "base:building/splitter",
+      "base:building/storage",
+      "base:building/underground_belt",
+      "base:building/underground_pipe",
+      "base:building/water_intake",
+      "base:fluid/steam",
+      "base:fluid/water",
+      "base:item/coal",
+      "base:item/copper",
+      "base:item/copper_ore",
+      "base:item/copper_stick",
+      "base:item/drone",
+      "base:item/iron",
+      "base:item/iron_ore",
+      "base:item/iron_stick",
+      "base:item/stone",
+      "base:recipe/copper",
+      "base:recipe/copper_stick",
+      "base:recipe/drone",
+      "base:recipe/iron",
+      "base:recipe/iron_stick",
+      "base:recipe/steam",
+      "base:recipe/steam_iron_stick",
+      "base:research/coal_power",
+      "base:research/drone_logistics",
+      "base:research/logistics_distribution",
+      "base:research/material_processing",
+      "sounding:building/assembly",
+      "sounding:building/beacon",
+      "sounding:building/calibrator",
+      "sounding:building/collector",
+      "sounding:building/drawbench",
+      "sounding:building/dynamo",
+      "sounding:building/etcher",
+      "sounding:building/growth",
+      "sounding:building/kiln",
+      "sounding:building/mill",
+      "sounding:building/polarizer",
+      "sounding:building/press",
+      "sounding:building/still",
+      "sounding:building/tank",
+      "sounding:building/winder",
+      "sounding:fluid/brine",
+      "sounding:fluid/gel",
+      "sounding:fluid/lacquer",
+      "sounding:fluid/mist",
+      "sounding:item/amber",
+      "sounding:item/board",
+      "sounding:item/cell",
+      "sounding:item/coil",
+      "sounding:item/dish",
+      "sounding:item/fiber",
+      "sounding:item/fork",
+      "sounding:item/frame",
+      "sounding:item/fuel",
+      "sounding:item/grit",
+      "sounding:item/gyro",
+      "sounding:item/insulator",
+      "sounding:item/lens",
+      "sounding:item/mat",
+      "sounding:item/membrane",
+      "sounding:item/probe",
+      "sounding:item/quartz",
+      "sounding:item/receiver",
+      "sounding:item/resin",
+      "sounding:item/scope",
+      "sounding:item/seed",
+      "sounding:item/sensor",
+      "sounding:item/shale",
+      "sounding:item/slate",
+      "sounding:item/spring",
+      "sounding:item/wafer",
+      "sounding:recipe/board",
+      "sounding:recipe/brine",
+      "sounding:recipe/cell",
+      "sounding:recipe/coil",
+      "sounding:recipe/die_rod",
+      "sounding:recipe/dish",
+      "sounding:recipe/fiber",
+      "sounding:recipe/field_drones",
+      "sounding:recipe/fork",
+      "sounding:recipe/frame",
+      "sounding:recipe/fuel",
+      "sounding:recipe/gel",
+      "sounding:recipe/grit",
+      "sounding:recipe/gyro",
+      "sounding:recipe/insulator",
+      "sounding:recipe/lacquer",
+      "sounding:recipe/lens",
+      "sounding:recipe/mat",
+      "sounding:recipe/membrane",
+      "sounding:recipe/mist",
+      "sounding:recipe/probe",
+      "sounding:recipe/receiver",
+      "sounding:recipe/resin",
+      "sounding:recipe/scope",
+      "sounding:recipe/seed",
+      "sounding:recipe/sensor",
+      "sounding:recipe/sift_amber",
+      "sounding:recipe/sift_quartz",
+      "sounding:recipe/sift_shale",
+      "sounding:recipe/slate",
+      "sounding:recipe/spring",
+      "sounding:recipe/wafer",
+      "sounding:research/array",
+      "sounding:research/damping",
+      "sounding:research/downhole",
+      "sounding:research/heat",
+      "sounding:research/lock",
+      "sounding:research/phase",
+      "sounding:research/readout",
+      "sounding:research/salvage",
+      "sounding:research/springfield",
+      "sounding:research/strata",
+      "sounding:research/survey",
+      "sounding:research/uplink",
+      "sounding:research/wind"
+    ],
+    "blocked": {
+      "sounding:building/intake": []
+    },
+    "placementBlocked": {
+      "sounding:building/intake": [
+        "sounding:fluid/brine"
+      ]
+    },
+    "starterOnly": [],
+    "unused": [],
+    "cycles": [],
+    "unavailable": [
+      "sounding:fluid/brine",
+      "sounding:item/amber",
+      "sounding:item/quartz",
+      "sounding:item/shale"
+    ],
+    "direct": {
+      "base:fluid/water": true,
+      "base:item/coal": true,
+      "base:item/copper_ore": true,
+      "base:item/iron_ore": true,
+      "base:item/stone": true,
+      "sounding:fluid/brine": false,
+      "sounding:item/amber": false,
+      "sounding:item/quartz": false,
+      "sounding:item/shale": false
+    },
+    "routes": {
+      "base:fluid/steam": [
+        "base:recipe/steam"
+      ],
+      "base:fluid/water": [
+        "base:building/water_intake"
+      ],
+      "base:item/coal": [
+        "base:building/miner"
+      ],
+      "base:item/copper": [
+        "base:recipe/copper"
+      ],
+      "base:item/copper_ore": [
+        "base:building/miner"
+      ],
+      "base:item/copper_stick": [
+        "base:recipe/copper_stick"
+      ],
+      "base:item/drone": [
+        "base:recipe/drone",
+        "sounding:recipe/field_drones"
+      ],
+      "base:item/iron": [
+        "base:recipe/iron"
+      ],
+      "base:item/iron_ore": [
+        "base:building/miner"
+      ],
+      "base:item/iron_stick": [
+        "base:recipe/iron_stick",
+        "base:recipe/steam_iron_stick",
+        "sounding:recipe/die_rod"
+      ],
+      "base:item/stone": [
+        "base:building/miner"
+      ],
+      "sounding:fluid/brine": [
+        "sounding:recipe/brine"
+      ],
+      "sounding:fluid/gel": [
+        "sounding:recipe/gel"
+      ],
+      "sounding:fluid/lacquer": [
+        "sounding:recipe/lacquer"
+      ],
+      "sounding:fluid/mist": [
+        "sounding:recipe/mist"
+      ],
+      "sounding:item/amber": [
+        "sounding:recipe/sift_amber"
+      ],
+      "sounding:item/board": [
+        "sounding:recipe/board"
+      ],
+      "sounding:item/cell": [
+        "sounding:recipe/cell"
+      ],
+      "sounding:item/coil": [
+        "sounding:recipe/coil"
+      ],
+      "sounding:item/dish": [
+        "sounding:recipe/dish"
+      ],
+      "sounding:item/fiber": [
+        "sounding:recipe/fiber"
+      ],
+      "sounding:item/fork": [
+        "sounding:recipe/fork"
+      ],
+      "sounding:item/frame": [
+        "sounding:recipe/frame"
+      ],
+      "sounding:item/fuel": [
+        "sounding:recipe/fuel"
+      ],
+      "sounding:item/grit": [
+        "sounding:recipe/grit"
+      ],
+      "sounding:item/gyro": [
+        "sounding:recipe/gyro"
+      ],
+      "sounding:item/insulator": [
+        "sounding:recipe/insulator"
+      ],
+      "sounding:item/lens": [
+        "sounding:recipe/lens"
+      ],
+      "sounding:item/mat": [
+        "sounding:recipe/mat"
+      ],
+      "sounding:item/membrane": [
+        "sounding:recipe/membrane"
+      ],
+      "sounding:item/probe": [
+        "sounding:recipe/probe"
+      ],
+      "sounding:item/quartz": [
+        "sounding:recipe/sift_quartz"
+      ],
+      "sounding:item/receiver": [
+        "sounding:recipe/receiver"
+      ],
+      "sounding:item/resin": [
+        "sounding:recipe/resin"
+      ],
+      "sounding:item/scope": [
+        "sounding:recipe/scope"
+      ],
+      "sounding:item/seed": [
+        "sounding:recipe/seed"
+      ],
+      "sounding:item/sensor": [
+        "sounding:recipe/sensor"
+      ],
+      "sounding:item/shale": [
+        "sounding:recipe/sift_shale"
+      ],
+      "sounding:item/slate": [
+        "sounding:recipe/slate"
+      ],
+      "sounding:item/spring": [
+        "sounding:recipe/spring"
+      ],
+      "sounding:item/wafer": [
+        "sounding:recipe/wafer"
+      ]
+    },
+    "links": {
+      "base:building/belt": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/coal_generator": {
+        "required": [
+          "base:research/coal_power"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 4
+        },
+        "products": {},
+        "fuelOptions": [
+          "base:item/coal"
+        ],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/crafter": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/drone_station": {
+        "required": [
+          "base:research/drone_logistics"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 5
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/fluid_pipe": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/fluid_pump": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3,
+          "base:item/copper": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/fluid_tank": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 4
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/main_facility": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/merger": {
+        "required": [
+          "base:research/logistics_distribution"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/miner": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/power_pole": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/copper": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/research_building": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3,
+          "base:item/copper": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/splitter": {
+        "required": [
+          "base:research/logistics_distribution"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/storage": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/underground_belt": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/underground_pipe": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/water_intake": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3,
+          "base:item/copper": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:fluid/steam": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/steam"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:fluid/water": {
+        "required": [],
+        "alternatives": [
+          "base:building/water_intake"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/coal": {
+        "required": [],
+        "alternatives": [
+          "base:building/miner"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/copper": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/copper"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/copper_ore": {
+        "required": [],
+        "alternatives": [
+          "base:building/miner"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/copper_stick": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/copper_stick"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/drone": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/drone",
+          "sounding:recipe/field_drones"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/iron": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/iron"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/iron_ore": {
+        "required": [],
+        "alternatives": [
+          "base:building/miner"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/iron_stick": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/iron_stick",
+          "base:recipe/steam_iron_stick",
+          "sounding:recipe/die_rod"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/stone": {
+        "required": [],
+        "alternatives": [
+          "base:building/miner"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/copper": {
+        "required": [
+          "base:building/crafter"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/copper_ore": 1
+        },
+        "products": {
+          "base:item/copper": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/copper_stick": {
+        "required": [
+          "base:building/crafter",
+          "base:research/material_processing"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/copper": 2
+        },
+        "products": {
+          "base:item/copper_stick": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/drone": {
+        "required": [
+          "base:building/crafter",
+          "base:research/drone_logistics"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron_stick": 2,
+          "base:item/copper_stick": 2
+        },
+        "products": {
+          "base:item/drone": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/iron": {
+        "required": [
+          "base:building/crafter"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron_ore": 1
+        },
+        "products": {
+          "base:item/iron": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/iron_stick": {
+        "required": [
+          "base:building/crafter",
+          "base:research/material_processing"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2
+        },
+        "products": {
+          "base:item/iron_stick": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/steam": {
+        "required": [
+          "base:building/crafter"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:fluid/water": 2
+        },
+        "products": {
+          "base:fluid/steam": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/steam_iron_stick": {
+        "required": [
+          "base:building/crafter"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2,
+          "base:fluid/steam": 2
+        },
+        "products": {
+          "base:item/iron_stick": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:research/coal_power": {
+        "required": [
+          "base:research/material_processing"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron_stick": 10,
+          "base:item/copper_stick": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:research/drone_logistics": {
+        "required": [
+          "base:research/logistics_distribution",
+          "base:research/material_processing"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron_stick": 20,
+          "base:item/copper_stick": 20
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:research/logistics_distribution": {
+        "required": [],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron": 10,
+          "base:item/copper": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:research/material_processing": {
+        "required": [],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron": 10,
+          "base:item/copper": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/assembly": {
+        "required": [
+          "sounding:research/damping"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/frame": 2,
+          "sounding:item/coil": 2,
+          "sounding:item/insulator": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/beacon": {
+        "required": [
+          "sounding:research/array"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/probe": 6,
+          "sounding:item/receiver": 6,
+          "sounding:item/gyro": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/calibrator": {
+        "required": [
+          "sounding:research/lock"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/scope": 2,
+          "sounding:item/mat": 2,
+          "sounding:item/frame": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/collector": {
+        "required": [
+          "sounding:research/salvage"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/frame": 2,
+          "base:item/copper_stick": 3,
+          "sounding:item/resin": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/drawbench": {
+        "required": [
+          "sounding:research/wind"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/insulator": 2,
+          "base:item/iron_stick": 2,
+          "base:item/copper": 4
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/dynamo": {
+        "required": [
+          "sounding:research/heat"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/frame": 3,
+          "sounding:item/coil": 3,
+          "sounding:item/membrane": 2
+        },
+        "products": {},
+        "fuelOptions": [
+          "sounding:item/fuel"
+        ],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/etcher": {
+        "required": [
+          "sounding:research/springfield"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/grit": 3,
+          "base:item/copper": 4,
+          "base:item/iron": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/growth": {
+        "required": [
+          "sounding:research/phase"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/wafer": 3,
+          "sounding:item/frame": 1,
+          "sounding:item/fiber": 4
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/intake": {
+        "required": [
+          "sounding:research/springfield"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/slate": 3,
+          "base:item/iron": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/kiln": {
+        "required": [
+          "sounding:research/strata"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/slate": 4,
+          "base:item/iron": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/mill": {
+        "required": [
+          "sounding:research/survey"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3,
+          "base:item/copper": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/polarizer": {
+        "required": [
+          "sounding:research/phase"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/coil": 2,
+          "sounding:item/insulator": 3,
+          "sounding:item/frame": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/press": {
+        "required": [
+          "sounding:research/strata"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/slate": 3,
+          "base:item/iron_stick": 2,
+          "base:item/copper": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/still": {
+        "required": [
+          "sounding:research/springfield"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/slate": 4,
+          "base:item/iron": 3,
+          "base:item/copper": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/tank": {
+        "required": [
+          "sounding:research/springfield"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/slate": 4,
+          "base:item/iron": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:building/winder": {
+        "required": [
+          "sounding:research/wind"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/insulator": 3,
+          "base:item/copper_stick": 3,
+          "sounding:item/frame": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:fluid/brine": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/brine"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:fluid/gel": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/gel"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:fluid/lacquer": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/lacquer"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:fluid/mist": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/mist"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/amber": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/sift_amber"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/board": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/board"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/cell": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/cell"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/coil": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/coil"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/dish": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/dish"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/fiber": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/fiber"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/fork": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/fork"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/frame": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/frame"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/fuel": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/fuel"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/grit": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/grit"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/gyro": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/gyro"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/insulator": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/insulator"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/lens": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/lens"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/mat": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/mat"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/membrane": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/membrane"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/probe": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/probe"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/quartz": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/sift_quartz"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/receiver": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/receiver"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/resin": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/resin"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/scope": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/scope"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/seed": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/seed"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/sensor": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/sensor"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/shale": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/sift_shale"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/slate": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/slate"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/spring": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/spring"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:item/wafer": {
+        "required": [],
+        "alternatives": [
+          "sounding:recipe/wafer"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/board": {
+        "required": [
+          "sounding:building/etcher",
+          "sounding:research/phase"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/wafer": 1,
+          "base:item/copper": 2,
+          "sounding:fluid/mist": 3
+        },
+        "products": {
+          "sounding:item/board": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/brine": {
+        "required": [
+          "sounding:building/still",
+          "sounding:research/springfield"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/slate": 3,
+          "sounding:item/grit": 1
+        },
+        "products": {
+          "sounding:fluid/brine": 6
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/cell": {
+        "required": [
+          "sounding:building/etcher",
+          "sounding:research/readout"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/seed": 1,
+          "sounding:item/coil": 1,
+          "base:item/copper": 2,
+          "sounding:fluid/brine": 4
+        },
+        "products": {
+          "sounding:item/cell": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/coil": {
+        "required": [
+          "sounding:building/winder",
+          "sounding:research/wind"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/copper_stick": 1,
+          "sounding:item/insulator": 1,
+          "sounding:fluid/lacquer": 3
+        },
+        "products": {
+          "sounding:item/coil": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/die_rod": {
+        "required": [
+          "sounding:building/press",
+          "sounding:research/strata"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 4,
+          "sounding:item/slate": 1
+        },
+        "products": {
+          "base:item/iron_stick": 3
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/dish": {
+        "required": [
+          "sounding:building/press",
+          "sounding:research/uplink"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/membrane": 2,
+          "sounding:item/frame": 1,
+          "sounding:item/fiber": 2
+        },
+        "products": {
+          "sounding:item/dish": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/fiber": {
+        "required": [
+          "sounding:building/drawbench",
+          "sounding:research/wind"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/grit": 2,
+          "base:item/copper": 1,
+          "sounding:fluid/lacquer": 3
+        },
+        "products": {
+          "sounding:item/fiber": 4
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/field_drones": {
+        "required": [
+          "sounding:building/assembly",
+          "sounding:research/uplink"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/frame": 2,
+          "sounding:item/coil": 2,
+          "sounding:item/board": 1
+        },
+        "products": {
+          "base:item/drone": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/fork": {
+        "required": [
+          "sounding:building/press",
+          "sounding:research/phase"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron_stick": 1,
+          "sounding:item/insulator": 1
+        },
+        "products": {
+          "sounding:item/fork": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/frame": {
+        "required": [
+          "sounding:building/press",
+          "sounding:research/strata"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/slate": 2,
+          "base:item/iron": 2
+        },
+        "products": {
+          "sounding:item/frame": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/fuel": {
+        "required": [
+          "sounding:building/kiln",
+          "sounding:research/heat"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/coal": 3,
+          "sounding:item/resin": 2,
+          "sounding:item/slate": 1
+        },
+        "products": {
+          "sounding:item/fuel": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/gel": {
+        "required": [
+          "sounding:building/still",
+          "sounding:research/damping"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/grit": 2,
+          "sounding:item/resin": 1
+        },
+        "products": {
+          "sounding:fluid/gel": 12
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/grit": {
+        "required": [
+          "sounding:building/mill",
+          "sounding:research/survey"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/quartz": 2
+        },
+        "products": {
+          "sounding:item/grit": 4
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/gyro": {
+        "required": [
+          "sounding:building/calibrator",
+          "sounding:research/lock"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/sensor": 1,
+          "sounding:item/cell": 1,
+          "sounding:item/frame": 1,
+          "sounding:fluid/gel": 4,
+          "sounding:fluid/mist": 2
+        },
+        "products": {
+          "sounding:item/gyro": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 28.80000114440918,
+        "stockConflict": false
+      },
+      "sounding:recipe/insulator": {
+        "required": [
+          "sounding:building/kiln",
+          "sounding:research/strata"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/slate": 2,
+          "sounding:item/grit": 1
+        },
+        "products": {
+          "sounding:item/insulator": 3
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/lacquer": {
+        "required": [
+          "sounding:building/still",
+          "sounding:research/wind"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/resin": 2
+        },
+        "products": {
+          "sounding:fluid/lacquer": 9
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/lens": {
+        "required": [
+          "sounding:building/growth",
+          "sounding:research/phase"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/wafer": 1,
+          "sounding:item/grit": 1,
+          "sounding:fluid/brine": 4
+        },
+        "products": {
+          "sounding:item/lens": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/mat": {
+        "required": [
+          "sounding:building/winder",
+          "sounding:research/damping"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/fiber": 3,
+          "sounding:item/resin": 1
+        },
+        "products": {
+          "sounding:item/mat": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/membrane": {
+        "required": [
+          "sounding:building/press",
+          "sounding:research/wind"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/copper": 2,
+          "sounding:item/slate": 1
+        },
+        "products": {
+          "sounding:item/membrane": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/mist": {
+        "required": [
+          "sounding:building/polarizer",
+          "sounding:research/phase"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/grit": 2,
+          "base:item/coal": 1
+        },
+        "products": {
+          "sounding:fluid/mist": 12
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/probe": {
+        "required": [
+          "sounding:building/assembly",
+          "sounding:research/downhole"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/frame": 2,
+          "sounding:item/sensor": 1,
+          "sounding:item/spring": 2,
+          "sounding:item/mat": 1,
+          "sounding:fluid/gel": 6
+        },
+        "products": {
+          "sounding:item/probe": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/receiver": {
+        "required": [
+          "sounding:building/assembly",
+          "sounding:research/uplink"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/dish": 1,
+          "sounding:item/scope": 1,
+          "sounding:item/coil": 1,
+          "sounding:item/mat": 1,
+          "sounding:fluid/lacquer": 4
+        },
+        "products": {
+          "sounding:item/receiver": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/resin": {
+        "required": [
+          "sounding:building/mill",
+          "sounding:research/survey"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/amber": 2
+        },
+        "products": {
+          "sounding:item/resin": 3
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/scope": {
+        "required": [
+          "sounding:building/assembly",
+          "sounding:research/readout"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/board": 2,
+          "sounding:item/fiber": 2,
+          "sounding:item/cell": 1
+        },
+        "products": {
+          "sounding:item/scope": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/seed": {
+        "required": [
+          "sounding:building/growth",
+          "sounding:research/phase"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/wafer": 2,
+          "sounding:item/resin": 1,
+          "sounding:fluid/mist": 6
+        },
+        "products": {
+          "sounding:item/seed": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/sensor": {
+        "required": [
+          "sounding:building/assembly",
+          "sounding:research/readout"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/lens": 1,
+          "sounding:item/fork": 1,
+          "sounding:item/coil": 2,
+          "sounding:item/seed": 1,
+          "sounding:fluid/gel": 2
+        },
+        "products": {
+          "sounding:item/sensor": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/sift_amber": {
+        "required": [
+          "base:building/crafter",
+          "sounding:research/survey"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/coal": 4,
+          "base:item/stone": 2
+        },
+        "products": {
+          "sounding:item/amber": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/sift_quartz": {
+        "required": [
+          "base:building/crafter",
+          "sounding:research/survey"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/stone": 6
+        },
+        "products": {
+          "sounding:item/quartz": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/sift_shale": {
+        "required": [
+          "base:building/crafter",
+          "sounding:research/survey"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/stone": 5,
+          "base:item/coal": 1
+        },
+        "products": {
+          "sounding:item/shale": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/slate": {
+        "required": [
+          "sounding:building/mill",
+          "sounding:research/survey"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/shale": 2
+        },
+        "products": {
+          "sounding:item/slate": 4
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/spring": {
+        "required": [
+          "sounding:building/winder",
+          "sounding:research/damping"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron_stick": 1,
+          "sounding:item/slate": 1,
+          "sounding:fluid/lacquer": 2
+        },
+        "products": {
+          "sounding:item/spring": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:recipe/wafer": {
+        "required": [
+          "sounding:building/etcher",
+          "sounding:research/springfield"
+        ],
+        "alternatives": [],
+        "materials": {
+          "sounding:item/grit": 2,
+          "sounding:fluid/brine": 6
+        },
+        "products": {
+          "sounding:item/wafer": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/array": {
+        "required": [
+          "sounding:research/lock"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/gyro": 3,
+          "sounding:item/receiver": 3,
+          "sounding:item/probe": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/damping": {
+        "required": [
+          "sounding:research/salvage",
+          "sounding:research/wind"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/membrane": 5,
+          "sounding:item/fiber": 5
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/downhole": {
+        "required": [
+          "sounding:research/damping",
+          "sounding:research/readout"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/spring": 4,
+          "sounding:item/cell": 4
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/heat": {
+        "required": [
+          "base:research/coal_power",
+          "sounding:research/wind"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/coil": 5,
+          "sounding:item/slate": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/lock": {
+        "required": [
+          "sounding:research/downhole",
+          "sounding:research/uplink"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/probe": 2,
+          "sounding:item/receiver": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/phase": {
+        "required": [
+          "sounding:research/wind"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/wafer": 6,
+          "sounding:item/fiber": 12
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/readout": {
+        "required": [
+          "sounding:research/damping",
+          "sounding:research/heat",
+          "sounding:research/phase"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/board": 5,
+          "sounding:item/seed": 5
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/salvage": {
+        "required": [
+          "base:research/logistics_distribution",
+          "sounding:research/strata"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/frame": 3,
+          "sounding:item/resin": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/springfield": {
+        "required": [
+          "sounding:research/survey"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/grit": 10,
+          "base:item/copper": 5
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/strata": {
+        "required": [
+          "base:research/material_processing",
+          "sounding:research/survey"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/slate": 10,
+          "sounding:item/grit": 5
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/survey": {
+        "required": [],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron": 3,
+          "base:item/copper": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/uplink": {
+        "required": [
+          "base:research/drone_logistics",
+          "sounding:research/damping",
+          "sounding:research/readout"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/scope": 4,
+          "sounding:item/mat": 4
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "sounding:research/wind": {
+        "required": [
+          "sounding:research/springfield",
+          "sounding:research/strata"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "sounding:item/insulator": 6,
+          "sounding:item/resin": 6
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      }
+    },
+    "bootstrap": [
+      "base:building/belt",
+      "base:building/crafter",
+      "base:building/main_facility",
+      "base:building/miner",
+      "base:building/power_pole",
+      "base:building/research_building"
+    ],
+    "remainingStock": {
+      "base:item/copper": 26,
+      "base:item/copper_stick": 30,
+      "base:item/drone": 10,
+      "base:item/iron": 20,
+      "base:item/iron_stick": 30
+    },
+    "limits": [
+      "주 시설 외 초기 기반 건물은 종류별 한 동씩 지급품으로 건설한 예시입니다. 건물 도달은 건설 가능성을 뜻합니다.",
+      "지급 잔량에 의존하는 경로는 낙관적 상한입니다. 개별 비용을 대조하며 여러 공정의 지출 합계는 차감하지 않습니다.",
+      "유한 자재와 연료로 늘릴 수 있는 발전기 수를 제한합니다. 이미 열린 순환 가공은 공급 상한을 과대평가할 수 있습니다.",
+      "양수 가중치와 채움 확률만 검사합니다. 샘과 광맥 결손으로 배치할 수 없는 건물도 미도달에 포함합니다. 실제 위치, 선점과 매장량을 보장하지 않습니다.",
+      "연구 순서는 의존 관계의 한 예입니다. 주기 수는 단일 연구 시설의 단정밀도 설정값 비율을 올린 추정치입니다.",
+      "빈 설비의 첫 착수와 단독 정격 부하를 가정합니다. 유량과 배관 경합, 물류, 배치, 발전 연료 소모율과 틱별 반올림은 계산하지 않습니다.",
+      "중복되지 않는 대표 순환 경로만 표시합니다. 소비처는 도달 여부와 별개로 전 팩의 재료, 건설, 연구, 연료 선언을 봅니다."
+    ]
+  },
+  "fluids": {
+    "sounding:recipe/brine": {
+      "inputCapacity": {},
+      "outputCapacity": {
+        "sounding:fluid/brine": 100
+      },
+      "inputSeconds": 0.0,
+      "outputSeconds": 1.0,
+      "craftSeconds": 4.0
+    },
+    "sounding:recipe/wafer": {
+      "inputCapacity": {
+        "sounding:fluid/brine": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 1.0,
+      "outputSeconds": 0.0,
+      "craftSeconds": 3.0
+    },
+    "sounding:recipe/lacquer": {
+      "inputCapacity": {},
+      "outputCapacity": {
+        "sounding:fluid/lacquer": 100
+      },
+      "inputSeconds": 0.0,
+      "outputSeconds": 1.5,
+      "craftSeconds": 3.0
+    },
+    "sounding:recipe/fiber": {
+      "inputCapacity": {
+        "sounding:fluid/lacquer": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 0.5,
+      "outputSeconds": 0.0,
+      "craftSeconds": 3.0
+    },
+    "sounding:recipe/coil": {
+      "inputCapacity": {
+        "sounding:fluid/lacquer": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 0.5,
+      "outputSeconds": 0.0,
+      "craftSeconds": 3.0
+    },
+    "sounding:recipe/mist": {
+      "inputCapacity": {},
+      "outputCapacity": {
+        "sounding:fluid/mist": 100
+      },
+      "inputSeconds": 0.0,
+      "outputSeconds": 2.0,
+      "craftSeconds": 4.0
+    },
+    "sounding:recipe/seed": {
+      "inputCapacity": {
+        "sounding:fluid/mist": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 1.0,
+      "outputSeconds": 0.0,
+      "craftSeconds": 5.0
+    },
+    "sounding:recipe/lens": {
+      "inputCapacity": {
+        "sounding:fluid/brine": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 0.6666666666666666,
+      "outputSeconds": 0.0,
+      "craftSeconds": 4.0
+    },
+    "sounding:recipe/board": {
+      "inputCapacity": {
+        "sounding:fluid/mist": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 0.5,
+      "outputSeconds": 0.0,
+      "craftSeconds": 3.0
+    },
+    "sounding:recipe/spring": {
+      "inputCapacity": {
+        "sounding:fluid/lacquer": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 0.3333333333333333,
+      "outputSeconds": 0.0,
+      "craftSeconds": 3.0
+    },
+    "sounding:recipe/gel": {
+      "inputCapacity": {},
+      "outputCapacity": {
+        "sounding:fluid/gel": 100
+      },
+      "inputSeconds": 0.0,
+      "outputSeconds": 2.0,
+      "craftSeconds": 4.0
+    },
+    "sounding:recipe/cell": {
+      "inputCapacity": {
+        "sounding:fluid/brine": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 0.6666666666666666,
+      "outputSeconds": 0.0,
+      "craftSeconds": 4.0
+    },
+    "sounding:recipe/sensor": {
+      "inputCapacity": {
+        "sounding:fluid/gel": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 0.3333333333333333,
+      "outputSeconds": 0.0,
+      "craftSeconds": 6.0
+    },
+    "sounding:recipe/probe": {
+      "inputCapacity": {
+        "sounding:fluid/gel": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 1.0,
+      "outputSeconds": 0.0,
+      "craftSeconds": 8.0
+    },
+    "sounding:recipe/receiver": {
+      "inputCapacity": {
+        "sounding:fluid/lacquer": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 0.6666666666666666,
+      "outputSeconds": 0.0,
+      "craftSeconds": 8.0
+    },
+    "sounding:recipe/gyro": {
+      "inputCapacity": {
+        "sounding:fluid/gel": 100,
+        "sounding:fluid/mist": 100
+      },
+      "outputCapacity": {},
+      "inputSeconds": 1.0,
+      "outputSeconds": 0.0,
+      "craftSeconds": 12.0
+    }
+  },
+  "saveSchema": 17,
+  "packs": {
+    "sounding": {
+      "title": "심층 측선 / Sounding",
+      "version": "1.0.0",
+      "digest": "07262c060f24cf625ac763c6e6bce8b0183f13b263d56275a9b091491552aef1"
+    }
+  }
+}

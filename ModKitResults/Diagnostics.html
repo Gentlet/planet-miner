@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-Gz1Y0LD3hytNYWbmGhky7KTGE64RY00ExOUVKNyFhsA='; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Planet Miner / 모드 검사</title><style>*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0c151c;--panel:#13232e;--lift:#1b303e;--line:#30434e;--text:#ecf3f6;--soft:#acc0cc;--teal:#6ce3ca;--gold:#f8bf73;--red:#ff9c90}
+body{margin:0;font:15px/1.65 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:var(--text);background:var(--bg);word-break:keep-all;overflow-wrap:anywhere}
+.wrap{width:min(1170px,92%);margin:auto}
+header{background:#101e28;border-bottom:1px solid var(--line)}
+.mast{display:flex;align-items:center;gap:14px;padding:18px 0;letter-spacing:2px;font:14px/1.2 Consolas,monospace}
+.mast small{margin-left:auto;color:var(--soft)}
+.mast span{color:var(--teal)}
+.symbol{width:27px;height:29px;background:var(--teal);clip-path:polygon(50% 0,100% 25%,100% 75%,54% 100%,54% 51%,89% 32%,82% 27%,50% 44%,17% 27%,10% 32%,45% 51%,45% 100%,0 75%,0 25%)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3.4vw,42px);line-height:1.24;letter-spacing:-1.8px}
+h2{font-size:21px;line-height:1.5;letter-spacing:-.6px}
+h3{font-size:17px}
+p{color:var(--soft);margin-top:6px}
+small,.muted{color:var(--soft)}
+code,.mono{font:13px/1.5 Consolas,monospace;letter-spacing:0;white-space:normal}
+.hero,.row,.bar,.keyline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hero{margin:34px 0 24px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.stat{padding:18px 25px;border-right:1px solid var(--line)}
+.stat:last-child{border:0}
+.stat b{font:600 29px/1.3 Consolas,monospace;display:block;letter-spacing:-1px}
+.stat small{font-size:13px}
+nav{display:flex;gap:24px;border-bottom:1px solid var(--line);margin:20px 0 24px;overflow-x:auto;scrollbar-width:thin}
+input,button,select{font:inherit;color:inherit;border-radius:7px;border:1px solid var(--line);padding:9px 13px;background:var(--lift);min-width:0;max-width:100%}
+button,select{cursor:pointer}
+button:hover{background:#233d4d}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+nav button{background:none;white-space:nowrap;border:none;border-bottom:3px solid transparent;border-radius:0;padding:11px 3px;font-weight:600;color:var(--soft)}
+nav button[aria-pressed=true]{color:var(--teal);border-color:var(--teal)}
+.badge{display:inline-flex;padding:4px 11px;border:1px solid;border-radius:24px;font-size:13px}
+.ok,.info{color:var(--teal)}.warning{color:var(--gold)}.error{color:var(--red)}
+.panel,.card,.issue{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:14px;min-width:0}
+.panel h2,.section{margin-bottom:12px}
+.section{margin-top:25px}
+.issue{border-left:4px solid currentColor}
+.issue p,.issue h3{color:var(--text);margin:6px 0}
+.issue small,.issue code{display:block}
+.split{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start}
+.budget{display:grid;grid-template-columns:minmax(100px,1fr) auto;gap:6px;margin:18px 0 7px;align-items:center}
+meter{grid-column:1/-1;width:100%;height:12px}
+meter::-webkit-meter-bar{border:none;background:var(--line)}
+meter::-webkit-meter-optimum-value{background:var(--teal)}
+meter::-webkit-meter-suboptimum-value{background:var(--gold)}
+.pack{display:grid;gap:5px;padding:14px 0;border-top:1px solid var(--line)}
+.pack code{color:var(--soft)}
+.bar{margin:13px 0}
+.bar input[type=search]{flex:1 1 300px}
+.keyline{justify-content:start;gap:9px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;color:#d6ecf3;background:#213947;margin:3px 6px 3px 0;border-radius:5px;font-size:14px}
+.chip img{width:28px;height:28px;object-fit:contain}
+.route{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;margin-top:12px}
+.route>div{min-width:0}
+.route small,.card>code{display:block;color:var(--soft)}
+.card>code{margin-top:7px}
+.machine{border-inline-start:2px solid var(--gold);padding-left:15px}
+.note{font-size:13px;padding-top:8px;margin-top:12px;border-top:1px solid var(--line);color:var(--soft)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin:15px 0}
+.gallery article{margin:0;padding:16px}
+.sprites{display:flex;align-items:end;justify-content:space-evenly;gap:10px;background-color:#253540;background-image:linear-gradient(#39515e55 1px,transparent 1px),linear-gradient(90deg,#39515e55 1px,transparent 1px);background-size:16px 16px;border-radius:6px;padding:16px 8px;margin-bottom:12px;min-height:128px}
+.light .sprites{background-color:#dee1dd}
+.sprites img{object-fit:contain;max-width:100%}
+.scroller{overflow-x:auto;max-width:100%}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:11px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--soft)}
+tr:last-of-type td{border-bottom:none}
+td.num{text-align:right;font-family:Consolas,monospace}
+.heat td,.heat th{white-space:nowrap}
+.heat td.num{background:#16504866;border-right:1px solid var(--line)}
+.heat td.zero{background:#70373080;color:#ffd6cb;font-weight:bold}
+.power-grid{display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px}
+.power-grid input{display:block;width:100%;margin-top:5px}
+footer{border-top:1px solid var(--line);margin:40px 0 0;padding:20px 0 40px;font-size:13px;color:var(--soft)}
+summary{cursor:pointer;color:var(--teal)}
+details{margin:14px 0}
+[hidden]{display:none!important}
+nav button{flex:none}
+.caption{display:flex;gap:6px 16px;flex-wrap:wrap;color:var(--soft);margin-top:10px}
+.caption span{white-space:nowrap}
+button.chip{border:1px solid transparent}
+button.chip:hover{border-color:var(--teal)}
+.chip{max-width:100%;white-space:normal}
+.connections{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,.74fr) minmax(0,1fr);align-items:start;gap:14px}
+.network-bar select{flex:1 1 40%;width:1px}
+.focus{background:#133438;border-radius:12px;border:1px solid #326b6e;padding:22px 16px;text-align:center}
+.focus img,.edge img,.footprint img{object-fit:contain}
+.focus code,.edge code{color:var(--soft);display:block;font-size:12px}
+.focus b{display:block;margin-top:9px}
+.edge{display:flex;text-align:left;width:100%;gap:10px;font-size:14px;align-items:center;margin:6px 0}
+.edge:hover{border-color:var(--teal)}
+.edge small,.edge strong{color:var(--gold)}
+.collection{margin-top:10px}
+.footprint{position:relative;width:max-content;margin:12px auto;outline:1px solid #74bbc4;background:var(--lift)}
+.footprint img{display:block}
+.footprint::after{content:"";position:absolute;inset:0;background-image:linear-gradient(#a3cbdf55 1px,transparent 1px),linear-gradient(90deg,#a3cbdf55 1px,transparent 1px);background-size:var(--step) var(--step)}
+.light .footprint{background:#dee1dd}
+button:disabled{opacity:.5;cursor:default}
+@media(max-width:860px){
+    .connections{grid-template-columns:minmax(0,1fr)}
+    .focus{grid-row:1;padding:12px 16px}
+    .focus img{width:50px;height:50px}
+    .network-bar select{flex:1 1 65%}
+}
+@media(max-width:620px){
+    nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0 6px}
+    nav button{font-size:14px;padding:9px 2px}
+    .caption{font-size:13px;gap:3px 12px}
+    .stat b{font-size:22px}
+    .stat:last-child{border-bottom:1px solid var(--line)}
+}
+@media(max-width:760px){.split,.route,.power-grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.stat{padding:13px 15px;border-bottom:1px solid var(--line)}.stat b{font-size:24px}.mast{gap:9px;font-size:12px;letter-spacing:1px}nav{gap:16px}.mast small{font-size:10px}.hero{margin-top:22px}.panel,.card,.issue{padding:15px}.hero p{font-size:14px}.wrap{width:93%}.gallery{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}}
+</style></head>
+<body>
+<header><div class="wrap mast"><span class="symbol" aria-hidden="true"></span><strong>PLANET MINER</strong><span>MODKIT</span><small>LOCAL / 01</small></div></header>
+<main class="wrap">
+<div id="intro"></div>
+<nav aria-label="검사 결과"></nav>
+<div id="view"></div>
+<footer>Planet Miner ModKit / 형식 1 &nbsp; &nbsp; 선택한 파일을 바탕으로 만든 오프라인 보고서입니다. 실제 설치와 저장은 변경하지 않습니다.</footer>
+</main>
+<noscript>로컬 JavaScript를 켜거나 같은 검사의 JSON 결과를 확인하세요.</noscript>
+<script id="payload" type="application/json">{"report":{"format":"planetminer-check-v1","issues":[{"severity":"error","code":"SCHEMA_REQUIRED","file":"Library\\ModKitValidation\\missing_id\\Mods\\sounding\\manifest.json","pack":"sounding","key":"","line":1212,"column":5,"path":"$.recipes[15].id","message":"필수 필드 누락 / id","hint":"이 팩의 레시피 영구 키."}],"counts":{"error":1,"warning":0,"info":0},"images":{"files":0,"bytes":0,"pixels":0},"sources":{}}}</script>
+<script>"use strict";
+const data = JSON.parse(document.getElementById("payload").textContent);
+const report = data.report, flow = report.progression;
+const root = document.getElementById("view");
+const fmt = value => value.toLocaleString("ko-KR", {maximumFractionDigits: 5});
+const nameOf = key => data.labels?.[key] ?? key;
+const packCount = Object.keys(report.sources).length;
+const packValues = Object.values(report.packs ?? {});
+let activeKey;
+if (flow) {
+    const builtin = {iron_ore:"철광석",copper_ore:"구리 광석",coal:"석탄",stone:"돌",iron:"철",copper:"구리",
+        iron_stick:"철 막대",copper_stick:"구리 막대",drone:"드론"};
+    const buildings = {belt:"벨트",miner:"채굴기",crafter:"제작기",storage:"창고",power_pole:"전신주",
+        splitter:"분배기",merger:"합류기",coal_generator:"석탄 발전기",drone_station:"드론 정거장",
+        research_building:"연구 시설", main_facility:"주 시설"};
+    for (const [k,v] of Object.entries(builtin)) data.labels["base:item/"+k]=v;
+    for (const [k,v] of Object.entries(buildings)) data.labels["base:building/"+k]=v;
+    for (const [k,r] of Object.entries(flow.links)) {
+        if (k.includes(":recipe/")) {
+            data.labels[k]=Object.keys(r.products).map(nameOf).join(" + ")+" 제작";
+        }
+    }
+    const finalStudy = data.studies[flow.researchOrder.at(-1)];
+    activeKey = Object.keys(flow.blocked).find(k=>!k.startsWith("base:")) ??
+        finalStudy?.unlocks.find(k=>k.includes(":building/")) ?? finalStudy?.unlocks[0] ?? Object.keys(flow.links)[0];
+}
+const statuses = {same:"팩 조합 일치 추정", different:"팩 조합 변경", uncertain:"판정 보류", invalid:"프로필 오류"};
+const kinds = {items:"품목", fluids:"유체", buildings:"건물", biomes:"바이옴", recipes:"레시피", researches:"연구"};
+const levels = {error:"오류",warning:"경고",info:"참고"};
+const sum = row => Object.values(row ?? {}).reduce((a,b)=>a+b, 0);
+
+// Untrusted labels, keys and diagnostic text are always text nodes.
+function el(tag, style, ...children) {
+    const item = document.createElement(tag);
+    if (style) item.className = style;
+    for (const child of children.flat()) {
+        if (child != null) item.append(child);
+    }
+    return item;
+}
+const div = (style,...parts) => el("div",style,...parts);
+const paragraph = text => el("p","",text);
+const title = text => el("h2","",text);
+const small = text => el("small","",text);
+const code = text => el("code","mono",text);
+const panel = (...parts) => div("panel",...parts);
+const note = (...parts) => div("note",...parts);
+const heading = (name, desc) => div("section",title(name),paragraph(desc));
+
+function thumb(image, size) {
+    const item = el("img");
+    item.width = item.height = size;
+    item.alt = "";
+    item.src = data.icons[image];
+    return item;
+}
+function badge(key, amount) {
+    const image = data.attachments?.[key];
+    const linked = key.includes(":recipe/") && !key.startsWith("base:");
+    const item = el(linked || flow.links[key]?"button":"span","chip",image ? thumb(image,28) : null,nameOf(key),amount == null ? null : " × "+fmt(amount));
+    item.title = key;
+    if (linked) item.addEventListener("click",()=>{
+        nav.querySelector("[data-view=recipes]").click();
+        const input = root.querySelector("input[type=search]");
+        input.value = key;
+        input.dispatchEvent(new Event("input"));
+        input.focus();
+    });
+    else if (flow.links[key]) item.addEventListener("click",()=>{
+        activeKey=key;
+        nav.querySelector("[data-view=network]").click();
+        nav.scrollIntoView({block:"start"});
+    });
+    return item;
+}
+const tokens = keys => keys.map(k=>badge(k));
+const amounts = rows => rows.map(r=>badge(r.item ?? r.fluid, r.amount));
+function table(headers,rows,style) {
+    return div("scroller", el("table",style,el("thead","",el("tr","",headers.map(h=>el("th","",h)))),
+        el("tbody","",rows.map(row=>el("tr","",row.map(value=>typeof value === "number" ?
+            el("td",value === 0 ? "zero num":"num",fmt(value)) : el("td","",value)))))));
+}
+function dropdown(entries) {
+    const menu = el("select");
+    for (const [value,label] of entries) {
+        const option = el("option","",label);
+        option.value = value;
+        menu.append(option);
+    }
+    return menu;
+}
+
+function intro() {
+    const counts = report.counts;
+    const state = counts.error ? "error" : counts.warning ? "warning" : "ok";
+    const detail = {error:"입력 수정 필요",warning:"검토할 경고 있음",ok:"정적 검사 통과"};
+    const name = packValues.length === 1 ? packValues[0].title :
+        report.packs && !packCount ? "기본 게임" : "모드 조합 검사";
+    document.title = name + " / Planet Miner ModKit";
+    const caption = report.definitions ? div("caption",Object.entries(report.definitions).map(([k,v])=>el("span","",kinds[k]+" "+v))) :
+        paragraph("오류를 수정하고 다시 검사하면 연구와 생산 경로를 확인할 수 있습니다.");
+    const metrics = [["판독한 팩",packCount],["외부 정의",report.definitions ? sum(report.definitions) : "—"],
+                     ["오류 / 경고",counts.error+" / "+counts.warning],["연구 재료 슬롯",flow ? sum(report.researchSlots)+" / 120":"—"]];
+    document.getElementById("intro").append(
+        div("hero",div("",el("h1","",name),caption),el("span","badge "+state,detail[state])),
+        div("stats",metrics.map(([key,value])=>div("stat",small(key),el("b","",value)))));
+}
+
+function meter(key,value,limit,label) {
+    const m = el("meter");
+    m.max = limit;
+    m.high = limit * 0.85;
+    m.optimum = 0;
+    m.value = value;
+    m.setAttribute("aria-label",key);
+    return div("budget",key,code(label ?? fmt(value)+" / "+fmt(limit)),m);
+}
+function summary() {
+    for (const issue of report.issues) {
+        const where = issue.file + (issue.line ? " ("+issue.line+", "+issue.column+")" : "");
+        root.append(el("article","issue "+issue.severity,
+            div("row",el("strong","",levels[issue.severity]+" / "+issue.code),code(issue.path)),
+            el("h3","",issue.message),small(issue.hint),note(code(where),code(issue.key))));
+    }
+    if (sum(report.counts) > report.issues.length) root.append(paragraph("진단 일부만 표시했습니다. 앞쪽 문제부터 확인하세요."));
+    if (!flow) return;
+    const packs = packValues.map((p,i)=>div("pack",
+        div("row",el("strong","",p.title),code("v"+p.version)),
+        small(Object.keys(report.packs)[i]),code(p.digest)));
+    const images = report.images;
+    const slots = sum(report.researchSlots);
+    root.append(div("split",
+        panel(title("점유량"),meter("외부 정의",sum(report.definitions),512),meter("연구 슬롯",slots,120),
+              meter("PNG 파일 크기",images.bytes,33554432,(images.bytes/1048576).toFixed(2)+" / 32 MiB"),
+              meter("PNG 픽셀",images.pixels,16777216),note(images.files+"개 파일 / 팩 내 동일 경로는 한 번만 계산합니다.")),
+        panel(title("설치 조합"),...packs,paragraph("예상 저장 형식 "+report.saveSchema+" / 실제 슬롯은 열지 않았습니다."))));
+    if (report.comparison) {
+        const delta = report.comparison;
+        root.append(panel(title(statuses[delta.status]),...delta.changes.map(change=>div("pack",
+            code(change.pack+" / "+change.path),el("strong","",change.message))),...delta.warnings.map(paragraph)));
+    }
+    const slotsByItem = Object.entries(report.researchSlots).map(([k,n])=>[nameOf(k),code(k),n]);
+    root.append(panel(title("진행 경로"),div("keyline",el("strong","ok","반복 조달 "+flow.reachable.length),
+        el("strong",flow.blocked && Object.keys(flow.blocked).length ? "warning":"","미도달 "+Object.keys(flow.blocked).length),
+        el("strong","","지급 의존 "+flow.starterOnly.length)),
+        paragraph("기본 콘텐츠를 포함한 수치입니다. 건물은 건설 가능성으로 셉니다."),
+        Object.keys(flow.placementBlocked).length ? note("자연 자원 부재로 배치 불가 / ",tokens(Object.keys(flow.placementBlocked))) : null,
+        Object.keys(flow.blocked).length ? el("details","",el("summary","","미도달 항목과 원인"),...Object.entries(flow.blocked).map(([key,missing])=>
+            note(badge(key),code(key),div("",...tokens(missing))))) : null,
+        flow.unavailable.length ? note("직접 채취 제외 / ",tokens(flow.unavailable)) : null,
+        flow.cycles.map(keys=>note(keys.join(" → "))),
+        el("details","",el("summary","","연구 재료의 2주기 보관량"),table(["이름","영구 키","슬롯"],slotsByItem)),
+        el("details","",el("summary","","분석 가정과 미검증 범위"),flow.limits.map(paragraph))));
+}
+
+function searchList(entries, placeholder, selectItems, render, className) {
+    const query = el("input");
+    query.type = "search";
+    query.placeholder = placeholder;
+    query.setAttribute("aria-label",placeholder);
+    const select = dropdown([["","전체"], ...selectItems]);
+    select.setAttribute("aria-label","분류");
+    const count = small("");
+    const list = div(className ?? "");
+    const controls = div("bar",query,select,count);
+    const refresh = ()=>{
+        const words = query.value.trim().toLowerCase().split(/\s+/);
+        const filtered = entries.filter(x=>(!select.value || x.kind === select.value) &&
+            words.every(word=>x.terms.toLowerCase().includes(word)));
+        count.textContent = filtered.length+" / "+entries.length;
+        list.replaceChildren(...filtered.map(x=>render(x.item)));
+        if (!filtered.length) list.append(paragraph("일치하는 항목이 없습니다."));
+    };
+    query.addEventListener("input",refresh);
+    select.addEventListener("change",refresh);
+    root.append(controls,list);
+    refresh();
+    return [controls,list];
+}
+
+function recipes() {
+    root.append(heading("공정 검색","산출물, 투입물, 제작처, 연구 이름 또는 영구 키로 검색합니다. 표시량은 한 묶음 기준입니다."));
+    const entries = data.recipes.map(r=>{
+        const ins = [...(r.ingredients ?? []),...(r.fluidIngredients ?? [])];
+        const outs = [...(r.output ? [r.output] : []),...(r.fluidOutputs ?? [])];
+        const keys = [r.id,r.building,r.gate,...[...ins,...outs].map(p=>p.item ?? p.fluid)];
+        return {item:{r,ins,outs},kind:r.building, terms:keys.concat(keys.map(nameOf)).join(" ")};
+    });
+    const categories = Array.from(new Set(entries.map(x=>x.kind))).map(key=>[key,nameOf(key)]);
+    searchList(entries,"예) 감지기, 결합 젤, base:item/iron",categories,({r,ins,outs})=>{
+        const fluid = report.fluids[r.id];
+        const status = flow.blocked[r.id] ? "미도달" : flow.starterOnly.includes(r.id) ? "지급 의존" : "";
+        const conditions = r.condition.map(c=>c.type==="powerAtLeast" ? "전력 ≥ "+fmt(c.ratio*100)+"%" :
+            (c.type.startsWith("output") ? "산출 ":"입력 ")+nameOf(c.item)+(c.type.endsWith("Below")?" < ":" ≥ ")+fmt(c.amount));
+        return div("card",div("row",code(r.id),el("strong",status ? "warning":"ok",status || nameOf(r.gate))),
+            div("route",div("",small("투입"),amounts(ins)),
+               div("machine",badge(r.building),small("기본 "+fmt(r.craftTime)+"초 / 작업 전력 "+fmt(r.work)),
+                   small("정격 "+fmt(r.workSeconds)+"초 / 작업 에너지 약 "+fmt(r.work*r.workSeconds))),
+               div("",small("산출"),amounts(outs))),
+            conditions.length ? note("착수 / "+conditions.join("  /  ")) : null,
+            fluid ? note("입력 전송 "+fmt(fluid.inputSeconds)+"초 / 가공 "+fmt(fluid.craftSeconds)+"초 / 출력 전송 "+
+               fmt(fluid.outputSeconds)+"초",...Object.entries({"입력 한도":fluid.inputCapacity,"출력 한도":fluid.outputCapacity})
+                   .filter(([,caps])=>Object.keys(caps).length).map(([label,caps])=>div("",label+" / ",
+                   ...Object.entries(caps).map(([k,v])=>badge(k,v)))),
+               fluid.inputSeconds && fluid.outputSeconds ? small("빈 망은 출력도 받을 수 있습니다. 입력망의 잔량과 공급 방향을 점검하세요.") : null) : null);
+    });
+}
+
+function network() {
+    root.append(heading("공급망 따라가기","한 항목을 중심으로 양쪽의 직접 연결을 표시합니다. 카드를 누르면 그 항목으로 이동합니다."));
+    const entries=Object.keys(flow.links);
+    const query=el("input");
+    query.type="search";
+    query.placeholder="항목 이름 또는 영구 키";
+    query.setAttribute("aria-label","경로 검색");
+    const select=dropdown([]);
+    select.setAttribute("aria-label","중심 항목");
+    const back=el("button","","이전");
+    const history=[];
+    const box=div("");
+    const info=small("");
+    root.append(div("bar network-bar",query,select,back),box,info);
+    function edge(key, amount) {
+        const image=data.attachments[key];
+        const status=flow.blocked[key]?"미도달":flow.starterOnly.includes(key)?"지급 의존":"";
+        const item=el("button","edge",image?thumb(image,30):null,div("",nameOf(key),
+            amount==null?null:el("strong",""," × "+fmt(amount)),status?small(" / "+status):null,code(key)));
+        item.addEventListener("click",()=>jump(key));
+        return item;
+    }
+    const group=(label,rows)=>rows.length?div("collection",small(label),...rows):null;
+    function show() {
+        const key=activeKey, row=flow.links[key];
+        const uses=[], gates=[], other=[], fuel=[];
+        for (const [id,consumer] of Object.entries(flow.links)) {
+            if (key in consumer.materials) uses.push(edge(id,consumer.materials[key]));
+            if (consumer.required.includes(key)) gates.push(edge(id));
+            if (consumer.fuelOptions.includes(key)) fuel.push(edge(id));
+            if (consumer.alternatives.includes(key) && !(id in row.products)) other.push(edge(id));
+        }
+        const status=flow.blocked[key]?"미도달":flow.starterOnly.includes(key)?"지급 의존":"반복 조달 경로 있음";
+        const prerequisites=[
+            group("필수 설비와 선행 연구",row.required.map(k=>edge(k))),
+            group("필요 재료",Object.entries(row.materials).map(([k,n])=>edge(k,n))),
+            group("이 중 한 경로",row.alternatives.map(k=>edge(k))),
+            group("가동용 연료 중 하나",row.fuelOptions.map(k=>edge(k)))].filter(Boolean);
+        const next=[
+            group("한 묶음 산출",Object.entries(row.products).map(([k,n])=>edge(k,n))),
+            group("소비처와 요구량",uses),group("해금 또는 설비 사용",gates),
+            group("공급하거나 지원하는 항목",other),group("연료 사용",fuel)].filter(Boolean);
+        const center=div("focus",data.attachments[key]?thumb(data.attachments[key],78):null,
+            title(nameOf(key)),code(key),el("b",flow.blocked[key]||flow.starterOnly.includes(key)?"warning":"ok",status),
+            row.stockConflict?paragraph("초기 재고 조건 충돌"):null,
+            key in flow.placementBlocked?paragraph("자연 자원이 없어 배치 불가"):null,
+            row.startupPower?paragraph("명목 착수 하한 "+fmt(row.startupPower)):null,
+            key in flow.direct?paragraph(flow.direct[key]?"직접 채취 후보":"직접 채취 제외"):null,
+            flow.researchCycles[key]?paragraph("연구 "+fmt(flow.researchCycles[key])+"주기"):null);
+        box.replaceChildren(div("connections",
+            panel(title("필요한 것"),...prerequisites,prerequisites.length?null:paragraph("표시할 직접 경로가 없습니다.")),
+            center,panel(title("연결되는 곳"),...next,next.length?null:paragraph("추가 소비 선언이 없습니다."))));
+        info.textContent="수량은 가공 한 묶음, 건물 한 동, 연구 전 주기 기준입니다. 여러 경로 중 하나를 선택할 수 있습니다. 설비의 연료는 가동 조건이며 건설비에 포함하지 않습니다.";
+        back.disabled=!history.length;
+    }
+    function refresh(){
+        const words=query.value.toLowerCase().trim().split(/\s+/);
+        const keys=entries.filter(k=>words.every(w=>(nameOf(k)+" "+k).toLowerCase().includes(w)));
+        select.replaceChildren(...keys.map(k=>new Option(nameOf(k)+" / "+k,k)));
+        if (!keys.length) {
+            box.replaceChildren(paragraph("일치하는 항목이 없습니다."));
+            info.textContent="";
+            return;
+        }
+        if (!keys.includes(activeKey)) activeKey=keys[0];
+        select.value=activeKey;
+        show();
+    }
+    function jump(key,remember=true) {
+        if (remember && key!==activeKey) history.push(activeKey);
+        activeKey=key;
+        query.value="";
+        refresh();
+        nav.scrollIntoView({block:"start"});
+    }
+    query.addEventListener("input", refresh);
+    select.addEventListener("change",()=>jump(select.value));
+    back.addEventListener("click",()=>jump(history.pop(),false));
+    refresh();
+}
+
+function research() {
+    root.append(heading("연구 순서","기본 연구를 함께 표시합니다. 순번은 조달이 가능한 순서의 한 예이며, 재료는 전체 주기분입니다."));
+    const rows = [...flow.researchOrder,...Object.keys(data.studies).filter(k=>!flow.researchOrder.includes(k))];
+    for (const [i,key] of rows.entries()) {
+        const row = data.studies[key], cycles = flow.researchCycles[key];
+        const prefix = i < flow.researchOrder.length ? String(i+1).padStart(2,"0") :
+            flow.starterOnly.includes(key) ? "지급 의존":"미도달";
+        root.append(div("card",div("row",el("h3","",el("span",i < flow.researchOrder.length?"ok":"warning",prefix+" / "),nameOf(key)),
+            code(key)),paragraph("선행 / "+(row.prerequisites.map(nameOf).join(", ") || "없음")),
+            div("keyline",small(fmt(row.cycleDuration)+"초 × "+fmt(cycles)+"회"),
+                amounts(row.ingredients.map(x=>({item:x.item, amount:x.amount*cycles})))),
+            note("해금 / ", tokens(row.unlocks))));
+    }
+}
+
+function resources() {
+    root.append(heading("직접 채취와 대체 공정","조달 가능한 채굴기, 취수기와 대체 레시피를 표시합니다. 셀의 수가 매장량이나 건설 가능 칸 수를 보장하지 않습니다."));
+    root.append(panel(table(["자원","채취 후보","조달 경로"],Object.entries(flow.direct).map(([k,v])=>
+        [div("",badge(k),el("div","",code(k))),v ? "있음":"없음",tokens(flow.routes[k] ?? [])]))));
+    if (!report.survey) {
+        root.append(paragraph("이 조합에 연결한 Unity 지형 표본이 없습니다. 위 표는 설정값에 따른 정적 분석입니다."));
+        return;
+    }
+    const all = report.survey;
+    const radii = [...new Set(all.map(s=>s.radius))].sort((a,b)=>a-b);
+    const select = dropdown(radii.map(r=>[String(r),(2*r+1)+" × "+(2*r+1)+" 청크"]));
+    select.setAttribute("aria-label","표본 범위");
+    const target = div("panel");
+    root.append(div("bar",title("시드별 자원 셀 수"),select),target);
+    const refresh = ()=>{
+        const list = all.filter(x=>x.radius === Number(select.value));
+        const keys = Object.keys(list[0].counts);
+        const missing = list.filter(x=>x.missing.length).length;
+        const placement = list.filter(x=>x.placementBlocked.length);
+        const limited = list.filter(x=>x.limited.length);
+        const totals = keys.map(key=>list.filter(x=>x.counts[key]>0).length);
+        target.replaceChildren(el("h3","",list.length+"개 시드 / 자원 누락 "+missing+"곳 / 배치 제약 "+placement.length+"곳 / 그 밖의 진행 제약 "+limited.length+"곳"),
+            paragraph("표본에서 0칸인 자원의 직접 채취만 제외한 뒤 경로를 다시 계산했습니다."),
+            table(["시드",...keys.map(k=>nameOf(k))],[["출현",...totals],...list.map(s=>[String(s.seed),...keys.map(k=>s.counts[k])])],"heat"),
+            ...placement.map(x=>note("시드 "+x.seed+" / 자연 자원 부재로 배치 불가 ",tokens(x.placementBlocked))),
+            ...limited.map(x=>note("시드 "+x.seed+" / 그 밖의 미도달 또는 지급 의존 ",tokens(x.limited))));
+    };
+    select.addEventListener("change", refresh);
+    refresh();
+}
+
+function pictures() {
+    root.append(heading("텍스처 비교","왼쪽부터 16픽셀, 32픽셀, 최대 96픽셀입니다. 건물은 아래 격자에서 점유 비율을 비교할 수 있습니다. 실제 게임의 정렬과 배율은 별도입니다."));
+    const entries = data.cards.map(x=>({item:x,kind:x.group,terms:[x.key,nameOf(x.key),x.name].join(" ")}));
+    const groups = [...new Set(entries.map(x=>x.kind))].map(k=>[k,kinds[k]]);
+    const [bar,list] = searchList(entries,"이름, 키 또는 PNG 파일명",groups,card=>{
+        let footprint=null;
+        if (card.footprint) {
+            const [w,h]=card.footprint, scale=Math.min(24,Math.floor(176/Math.max(w,h)));
+            const icon=thumb(card.image,scale*w);
+            icon.height=scale*h;
+            footprint=div("footprint",icon);
+            footprint.style.setProperty("--step",scale+"px");
+            footprint.title="한 칸 "+scale+"픽셀";
+        }
+        const box = el("article","card",div("sprites",...[16,32,96].map(n=>thumb(card.image,n))),
+            el("h3","",nameOf(card.key)),small(kinds[card.group]+" / "+card.size.join("×")+" px"+
+                (card.footprint ? " / "+card.footprint.join("×")+"칸":"")),footprint,code(card.name),code(card.key));
+        return box;
+    },"gallery");
+    const toggle = el("button","","밝은 배경");
+    toggle.addEventListener("click",()=>{toggle.textContent = list.classList.toggle("light") ? "어두운 배경":"밝은 배경";});
+    bar.append(toggle);
+}
+
+function power() {
+    root.append(heading("전력 경계 계산","발전기 한 대가 정격으로 공급하고 각 소비자가 동시에 작업하는 경우입니다. 연료 부족, 충전, 배선과 개별 에너지 내림은 별도입니다."));
+    function input(value, label) {
+        const field = el("input");
+        field.value = value;
+        field.autocomplete = "off";
+        field.setAttribute("aria-label",label);
+        return field;
+    }
+    const supply = input("40","공급"), demand = input("36, 14","수요"), ratio = input("80","하한");
+    const output = div("");
+    function compute() {
+        const value=Number(supply.value), loads=demand.value.split(/[,，]/).map(Number), limit=Number(ratio.value)/100;
+        if (![value,...loads].every(x=>x>=0.001 && x<=1e6) || !(limit>=0.001 && limit<=1)) {
+            output.replaceChildren(paragraph("양의 공급값과 쉼표로 구분한 개별 수요, 0.1~100% 하한을 입력하세요."));
+            return;
+        }
+        const single=Math.fround;
+        const rows = [0.1,0.0625,0.05,1/60].map(dt=>{
+            const available=single(single(value)*single(dt));
+            const requested=loads.reduce((a,b)=>a+single(single(b)*single(dt)),0);
+            const exact=available*Math.min(1,requested/available);
+            const allocation=new Float32Array([exact]);
+            if (allocation[0]>exact) new Uint32Array(allocation.buffer)[0]--;
+            const actual=single(Math.min(1,allocation[0]/requested));
+            return [fmt(dt)+"초",actual.toFixed(10),single(limit).toFixed(10),
+                actual >= single(limit) ? "하한 충족" : "대기"];
+        });
+        output.replaceChildren(heading("명목 공급률 "+fmt(100*Math.min(1,value/loads.reduce((a,b)=>a+b,0)))+"%",
+            "요청 에너지의 단정밀도 곱셈과 망 합산 후 공급률 반올림을 모사합니다."),
+            table(["틱 간격","계산 공급률","비교 하한","전력 조건"],rows),
+            new Set(rows.map(r=>r[3])).size>1 ? note(el("b","warning","틱 간격에 따라 판정이 바뀝니다. 공급 여유를 두세요.")) : null);
+    }
+    for (const field of [supply,demand,ratio]) field.addEventListener("input",compute);
+    root.append(panel(div("power-grid",el("label","","정격 공급",supply),el("label","","작업 수요 / 쉼표 구분",demand),
+        el("label","","최소 공급률 (%)",ratio)),output));
+    compute();
+    const consumers = Object.fromEntries(data.recipes.flatMap(r=>r.condition.filter(c=>c.type==="powerAtLeast")
+        .map(c=>[r.building,[r.work,c.ratio]])));
+    if (Object.keys(consumers).length) {
+        root.append(heading("조건부 제작기","건물을 선택하면 첫 번째 소비자의 수요와 하한이 적용됩니다. 나머지 수요는 별도로 지정하세요."));
+        for (const [id,[load,threshold]] of Object.entries(consumers)) {
+            const b = el("button","",nameOf(id)+" / "+load+" / "+fmt(100*threshold)+"%");
+            b.addEventListener("click",()=>{
+                demand.value=[load,...demand.value.split(/[,，]/).slice(1)].join(",");
+                ratio.value=String(100*threshold);
+                compute();
+            });
+            root.append(b);
+        }
+    }
+}
+
+intro();
+const tabs = [["summary","진단과 호환",summary]];
+if (flow) tabs.push(["network","공급망",network],["recipes","공정 검색",recipes],["research","연구 순서",research],
+    ["resources","자원과 시드",resources],["pictures","텍스처",pictures],["power","전력 계산",power]);
+const nav = document.querySelector("nav");
+for (const [key,label,show] of tabs) {
+    const button = el("button","",label);
+    button.dataset.view = key;
+    button.addEventListener("click",()=>{
+        for (const tab of nav.children) tab.setAttribute("aria-pressed",String(button===tab));
+        root.replaceChildren();
+        show();
+    });
+    nav.append(button);
+}
+nav.firstElementChild.click();
+</script></body></html>

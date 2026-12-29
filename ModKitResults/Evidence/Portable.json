@@ -1,0 +1,331 @@
+{
+  "source": "ModKit-1.0.0.zip",
+  "sha256": "bf992c393e68934ba4a131f5c49abe2e40fe4156778ae5b92e1f2600f867fe57",
+  "bytes": 85777,
+  "members": 33,
+  "reproduced": true,
+  "unpacked": "Library/ModKitValidation/portable-kk8ytwd4",
+  "runs": [
+    {
+      "args": [
+        "check",
+        "--base-only",
+        "--profile",
+        "base.json"
+      ],
+      "code": 0,
+      "output": [
+        "판독한 팩 0  정의 0  PNG 0  |  오류 0  경고 0  정보 0",
+        "",
+        "기본 포함 연구 경로 4  연구 슬롯 4/120  미도달 0  초기 지급 의존 0  예상 저장 형식 15",
+        "작성  base.json"
+      ]
+    },
+    {
+      "args": [
+        "check",
+        "--mods",
+        "ModKit/Examples/Mods",
+        "--strict",
+        "--profile",
+        "examples.json"
+      ],
+      "code": 0,
+      "output": [
+        "판독한 팩 2  정의 6  PNG 0  |  오류 0  경고 0  정보 0",
+        "",
+        "기본 포함 연구 경로 6  연구 슬롯 4/120  미도달 0  초기 지급 의존 0  예상 저장 형식 16",
+        "작성  examples.json"
+      ]
+    },
+    {
+      "args": [
+        "check",
+        ".\\Sounding\\Sounding-1.0.0.zip",
+        "--survey",
+        ".\\ModKitResults\\Evidence\\sounding-survey.json",
+        "--strict",
+        "--profile",
+        "sound.json",
+        "--json",
+        "check.json",
+        "--zip",
+        "Runtime.zip",
+        "--html",
+        "check.html"
+      ],
+      "code": 0,
+      "output": [
+        "판독한 팩 1  정의 93  PNG 52  |  오류 0  경고 0  정보 0",
+        "",
+        "기본 포함 연구 경로 17  연구 슬롯 22/120  미도달 0  초기 지급 의존 0  예상 저장 형식 17",
+        "지형 표본 32  자원 누락 7  배치 제약 1  진행 제약 0",
+        "작성  check.json",
+        "작성  check.html",
+        "작성  sound.json",
+        "작성  Runtime.zip",
+        "ZIP에는 선택한 팩의 manifest.json과 참조 PNG만 들어갑니다. 의존 팩과 설명서는 별도입니다."
+      ]
+    },
+    {
+      "args": [
+        "check",
+        "Runtime.zip",
+        "--against",
+        "sound.json",
+        "--zip",
+        "Roundtrip.zip"
+      ],
+      "code": 0,
+      "output": [
+        "판독한 팩 1  정의 93  PNG 52  |  오류 0  경고 0  정보 0",
+        "",
+        "기본 포함 연구 경로 17  연구 슬롯 22/120  미도달 0  초기 지급 의존 0  예상 저장 형식 17",
+        "",
+        "팩 조합 일치 추정 / 실제 저장 슬롯은 읽지 않습니다.",
+        "작성  Roundtrip.zip",
+        "ZIP에는 선택한 팩의 manifest.json과 참조 PNG만 들어갑니다. 의존 팩과 설명서는 별도입니다."
+      ]
+    },
+    {
+      "args": [
+        "check",
+        ".\\Sounding\\Sounding-1.0.0.zip",
+        "--mods",
+        ".\\Examples\\Mods",
+        "--against",
+        "sound.json",
+        "--survey",
+        ".\\ModKitResults\\Evidence\\combined-survey.json",
+        "--profile",
+        "all.json",
+        "--json",
+        "all-check.json",
+        "--snapshot",
+        "AllPacks"
+      ],
+      "code": 3,
+      "output": [
+        "판독한 팩 6  정의 116  PNG 59  |  오류 0  경고 0  정보 3",
+        "",
+        "[info/FLOW_UNUSED] .\\Examples\\Mods\\foundry\\manifest.json(18,7)  $.items[1].id  foundry:item/brass_rod",
+        "  foundry:item/brass_rod / 연결된 소비처가 없습니다.",
+        "  수집용 완제품이라면 유지할 수 있습니다. 필요하면 재료, 건설, 연구, 발전 연료에 연결하세요.",
+        "",
+        "[info/FLOW_UNUSED] .\\Examples\\Mods\\saltworks\\manifest.json(23,7)  $.fluids[1].id  saltworks:fluid/chlorine",
+        "  saltworks:fluid/chlorine / 연결된 소비처가 없습니다.",
+        "  수집용 완제품이라면 유지할 수 있습니다. 필요하면 재료, 건설, 연구, 발전 연료에 연결하세요.",
+        "",
+        "[info/FLOW_UNUSED] .\\Examples\\Mods\\saltworks\\manifest.json(32,7)  $.items[0].id  saltworks:item/salt",
+        "  saltworks:item/salt / 연결된 소비처가 없습니다."
+      ]
+    },
+    {
+      "args": [
+        "check",
+        "--mods",
+        "AllPacks/Mods",
+        "--strict",
+        "--against",
+        "AllPacks/Profile.json",
+        "--profile",
+        "copied.json"
+      ],
+      "code": 0,
+      "output": [
+        "판독한 팩 6  정의 116  PNG 59  |  오류 0  경고 0  정보 3",
+        "",
+        "[info/FLOW_UNUSED] AllPacks\\Mods\\foundry\\manifest.json(18,7)  $.items[1].id  foundry:item/brass_rod",
+        "  foundry:item/brass_rod / 연결된 소비처가 없습니다.",
+        "  수집용 완제품이라면 유지할 수 있습니다. 필요하면 재료, 건설, 연구, 발전 연료에 연결하세요.",
+        "",
+        "[info/FLOW_UNUSED] AllPacks\\Mods\\saltworks\\manifest.json(23,7)  $.fluids[1].id  saltworks:fluid/chlorine",
+        "  saltworks:fluid/chlorine / 연결된 소비처가 없습니다.",
+        "  수집용 완제품이라면 유지할 수 있습니다. 필요하면 재료, 건설, 연구, 발전 연료에 연결하세요.",
+        "",
+        "[info/FLOW_UNUSED] AllPacks\\Mods\\saltworks\\manifest.json(32,7)  $.items[0].id  saltworks:item/salt",
+        "  saltworks:item/salt / 연결된 소비처가 없습니다."
+      ]
+    },
+    {
+      "args": [
+        "diff",
+        "sound.json",
+        "all.json",
+        "--json",
+        "delta.json"
+      ],
+      "code": 3,
+      "output": [
+        "",
+        "팩 조합 변경 / 실제 저장 슬롯은 읽지 않습니다.",
+        "PACK_ADDED  automation  manifest.json  기준에 없던 팩 추가 / 1.0.0",
+        "PACK_ADDED  foundry  manifest.json  기준에 없던 팩 추가 / 1.0.0",
+        "PACK_ADDED  ironworks  manifest.json  기준에 없던 팩 추가 / 1.0.0",
+        "PACK_ADDED  saltworks  manifest.json  기준에 없던 팩 추가 / 1.0.0",
+        "PACK_ADDED  volcanic  manifest.json  기준에 없던 팩 추가 / 1.0.0",
+        "작성  delta.json"
+      ]
+    },
+    {
+      "args": [
+        "diff",
+        "sound.json",
+        "sound.json"
+      ],
+      "code": 0,
+      "output": [
+        "",
+        "팩 조합 일치 추정 / 실제 저장 슬롯은 읽지 않습니다."
+      ]
+    },
+    {
+      "args": [
+        "power",
+        "40",
+        "36",
+        "14",
+        "--ratio",
+        "0.8",
+        "--json",
+        "power.json"
+      ],
+      "code": 0,
+      "output": [
+        "명목 공급률 80.00000000% / 한 발전기 정격, 충전과 연료 제약 제외",
+        "0.1초 (적용 0.1초)   0.7999999523 / 하한 0.8000000119   대기",
+        "0.0625초 (적용 0.0625초)   0.8000000119 / 하한 0.8000000119   하한 충족",
+        "0.05초 (적용 0.05초)   0.7999999523 / 하한 0.8000000119   대기",
+        "틱 간격에 따라 판정이 달라집니다. 동시 수요를 줄이거나 전력 공급 여유를 두세요.",
+        "작성  power.json"
+      ]
+    },
+    {
+      "args": [
+        "check",
+        "mutant",
+        "--zip",
+        "bad.zip",
+        "--json",
+        "bad.json"
+      ],
+      "code": 1,
+      "output": [
+        "판독한 팩 0  정의 0  PNG 0  |  오류 1  경고 0  정보 0",
+        "",
+        "[error/SCHEMA_REQUIRED] mutant\\manifest.json(6,5)  $.recipes[0].id  ",
+        "  필수 필드 누락 / id",
+        "  이 팩의 레시피 영구 키.",
+        "작성  bad.json",
+        "진단 결과를 확인하세요. 프로필, ZIP과 조합 보관본 생성을 생략했습니다."
+      ]
+    },
+    {
+      "args": [
+        "check",
+        "Runtime.zip",
+        "--profile",
+        "sound.json"
+      ],
+      "code": 2,
+      "output": []
+    },
+    {
+      "args": [
+        "check",
+        "--mods",
+        "Mods",
+        "--strict",
+        "--against",
+        "sound.json",
+        "--profile",
+        "after.json"
+      ],
+      "code": 0,
+      "output": [
+        "판독한 팩 1  정의 93  PNG 52  |  오류 0  경고 0  정보 0",
+        "",
+        "기본 포함 연구 경로 17  연구 슬롯 22/120  미도달 0  초기 지급 의존 0  예상 저장 형식 17",
+        "",
+        "팩 조합 일치 추정 / 실제 저장 슬롯은 읽지 않습니다.",
+        "작성  after.json"
+      ]
+    }
+  ],
+  "snapshotFiles": 65,
+  "snapshotChecksums": {
+    "Mods/automation/manifest.json": "6dbcccc1acb5ae2abab18adebccd4ff8d84674c37b03a3acb3081525fabcae3a",
+    "Mods/foundry/brass.png": "54460b1e0549437e6c04f38a53ba4880c289938467cf83dea5d237834f2b5c6e",
+    "Mods/foundry/manifest.json": "21c1ff78a137c766922081eaaca99027487428e3edc1a9f9016a1bca842ecdc3",
+    "Mods/foundry/press.png": "51ec754b74255b16826adddaf98dc3fd73991538bda2aec1196a8dcffc29e2b6",
+    "Mods/foundry/zinc.png": "5b3b5651904463d10f7c7742b0ba43180c5f99898ea62b0e21c0fc8375d97807",
+    "Mods/ironworks/manifest.json": "fb11f184250ed8ffab7283a8a120beb54359e39142308be9695c80952d8341cb",
+    "Mods/saltworks/brine.png": "1dbb31600e7ae067d2ef9ed573d2f91cc628396c1094022c503202ced952b01b",
+    "Mods/saltworks/chlorine.png": "e2831bbd881d838f1e73f953b313c1f4b2187d2278d25398f8abbe15258ca92c",
+    "Mods/saltworks/manifest.json": "718949755e4e38579b2367ee47161240ed68f19ef9b7b043690c912ae214f0f3",
+    "Mods/sounding/amber.png": "661a65dbf322c7e74166b1b67ab3148b2018404ef769f13cfc8f7223fbda4d1d",
+    "Mods/sounding/assembly.png": "353df629a69463c416e3c1f028f8e74db8193d76759bc79052e4f8e7b2948942",
+    "Mods/sounding/beacon.png": "575fc42c84752edb525b0b7080ae2c25ee36e8ed535ca5364ddd82be11bc087e",
+    "Mods/sounding/board.png": "e815d1ba71ccc2fe4f8febf2cb313c9e034320541a5bfd10e6501367a9ddc498",
+    "Mods/sounding/brine.png": "2783224ef94b40e3c35581f4012ce50ebb918be404c899c2bde5aad7289665e1",
+    "Mods/sounding/calibrator.png": "27220756d68215fb33c98a5bd0086bd06dd2444d1fd2087d0cef1271837a441e",
+    "Mods/sounding/cell.png": "d685f13f095fbea525b813faa40f4b06c1ab239e655f669d3199986237a4b90c",
+    "Mods/sounding/coil.png": "180805c6d3913c69b8527924da2e60da28c4d26b19a6003dc4b07be09d345f4e",
+    "Mods/sounding/collector.png": "23a5f234a7fe1fe78c6fca4fdbd46fd14952d6d4812dbb7e077bd9ddaa4ec73a",
+    "Mods/sounding/dish.png": "10e084e52832a09cbb5fe04aca7a8e048d493eb55738d4df4acca376826b9345",
+    "Mods/sounding/drawbench.png": "16d48f7b3fc74615981a6d45df58bc96c5b00c3b67a82796f7b58c0800f34d0d",
+    "Mods/sounding/dynamo.png": "0262b2791b7f911ef8a8ef584a85711e630b1de175e016463ca0072b88dfc494",
+    "Mods/sounding/etcher.png": "5b1d31b9127e834b50434eed51691ed8f3e7caece46c2fadfeddb6ac3c8d19fe",
+    "Mods/sounding/fault_0.png": "5dceb77192e3286f8791b30142258e21abd09638c06c9627c828fd90f7052324",
+    "Mods/sounding/fault_1.png": "357b20bcf35cb32fcbc0c8a0f129393c350bf26e06f1b04dd7f82a6a09a0937d",
+    "Mods/sounding/fault_2.png": "4d634e54383d77388d2abe6085567e53e6d4923d22ca4fc0ebfc92c7150a427b",
+    "Mods/sounding/fiber.png": "8fba7be1e311767c62662efe44256a7aab96611c66f9d74ca5d8674ddafad194",
+    "Mods/sounding/fork.png": "f5c7e5494b290f8103b977e97f0e198fb663f04dba1d1fd505cba94d7031fb4f",
+    "Mods/sounding/frame.png": "66b8782c3929840ed4e3cca6917777a23245e315ec016a85df8c4825fd9890a6",
+    "Mods/sounding/fuel.png": "cb36b4ba3098b0f7eaec0852f10d0dc016c2050b7ad6553dbab9791b37caef28",
+    "Mods/sounding/gel.png": "218b2566a3c9d8e9dc990a96a3bfb4dbf4599e8008336b9002ffd68af44ff5b6",
+    "Mods/sounding/grit.png": "d18dcfb7e2a86dcc4fc4d55f0c4fb0f235e38489b792734b6f5fdc5a5c19d21a",
+    "Mods/sounding/growth.png": "112e392dcc758227ac071a423070f930af388919fd9c542dc0026e4f1997bec7",
+    "Mods/sounding/gyro.png": "9c8f348633e17feab1db46ad8327b738cef2a8f9a48b8057832e3963eee1fd23",
+    "Mods/sounding/insulator.png": "1d028e58927a094b51eb7e32c789d2caf8a589084a37fdb92c983b3fd747fce3",
+    "Mods/sounding/intake.png": "98c9b833f13a19a5270f35cc68e1585409b2b815d6ed6ef561a0b00abd9977e6",
+    "Mods/sounding/kiln.png": "8fa065de9fafeeb4c8b3042d373480460681d966540865396b3ab0fdb2f36684",
+    "Mods/sounding/lacquer.png": "334c65170da1353dfa273eba8ea1376a450b4bacae354d4c83a8c8b276d7c514",
+    "Mods/sounding/lens.png": "f2fa7929ae25922744347ebad83627dbec2025ff2182380e29ae66a3bf61b370",
+    "Mods/sounding/manifest.json": "241fad6dd014ea4b6492adc916a72f989985dcdd433bff88146bd9a226654cf2",
+    "Mods/sounding/mat.png": "ba4634a8e702d197bb9e7413b3a35d262cf4d2fd9fbf9df8681cb0bb205b0ce8",
+    "Mods/sounding/membrane.png": "7fd7885db9eb0d914c658ec431912e05e36ed3885d66e78724e0ada9ff964be4",
+    "Mods/sounding/mill.png": "01636024c361704308e72cf30b3881cac5c0eaf66f072815c029d42a689eb22a",
+    "Mods/sounding/mist.png": "350f1b60436397c8ce40523cd51bed9f66e283647462602f6b208414879d9864",
+    "Mods/sounding/polarizer.png": "ba5780c4d730c850d6286fb8b552c27d8102669859f7a28dc3e3ea70db68bcde",
+    "Mods/sounding/press.png": "0d2f0deacbe545f3e58c7b08747a34aea921dff22ef252f2e05639383de83b68",
+    "Mods/sounding/probe.png": "b7265cfe0b654f7926341dcde7d37b1fb9c0f84f148b2891f87990c139d5f693",
+    "Mods/sounding/quartz.png": "4d2b618d119e28a25f4547bb37c814f7f3dae57c825f1ad0b2caf872f051e226",
+    "Mods/sounding/receiver.png": "8459335d34dcf0533d2f06ef0fa2305ddbb08ffe4b3ada9fec16bc479db27101",
+    "Mods/sounding/resin.png": "89ed0229e7696680307d856520434fefc19770957e05699c39bed0d226293975",
+    "Mods/sounding/scope.png": "4d8a812cbe65fc1da8164f237490a3a54c541ed450435b175375737320ae6fcd",
+    "Mods/sounding/seed.png": "e516a1dc1b91a12a810191edd6508779c21582c36e98f1c2d5a0059e9ae0fd63",
+    "Mods/sounding/sensor.png": "4e2b48adca2ffdbb85996d55362715a2dacd43d60ba995d605ed2a75f0542030",
+    "Mods/sounding/shale.png": "15b0060e01631c4b5c55a464c5b0c41c591c53bf8c97667079620bdd4107fcc4",
+    "Mods/sounding/shelf_0.png": "fd17baa467496fba907c6864c2b2bdf62a91b9b57b5c951c9e5cdbe9dc894ac5",
+    "Mods/sounding/shelf_1.png": "5861e18c96f8ac0c1a4530485af5b432f6c0a7c99ebd4f95e081cb86bfd6be02",
+    "Mods/sounding/shelf_2.png": "9d8e5a726fd670e109ac1c0fcae7a4dca7c0aa54dbe5d49ce99b8b90ad2558b9",
+    "Mods/sounding/slate.png": "e1033a71565112e32a39332aa8d063d17071036fbcb9aa5651167a01161dbe55",
+    "Mods/sounding/spring.png": "50992f4d3c586ca1be9125ffc771743cd0a14e228be7d89358adb5aca782ed1a",
+    "Mods/sounding/still.png": "a219a07b0de32616f66c6e2773c29ce4b96e78626bf490d23fa2293e11f779fa",
+    "Mods/sounding/tank.png": "779d7b2363b33de7622d97270b68a18fda338fb97567a9a3b86dcbd997937ed2",
+    "Mods/sounding/wafer.png": "75c2a5ae9755ec12788f768eea26ee60b6d048376b1880e1fa8c52ef59b8db16",
+    "Mods/sounding/winder.png": "9022423d9e89711048ffca6e28938b54e35c61c7b299dcaad1274ac6624e569d",
+    "Mods/volcanic/ash.png": "6b6e83ad52f9ff654542681a3e2325104b4b9364b5abece9023b35da0f23ad90",
+    "Mods/volcanic/ash_02.png": "31a23ea9eff864e75e4bcd6a03f4e030e8aa6a66b73ed9731e30872d5ad1a8d9",
+    "Mods/volcanic/manifest.json": "f3240fb1eebd2b3b974831e224451f22681364e4be0f58e3afb144491457243d"
+  },
+  "runtimeFiles": 53,
+  "runtimeSha256": "9f950391e5e2ae44919489517de4740a7c4493678a34400cc2404d7bfa653bf3",
+  "identicalRuntimeInputs": true,
+  "matchedUnityDigests": [
+    "sounding",
+    "combined"
+  ],
+  "portableUnchanged": true
+}

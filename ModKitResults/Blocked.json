@@ -1,0 +1,805 @@
+{
+  "format": "planetminer-check-v1",
+  "issues": [
+    {
+      "severity": "warning",
+      "code": "FLOW_BLOCKED",
+      "file": "Examples\\Mods\\foundry\\manifest.json",
+      "pack": "foundry",
+      "key": "foundry:item/brass_rod",
+      "line": 18,
+      "column": 7,
+      "path": "$.items[1].id",
+      "message": "foundry:item/brass_rod / 기초 배치 후 확보할 수 없는 조건 foundry:recipe/brass_rod",
+      "hint": "자원 제외 목록, 생산 설비, 재료, 해금 연구와 첫 착수 조건을 확인하세요."
+    },
+    {
+      "severity": "warning",
+      "code": "FLOW_BLOCKED",
+      "file": "Examples\\Mods\\foundry\\manifest.json",
+      "pack": "foundry",
+      "key": "foundry:item/zinc_ore",
+      "line": 7,
+      "column": 7,
+      "path": "$.items[0].id",
+      "message": "foundry:item/zinc_ore / 사용 가능한 직접 채취나 생산 경로가 없습니다.",
+      "hint": "자원 제외 목록, 생산 설비, 재료, 해금 연구와 첫 착수 조건을 확인하세요."
+    },
+    {
+      "severity": "warning",
+      "code": "FLOW_BLOCKED",
+      "file": "Examples\\Mods\\foundry\\manifest.json",
+      "pack": "foundry",
+      "key": "foundry:recipe/brass_rod",
+      "line": 42,
+      "column": 7,
+      "path": "$.recipes[0].id",
+      "message": "foundry:recipe/brass_rod / 기초 배치 후 확보할 수 없는 조건 foundry:item/zinc_ore",
+      "hint": "자원 제외 목록, 생산 설비, 재료, 해금 연구와 첫 착수 조건을 확인하세요."
+    },
+    {
+      "severity": "info",
+      "code": "FLOW_UNUSED",
+      "file": "Examples\\Mods\\foundry\\manifest.json",
+      "pack": "foundry",
+      "key": "foundry:item/brass_rod",
+      "line": 18,
+      "column": 7,
+      "path": "$.items[1].id",
+      "message": "foundry:item/brass_rod / 연결된 소비처가 없습니다.",
+      "hint": "수집용 완제품이라면 유지할 수 있습니다. 필요하면 재료, 건설, 연구, 발전 연료에 연결하세요."
+    }
+  ],
+  "counts": {
+    "error": 0,
+    "warning": 3,
+    "info": 1
+  },
+  "images": {
+    "files": 3,
+    "bytes": 61681,
+    "pixels": 45600
+  },
+  "sources": {
+    "foundry": "Examples\\Mods\\foundry\\manifest.json"
+  },
+  "tables": {
+    "BuildingConstructionMaterials": "94fd5fde37410ea4f6828c3c9a4f71b40f97858674d9cd901ea6969530685628",
+    "BuildingDefinitions": "6ef96463e920572423d0d3749ac0408321f706a5a3fc7e55a074933cc6ddede3",
+    "ContentCatalog": "c6a7b08d957c62f764d8c219cc140d418c0cabda60b191d04963bdb22ea385a0",
+    "CrafterRecipeConfig": "021b760ee645bd54393fe793f24a47c90ceedb966975fe504489cf63e178934c",
+    "FluidConfig": "0d25514c4f5daa52dafa0d034478361744902cb6cd937d7208566d6858777375",
+    "ItemConfig": "66516683a51e1ba8b4a74a886fd1c165273f40516211f56edbb860a83cd070a8",
+    "ResearchConfig": "e2b8963d828b3789af57fc55479009f87e2af143b8e24e313cbacc702ae0cb02",
+    "StartingItemConfig": "ea57ac8bb3176af6605580c8db4efd26c0d79026b63b5902d8e0ab5825f82c74",
+    "WorldGenerationConfig": "61f77548665c5e90cd1f61cf8549e1e6e28bf5efd252b94b3643d3829de30217"
+  },
+  "definitions": {
+    "items": 2,
+    "fluids": 0,
+    "biomes": 0,
+    "buildings": 1,
+    "recipes": 1,
+    "researches": 1
+  },
+  "researchSlots": {
+    "base:item/iron": 1,
+    "base:item/copper": 1,
+    "base:item/iron_stick": 1,
+    "base:item/copper_stick": 1
+  },
+  "progression": {
+    "researchOrder": [
+      "base:research/logistics_distribution",
+      "base:research/material_processing",
+      "foundry:research/brass",
+      "base:research/coal_power",
+      "base:research/drone_logistics"
+    ],
+    "researchCycles": {
+      "base:research/logistics_distribution": 10,
+      "base:research/material_processing": 10,
+      "base:research/coal_power": 10,
+      "base:research/drone_logistics": 10,
+      "foundry:research/brass": 1
+    },
+    "reachable": [
+      "base:building/belt",
+      "base:building/coal_generator",
+      "base:building/crafter",
+      "base:building/drone_station",
+      "base:building/fluid_pipe",
+      "base:building/fluid_pump",
+      "base:building/fluid_tank",
+      "base:building/main_facility",
+      "base:building/merger",
+      "base:building/miner",
+      "base:building/power_pole",
+      "base:building/research_building",
+      "base:building/splitter",
+      "base:building/storage",
+      "base:building/underground_belt",
+      "base:building/underground_pipe",
+      "base:building/water_intake",
+      "base:fluid/steam",
+      "base:fluid/water",
+      "base:item/coal",
+      "base:item/copper",
+      "base:item/copper_ore",
+      "base:item/copper_stick",
+      "base:item/drone",
+      "base:item/iron",
+      "base:item/iron_ore",
+      "base:item/iron_stick",
+      "base:item/stone",
+      "base:recipe/copper",
+      "base:recipe/copper_stick",
+      "base:recipe/drone",
+      "base:recipe/iron",
+      "base:recipe/iron_stick",
+      "base:recipe/steam",
+      "base:recipe/steam_iron_stick",
+      "base:research/coal_power",
+      "base:research/drone_logistics",
+      "base:research/logistics_distribution",
+      "base:research/material_processing",
+      "foundry:building/press",
+      "foundry:research/brass"
+    ],
+    "blocked": {
+      "foundry:item/brass_rod": [
+        "foundry:recipe/brass_rod"
+      ],
+      "foundry:item/zinc_ore": [],
+      "foundry:recipe/brass_rod": [
+        "foundry:item/zinc_ore"
+      ]
+    },
+    "placementBlocked": {},
+    "starterOnly": [],
+    "unused": [
+      "foundry:item/brass_rod"
+    ],
+    "cycles": [],
+    "unavailable": [
+      "foundry:item/zinc_ore"
+    ],
+    "direct": {
+      "base:fluid/water": true,
+      "base:item/coal": true,
+      "base:item/copper_ore": true,
+      "base:item/iron_ore": true,
+      "base:item/stone": true,
+      "foundry:item/zinc_ore": false
+    },
+    "routes": {
+      "base:fluid/steam": [
+        "base:recipe/steam"
+      ],
+      "base:fluid/water": [
+        "base:building/water_intake"
+      ],
+      "base:item/coal": [
+        "base:building/miner"
+      ],
+      "base:item/copper": [
+        "base:recipe/copper"
+      ],
+      "base:item/copper_ore": [
+        "base:building/miner"
+      ],
+      "base:item/copper_stick": [
+        "base:recipe/copper_stick"
+      ],
+      "base:item/drone": [
+        "base:recipe/drone"
+      ],
+      "base:item/iron": [
+        "base:recipe/iron"
+      ],
+      "base:item/iron_ore": [
+        "base:building/miner"
+      ],
+      "base:item/iron_stick": [
+        "base:recipe/iron_stick",
+        "base:recipe/steam_iron_stick"
+      ],
+      "base:item/stone": [
+        "base:building/miner"
+      ],
+      "foundry:item/brass_rod": [],
+      "foundry:item/zinc_ore": []
+    },
+    "links": {
+      "base:building/belt": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/coal_generator": {
+        "required": [
+          "base:research/coal_power"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 4
+        },
+        "products": {},
+        "fuelOptions": [
+          "base:item/coal"
+        ],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/crafter": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/drone_station": {
+        "required": [
+          "base:research/drone_logistics"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 5
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/fluid_pipe": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/fluid_pump": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3,
+          "base:item/copper": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/fluid_tank": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 4
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/main_facility": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/merger": {
+        "required": [
+          "base:research/logistics_distribution"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/miner": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/power_pole": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/copper": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/research_building": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3,
+          "base:item/copper": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/splitter": {
+        "required": [
+          "base:research/logistics_distribution"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/storage": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/underground_belt": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/underground_pipe": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:building/water_intake": {
+        "required": [],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3,
+          "base:item/copper": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:fluid/steam": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/steam"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:fluid/water": {
+        "required": [],
+        "alternatives": [
+          "base:building/water_intake"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/coal": {
+        "required": [],
+        "alternatives": [
+          "base:building/miner"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/copper": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/copper"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/copper_ore": {
+        "required": [],
+        "alternatives": [
+          "base:building/miner"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/copper_stick": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/copper_stick"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/drone": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/drone"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/iron": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/iron"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/iron_ore": {
+        "required": [],
+        "alternatives": [
+          "base:building/miner"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/iron_stick": {
+        "required": [],
+        "alternatives": [
+          "base:recipe/iron_stick",
+          "base:recipe/steam_iron_stick"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:item/stone": {
+        "required": [],
+        "alternatives": [
+          "base:building/miner"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/copper": {
+        "required": [
+          "base:building/crafter"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/copper_ore": 1
+        },
+        "products": {
+          "base:item/copper": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/copper_stick": {
+        "required": [
+          "base:building/crafter",
+          "base:research/material_processing"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/copper": 2
+        },
+        "products": {
+          "base:item/copper_stick": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/drone": {
+        "required": [
+          "base:building/crafter",
+          "base:research/drone_logistics"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron_stick": 2,
+          "base:item/copper_stick": 2
+        },
+        "products": {
+          "base:item/drone": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/iron": {
+        "required": [
+          "base:building/crafter"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron_ore": 1
+        },
+        "products": {
+          "base:item/iron": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/iron_stick": {
+        "required": [
+          "base:building/crafter",
+          "base:research/material_processing"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2
+        },
+        "products": {
+          "base:item/iron_stick": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/steam": {
+        "required": [
+          "base:building/crafter"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:fluid/water": 2
+        },
+        "products": {
+          "base:fluid/steam": 2
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:recipe/steam_iron_stick": {
+        "required": [
+          "base:building/crafter"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 2,
+          "base:fluid/steam": 2
+        },
+        "products": {
+          "base:item/iron_stick": 1
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:research/coal_power": {
+        "required": [
+          "base:research/material_processing"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron_stick": 10,
+          "base:item/copper_stick": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:research/drone_logistics": {
+        "required": [
+          "base:research/logistics_distribution",
+          "base:research/material_processing"
+        ],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron_stick": 20,
+          "base:item/copper_stick": 20
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:research/logistics_distribution": {
+        "required": [],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron": 10,
+          "base:item/copper": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "base:research/material_processing": {
+        "required": [],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron": 10,
+          "base:item/copper": 10
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "foundry:building/press": {
+        "required": [
+          "foundry:research/brass"
+        ],
+        "alternatives": [],
+        "materials": {
+          "base:item/iron": 3
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "foundry:item/brass_rod": {
+        "required": [],
+        "alternatives": [
+          "foundry:recipe/brass_rod"
+        ],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "foundry:item/zinc_ore": {
+        "required": [],
+        "alternatives": [],
+        "materials": {},
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "foundry:recipe/brass_rod": {
+        "required": [
+          "foundry:building/press",
+          "foundry:research/brass"
+        ],
+        "alternatives": [],
+        "materials": {
+          "foundry:item/zinc_ore": 1,
+          "base:item/copper": 1
+        },
+        "products": {
+          "foundry:item/brass_rod": 3
+        },
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      },
+      "foundry:research/brass": {
+        "required": [],
+        "alternatives": [
+          "base:building/research_building"
+        ],
+        "materials": {
+          "base:item/iron": 1
+        },
+        "products": {},
+        "fuelOptions": [],
+        "startupPower": 0,
+        "stockConflict": false
+      }
+    },
+    "bootstrap": [
+      "base:building/belt",
+      "base:building/crafter",
+      "base:building/main_facility",
+      "base:building/miner",
+      "base:building/power_pole",
+      "base:building/research_building"
+    ],
+    "remainingStock": {
+      "base:item/copper": 26,
+      "base:item/copper_stick": 30,
+      "base:item/drone": 10,
+      "base:item/iron": 20,
+      "base:item/iron_stick": 30
+    },
+    "limits": [
+      "주 시설 외 초기 기반 건물은 종류별 한 동씩 지급품으로 건설한 예시입니다. 건물 도달은 건설 가능성을 뜻합니다.",
+      "지급 잔량에 의존하는 경로는 낙관적 상한입니다. 개별 비용을 대조하며 여러 공정의 지출 합계는 차감하지 않습니다.",
+      "유한 자재와 연료로 늘릴 수 있는 발전기 수를 제한합니다. 이미 열린 순환 가공은 공급 상한을 과대평가할 수 있습니다.",
+      "양수 가중치와 채움 확률만 검사합니다. 샘과 광맥 결손으로 배치할 수 없는 건물도 미도달에 포함합니다. 실제 위치, 선점과 매장량을 보장하지 않습니다.",
+      "연구 순서는 의존 관계의 한 예입니다. 주기 수는 단일 연구 시설의 단정밀도 설정값 비율을 올린 추정치입니다.",
+      "빈 설비의 첫 착수와 단독 정격 부하를 가정합니다. 유량과 배관 경합, 물류, 배치, 발전 연료 소모율과 틱별 반올림은 계산하지 않습니다.",
+      "중복되지 않는 대표 순환 경로만 표시합니다. 소비처는 도달 여부와 별개로 전 팩의 재료, 건설, 연구, 연료 선언을 봅니다."
+    ]
+  },
+  "fluids": {},
+  "saveSchema": 16,
+  "packs": {
+    "foundry": {
+      "title": "foundry",
+      "version": "1.0.0",
+      "digest": "8e48e3198e02bfa1667785ff8833b44714b78bd278764ef3738340f31ba7ce83"
+    }
+  }
+}

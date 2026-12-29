@@ -1,0 +1,28 @@
+{
+  "format": "planetminer-check-v1",
+  "issues": [
+    {
+      "severity": "error",
+      "code": "SCHEMA_REQUIRED",
+      "file": "Library\\ModKitValidation\\missing_id\\Mods\\sounding\\manifest.json",
+      "pack": "sounding",
+      "key": "",
+      "line": 1212,
+      "column": 5,
+      "path": "$.recipes[15].id",
+      "message": "필수 필드 누락 / id",
+      "hint": "이 팩의 레시피 영구 키."
+    }
+  ],
+  "counts": {
+    "error": 1,
+    "warning": 0,
+    "info": 0
+  },
+  "images": {
+    "files": 0,
+    "bytes": 0,
+    "pixels": 0
+  },
+  "sources": {}
+}

@@ -1,0 +1,61 @@
+{
+  "format": "planetminer-check-v1",
+  "issues": [
+    {
+      "severity": "error",
+      "code": "RESEARCH_CYCLE",
+      "file": "Library\\ModKitValidation\\research_cycle\\Mods\\sounding\\manifest.json",
+      "pack": "sounding",
+      "key": "sounding:research/strata",
+      "line": 1682,
+      "column": 9,
+      "path": "$.researches[1].prerequisites[0]",
+      "message": "선행 연구 순환 / sounding:research/survey → sounding:research/array → sounding:research/lock → sounding:research/uplink → sounding:research/readout → sounding:research/phase → sounding:research/wind → sounding:research/strata → sounding:research/survey",
+      "hint": "다시 자기 연구로 돌아오는 선행 연결을 해제하세요."
+    },
+    {
+      "severity": "error",
+      "code": "RESEARCH_CYCLE",
+      "file": "Library\\ModKitValidation\\research_cycle\\Mods\\sounding\\manifest.json",
+      "pack": "sounding",
+      "key": "sounding:research/springfield",
+      "line": 1711,
+      "column": 9,
+      "path": "$.researches[2].prerequisites[0]",
+      "message": "선행 연구 순환 / sounding:research/survey → sounding:research/array → sounding:research/lock → sounding:research/uplink → sounding:research/readout → sounding:research/phase → sounding:research/wind → sounding:research/springfield → sounding:research/survey",
+      "hint": "다시 자기 연구로 돌아오는 선행 연결을 해제하세요."
+    }
+  ],
+  "counts": {
+    "error": 2,
+    "warning": 0,
+    "info": 0
+  },
+  "images": {
+    "files": 52,
+    "bytes": 5012787,
+    "pixels": 2451840
+  },
+  "sources": {
+    "sounding": "Library\\ModKitValidation\\research_cycle\\Mods\\sounding\\manifest.json"
+  },
+  "tables": {
+    "BuildingConstructionMaterials": "94fd5fde37410ea4f6828c3c9a4f71b40f97858674d9cd901ea6969530685628",
+    "BuildingDefinitions": "6ef96463e920572423d0d3749ac0408321f706a5a3fc7e55a074933cc6ddede3",
+    "ContentCatalog": "c6a7b08d957c62f764d8c219cc140d418c0cabda60b191d04963bdb22ea385a0",
+    "CrafterRecipeConfig": "021b760ee645bd54393fe793f24a47c90ceedb966975fe504489cf63e178934c",
+    "FluidConfig": "0d25514c4f5daa52dafa0d034478361744902cb6cd937d7208566d6858777375",
+    "ItemConfig": "66516683a51e1ba8b4a74a886fd1c165273f40516211f56edbb860a83cd070a8",
+    "ResearchConfig": "e2b8963d828b3789af57fc55479009f87e2af143b8e24e313cbacc702ae0cb02",
+    "StartingItemConfig": "ea57ac8bb3176af6605580c8db4efd26c0d79026b63b5902d8e0ab5825f82c74",
+    "WorldGenerationConfig": "61f77548665c5e90cd1f61cf8549e1e6e28bf5efd252b94b3643d3829de30217"
+  },
+  "definitions": {
+    "items": 26,
+    "fluids": 4,
+    "biomes": 2,
+    "buildings": 16,
+    "recipes": 32,
+    "researches": 13
+  }
+}

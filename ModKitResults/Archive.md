@@ -1,0 +1,55 @@
+# ModKitResults 원본 자료 위치
+
+이전 실행의 원본 증거와 연결된 문서 원본은 **로컬 보관, 저장소에 포함되지 않음**. 프로젝트의 `Logs/ModArchive/` 아래에 다음 경로가 그대로 있다. 목록과 해시는 `Logs/ModArchive/manifest.csv`에서 확인할 수 있다. 본문 수치와 결과는 과거 기록이다. 현재 위치에 남긴 읽기용 문서는 보관 자료로 가는 링크만 이 목록 또는 별도 시험 입력으로 바꿨다. 이전 검증이나 패키지 생성을 다시 실행하지 않았다. 원본 경로를 요구하는 일회성 도구는 보관본을 별도 작업 사본에 복원한 뒤 사용한다.
+
+| 번호 | 원래 상대 경로 |
+| --- | --- |
+| 001 | `Tools/ModKit` |
+| 002 | `ModKitResults/Checksums.sha256` |
+| 003 | `ModKitResults/Evidence/Commands.json` |
+| 004 | `ModKitResults/Evidence/Ready.json` |
+| 005 | `ModKitResults/Evidence/Kit6-Compile.json` |
+| 006 | `ModKitResults/Evidence/Kit6-Final.json` |
+| 007 | `ModKitResults/Evidence/BrowserRelease/browser.json` |
+| 008 | `ModKitResults/Evidence/BrowserCombinedRelease/browser.json` |
+| 009 | `ModKitResults/Evidence/BrowserRelease/diagnostics.json` |
+| 010 | `ModKitResults/Evidence/cases.json` |
+| 011 | `ModKitResults/Evidence/observations.json` |
+| 012 | `ModKitResults/Evidence/hidden_dependency.json` |
+| 013 | `ModKitResults/Evidence/variants.json` |
+| 014 | `ModKitResults/Evidence/ordered.json` |
+| 015 | `ModKitResults/Evidence/narrow.json` |
+| 016 | `ModKitResults/Evidence/sounding-survey.json` |
+| 017 | `ModKitResults/Evidence/combined-survey.json` |
+| 018 | `Sounding/Evidence/Final/CalibratorWaitsAtPartialPowerAndStartsAtEightyPercent.txt` |
+| 019 | `ModKitResults/Evidence/Open.json` |
+| 020 | `ModKitResults/Evidence/Kit-Final.json` |
+| 021 | `ModKitResults/Evidence/Kit2-Final.json` |
+| 022 | `ModKitResults/Evidence/Kit3-Final.json` |
+| 023 | `ModKitResults/Evidence/Kit3-comparison.json` |
+| 024 | `ModKitResults/Evidence/Kit4-Final.json` |
+| 025 | `ModKitResults/Evidence/Kit5-Final.json` |
+| 026 | `ModKitResults/Evidence/Selection-Final.json` |
+| 027 | `ModKitResults/Evidence/Dependency-Final.json` |
+| 028 | `ModKitResults/Evidence/CrossPack-Final.json` |
+| 029 | `ModKitResults/Evidence/ConsoleStart.json` |
+| 030 | `ModKitResults/Evidence/ConsoleFinal.json` |
+| 031 | `ModKitResults/Evidence/EditorFinal.json` |
+| 032 | `ModKitResults/Evidence/Close.json` |
+| 033 | `ModKitResults/Evidence/TempCleanup.json` |
+| 034 | `ModKitResults/Evidence/Workspace.json` |
+| 035 | `ModKitResults/Evidence/Clean-Ready.json` |
+| 036 | `ModKitResults/Evidence/Clean-CrossPack-Compile.json` |
+| 037 | `ModKitResults/Evidence/Clean-CrossPack-Final.json` |
+| 038 | `ModKitResults/Evidence/Clean-ConsoleFinal.json` |
+| 039 | `ModKitResults/Evidence/Clean-Close.json` |
+| 040 | `ModKitResults/Evidence/Review-K1.sha256` |
+| 041 | `ModKitResults/Evidence/Review-K2.sha256` |
+| 042 | `ModKitResults/Evidence/Review-K3.sha256` |
+| 043 | `ModKitResults/Evidence/Review-K4.sha256` |
+| 044 | `ModKitResults/Evidence/Review-K5.sha256` |
+| 045 | `ModKitResults/Evidence/Review-K6.sha256` |
+| 046 | `ModKitResults/Evidence/Review-K7.sha256` |
+| 047 | `ModKitResults/Evidence/PortableChecked.json` |
+| 048 | `ModKitResults/Evidence/ManualExamples.json` |
+| 049 | `ModKitResults/Evidence/ReportRecheck.json` |

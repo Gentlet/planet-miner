@@ -1,0 +1,150 @@
+{
+  "Sounding": {
+    "definitions": {
+      "items": 26,
+      "fluids": 4,
+      "biomes": 2,
+      "buildings": 16,
+      "recipes": 32,
+      "researches": 13
+    },
+    "images": {
+      "files": 52,
+      "bytes": 5012787,
+      "pixels": 2451840
+    },
+    "issues": {
+      "error": 0,
+      "warning": 0,
+      "info": 0
+    },
+    "research": 17,
+    "slots": 22,
+    "blocked": 0,
+    "reachable": 130,
+    "unused": [],
+    "1": {
+      "total": 16,
+      "missing": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        10,
+        11
+      ],
+      "frequency": {
+        "base:item/iron_ore": 16,
+        "base:item/copper_ore": 16,
+        "base:item/coal": 16,
+        "base:item/stone": 16,
+        "base:fluid/water": 16,
+        "sounding:fluid/brine": 15,
+        "sounding:item/amber": 12,
+        "sounding:item/quartz": 14,
+        "sounding:item/shale": 16
+      },
+      "placement": {
+        "11": [
+          "sounding:building/intake"
+        ]
+      },
+      "limited": {}
+    },
+    "4": {
+      "total": 16,
+      "missing": [],
+      "frequency": {
+        "base:item/iron_ore": 16,
+        "base:item/copper_ore": 16,
+        "base:item/coal": 16,
+        "base:item/stone": 16,
+        "base:fluid/water": 16,
+        "sounding:fluid/brine": 16,
+        "sounding:item/amber": 16,
+        "sounding:item/quartz": 16,
+        "sounding:item/shale": 16
+      },
+      "placement": {},
+      "limited": {}
+    }
+  },
+  "Combined": {
+    "definitions": {
+      "items": 29,
+      "fluids": 6,
+      "biomes": 3,
+      "buildings": 24,
+      "recipes": 37,
+      "researches": 17
+    },
+    "images": {
+      "files": 59,
+      "bytes": 5114532,
+      "pixels": 2550208
+    },
+    "issues": {
+      "error": 0,
+      "warning": 0,
+      "info": 3
+    },
+    "research": 21,
+    "slots": 22,
+    "blocked": 0,
+    "reachable": 152,
+    "unused": [
+      "foundry:item/brass_rod",
+      "saltworks:fluid/chlorine",
+      "saltworks:item/salt"
+    ],
+    "1": {
+      "total": 16,
+      "missing": [
+        1,
+        4,
+        6,
+        11
+      ],
+      "frequency": {
+        "base:item/iron_ore": 16,
+        "base:item/copper_ore": 16,
+        "base:item/coal": 16,
+        "base:item/stone": 16,
+        "base:fluid/water": 16,
+        "saltworks:fluid/brine": 16,
+        "sounding:fluid/brine": 15,
+        "foundry:item/zinc_ore": 16,
+        "sounding:item/amber": 13,
+        "sounding:item/quartz": 16,
+        "sounding:item/shale": 16
+      },
+      "placement": {
+        "11": [
+          "sounding:building/intake"
+        ]
+      },
+      "limited": {}
+    },
+    "4": {
+      "total": 16,
+      "missing": [],
+      "frequency": {
+        "base:item/iron_ore": 16,
+        "base:item/copper_ore": 16,
+        "base:item/coal": 16,
+        "base:item/stone": 16,
+        "base:fluid/water": 16,
+        "saltworks:fluid/brine": 16,
+        "sounding:fluid/brine": 16,
+        "foundry:item/zinc_ore": 16,
+        "sounding:item/amber": 16,
+        "sounding:item/quartz": 16,
+        "sounding:item/shale": 16
+      },
+      "placement": {},
+      "limited": {}
+    }
+  },
+  "previousCellCountsMatched": 144
+}

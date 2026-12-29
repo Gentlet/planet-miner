@@ -1,0 +1,48 @@
+{
+  "supply": 40.0,
+  "loads": [
+    36.0,
+    14.0
+  ],
+  "nominal": 0.8,
+  "threshold": 0.8,
+  "rows": [
+    {
+      "seconds": 0.1,
+      "effectiveSeconds": 0.1,
+      "requested": 5.0000001192092896,
+      "available": 4.0,
+      "ratio": 0.7999999523162842,
+      "threshold": 0.800000011920929,
+      "eligible": false
+    },
+    {
+      "seconds": 0.0625,
+      "effectiveSeconds": 0.0625,
+      "requested": 3.125,
+      "available": 2.5,
+      "ratio": 0.800000011920929,
+      "threshold": 0.800000011920929,
+      "eligible": true
+    },
+    {
+      "seconds": 0.05,
+      "effectiveSeconds": 0.05,
+      "requested": 2.5000000596046448,
+      "available": 2.0,
+      "ratio": 0.7999999523162842,
+      "threshold": 0.800000011920929,
+      "eligible": false
+    },
+    {
+      "seconds": 60.0,
+      "effectiveSeconds": 0.1,
+      "requested": 5.0000001192092896,
+      "available": 4.0,
+      "ratio": 0.7999999523162842,
+      "threshold": 0.800000011920929,
+      "eligible": false
+    }
+  ],
+  "sensitive": true
+}
