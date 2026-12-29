@@ -26,6 +26,7 @@ internal sealed class ModManagerView
     private readonly Button _apply;
     private readonly Button _refresh;
     private readonly DropdownField _language;
+    private int _slotNumber;
     private readonly Action<ModSelection> _submit;
     private readonly Action _dismiss;
     private readonly Dictionary<ModSource, Toggle> _checks = new();
@@ -88,13 +89,15 @@ internal sealed class ModManagerView
     {
         _saved = saved;
         _match.SetEnabled(slotReadable);
-        _heading.text = $"현재 적용 {current?.Packs.Count ?? 0}개   /   " +
+        _heading.text = $"슬롯 {_slotNumber:00} / 현재 적용 {current?.Packs.Count ?? 0}개   /   " +
             (slotReadable ? $"저장에 사용된 모드 {saved?.Packs.Count ?? 0}개" : "사용 가능한 저장 기록 없음");
     }
 
-    internal void Open(ContentPackSet current, ContentPackSet saved, bool slotReadable, bool returnToTitle = false)
+    internal void Open(ContentPackSet current, ContentPackSet saved, bool slotReadable, bool returnToTitle = false,
+        int slotNumber = 1)
     {
         IsOpen = true;
+        _slotNumber = slotNumber;
         _returnToTitle = returnToTitle;
         _apply.text = returnToTitle ? "검증 후 타이틀 복귀" : "검증 후 적용";
         UpdateSlot(current, saved, slotReadable);

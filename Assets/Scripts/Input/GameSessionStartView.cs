@@ -13,8 +13,6 @@ public sealed class GameSessionStartView : MonoBehaviour
 {
     private const double WorldPreparationTimeoutSeconds = 60;
     private const double SaveNoticeSeconds = 4;
-    private const string SaveProgressText = "슬롯 01에 저장하고 있습니다.";
-    private const string ExistingSlotSummary = "슬롯 01 / 기존 저장";
 
     private enum SessionExitEnum
     {
@@ -27,6 +25,14 @@ public sealed class GameSessionStartView : MonoBehaviour
     [SerializeField] private SubScene _prefabSubScene;
 
     private GameSaveSlot _slot;
+    private GameSaveSlotPicker _slotPicker;
+    private bool _recheckAfterDeletion;
+    private Button _slotListButton;
+    private Button _repairSlotButton;
+    private Label _slotHeading;
+    private string _slotName = "슬롯 01";
+    private string _saveProgressText;
+    private string _firstSaveText;
     private World _world;
     private Entity _startGate;
     private bool _sessionReady;
@@ -36,11 +42,23 @@ public sealed class GameSessionStartView : MonoBehaviour
     private FileStream _matchedSlot;
     private GameSaveStatusEnum _slotStatus;
     private string _slotIdentity;
+    // 슬롯 선택을 바꾸거나 파일을 잠시 읽지 못해도 같은 저장의 거부 사유를 잃지 않는다.
+    private readonly (string Identity, string Reason)[] _rejectedRestores =
+        new (string, string)[GameSaveSlot.SlotCount];
+    private string SlotRestoreError
+    {
+        get
+        {
+            if (!_slotReadable || _slotIdentity == null || _slot == null) return null;
+            var rejected = _rejectedRestores[_slot.Number - 1];
+            return rejected.Identity == _slotIdentity ? rejected.Reason : null;
+        }
+    }
     private string _sessionCheckpointIdentity;
     private string _sessionSaveText;
     private bool _slotAllowsOverwrite;
     private string _slotTitleText = "저장된 게임이 없습니다.";
-    private string _slotSummary = "슬롯 01 / 빈 슬롯";
+    private string _slotSummary;
     private string _slotFileDetailsText;
     private string _startStatusText = string.Empty;
     private Task<GameWorldReadResult> _readTask;
@@ -59,7 +77,7 @@ public sealed class GameSessionStartView : MonoBehaviour
     private bool _confirmCaptureOverwrite;
     private Task<GameSaveStatusEnum> _writeTask;
     private bool _awaitingOverwrite;
-    private string _overwriteSlotSummary = ExistingSlotSummary;
+    private string _overwriteSlotSummary;
     private string _lastSaveResult = string.Empty;
     private double _saveNoticeDeadline;
     private bool _saveFailed;
@@ -236,6 +254,7 @@ public sealed class GameSessionStartView : MonoBehaviour
             ReadBootstrapState();
         }
         _controls.UpdateCapture();
+        _slotPicker.Update();
         RefreshScreens();
     }
 
@@ -257,12 +276,13 @@ public sealed class GameSessionStartView : MonoBehaviour
         ReleasePreparedWorld();
         _controls?.Close();
         _mods?.Close();
+        _slotPicker?.Close();
         _pendingMods = null;
         _readTask = null;
         _slotCheck = null;
         _writeTask = null;
         _awaitingOverwrite = false;
-        _overwriteSlotSummary = ExistingSlotSummary;
+        _overwriteSlotSummary = null;
         _exitPrompt = SessionExitEnum.None;
         _exitAfterSave = SessionExitEnum.None;
         _returningToTitle = false;
@@ -302,7 +322,7 @@ public sealed class GameSessionStartView : MonoBehaviour
 
     private void StartNewGame()
     {
-        if (!CanStart() || !PrefabsReady())
+        if (!CanStart() || !CanSaveNewGame || !PrefabsReady())
         {
             return;
         }
@@ -325,8 +345,72 @@ public sealed class GameSessionStartView : MonoBehaviour
 
     private bool CanStart()
     {
-        return CurrentWorldAvailable && _startGate != Entity.Null && _startClickFrame < 0 &&
-            _readTask == null && _preparedWorld == null && _fatalMessage == null && _mods?.IsOpen != true;
+        return CurrentWorldAvailable && !_sessionReady && _startGate != Entity.Null && _startClickFrame < 0 &&
+            _readTask == null && _preparedWorld == null && _fatalMessage == null &&
+            _mods?.IsOpen != true && _controls?.IsOpen != true && _slotPicker?.IsOpen != true;
+    }
+
+    // 호환되지 않는 정상 파일과 미지원 형식은 진행 중에도 덮어쓸 수 없다.
+    private bool CanSaveNewGame => _slotCheck == null && (_slotStatus == GameSaveStatusEnum.Missing || _slotAllowsOverwrite);
+
+    private bool CanChooseSlot => _slot != null && !_sessionReady && _exitPrompt == SessionExitEnum.None &&
+        !_mods.IsOpen && CanConfigureSession();
+
+    private void OpenSlotPicker()
+    {
+        if (!CanChooseSlot || _slotPicker.IsOpen)
+        {
+            return;
+        }
+        _recheckAfterDeletion = false;
+        _slotPicker.Open(_slot);
+        RefreshScreens();
+    }
+
+    private void SelectSlot(int number)
+    {
+        if (!_slotPicker.IsListActive || !CanChooseSlot || number < 1 || number > GameSaveSlot.SlotCount)
+        {
+            return;
+        }
+
+        // 새 번호를 선택해도 설정 파일이나 다른 슬롯은 바꾸지 않는다. 목록의 요약만으로 시작을 허용하지 않는다.
+        _slot = new GameSaveSlot(_slot.PersistentDataPath, number);
+        UpdateSlotLabels();
+        _sessionCheckpointIdentity = null;
+        _sessionSaveText = null;
+        _startStatusText = string.Empty;
+        SetSlotDetails(default);
+        CheckSlot();
+        CloseSlotPicker();
+    }
+
+    private void OnSlotDeletion(int number, GameSaveStatusEnum status)
+    {
+        if (status == GameSaveStatusEnum.Success)
+        {
+            _rejectedRestores[number - 1] = default;
+        }
+        if (number != _slot.Number) return;
+        _recheckAfterDeletion = true;
+        if (status != GameSaveStatusEnum.Success) return;
+
+        _sessionCheckpointIdentity = null;
+        _sessionSaveText = null;
+        _startStatusText = string.Empty;
+        _loadResult = default;
+        SetSlotDetails(new GameWorldReadResult(GameSaveStatusEnum.Missing));
+    }
+
+    private void CloseSlotPicker()
+    {
+        if (_slotPicker.TryHandleDeletionBack()) return;
+        _slotPicker.Close();
+        // 삭제 잠금이 풀리고 목록을 보는 사이에 같은 번호에 새 저장이 생길 수 있다.
+        if (_recheckAfterDeletion && _slotCheck == null) CheckSlot();
+        _recheckAfterDeletion = false;
+        _modalDismissedFrame = Time.frameCount;
+        RefreshScreens();
     }
 
     private void CheckSlot()
@@ -383,17 +467,21 @@ public sealed class GameSessionStartView : MonoBehaviour
         _slotCheck = null;
         try
         {
-            var (slot, packError) = check.GetAwaiter().GetResult();
-            SetSlotDetails(slot);
-            if (packError != null && _slotStatus == GameSaveStatusEnum.Success)
-            {
-                BlockContinue(packError, slot.SchemaVersion);
-            }
+            SetCheckedSlot(check.GetAwaiter().GetResult());
         }
         catch (Exception error)
         {
             Debug.LogException(error, this);
             SetSlotDetails(new GameWorldReadResult(GameSaveStatusEnum.IoError));
+        }
+    }
+
+    private void SetCheckedSlot((GameWorldReadResult Slot, string PackError) check)
+    {
+        SetSlotDetails(check.Slot);
+        if (check.PackError != null && _slotStatus == GameSaveStatusEnum.Success)
+        {
+            BlockContinue(check.PackError, check.Slot.SchemaVersion);
         }
     }
 
@@ -419,9 +507,10 @@ public sealed class GameSessionStartView : MonoBehaviour
                 ? content.FailureReason ?? "콘텐츠 초기화가 완료되지 않았습니다."
                 : ContentPackSet.Incompatibility(result.Packs, content.Packs);
         }
-        if (mismatch != null)
+        var blocked = SlotRestoreError ?? mismatch;
+        if (blocked != null)
         {
-            BlockContinue(mismatch, result.SchemaVersion);
+            BlockContinue(blocked, result.SchemaVersion);
             return;
         }
         string schema = result.HasVerifiedHeader
@@ -430,13 +519,15 @@ public sealed class GameSessionStartView : MonoBehaviour
         _slotFileDetailsText = $"{schema}\n호환 상태 / {SlotStatusText(_slotStatus)}";
     }
 
+    private string SlotBadgeText => SlotRestoreError != null ? "복원 실패" : SlotStatusText(_slotStatus);
+
     private void BlockContinue(string reason, ushort schema)
     {
         _slotStatus = GameSaveStatusEnum.Incompatible;
         _slotAllowsOverwrite = false;
         _slotTitleText = reason.Replace("<", "＜");
-        _slotSummary = _slotTitleText;
-        _slotFileDetailsText = $"저장 형식 {schema}\n호환 상태 / {SlotStatusText(_slotStatus)}";
+        _slotSummary = $"{_slotName} / {_slotTitleText}";
+        _slotFileDetailsText = $"저장 형식 {schema}\n호환 상태 / {SlotBadgeText}";
     }
 
     private void ReadSave()
@@ -503,6 +594,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         }
 
         World previous = _world;
+        bool restoringCheckedSlot = false;
         try
         {
             // 저장을 다시 읽는 동안 이미 준비가 끝난 후보는 갱신하지 않는다.
@@ -528,29 +620,35 @@ public sealed class GameSessionStartView : MonoBehaviour
                 return;
             }
 
+            if ((!_returningToTitle || _pendingMods?.MatchingSave == true) && !TryCompleteSlotCheck())
+            {
+                return;
+            }
             if (_returningToTitle)
             {
-                if (_pendingMods?.MatchingSave == true && !TryCompleteMatchedSlotCheck())
-                {
-                    return;
-                }
                 _world = _preparedWorld.ActivateTitle(previous, out _startGate, _pendingMods);
             }
             else
             {
+                restoringCheckedSlot = true;
                 _world = _preparedWorld.RestoreAndActivate(_loadResult.Snapshot, previous);
                 _startGate = Entity.Null;
             }
         }
         catch (InvalidDataException error)
         {
-            // 복원 경계가 거부한 팩 오류만 슬롯에 반영한다. 개별 월드 데이터 오류와 구분한다.
-            if (!_returningToTitle)
+            // 다시 읽은 슬롯이 다른 파일이라면 이전 월드의 실패로 막지 않는다.
+            if (!_returningToTitle && _slotIdentity == _loadResult.Identity)
             {
                 string mismatch = ContentPackSet.Incompatibility(_loadResult.Packs, _preparedWorld.Packs);
                 if (mismatch != null)
                 {
                     BlockContinue(mismatch, _loadResult.SchemaVersion);
+                }
+                else if (restoringCheckedSlot)
+                {
+                    _rejectedRestores[_slot.Number - 1] = (_slotIdentity, error.Message);
+                    BlockContinue(error.Message, _loadResult.SchemaVersion);
                 }
             }
             ReportPreparationFailure(error.Message);
@@ -594,7 +692,7 @@ public sealed class GameSessionStartView : MonoBehaviour
             _sessionCheckpointIdentity = _loadResult.Identity;
             _sessionSaveText = $"불러온 저장 {FormatSaveTime(_loadResult.SavedAtUtc)}";
             _sessionReady = true;
-            SetSaveNotice("슬롯 01에서 이어갑니다.");
+            SetSaveNotice($"{_slotName}에서 이어갑니다.");
             _modalDismissedFrame = Time.frameCount;
         }
         _returningToTitle = false;
@@ -609,18 +707,19 @@ public sealed class GameSessionStartView : MonoBehaviour
         }
     }
 
-    // 후보가 준비되면 최신 슬롯 읽기를 시작한다. 대기 중에만 false를 반환하고 실패 시 후보를 폐기한다.
-    private bool TryCompleteMatchedSlotCheck()
+    // 후보 공개까지 쓰기를 막는다. 이어하기는 처음 읽은 파일과 같아야 하고, 모드 맞추기는 구성만 같으면 된다.
+    private bool TryCompleteSlotCheck()
     {
         if (_matchCheck == null)
         {
             try
             {
-                _matchedSlot = _slot.HoldForModMatch();
-                _matchCheck = _slot.ReadWorldAsync();
+                _matchedSlot = _slot.HoldForActivation();
+                _matchCheck = _returningToTitle ? _slot.ReadWorldAsync() : _slot.RecheckAsync(_loadResult);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
+                if (!_returningToTitle) CheckSlot();
                 throw new InvalidDataException("저장 파일을 다시 확인할 수 없습니다. 슬롯을 확인한 후 다시 선택하세요.", error);
             }
         }
@@ -628,12 +727,17 @@ public sealed class GameSessionStartView : MonoBehaviour
         {
             if (Time.realtimeSinceStartupAsDouble >= _preparationDeadline)
             {
+                if (!_returningToTitle) CheckSlot();
                 throw new InvalidDataException("저장 확인 시간이 초과되었습니다. 다시 시도하세요.");
             }
             return false;
         }
         var latest = _matchCheck.GetAwaiter().GetResult();
         SetSlotDetails(latest);
+        if (!_returningToTitle && (!_slotReadable || _loadResult.Identity != latest.Identity))
+        {
+            throw new InvalidDataException("월드 준비 중 저장 파일이 바뀌었거나 읽을 수 없습니다. 최신 슬롯 정보를 확인하고 다시 이어가세요.");
+        }
         if (!_slotReadable || ContentPackSet.Incompatibility(_slotPacks, _preparedWorld.Packs) != null)
         {
             throw new InvalidDataException("저장 파일이 변경되었거나 읽을 수 없습니다. 최신 저장에 맞춰 다시 선택하세요.");
@@ -908,7 +1012,7 @@ public sealed class GameSessionStartView : MonoBehaviour
                 CheckSlot();
                 if (_fatalMessage == null)
                 {
-                    SetSaveNotice("슬롯 01에 저장했습니다.");
+                    SetSaveNotice($"{_slotName}에 저장했습니다.");
                 }
                 SessionExitEnum action = _exitAfterSave;
                 _exitAfterSave = SessionExitEnum.None;
@@ -928,14 +1032,14 @@ public sealed class GameSessionStartView : MonoBehaviour
             {
                 GameSaveStatusEnum.ConfirmOverwrite => "덮어쓰기를 확인하기 전에 게임이 중단되어 기존 슬롯을 유지했습니다.",
                 GameSaveStatusEnum.Incompatible => _slot?.PackMismatch ?? "지원하지 않는 버전의 저장 파일을 보존했습니다.",
-                GameSaveStatusEnum.IoError => "슬롯 01을 읽거나 쓸 수 없습니다. 파일 접근을 확인한 뒤 다시 시도하세요.",
-                _ => "슬롯 01에 저장하지 못했습니다. 기존 진행을 유지했습니다."
+                GameSaveStatusEnum.IoError => $"{_slotName}을 읽거나 쓸 수 없습니다. 파일 접근을 확인한 뒤 다시 시도하세요.",
+                _ => $"{_slotName}에 저장하지 못했습니다. 기존 진행을 유지했습니다."
             });
         }
         catch (Exception error)
         {
             Debug.LogException(error, this);
-            ReportWriteFailure("슬롯 01에 저장하지 못했습니다. 파일 접근을 확인한 뒤 다시 시도하세요.");
+            ReportWriteFailure($"{_slotName}에 저장하지 못했습니다. 파일 접근을 확인한 뒤 다시 시도하세요.");
         }
     }
 
@@ -1020,7 +1124,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         }
     }
 
-    private bool CanConfigureMods()
+    private bool CanConfigureSession()
     {
         if (!CurrentWorldAvailable || _startClickFrame >= 0 || _slotCheck != null ||
             _readTask != null || _preparedWorld != null || _controls.IsOpen || SaveInProgress || _awaitingOverwrite)
@@ -1036,11 +1140,11 @@ public sealed class GameSessionStartView : MonoBehaviour
 
     private void OpenMods()
     {
-        if (!CanConfigureMods() || _mods.IsOpen)
+        if (!CanConfigureSession() || _mods.IsOpen || _slotPicker.IsOpen)
         {
             return;
         }
-        _mods.Open(ContentSystem?.Packs, _slotPacks, _slotReadable, CanRepairReturn);
+        _mods.Open(ContentSystem?.Packs, _slotPacks, _slotReadable, CanRepairReturn, _slot.Number);
         RefreshScreens();
     }
 
@@ -1054,7 +1158,7 @@ public sealed class GameSessionStartView : MonoBehaviour
 
     private void ApplyMods(ModSelection selection)
     {
-        if (!CanConfigureMods() || !_mods.IsOpen)
+        if (!CanConfigureSession() || !_mods.IsOpen || _slotPicker.IsOpen)
         {
             _mods.ReportFailure("타이틀에서 모드를 다시 선택하세요.");
             return;
@@ -1074,6 +1178,10 @@ public sealed class GameSessionStartView : MonoBehaviour
 
     private void OpenSettings()
     {
+        if (_slotPicker.IsOpen || _mods.IsOpen)
+        {
+            return;
+        }
         _controls.Open(_settingsLoadStatus);
         _settingsLoadStatus = null;
         RefreshScreens();
@@ -1091,6 +1199,11 @@ public sealed class GameSessionStartView : MonoBehaviour
         if (_documentObject == null)
         {
             return false;
+        }
+        if (_slotPicker.IsOpen)
+        {
+            CloseSlotPicker();
+            return true;
         }
         if (_mods.HandleBack() || _controls.TryHandleBack())
         {
@@ -1130,7 +1243,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         }
 
         bool fatal = _fatalMessage != null;
-        bool configuring = _controls.IsOpen || _mods.IsOpen;
+        bool configuring = _controls.IsOpen || _mods.IsOpen || _slotPicker.IsOpen;
         bool showingWorld = _sessionReady && CurrentWorldAvailable;
         bool showingTitle = !showingWorld && !fatal;
         bool canStart = CanStart();
@@ -1150,37 +1263,43 @@ public sealed class GameSessionStartView : MonoBehaviour
         _sessionHud.SetEnabled(!hasModal);
         PlanetMinerUi.Show(_pauseScreen, showingPause);
         PlanetMinerUi.Show(_overwriteScreen, _awaitingOverwrite && !fatal);
-        PlanetMinerUi.Show(_fatalScreen, showingFatal && !_mods.IsOpen);
+        PlanetMinerUi.Show(_fatalScreen, showingFatal && !_mods.IsOpen && !_slotPicker.IsOpen);
         PlanetMinerUi.Show(_returnScreen, confirmingExit && !_mods.IsOpen);
         bool visibleSessionDialog = showingTitle || configuring || showingPause || showingFatal ||
             _awaitingOverwrite || confirmingExit;
         PlanetMinerUi.Show(_inputShield, shieldingInput || (SaveInProgress && !visibleSessionDialog));
 
         bool checkingSlot = _slotCheck != null;
-        _slotBadge.text = checkingSlot ? "확인 중" : SlotStatusText(_slotStatus);
+        _slotBadge.text = checkingSlot ? "확인 중" : SlotBadgeText;
         _slotBadge.EnableInClassList("pm-session-slot-badge--warning", !checkingSlot &&
             _slotStatus is GameSaveStatusEnum.Corrupt or GameSaveStatusEnum.Incompatible or GameSaveStatusEnum.IoError);
         _slotBadge.EnableInClassList("pm-session-slot-badge--ready", !checkingSlot && _slotStatus == GameSaveStatusEnum.Success);
         _slotDetails.text = checkingSlot ? "저장 파일을 확인하고 있습니다." : _slotTitleText;
         _slotFileDetails.text = checkingSlot ? "파일을 확인하고 있습니다." : _slotFileDetailsText;
-        _slotPolicy.text = _slotStatus == GameSaveStatusEnum.Missing ? "첫 수동 저장 때 슬롯 01에 기록합니다." :
+        _slotPolicy.text = _slotStatus == GameSaveStatusEnum.Missing ? _firstSaveText :
             _slotAllowsOverwrite ? "새 게임 시작 시 기존 파일을 유지합니다. 처음 저장할 때 덮어쓰기를 확인합니다." :
-            "새 게임 시작 시 기존 파일을 유지합니다. 해당 파일을 읽거나 덮어쓸 수 없으면 저장할 수 없습니다.";
+            SlotRestoreError != null ? "기존 파일을 보호합니다. 백업 복원 후 새로고침하거나 다른 슬롯을 선택하세요." :
+            _slotReadable ? "이어하려면 모드 관리에서 저장에 맞추세요. 새 게임은 빈 슬롯을 선택하세요." :
+            "기존 파일을 보호합니다. 새 게임은 다른 슬롯을 선택하세요.";
         PlanetMinerUi.Show(_slotPolicy, !checkingSlot);
         _startStatus.text = _startStatusText;
         PlanetMinerUi.Show(_startStatus, !string.IsNullOrEmpty(_startStatusText));
-        _newGameButton.SetEnabled(canStart && PrefabsReady());
+        _newGameButton.SetEnabled(canStart && CanSaveNewGame && PrefabsReady());
         bool canContinue = !checkingSlot && _slotStatus == GameSaveStatusEnum.Success;
         _loadButton.SetEnabled(canStart && canContinue);
         _loadButton.EnableInClassList("pm-button--accent", canContinue);
-        _newGameButton.EnableInClassList("pm-button--accent", !checkingSlot && !canContinue);
+        _newGameButton.EnableInClassList("pm-button--accent", CanSaveNewGame && !canContinue);
         _refreshSlotButton.text = _slotStatus == GameSaveStatusEnum.IoError ? "다시 확인" : "슬롯 새로고침";
         _refreshSlotButton.SetEnabled(canStart && !checkingSlot);
-        bool titleIdle = _startClickFrame < 0 && _readTask == null && !preparing &&
+        bool titleIdle = !configuring && _startClickFrame < 0 && _readTask == null && !preparing &&
             (_startGate != Entity.Null || !CurrentWorldAvailable);
         _titleQuitButton.SetEnabled(titleIdle);
         _titleSettingsButton.SetEnabled(titleIdle);
-        bool canEditMods = CanConfigureMods() && !_mods.IsOpen;
+        bool canEditMods = CanConfigureSession() && !_mods.IsOpen && !_slotPicker.IsOpen;
+        bool canOpenSlots = CanChooseSlot && !_slotPicker.IsOpen;
+        _slotListButton.SetEnabled(canOpenSlots);
+        PlanetMinerUi.Show(_repairSlotButton, !_sessionReady);
+        _repairSlotButton.SetEnabled(canOpenSlots);
         PlanetMinerUi.Show(_returnModsButton, CanRepairReturn);
         _returnModsButton.SetEnabled(canEditMods && CanRepairReturn);
         _modButton.SetEnabled(canEditMods);
@@ -1190,7 +1309,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         bool canUseSessionHud = !hasModal && !SaveInProgress;
         _saveButton.SetEnabled(canUseSessionHud);
         _menuButton.SetEnabled(canUseSessionHud);
-        string visibleSaveNotice = SaveInProgress ? SaveProgressText : SaveNoticeVisible ? _lastSaveResult : string.Empty;
+        string visibleSaveNotice = SaveInProgress ? _saveProgressText : SaveNoticeVisible ? _lastSaveResult : string.Empty;
         bool dismissible = _saveFailed && SaveNoticeVisible && !SaveInProgress;
         _saveStatus.text = visibleSaveNotice;
         _saveStatus.EnableInClassList("pm-warning", dismissible);
@@ -1211,7 +1330,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         _returnHeading.text = quitting ? "게임을 종료할까요?" : "타이틀로 돌아갈까요?";
         _confirmReturnButton.text = quitting ? "저장 없이 종료" : "저장 없이 돌아가기";
         _saveAndExitButton.text = quitting ? "저장하고 종료" : "저장하고 돌아가기";
-        _returnSlotDetails.text = checkingSlot ? "슬롯 01 / 확인 중" : _slotSummary;
+        _returnSlotDetails.text = checkingSlot ? $"{_slotName} / 확인 중" : _slotSummary;
         bool currentCheckpointAvailable = canContinue && _sessionCheckpointIdentity != null &&
             _sessionCheckpointIdentity == _slotIdentity;
         _returnWarning.text = checkingSlot ? "현재 저장 상태를 확인하고 있습니다." :
@@ -1232,7 +1351,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         _fatalQuitButton.SetEnabled(!SaveInProgress);
         _fatalDetails.text = _fatalMessage ?? string.Empty;
         _fatalRecovery.text = checkingSlot ? "복구할 저장 슬롯을 확인하고 있습니다." :
-            canContinue ? $"타이틀에서 이어할 수 있습니다.\n{_slotSummary}" : "이어할 수 있는 저장이 없습니다.";
+            canContinue ? $"타이틀에서 이어할 수 있습니다.\n{_slotSummary}" : _slotSummary;
         _fatalSaveStatus.text = _fatalSaveFailure ?? string.Empty;
         PlanetMinerUi.Show(_fatalSaveStatus, !string.IsNullOrEmpty(_fatalSaveStatus.text));
         PlanetMinerUi.Show(_dismissFatalNoticeButton, !string.IsNullOrEmpty(_fatalSaveStatus.text));
@@ -1268,7 +1387,8 @@ public sealed class GameSessionStartView : MonoBehaviour
                 {
                     return;
                 }
-                Button target = _loadButton.enabledInHierarchy ? _loadButton : _newGameButton;
+                Button target = _loadButton.enabledInHierarchy ? _loadButton :
+                    _newGameButton.enabledInHierarchy ? _newGameButton : _slotListButton;
                 if (target.enabledInHierarchy)
                 {
                     target.Focus();
@@ -1277,11 +1397,11 @@ public sealed class GameSessionStartView : MonoBehaviour
         }
     }
 
-    private static string TitleSlotText(in GameWorldReadResult slot)
+    internal static string TitleSlotText(in GameWorldReadResult slot)
     {
         string reason = slot.Status switch
         {
-            GameSaveStatusEnum.Success => string.Empty,
+            GameSaveStatusEnum.Success or GameSaveStatusEnum.HeaderOnly => string.Empty,
             GameSaveStatusEnum.Missing => "저장된 게임이 없습니다.",
             GameSaveStatusEnum.Corrupt => "파일이 손상되어 이어할 수 없습니다.",
             GameSaveStatusEnum.Incompatible => "이 게임 버전에서 열 수 없어 이어할 수 없습니다.",
@@ -1295,17 +1415,33 @@ public sealed class GameSessionStartView : MonoBehaviour
         return string.IsNullOrEmpty(metadata) ? reason : $"{reason}\n{metadata}";
     }
 
-    private static string DescribeSlot(in GameWorldReadResult slot)
+    private string DescribeSlot(in GameWorldReadResult slot)
     {
         string metadata = DescribeSlotMetadata(slot);
         return string.IsNullOrEmpty(metadata)
-            ? $"슬롯 01 / {SlotStatusText(slot.Status)}"
-            : $"슬롯 01 / {SlotStatusText(slot.Status)}\n{metadata}";
+            ? $"{_slotName} / {SlotStatusText(slot.Status)}"
+            : $"{_slotName} / {SlotStatusText(slot.Status)}\n{metadata}";
     }
 
-    private static string DescribeSlotMetadata(in GameWorldReadResult slot) => slot.HasVerifiedHeader
-        ? $"마지막 저장 {FormatSaveTime(slot.SavedAtUtc)}"
-        : string.Empty;
+    private static string DescribeSlotMetadata(in GameWorldReadResult slot)
+    {
+        if (!slot.HasVerifiedHeader)
+        {
+            return string.Empty;
+        }
+        string time = $"마지막 저장 {FormatSaveTime(slot.SavedAtUtc)}";
+        if (slot.Status is not (GameSaveStatusEnum.Success or GameSaveStatusEnum.HeaderOnly))
+        {
+            return time;
+        }
+        if (slot.Packs == null)
+        {
+            return $"{time}\n기본 게임";
+        }
+        var packs = slot.Packs.Packs;
+        string more = packs.Count > 1 ? $" 외 {packs.Count - 1}개" : string.Empty;
+        return $"{time}\n{packs[0].Id} {packs[0].Version}{more}";
+    }
 
     private static string FormatSaveTime(DateTimeOffset savedAt) => savedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
 
@@ -1317,6 +1453,16 @@ public sealed class GameSessionStartView : MonoBehaviour
         GameSaveStatusEnum.Incompatible => "비호환",
         _ => "읽기 실패"
     };
+
+    private void UpdateSlotLabels()
+    {
+        _slotName = $"슬롯 {_slot?.Number ?? 1:00}";
+        _slotHeading.text = _slotName;
+        _saveProgressText = $"{_slotName}에 저장하고 있습니다.";
+        _firstSaveText = $"첫 수동 저장 때 {_slotName}에 기록합니다.";
+        _saveButton.text = $"{_slotName} 저장";
+        _pauseSaveButton.text = $"{_slotName}에 저장";
+    }
 
     private void CreateMenu()
     {
@@ -1351,7 +1497,8 @@ public sealed class GameSessionStartView : MonoBehaviour
         var slotHeader = new VisualElement();
         slotHeader.AddToClassList("pm-session-slot-header");
         slotCard.Add(slotHeader);
-        slotHeader.Add(PlanetMinerUi.Text("슬롯 01", "pm-section__title"));
+        _slotHeading = PlanetMinerUi.Text(string.Empty, "pm-section__title", "slot-heading");
+        slotHeader.Add(_slotHeading);
         _slotBadge = PlanetMinerUi.Text(string.Empty, "pm-session-slot-badge", "slot-badge");
         slotHeader.Add(_slotBadge);
         _slotDetails = PlanetMinerUi.Text(string.Empty, "pm-text", "slot-details");
@@ -1360,8 +1507,11 @@ public sealed class GameSessionStartView : MonoBehaviour
         _slotFileDetails = PlanetMinerUi.Text(string.Empty, "pm-caption", "slot-file-metadata");
         fileDetails.Add(_slotFileDetails);
         slotCard.Add(fileDetails);
+        var slotActions = AddActions(slotCard, "slot-actions");
+        _slotListButton = PlanetMinerUi.Button("슬롯 선택", OpenSlotPicker, name: "slot-list");
+        slotActions.Add(_slotListButton);
         _refreshSlotButton = PlanetMinerUi.Button("슬롯 새로고침", RefreshSlot, name: "refresh-slot");
-        slotCard.Add(_refreshSlotButton);
+        slotActions.Add(_refreshSlotButton);
         _newGameButton = PlanetMinerUi.Button("새 게임", StartNewGame, "pm-button--accent", "new-game");
         _loadButton = PlanetMinerUi.Button("이어하기", ReadSave, name: "continue-game");
         var startActions = AddActions(title, "start-actions");
@@ -1385,7 +1535,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         root.Add(_sessionHud);
         PlanetMinerDocking.RegisterTop(_sessionHud);
         var sessionActions = AddActions(_sessionHud, "session-actions");
-        _saveButton = PlanetMinerUi.Button("저장", () => RequestSave(false), name: "save-game");
+        _saveButton = PlanetMinerUi.Button(string.Empty, () => RequestSave(false), name: "save-game");
         _menuButton = PlanetMinerUi.Button("메뉴", OpenPause, name: "pause-game");
         sessionActions.Add(_saveButton);
         sessionActions.Add(_menuButton);
@@ -1398,7 +1548,8 @@ public sealed class GameSessionStartView : MonoBehaviour
         VisualElement pause = AddModal(root, "pause-screen", "일시정지", out _pauseScreen);
         _resumeButton = PlanetMinerUi.Button("계속하기", QueueResume, "pm-button--accent", "resume-game");
         pause.Add(_resumeButton);
-        _pauseSaveButton = PlanetMinerUi.Button("슬롯 01에 저장", () => RequestSave(false), name: "save-paused-game");
+        _pauseSaveButton = PlanetMinerUi.Button(string.Empty, () => RequestSave(false), name: "save-paused-game");
+        UpdateSlotLabels();
         pause.Add(_pauseSaveButton);
         _pauseLastSave = PlanetMinerUi.Text(string.Empty, "pm-caption", "pause-last-save");
         pause.Add(_pauseLastSave);
@@ -1434,6 +1585,8 @@ public sealed class GameSessionStartView : MonoBehaviour
         _returnButton = PlanetMinerUi.Button("타이틀로 돌아가기", OpenReturnConfirmation, "pm-button--accent", "recover-to-title");
         _fatalQuitButton = PlanetMinerUi.Button("종료", OpenQuitConfirmation, name: "quit-failed-game");
         _repairModsButton = PlanetMinerUi.Button("모드 관리", OpenMods, name: "repair-mods");
+        _repairSlotButton = PlanetMinerUi.Button("슬롯 선택", OpenSlotPicker, name: "repair-slot-list");
+        fatalActions.Add(_repairSlotButton);
         fatalActions.Add(_repairModsButton);
         fatalActions.Add(_returnButton);
         fatalActions.Add(_fatalQuitButton);
@@ -1461,6 +1614,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         returnActions.Add(_saveAndExitButton);
         returnActions.Add(_confirmReturnButton);
 
+        _slotPicker = new GameSaveSlotPicker(root, SelectSlot, CloseSlotPicker, () => CanChooseSlot, OnSlotDeletion);
         _mods = new ModManagerView(root, ApplyMods, CloseMods, ModsDirectory);
         _controls = new WorldInputSettingsView(root, _input, CloseSettings);
 
@@ -1492,7 +1646,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         return panel;
     }
 
-    private static VisualElement AddActions(VisualElement parent, string name)
+    internal static VisualElement AddActions(VisualElement parent, string name)
     {
         var row = new VisualElement { name = name };
         row.AddToClassList("pm-wrap");
@@ -1522,6 +1676,8 @@ public sealed class GameSessionStartView : MonoBehaviour
         ReleasePause();
         _controls?.Close();
         _mods?.Close();
+        _slotPicker?.Close();
+        _slotPicker = null;
         _pendingMods = null;
         _mods = null;
         _controls = null;

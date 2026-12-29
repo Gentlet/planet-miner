@@ -54,6 +54,27 @@ internal static class GameSaveContainer
         return snapshot;
     }
 
+    // 동일한 슬롯을 불러오는 마지막 확인에서는 전체 압축 바이트만 다시 검증한다.
+    internal static bool Matches(Stream file, string expected)
+    {
+        using var payload = OpenPayload(file, out var identity, out _);
+        return identity == expected;
+    }
+
+    // 목록에서 압축 바이트 전체의 해시는 확인하지만 월드 섹션은 읽지 않는다.
+    // 복원 또는 덮어쓰기에 쓸 수 있는 파일 식별자와 성공 상태는 전체 Reader만 발급한다.
+    internal static GameWorldReadResult ReadSummary(Stream file) => ReadSummary(file, out _, out _);
+
+    // 팩 검증이 실패할 때도 삭제 확인에는 이미 검증한 헤더의 시각을 표시할 수 있다.
+    internal static GameWorldReadResult ReadSummary(Stream file, out DateTimeOffset savedAt, out ushort schema)
+    {
+        using var compressed = OpenPayload(file, out _, out ushort version);
+        var files = version == PackFileVersion ? GamePackFileArchive.Read(compressed) : null;
+        var packs = GameWorldBinarySnapshot.ReadPackSummary(compressed, out savedAt, out schema);
+        return new GameWorldReadResult(GameSaveStatusEnum.HeaderOnly, savedAt: savedAt, schemaVersion: schema,
+            packs: AttachFiles(packs, files));
+    }
+
     private static GZipStream OpenPayload(Stream file, out string identity, out ushort version)
     {
         using var reader = new BinaryReader(file, Encoding.UTF8, leaveOpen: true);

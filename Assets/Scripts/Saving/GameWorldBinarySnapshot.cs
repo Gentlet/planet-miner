@@ -79,6 +79,12 @@ internal static class GameWorldBinarySnapshot
         return snapshot;
     }
 
+    internal static ContentPackSet ReadPackSummary(Stream source, out DateTimeOffset savedAt, out ushort schemaVersion)
+    {
+        using var reader = new BinaryReader(source, Encoding.UTF8, leaveOpen: true);
+        return ReadHeader(reader, out savedAt, out schemaVersion).Packs;
+    }
+
     private static GameWorldSnapshot ReadHeader(BinaryReader reader, out DateTimeOffset savedAt, out ushort schemaVersion)
     {
         if (reader.ReadUInt32() != Magic)

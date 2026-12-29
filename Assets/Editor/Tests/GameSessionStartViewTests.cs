@@ -24,8 +24,7 @@ public sealed class GameSessionStartViewTests
         var view = owner.AddComponent<GameSessionStartView>();
         var input = owner.GetComponent<WorldInputController>();
         PanelSettings panel = hasPanel ? ScriptableObject.CreateInstance<PanelSettings>() : null;
-        typeof(GameSessionStartView).GetField("_panelSettings", BindingFlags.Instance | BindingFlags.NonPublic)
-            .SetValue(view, panel);
+        SetReference(view, "_panelSettings", panel);
         var enable = typeof(GameSessionStartView).GetMethod("OnEnable", BindingFlags.Instance | BindingFlags.NonPublic);
         var disable = typeof(GameSessionStartView).GetMethod("OnDisable", BindingFlags.Instance | BindingFlags.NonPublic);
         try
@@ -59,9 +58,8 @@ public sealed class GameSessionStartViewTests
         World previous = World.DefaultGameObjectInjectionWorld;
         using var world = new World("Title slot refresh");
         var owner = new GameObject("Slot refresh view");
-        var panel = Object.Instantiate(AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/UI Toolkit/PanelSettings.asset"));
         var view = owner.AddComponent<GameSessionStartView>();
-        string directory = Path.Combine(Path.GetTempPath(), System.Guid.NewGuid().ToString("N"));
+        string directory = PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath();
         string saves = Path.Combine(directory, GameSaveSlot.DirectoryName);
         string slotPath = Path.Combine(saves, GameSaveSlot.PrimaryName);
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -69,20 +67,15 @@ public sealed class GameSessionStartViewTests
         try
         {
             World.DefaultGameObjectInjectionWorld = world;
-            viewType.GetMethod("BindWorld", members).Invoke(view, null);
             var slot = new GameSaveSlot(directory);
-            viewType.GetField("_slot", members).SetValue(view, slot);
-            viewType.GetField("_panelSettings", members).SetValue(view, panel);
-            viewType.GetField("_input", members).SetValue(view, owner.GetComponent<WorldInputController>());
-            viewType.GetMethod("CreateMenu", members).Invoke(view, null);
-            VisualElement root = owner.GetComponentInChildren<UIDocument>().rootVisualElement;
+            using var menu = new SessionMenu(view, slot);
+            VisualElement root = menu.Root;
             Button refresh = root.Q<Button>("refresh-slot");
             Button continueButton = root.Q<Button>("continue-game");
-            var slotCheck = viewType.GetField("_slotCheck", members);
-            viewType.GetMethod("CheckSlot", members).Invoke(view, null);
-            var initialRead = ((Task<(GameWorldReadResult Slot, string PackError)>)slotCheck.GetValue(view)).GetAwaiter().GetResult().Slot;
+            Submit(refresh);
+            var initialRead = menu.FinishSlotCheck();
             Assert.AreEqual(GameSaveStatusEnum.Missing, initialRead.Status);
-            viewType.GetMethod("Update", members).Invoke(view, null);
+            menu.Update();
             Assert.IsFalse(continueButton.enabledSelf);
             Assert.IsTrue(refresh.enabledSelf);
             Assert.IsTrue(root.Q<Button>("new-game").ClassListContains("pm-button--accent"));
@@ -101,13 +94,14 @@ public sealed class GameSessionStartViewTests
                 };
                 GameSaveContainer.Write(file, snapshot, System.DateTimeOffset.UtcNow);
             }
-            typeof(Clickable).GetMethod("SimulateSingleClick", members | BindingFlags.Public)
-                .Invoke(refresh.clickable, new object[] { null, 0 });
+            Submit(refresh);
             Assert.IsFalse(refresh.enabledSelf);
+            Assert.IsFalse(root.Q<Button>("slot-list").enabledSelf);
+            Assert.IsTrue(root.Q("delete-slot-screen").ClassListContains("pm-hidden"));
             Assert.That(root.Q<Label>("return-warning").text, Does.Contain("확인하고 있습니다"));
-            var refreshed = ((Task<(GameWorldReadResult Slot, string PackError)>)slotCheck.GetValue(view)).GetAwaiter().GetResult().Slot;
+            var refreshed = menu.FinishSlotCheck();
             Assert.AreEqual(GameSaveStatusEnum.Success, refreshed.Status);
-            viewType.GetMethod("Update", members).Invoke(view, null);
+            menu.Update();
             Assert.IsTrue(continueButton.enabledSelf);
             Assert.IsTrue(refresh.enabledSelf);
             Assert.That(root.Q<Label>("slot-badge").text, Is.EqualTo("이어하기 가능"));
@@ -118,7 +112,7 @@ public sealed class GameSessionStartViewTests
             Assert.IsFalse(root.Q<Button>("new-game").ClassListContains("pm-button--accent"));
             Assert.That(root.Q<Label>("return-warning").text, Does.Contain("이번 게임의 진행이 모두"));
             viewType.GetField("_sessionCheckpointIdentity", members).SetValue(view, refreshed.Identity);
-            viewType.GetMethod("Update", members).Invoke(view, null);
+            menu.Update();
             Assert.That(root.Q<Label>("return-warning").text, Does.Contain("마지막 저장 이후"));
 
             Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(refreshed.Snapshot).GetAwaiter().GetResult());
@@ -128,11 +122,11 @@ public sealed class GameSessionStartViewTests
             Assert.AreEqual(published.Identity, slot.LastPublishedSave.Identity);
             Assert.AreEqual(published.SavedAtUtc, slot.LastPublishedSave.SavedAtUtc);
             viewType.GetField("_writeTask", members).SetValue(view, Task.FromResult(GameSaveStatusEnum.Success));
-            viewType.GetMethod("Update", members).Invoke(view, null);
+            menu.Update();
             Assert.That(root.Q<Label>("pause-last-save").text,
                 Does.Contain(published.SavedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")));
-            ((Task)slotCheck.GetValue(view)).GetAwaiter().GetResult();
-            viewType.GetMethod("Update", members).Invoke(view, null);
+            menu.FinishSlotCheck();
+            menu.Update();
 
             world.GetOrCreateSystemManaged<ContentCatalogInitializationSystem>().Initialize(ContentCatalogLoader.ReadResource);
             var pack = LocalContentLoader.LoadSelected(ContentCatalogLoader.ReadResource,
@@ -142,9 +136,9 @@ public sealed class GameSessionStartViewTests
             {
                 GameSaveContainer.Write(file, published.Snapshot, System.DateTimeOffset.UtcNow);
             }
-            viewType.GetMethod("RefreshSlot", members).Invoke(view, null);
-            ((Task)slotCheck.GetValue(view)).GetAwaiter().GetResult();
-            viewType.GetMethod("Update", members).Invoke(view, null);
+            Submit(refresh);
+            menu.FinishSlotCheck();
+            menu.Update();
             Assert.IsFalse(continueButton.enabledSelf);
             Assert.That(root.Q<Label>("slot-details").text, Does.Contain("ironworks 1.0.0"));
             Assert.That(root.Q<Label>("slot-details").text, Does.Contain("foundry 1.0.0"));
@@ -162,15 +156,15 @@ public sealed class GameSessionStartViewTests
                 Assert.AreEqual(16, schema);
                 var damaged = new GameWorldReadResult(GameSaveStatusEnum.Corrupt, savedAt: savedAt, schemaVersion: schema);
                 viewType.GetMethod("SetSlotDetails", members).Invoke(view, new object[] { damaged });
-                viewType.GetMethod("Update", members).Invoke(view, null);
+                menu.Update();
                 Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("저장 형식 16"));
                 Assert.IsFalse(continueButton.enabledSelf);
             }
 
             File.WriteAllBytes(slotPath, new byte[] { 1, 2, 3 });
-            viewType.GetMethod("RefreshSlot", members).Invoke(view, null);
-            ((Task)slotCheck.GetValue(view)).GetAwaiter().GetResult();
-            viewType.GetMethod("Update", members).Invoke(view, null);
+            Submit(refresh);
+            menu.FinishSlotCheck();
+            menu.Update();
             Assert.IsFalse(continueButton.enabledSelf);
             Assert.That(root.Q<Label>("slot-badge").text, Is.EqualTo("손상됨"));
             Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("확인할 수 없습니다"));
@@ -178,10 +172,7 @@ public sealed class GameSessionStartViewTests
         }
         finally
         {
-            viewType.GetMethod("OnDisable", members).Invoke(view, null);
-            viewType.GetMethod("OnDestroy", members).Invoke(view, null);
             Object.DestroyImmediate(owner);
-            Object.DestroyImmediate(panel);
             World.DefaultGameObjectInjectionWorld = previous;
             if (Directory.Exists(saves))
             {
@@ -202,28 +193,31 @@ public sealed class GameSessionStartViewTests
         GameSimulationGroup group = world.CreateSystemManaged<GameSimulationGroup>();
         world.EntityManager.CreateEntity(typeof(GameBootstrapState));
         var owner = new GameObject("Session view");
-        owner.SetActive(false);
         var view = owner.AddComponent<GameSessionStartView>();
         const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
         System.Type viewType = typeof(GameSessionStartView);
         try
         {
             World.DefaultGameObjectInjectionWorld = world;
-            viewType.GetMethod("BindWorld", methods).Invoke(view, null);
-            viewType.GetMethod("RequestSave", methods).Invoke(view, new object[] { false });
-            viewType.GetMethod("OpenPause", methods).Invoke(view, null);
-            Assert.IsTrue(group.Enabled, "A pending save requires another completed game tick.");
+            using (var menu = new SessionMenu(view, new GameSaveSlot(PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath())))
+            {
+                var pause = menu.Root.Q<Button>("pause-game");
+                Submit(menu.Root.Q<Button>("save-game"));
+                Assert.IsFalse(pause.enabledInHierarchy);
+                // 차단된 버튼을 우회한 요청도 저장용 틱을 막아서는 안 된다.
+                viewType.GetMethod("OpenPause", methods).Invoke(view, null);
+                Assert.IsTrue(group.Enabled, "A pending save requires another completed game tick.");
 
-            viewType.GetMethod("StopCapture", methods).Invoke(view, null);
-            viewType.GetMethod("OpenPause", methods).Invoke(view, null);
-            Assert.IsFalse(group.Enabled);
-
-            viewType.GetMethod("OnDisable", methods).Invoke(view, null);
-            Assert.IsTrue(group.Enabled, "Disabling the menu must release its pause.");
+                viewType.GetMethod("StopCapture", methods).Invoke(view, null);
+                menu.Update();
+                Submit(pause);
+                Assert.IsFalse(group.Enabled);
+                menu.Disable();
+                Assert.IsTrue(group.Enabled, "Disabling the menu must release its pause.");
+            }
         }
         finally
         {
-            viewType.GetMethod("OnDestroy", methods).Invoke(view, null);
             World.DefaultGameObjectInjectionWorld = previous;
             UnityEngine.Object.DestroyImmediate(owner);
         }
@@ -271,7 +265,7 @@ public sealed class GameSessionStartViewTests
         owner.AddComponent<Camera>().orthographic = true;
         var input = owner.AddComponent<WorldInputController>();
         var bindings = AssetDatabase.LoadAssetAtPath<InputActionAsset>("Assets/InputSystem_Actions.inputactions");
-        typeof(WorldInputController).GetField("_inputActions", members).SetValue(input, bindings);
+        SetReference(input, "_inputActions", bindings);
         var window = ScriptableObject.CreateInstance<SettingsTestWindow>();
         WorldInputSettingsView view = null;
         try
@@ -319,15 +313,81 @@ public sealed class GameSessionStartViewTests
         }
     }
 
+    private static void SetReference(Object owner, string property, Object value)
+    {
+        using var serialized = new SerializedObject(owner);
+        serialized.FindProperty(property).objectReferenceValue = value;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // EditMode에서는 MonoBehaviour의 프레임과 종료 콜백을 직접 구동한다.
+    // OnEnable의 사용자 설정 로딩은 건너뛰고 격리된 슬롯을 메뉴 생성 전에 연결한다.
+    private sealed class SessionMenu : System.IDisposable
+    {
+        private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        private readonly GameSessionStartView _view;
+        private readonly PanelSettings _panel;
+        internal readonly VisualElement Root;
+        internal readonly System.Action Update;
+
+        internal SessionMenu(GameSessionStartView view, GameSaveSlot slot)
+        {
+            _view = view;
+            var type = typeof(GameSessionStartView);
+            _panel = Object.Instantiate(AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/UI Toolkit/PanelSettings.asset"));
+            try
+            {
+                type.GetMethod("BindWorld", Hidden).Invoke(view, null);
+                type.GetField("_slot", Hidden).SetValue(view, slot);
+                SetReference(view, "_panelSettings", _panel);
+                type.GetField("_input", Hidden).SetValue(view, view.GetComponent<WorldInputController>());
+                type.GetMethod("CreateMenu", Hidden).Invoke(view, null);
+                Root = view.GetComponentInChildren<UIDocument>().rootVisualElement;
+                Update = (System.Action)type.GetMethod("Update", Hidden).CreateDelegate(typeof(System.Action), view);
+                Update();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal GameWorldReadResult FinishSlotCheck()
+        {
+            var check = typeof(GameSessionStartView).GetField("_slotCheck", Hidden).GetValue(_view);
+            Assert.IsNotNull(check, "슬롯 조회 요청이 접수되어야 한다.");
+            return ((Task<(GameWorldReadResult Slot, string PackError)>)check).GetAwaiter().GetResult().Slot;
+        }
+
+        private bool _disabled;
+
+        internal void Disable()
+        {
+            if (_disabled) return;
+            typeof(GameSessionStartView).GetMethod("OnDisable", Hidden).Invoke(_view, null);
+            _disabled = true;
+        }
+
+        public void Dispose()
+        {
+            Disable();
+            typeof(GameSessionStartView).GetMethod("OnDestroy", Hidden).Invoke(_view, null);
+            Object.DestroyImmediate(_panel);
+        }
+    }
+
     public sealed class SettingsTestWindow : EditorWindow
     {
     }
 
     private static void Submit(Button button)
     {
-        typeof(Clickable).GetMethod("SimulateSingleClick",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-            .Invoke(button.clickable, new object[] { null, 0 });
+        Assert.IsNotNull(button);
+        Assert.IsTrue(button.enabledInHierarchy, button.name);
+        using var submit = NavigationSubmitEvent.GetPooled();
+        submit.target = button;
+        button.SendEvent(submit);
     }
 
     [Test]
@@ -336,7 +396,6 @@ public sealed class GameSessionStartViewTests
         World previous = World.DefaultGameObjectInjectionWorld;
         using var world = new World("Paused save tick");
         var owner = new GameObject("Paused save view");
-        owner.SetActive(false);
         var view = owner.AddComponent<GameSessionStartView>();
         var group = world.CreateSystemManaged<GameSimulationGroup>();
         var unrelatedGroup = world.CreateSystemManaged<InitializationSystemGroup>();
@@ -363,12 +422,12 @@ public sealed class GameSessionStartViewTests
         try
         {
             World.DefaultGameObjectInjectionWorld = world;
-            viewType.GetMethod("BindWorld", members).Invoke(view, null);
-            viewType.GetMethod("OpenPause", members).Invoke(view, null);
+            using var menu = new SessionMenu(view, new GameSaveSlot(PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath()));
+            Submit(menu.Root.Q<Button>("pause-game"));
             Assert.IsFalse(group.Enabled);
             Assert.IsFalse(unrelatedGroup.Enabled);
 
-            viewType.GetMethod("RequestSave", members).Invoke(view, new object[] { false });
+            Submit(menu.Root.Q<Button>("save-paused-game"));
             Assert.IsTrue(group.Enabled);
             group.Update();
             Assert.AreEqual(1, completedTicks);
@@ -383,8 +442,6 @@ public sealed class GameSessionStartViewTests
         }
         finally
         {
-            viewType.GetMethod("OnDisable", members).Invoke(view, null);
-            viewType.GetMethod("OnDestroy", members).Invoke(view, null);
             World.DefaultGameObjectInjectionWorld = previous;
             Object.DestroyImmediate(owner);
         }
@@ -393,7 +450,7 @@ public sealed class GameSessionStartViewTests
     [Test]
     public async Task OverwriteSummaryDescribesTheFileAwaitingConsentAndNewSessionKeepsTheTestPath()
     {
-        string directory = Path.Combine(Path.GetTempPath(), System.Guid.NewGuid().ToString("N"));
+        string directory = PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath();
         string saves = Path.Combine(directory, GameSaveSlot.DirectoryName);
         string slotPath = Path.Combine(saves, GameSaveSlot.PrimaryName);
         byte[] firstContents = { 1, 2, 3 };
