@@ -111,9 +111,9 @@ public partial struct ItemLifecycleApplySystem : ISystem
 }
 
 /// <summary>
-/// CrafterExecution은 빈 결과 버퍼에 출력 슬롯당 한 행을 쓴다. 유체 산출이 있으면 유체와 각 슬롯의 여유를 함께 검증한다.
-/// 혼합 산출의 검증에 실패하면 결과를 보존하고 Fatal을 기록한다.
-/// 품목만 있는 기존 경로는 슬롯별 추가 실패를 Fatal로 기록하고 처리한 결과 버퍼를 비운다.
+/// CrafterExecution은 완성한 한 묶음을 출력 슬롯 순으로 기록한다. 여러 산출물은 전부 들어갈 때만 반영한다.
+/// 복합 결과의 검증에 실패하면 원래 슬롯과 미반영 결과를 함께 보존하고 Fatal을 기록한다.
+/// 단일 품목만 있는 경로는 추가 실패를 Fatal로 기록하고 처리한 결과 버퍼를 비운다.
 /// </summary>
 [BurstCompile]
 public partial struct ProductResultApplyJob : IJobEntity
@@ -139,14 +139,20 @@ public partial struct ProductResultApplyJob : IJobEntity
                 SimulationFailureUtility.Record(ref ECB, "[ItemLifecycleApplySystem] Invalid fluid output definition, quantity or capacity.");
                 return;
             }
+        }
+        if (hasFluidResult || results.Length > 1)
+        {
+            int previousSlot = -1;
             foreach (var result in results)
             {
                 int maximum = ItemRegistry.GetMaxStack(Items, result.ItemType);
-                if (InventorySlotUtility.ProductFreeQuantity(slots, result.SlotIndex, result.ItemType, maximum) < result.Count)
+                if (result.SlotIndex <= previousSlot || result.Count <= 0 ||
+                    InventorySlotUtility.ProductFreeQuantity(slots, result.SlotIndex, result.ItemType, maximum) < result.Count)
                 {
-                    SimulationFailureUtility.Record(ref ECB, "[ItemLifecycleApplySystem] Mixed production result exceeds the item output capacity.");
+                    SimulationFailureUtility.Record(ref ECB, "[ItemLifecycleApplySystem] Invalid production result order, item, quantity or capacity.");
                     return;
                 }
+                previousSlot = result.SlotIndex;
             }
         }
 

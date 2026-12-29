@@ -90,6 +90,27 @@ public static class RecipeConfigLookupUtility
             (fluids.TryGetComponent(building, out var pending) && pending.Amounts.Length > 0);
     }
 
+    // 외부 팩이 요청한 착수 전 검사와 실제 완료 시점의 판정에 같은 산출 슬롯 규칙을 사용한다.
+    internal static bool HasOutputSpace(Entity building, in RecipeConfigElement recipe,
+        in DynamicBuffer<RecipeOutputElement> outputs, in DynamicBuffer<ProductSlotElement> products,
+        in DynamicBuffer<ItemConfigElement> items, in BufferLookup<FluidInventoryElement> inventories,
+        in BufferLookup<FluidDefinitionElement> fluids, Entity fluidRegistry)
+    {
+        for (int i = 0; i < recipe.OutputCount; i++)
+        {
+            var output = outputs[recipe.OutputStart + i];
+            int maximum = items.IsCreated ? ItemRegistry.GetMaxStack(items, output.ItemType) : 0;
+            if (InventorySlotUtility.ProductFreeQuantity(products, i, output.ItemType, maximum) < output.Amount)
+            {
+                return false;
+            }
+        }
+        return recipe.FluidOutputs.Length == 0 ||
+            inventories.TryGetBuffer(building, out var inventory) &&
+            fluids.TryGetBuffer(fluidRegistry, out var definitions) &&
+            FluidInventoryUtility.CanApplyOutputs(inventory, recipe.FluidOutputs, definitions);
+    }
+
     /// <summary>소유 버퍼의 실물에 비활성 삭제 요청이 있어야 새 소비 대상으로 사용할 수 있다.</summary>
     public static bool CanConsumeStoredItem(Entity item, in ComponentLookup<DestroyItemRequest> destroyRequests)
     {

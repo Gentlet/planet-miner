@@ -188,33 +188,6 @@ public partial struct CrafterDecisionJob : IJobChunk
         }
 
         var recipe = recipes[recipeIndex];
-        var outputs = registryRead.Outputs.Read(RecipeLookup.Outputs, RecipeRegistryEntity);
-        // 주생산품과 모든 부산물, 유체가 한 번에 들어갈 때만 완료 묶음을 출력한다.
-        bool canProduceOutput = true;
-        bool hasItemRegistry = registryRead.Items.TryRead(ItemConfigLookup, ItemRegistryEntity, out var itemConfigs);
-
-        for (int outIdx = 0; outIdx < recipe.OutputCount; outIdx++)
-        {
-            var output = outputs[recipe.OutputStart + outIdx];
-            if (output.ItemType == ItemIndex.None || output.Amount <= 0)
-            {
-                continue;
-            }
-
-            int maxStack = hasItemRegistry ? ItemRegistry.GetMaxStack(itemConfigs, output.ItemType) : 0;
-            if (InventorySlotUtility.ProductFreeQuantity(productItems, outIdx, output.ItemType, maxStack) < output.Amount)
-            {
-                canProduceOutput = false;
-                break;
-            }
-        }
-        if (canProduceOutput && recipe.FluidOutputs.Length > 0)
-        {
-            canProduceOutput = FluidInventories.TryGetBuffer(building, out var fluidInventory) &&
-                FluidDefinitions.TryGetBuffer(FluidRegistry, out var fluidDefinitions) &&
-                FluidInventoryUtility.CanApplyOutputs(fluidInventory, recipe.FluidOutputs, fluidDefinitions);
-        }
-
         if (!Preparations.TryGetComponent(building, out var preparation) || !Preparations.IsComponentEnabled(building))
         {
             preparation = default;
@@ -226,12 +199,17 @@ public partial struct CrafterDecisionJob : IJobChunk
             // 재료가 준비되면 무전력이어도 실행 결정을 게시한다. 실제 착수는 전력이 있어야 한다.
             decisionEnabled.ValueRW = preparation.CanStartCraft;
             // 실제 전력 배정과 별도로, 새 묶음을 시작할 때만 모드의 공급률 하한을 적용한다.
-            bool meetsStartRatio = !Behaviors.TryGetComponent(building, out var behavior) ||
-                behavior.MinimumPowerRatio <= 0f || supply.MeetsStartPower(behavior.MinimumPowerRatio);
+            float minimumPower = recipe.MinimumPowerRatio;
+            if (Behaviors.TryGetComponent(building, out var behavior) && behavior.MinimumPowerRatio > minimumPower)
+            {
+                minimumPower = behavior.MinimumPowerRatio;
+            }
+            bool meetsStartRatio = minimumPower <= 0f || supply.MeetsStartPower(minimumPower);
             decision.CanCraft = preparation.CanStartCraft && powered && meetsStartRatio;
             decision.CanStartCraft = decision.CanCraft;
             decision.CanAdvance = decision.CanCraft;
-            stateDecision.NextStatus = preparation.CanStartCraft ? CrafterStatusEnum.Idle : CrafterStatusEnum.WaitingForInput;
+            stateDecision.NextStatus = preparation.WaitingForOutput ? CrafterStatusEnum.WaitingForOutput :
+                preparation.CanStartCraft ? CrafterStatusEnum.Idle : CrafterStatusEnum.WaitingForInput;
             return;
         }
 
@@ -245,6 +223,10 @@ public partial struct CrafterDecisionJob : IJobChunk
             return;
         }
 
+        var outputs = registryRead.Outputs.Read(RecipeLookup.Outputs, RecipeRegistryEntity);
+        registryRead.Items.TryRead(ItemConfigLookup, ItemRegistryEntity, out var itemConfigs);
+        bool canProduceOutput = RecipeConfigLookupUtility.HasOutputSpace(building, recipe, outputs, productItems,
+            itemConfigs, FluidInventories, FluidDefinitions, FluidRegistry);
         decision.CanCraft = canProduceOutput;
         decision.CanProduceOutput = canProduceOutput;
         stateDecision.NextStatus = canProduceOutput ? CrafterStatusEnum.Idle : CrafterStatusEnum.WaitingForOutput;

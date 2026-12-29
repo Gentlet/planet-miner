@@ -249,7 +249,12 @@ public sealed partial class BuildingInfoController
         {
             var ingredient = ingredients[i];
             int quantity = items.IsCreated ? InventorySlotUtility.Count(items, ingredient.ItemType) : 0;
-            CraftingRequirements.Add(new BuildingInfoSlot(ingredient.ItemType, quantity, requiredQuantity: ingredient.Amount));
+            CraftingRequirements.Add(new BuildingInfoSlot(ingredient.ItemType, quantity, requiredQuantity: ingredient.Amount,
+                isCatalyst: ingredient.IsCatalyst));
+            if (ingredient.IsCatalyst)
+            {
+                _text.AppendLine($"촉매 유지 / {BuildingInfoItemCatalog.GetName(ingredient.ItemType)} {ingredient.Amount}개");
+            }
             if (quantity < ingredient.Amount)
             {
                 _text.AppendLine($"{BuildingInfoItemCatalog.GetName(ingredient.ItemType)}  착수까지 {ingredient.Amount - quantity}개 부족");

@@ -78,7 +78,7 @@ internal sealed class BuildingInfoSettingsView
         _recipeSummary = PlanetMinerUi.Text(string.Empty, "pm-selection__text", "recipe-pinned-summary");
         _recipeFooter.Add(_recipeSummary);
         Root.Add(_recipeFooter);
-        _recipeInput = new BuildingInfoInventoryView(catalog, "소모 재료", "recipe-ingredients", showOccupancy: false);
+        _recipeInput = new BuildingInfoInventoryView(catalog, "투입 재료", "recipe-ingredients", showOccupancy: false);
         _recipeDetails.Add(_recipeInput.Root);
         _recipeTime = PlanetMinerUi.Text(string.Empty, "pm-caption", "recipe-time");
         _recipeDetails.Add(_recipeTime);
@@ -319,6 +319,7 @@ internal sealed class BuildingInfoSettingsView
 
     private string RecipeDisplayName(in BuildingInfoRecipeChoice choice, List<BuildingInfoSlot> ingredients)
     {
+        if (choice.DisplayName != null) return choice.DisplayName;
         foreach (var other in _recipeChoices)
         {
             if (other.Id != choice.Id && other.OutputName == choice.OutputName)
@@ -333,7 +334,8 @@ internal sealed class BuildingInfoSettingsView
     private static string FormatRecipeStacks(List<BuildingInfoSlot> slots)
     {
         return slots.Count == 0 ? "없음" :
-            string.Join(" + ", slots.ConvertAll(slot => $"{slot.DisplayName} {BuildingInfoSlot.FormatAmount(slot.Quantity)}{(slot.FluidId == 0 ? "개" : " 유체 단위")}"));
+            string.Join(" + ", slots.ConvertAll(slot => $"{slot.DisplayName} {BuildingInfoSlot.FormatAmount(slot.Quantity)}" +
+                (slot.FluidId == 0 ? "개" : " 유체 단위") + (slot.IsCatalyst ? " (촉매 유지)" : "")));
     }
 
     private void SelectRecipe(int id)
@@ -379,7 +381,7 @@ internal sealed class BuildingInfoSettingsView
             return;
         }
         int index = _recipeChoices.FindIndex(choice => choice.Id == _recipeDraft);
-        _recipeTitle.text = index >= 0 ? $"변경 예정 / {_recipeChoices[index].OutputName}" : "변경 예정 / 레시피 해제";
+        _recipeTitle.text = index >= 0 ? $"변경 예정 / {_recipeChoices[index].Title}" : "변경 예정 / 레시피 해제";
     }
 
     private static string FormatLeadStack(List<BuildingInfoSlot> slots)

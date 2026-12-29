@@ -5,4 +5,5 @@ public struct CrafterWorkPreparation : IComponentData, IEnableableComponent
 {
     public bool CanStartCraft;
     public bool CanAdvance;
+    internal bool WaitingForOutput;
 }

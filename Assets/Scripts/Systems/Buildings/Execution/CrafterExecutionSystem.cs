@@ -155,7 +155,10 @@ public partial struct CrafterExecutionJob : IJobChunk
             for (int i = 0; i < recipe.IngredientCount; i++)
             {
                 var ingredient = ingredients[recipe.IngredientStart + i];
-                InventorySlotUtility.Consume(storedItems, ingredient.ItemType, ingredient.Amount);
+                if (!ingredient.IsCatalyst)
+                {
+                    InventorySlotUtility.Consume(storedItems, ingredient.ItemType, ingredient.Amount);
+                }
             }
 
             state.IsCraftingActive = true;

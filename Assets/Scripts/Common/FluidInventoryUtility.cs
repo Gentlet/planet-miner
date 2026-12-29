@@ -75,10 +75,18 @@ internal static class FluidInventoryUtility
         for (int i = 0; i < amounts.Length; i++)
         {
             var output = amounts[i];
+            if (!math.isfinite(output.Amount) || output.Amount <= 0d) return false;
+            // 유체별로 원본에 한 번만 더한다. 같은 원본에서 계산한 뒤 행이 앞 행을 덮지 않도록 한다.
+            for (int previous = 0; previous < i; previous++)
+            {
+                if (amounts[previous].FluidId == output.FluidId) return false;
+            }
             if (!FluidConfigLoader.TryGetDefinition(definitions, output.FluidId, out var definition)) return false;
             var current = ReadOutput(inventory, output.FluidId);
+            if (!math.isfinite(current.Amount) || current.Amount < 0d || !math.isfinite(current.ProductionRoundoff)) return false;
             var total = ProductionTotal(current, output.Amount, definition.MaxStack);
-            if (total.Amount > definition.MaxStack || total.Amount <= current.Amount) return false;
+            if (!math.isfinite(total.Amount) || !math.isfinite(total.ProductionRoundoff) ||
+                total.Amount > definition.MaxStack || total.Amount <= current.Amount) return false;
             totals.Add(total);
         }
         return true;

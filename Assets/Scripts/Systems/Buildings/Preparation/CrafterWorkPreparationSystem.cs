@@ -33,6 +33,12 @@ public partial struct CrafterWorkPreparationSystem : ISystem
             Registry = registry,
             Recipes = SystemAPI.GetBufferLookup<RecipeConfigElement>(true),
             Ingredients = SystemAPI.GetBufferLookup<RecipeIngredientElement>(true),
+            Checks = SystemAPI.GetBufferLookup<RecipeStartCheckElement>(true),
+            Outputs = SystemAPI.GetBufferLookup<RecipeOutputElement>(true),
+            ItemRegistryEntity = SystemAPI.TryGetSingletonEntity<ItemRegistry>(out var items) ? items : Entity.Null,
+            Items = SystemAPI.GetBufferLookup<ItemConfigElement>(true),
+            FluidRegistry = SystemAPI.TryGetSingletonEntity<FluidConfig>(out var fluids) ? fluids : Entity.Null,
+            FluidDefinitions = SystemAPI.GetBufferLookup<FluidDefinitionElement>(true),
             FluidInventories = SystemAPI.GetBufferLookup<FluidInventoryElement>(true),
             FluidResults = SystemAPI.GetComponentLookup<FluidProductionResult>(true),
             Demolition = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true)
@@ -54,6 +60,9 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
     {
         public RegistryBufferReadCache<RecipeConfigElement> Recipes;
         public RegistryBufferReadCache<RecipeIngredientElement> Ingredients;
+        public RegistryBufferReadCache<RecipeStartCheckElement> Checks;
+        public RegistryBufferReadCache<RecipeOutputElement> Outputs;
+        public RegistryBufferReadCache<ItemConfigElement> Items;
     }
 
     public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
@@ -88,6 +97,12 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
     public Entity Registry;
     [ReadOnly] public BufferLookup<RecipeConfigElement> Recipes;
     [ReadOnly] public BufferLookup<RecipeIngredientElement> Ingredients;
+    [ReadOnly] public BufferLookup<RecipeStartCheckElement> Checks;
+    [ReadOnly] public BufferLookup<RecipeOutputElement> Outputs;
+    public Entity ItemRegistryEntity;
+    [ReadOnly] public BufferLookup<ItemConfigElement> Items;
+    public Entity FluidRegistry;
+    [ReadOnly] public BufferLookup<FluidDefinitionElement> FluidDefinitions;
     [ReadOnly] public BufferLookup<FluidInventoryElement> FluidInventories;
     [ReadOnly] public ComponentLookup<FluidProductionResult> FluidResults;
 
@@ -130,6 +145,28 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
         if (Behaviors.TryGetComponent(entity, out var behavior) && !behavior.Matches(stored, products))
         {
             return;
+        }
+        if (recipe.CheckCount > 0)
+        {
+            if (!registryRead.Checks.TryRead(Checks, Registry, out var checks)) return;
+            FluidInventories.TryGetBuffer(entity, out var fluids);
+            for (int i = 0; i < recipe.CheckCount; i++)
+            {
+                var check = checks[recipe.CheckStart + i];
+                if (!check.Matches(check.Count(stored, products, fluids))) return;
+            }
+        }
+        if (recipe.WaitForOutputs)
+        {
+            // 이 틱의 출고로 새로 생길 여유는 다음 Preparation이 읽는다. 막힌 제작기는 작업 전력도 요청하지 않는다.
+            registryRead.Items.TryRead(Items, ItemRegistryEntity, out var items);
+            if (!registryRead.Outputs.TryRead(Outputs, Registry, out var outputs) ||
+                !RecipeConfigLookupUtility.HasOutputSpace(entity, recipe, outputs, products, items,
+                    FluidInventories, FluidDefinitions, FluidRegistry))
+            {
+                preparation.WaitingForOutput = true;
+                return;
+            }
         }
         preparation.CanStartCraft = RecipeConfigLookupUtility.HasCraftInputs(
             entity, recipe, ingredients, stored, FluidInventories, out _);

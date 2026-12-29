@@ -16,13 +16,14 @@ internal readonly struct BuildingInfoSlot
     public readonly int ReservedQuantity;
     public readonly int MaximumStack;
     public readonly double RequiredQuantity;
+    public readonly bool IsCatalyst;
 
     // 최소 설정량은 0.001이다. 이송 후 더 작은 양이 남아도 빈 슬롯처럼 0으로 표시하지 않는다.
     internal static string FormatAmount(double value) =>
         value > 0d && value < 0.001d ? value.ToString("G3") : value.ToString("0.###");
 
     public BuildingInfoSlot(ItemIndex type, int quantity, int sourceIndex = -1, bool canActivateStored = false,
-        int reservedQuantity = 0, int maximumStack = 0, int requiredQuantity = 0) : this()
+        int reservedQuantity = 0, int maximumStack = 0, int requiredQuantity = 0, bool isCatalyst = false) : this()
     {
         Type = type;
         Quantity = quantity;
@@ -31,6 +32,7 @@ internal readonly struct BuildingInfoSlot
         ReservedQuantity = reservedQuantity;
         MaximumStack = maximumStack;
         RequiredQuantity = requiredQuantity;
+        IsCatalyst = isCatalyst;
     }
 
     public BuildingInfoSlot(in FluidRecipeAmount fluid, string name, double? available = null) : this()
@@ -50,15 +52,19 @@ internal readonly struct BuildingInfoRecipeChoice
     public readonly float CraftTime;
     public readonly int FluidOutputId;
     public readonly string FluidOutputName;
+    public readonly string DisplayName;
     public string OutputName => FluidOutputName ?? BuildingInfoItemCatalog.GetName(Output);
+    public string Title => DisplayName ?? OutputName;
 
-    public BuildingInfoRecipeChoice(in RecipeConfigElement recipe, ItemIndex output, int fluidOutputId = 0, string fluidOutputName = null)
+    public BuildingInfoRecipeChoice(in RecipeConfigElement recipe, ItemIndex output, int fluidOutputId = 0,
+        string fluidOutputName = null, string displayName = null)
     {
         Id = recipe.Id;
         Output = output;
         CraftTime = recipe.CraftTime;
         FluidOutputId = fluidOutputId;
         FluidOutputName = fluidOutputName;
+        DisplayName = displayName;
     }
 }
 
@@ -229,6 +235,7 @@ public sealed partial class BuildingInfoController
 
         Entity entity = registry.GetSingletonEntity();
         var outputs = manager.GetBuffer<RecipeOutputElement>(entity, true);
+        var names = _world.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Recipes?.Names;
         foreach (var recipe in manager.GetBuffer<RecipeConfigElement>(entity, true))
         {
             if (!recipe.CanSelectAt(buildingId))
@@ -237,12 +244,13 @@ public sealed partial class BuildingInfoController
             }
             if (recipe.TryGetPrimaryOutput(outputs, out var primary))
             {
-                Recipes.Add(new BuildingInfoRecipeChoice(recipe, primary.ItemType));
+                Recipes.Add(new BuildingInfoRecipeChoice(recipe, primary.ItemType, displayName: names?.GetValueOrDefault(recipe.Id)));
             }
             else if (recipe.FluidOutputs.Length > 0)
             {
                 int fluidId = recipe.FluidOutputs[0].FluidId;
-                Recipes.Add(new BuildingInfoRecipeChoice(recipe, ItemIndex.None, fluidId, ReadFluidName(manager, fluidId)));
+                Recipes.Add(new BuildingInfoRecipeChoice(recipe, ItemIndex.None, fluidId, ReadFluidName(manager, fluidId),
+                    names?.GetValueOrDefault(recipe.Id)));
             }
         }
     }
@@ -413,7 +421,7 @@ public sealed partial class BuildingInfoController
         for (int index = recipe.IngredientStart; index < recipe.IngredientStart + recipe.IngredientCount; index++)
         {
             var ingredient = ingredients[index];
-            input.Add(new BuildingInfoSlot(ingredient.ItemType, ingredient.Amount));
+            input.Add(new BuildingInfoSlot(ingredient.ItemType, ingredient.Amount, isCatalyst: ingredient.IsCatalyst));
         }
         var outputs = manager.GetBuffer<RecipeOutputElement>(entity, true);
         for (int index = recipe.OutputStart; index < recipe.OutputStart + recipe.OutputCount; index++)

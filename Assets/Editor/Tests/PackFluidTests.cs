@@ -591,6 +591,158 @@ public sealed class PackFluidTests
         AssertWorldIsValid(world);
     }
 
+    private JObject AddCatalyticProcess()
+    {
+        var pack = JObject.Parse(File.ReadAllText("Examples/Mods/saltworks/manifest.json"));
+        var recipe = pack["recipes"][1];
+        recipe["displayName"] = "결정 핵 환류";
+        recipe["ingredients"] = JArray.Parse("[{item:'base:item/iron',amount:1}]");
+        recipe["catalysts"] = JArray.Parse("[{item:'base:item/copper',amount:1}]");
+        recipe["byproducts"] = JArray.Parse("[{item:'base:item/stone',amount:2}]");
+        recipe["when"] = JArray.Parse("[{type:'storedAtLeast',fluid:'saltworks:fluid/brine',amount:3}," +
+            "{type:'storedAtLeast',item:'base:item/iron',amount:1},{type:'outputBelow',fluid:'saltworks:fluid/chlorine',amount:100}," +
+            "{type:'powerAtLeast',ratio:0.75}]");
+        return pack;
+    }
+
+    [TestCase("catalysts[0].item", "base:item/iron", "촉매")]
+    [TestCase("byproducts[0].item", "saltworks:item/salt", "부산물")]
+    [TestCase("byproducts[0].amount", 51, "50")]
+    [TestCase("when[0].fluid", "base:fluid/water", "해당 방향")]
+    [TestCase("when[1].type", "missing", "지원하지 않는")]
+    [TestCase("when[3].ratio", 1.1, "0.001")]
+    [TestCase("displayName", "<b>오류</b>", "일반 텍스트")]
+    public void RejectsInvalidProcessBeforePublication(string path, object value, string expected)
+    {
+        var data = AddCatalyticProcess();
+        data["recipes"][1].SelectToken(path).Replace(JToken.FromObject(value));
+        File.WriteAllText(_manifest, data.ToString());
+        string error = Assert.Throws<InvalidDataException>(() => Load()).Message;
+        StringAssert.Contains("manifest.json", error);
+        StringAssert.Contains("saltworks:recipe/evaporate", error);
+        StringAssert.Contains(expected, error);
+    }
+
+    [Test]
+    public void EmptyByproductsKeepTheExplicitOutputPolicyOfASingleSolidOutput()
+    {
+        var data = AddCatalyticProcess();
+        var recipe = data["recipes"][1];
+        recipe["byproducts"] = new JArray();
+        foreach (bool? requested in new bool?[] { null, false, true })
+        {
+            if (requested.HasValue) recipe["waitForOutputs"] = requested.Value;
+            File.WriteAllText(_manifest, data.ToString());
+            var recipes = Load().Recipes;
+            int id = recipes.Names.Single(pair => pair.Value == "결정 핵 환류").Key;
+            var parsed = recipes.Recipes.Single(row => row.Id == id);
+            Assert.AreEqual(1, parsed.OutputCount);
+            Assert.AreEqual(requested ?? false, parsed.WaitForOutputs);
+        }
+    }
+
+    [Test]
+    public void NeitherCatalystsAloneNorByproductsWithoutAPrimaryOutputCanRun()
+    {
+        var data = AddCatalyticProcess();
+        var row = (JObject)data["recipes"][1];
+        row.Remove("output");
+        File.WriteAllText(_manifest, data.ToString());
+        StringAssert.Contains("주산출물", Assert.Throws<InvalidDataException>(() => Load()).Message);
+        row.Remove("ingredients");
+        row.Remove("fluidIngredients");
+        File.WriteAllText(_manifest, data.ToString());
+        StringAssert.Contains("재료 누락", Assert.Throws<InvalidDataException>(() => Load()).Message);
+        data = AddCatalyticProcess();
+        data["recipes"][1]["waitForOutputs"] = false;
+        File.WriteAllText(_manifest, data.ToString());
+        StringAssert.Contains("출력 대기", Assert.Throws<InvalidDataException>(() => Load()).Message);
+    }
+
+    [UnityTest]
+    public IEnumerator BlockedByproductStopsTheWholeBatchAndCatalystSurvivesRestoreAndRecipeRelease()
+    {
+        File.WriteAllText(_manifest, AddCatalyticProcess().ToString());
+        using var world = CreateWorld("Catalytic separation");
+        var content = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        content.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.NotNull(content.Packs, content.FailureReason);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var lab = new int2(5, 1);
+        var cell = new int2(5, -3);
+        SpawnBuilding(manager, 11000005, new int2(4, 0), DirectionEnum.Up);
+        SpawnBuilding(manager, 11000010, lab, DirectionEnum.Up);
+        Tick(world);
+        Tick(world);
+        UnlockSaltProcessing(world, lab, content.Packs.Resolve("saltworks:research/salt", ContentKindEnum.Research));
+        SpawnBuilding(manager, content.Packs.Resolve("saltworks:building/refinery", ContentKindEnum.Building), cell, DirectionEnum.Up);
+        Tick(world);
+        var machine = At<CrafterState>(manager, cell);
+        int recipe = content.Packs.Resolve("saltworks:recipe/evaporate", ContentKindEnum.Recipe);
+        Assert.AreEqual("결정 핵 환류", content.Recipes.Names[recipe]);
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(machine, recipe));
+        Tick(world);
+        Tick(world);
+        int brine = content.Packs.Resolve(Brine, ContentKindEnum.Fluid);
+        int gas = content.Packs.Resolve(Gas, ContentKindEnum.Fluid);
+        void SetInput(double value)
+        {
+            var inventory = manager.GetBuffer<FluidInventoryElement>(machine);
+            FluidInventoryUtility.SetAmount(ref inventory, brine, FluidInventoryMode.Input, value);
+        }
+        Supply(manager, machine, ItemIndex.Iron);
+        SetInput(3);
+        Tick(world);
+        Assert.IsFalse(manager.GetComponentData<CrafterState>(machine).IsCraftingActive, "촉매 없음");
+        Supply(manager, machine, ItemIndex.Copper);
+        SetInput(2);
+        Tick(world);
+        Assert.IsFalse(manager.GetComponentData<CrafterState>(machine).IsCraftingActive, "입력 조건 미충족");
+        SetInput(3);
+        manager.GetBuffer<ProductSlotElement>(machine).Add(new ProductSlotElement(1, ItemIndex.Stone, 49));
+        Tick(world);
+        Assert.AreEqual(CrafterStatusEnum.WaitingForOutput, manager.GetComponentData<CrafterState>(machine).Status);
+        Assert.AreEqual(0, manager.GetComponentData<PowerDemand>(machine).RequestedEnergy);
+        Assert.AreEqual(1, InventorySlotUtility.Count(manager.GetBuffer<StorageSlotElement>(machine), ItemIndex.Iron));
+        Assert.AreEqual(3, FluidInventoryUtility.GetAmount(manager.GetBuffer<FluidInventoryElement>(machine), brine, FluidInventoryMode.Input));
+        manager.GetBuffer<ProductSlotElement>(machine).Clear();
+        var fluids = manager.GetBuffer<FluidInventoryElement>(machine);
+        FluidInventoryUtility.SetAmount(ref fluids, gas, FluidInventoryMode.Output, 99.5);
+        Tick(world);
+        Assert.AreEqual(CrafterStatusEnum.WaitingForOutput, manager.GetComponentData<CrafterState>(machine).Status);
+        fluids = manager.GetBuffer<FluidInventoryElement>(machine);
+        FluidInventoryUtility.SetAmount(ref fluids, gas, FluidInventoryMode.Output, 0);
+        TickUntil(world, () => manager.GetComponentData<CrafterState>(machine).IsCraftingActive);
+        Assert.AreEqual(0, InventorySlotUtility.Count(manager.GetBuffer<StorageSlotElement>(machine), ItemIndex.Iron));
+        Assert.AreEqual(1, InventorySlotUtility.Count(manager.GetBuffer<StorageSlotElement>(machine), ItemIndex.Copper));
+        var disk = SaveFluidWorld(world);
+        yield return VerifyRestoredWorld(world, disk, _mods, restored =>
+        {
+            var current = restored.EntityManager;
+            Entity producer = At<CrafterState>(current, cell);
+            TickUntil(restored, () => current.GetBuffer<ProductSlotElement>(producer).Length > 0);
+            var products = current.GetBuffer<ProductSlotElement>(producer);
+            Assert.AreEqual(2, products.Length);
+            Assert.AreEqual(1, products[0].Quantity);
+            Assert.AreEqual(ItemIndex.Stone, products[1].ItemType);
+            Assert.AreEqual(2, products[1].Quantity);
+            var mix = current.GetBuffer<FluidInventoryElement>(producer);
+            Assert.AreEqual(1, FluidInventoryUtility.GetAmount(mix, brine, FluidInventoryMode.Input));
+            Assert.AreEqual(1, FluidInventoryUtility.GetAmount(mix, gas, FluidInventoryMode.Output));
+            Assert.AreEqual(1, InventorySlotUtility.Count(current.GetBuffer<StorageSlotElement>(producer), ItemIndex.Copper));
+            current.SetComponentData(current.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(producer, 0));
+            Tick(restored);
+            Assert.AreEqual(0, current.GetBuffer<StorageSlotElement>(producer).Length);
+            var returned = current.GetBuffer<ProductSlotElement>(producer);
+            Assert.AreEqual(3, returned.Length);
+            Assert.AreEqual(ItemIndex.Copper, returned[2].ItemType);
+            Assert.AreEqual(1, returned[2].Quantity);
+            AssertWorldIsValid(restored);
+        });
+    }
+
     private static int2 FindSource(EntityManager manager, int brine)
     {
         using var sources = manager.CreateEntityQuery(typeof(FluidSourceElement));

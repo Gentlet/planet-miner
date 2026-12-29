@@ -321,6 +321,7 @@ internal sealed class LocalContentLoader
         try
         {
             var recipeData = RecipeConfigLoader.ParseJson(recipes.ToString(Formatting.None), items);
+            PackRecipeRules.Apply(this, _packSet, recipeData);
             RecipeConfigLoader.ValidateRequiredRecipes(recipeData);
             var researchData = ResearchConfigLoader.ParseJson(research.ToString(Formatting.None), items, DescribeResearchCycle);
             ValidateResearchCapacity(researchData, items);
@@ -558,7 +559,8 @@ internal sealed class LocalContentLoader
 
     private JObject BuildRecipeRow(JObject row, int id)
     {
-        RequireFields(row, "id", "building", "craftTime", "ingredients?", "output?", "fluidIngredients?", "fluidOutputs?");
+        RequireFields(row, "id", "building", "craftTime", "ingredients?", "output?", "fluidIngredients?", "fluidOutputs?",
+            "displayName?", "byproducts?", "catalysts?", "when?", "waitForOutputs?");
         int building = Reference(row["building"], ContentKindEnum.Building);
         if (!_crafters.Contains(building))
         {
@@ -575,6 +577,11 @@ internal sealed class LocalContentLoader
         {
             throw new InvalidDataException($"{FieldLocation(row, "output")} / 산출물 누락");
         }
+        if (row["output"] == null && row["byproducts"] != null)
+        {
+            throw new InvalidDataException($"{Location(row["byproducts"])} / 고체 부산물은 주산출물 output이 필요합니다.");
+        }
+        PackRecipeRules.AddCatalysts(this, row, inputs);
         // 외부 팩의 각 재료는 중복 없이 한 스택 이하이므로 한 행이 전용 슬롯 한 칸을 차지한다.
         if (inputs.Count > GameConstants.MaxStorageSlots)
         {
@@ -590,6 +597,10 @@ internal sealed class LocalContentLoader
             var output = Material(row["output"]);
             recipe["outputItemId"] = output["itemId"];
             recipe["outputAmount"] = output["amount"];
+            if (row["byproducts"] != null)
+            {
+                recipe["byproducts"] = PackRecipeRules.Byproducts(this, row, output);
+            }
         }
         return recipe;
     }

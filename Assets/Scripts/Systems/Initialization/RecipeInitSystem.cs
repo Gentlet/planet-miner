@@ -67,6 +67,13 @@ public partial class RecipeInitSystem : SystemBase
                 {
                     config.Outputs.Add(output);
                 }
+                if (EntityManager.HasBuffer<RecipeStartCheckElement>(registryEntity))
+                {
+                    foreach (var check in EntityManager.GetBuffer<RecipeStartCheckElement>(registryEntity, true))
+                    {
+                        config.Checks.Add(check);
+                    }
+                }
                 RecipeConfigLoader.ValidateConfig(config);
                 RecipeConfigLoader.ValidateRequiredRecipes(config);
                 RecipeConfigLoader.ValidateItemSlots(EntityManager, config);

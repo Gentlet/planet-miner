@@ -13,11 +13,13 @@ public struct RecipeIngredientElement : IBufferElementData
 {
     public ItemIndex ItemType;
     public int Amount;
+    public bool IsCatalyst;
 
     public RecipeIngredientElement(ItemIndex itemType, int amount)
     {
         ItemType = itemType;
         Amount = amount;
+        IsCatalyst = false;
     }
 }
 
@@ -59,7 +61,11 @@ public struct RecipeConfigElement : IBufferElementData
     /// <summary>연구 초기화가 초기 목록/완료 원본으로 구성하고 완료 Apply가 EndBuilding에 해금한다. Command의 선택 권위다.</summary>
     public bool IsUnlocked;
     public float CraftTime;
-    public byte ConditionFlags; // 현재 설정 로더는 0으로 게시하며 실행 조건을 해석하는 Consumer는 아직 없다.
+    public byte ConditionFlags; // 기본 설정의 예약 필드다. 외부 팩의 재고 조건은 별도 범위에 게시한다.
+    internal int CheckStart;
+    internal int CheckCount;
+    internal float MinimumPowerRatio;
+    internal bool WaitForOutputs;
     public int IngredientStart;
     public int IngredientCount;
     public int OutputStart;

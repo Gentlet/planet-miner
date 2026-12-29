@@ -22,6 +22,53 @@ public class Phase7ItemCreationDemolitionTests : EcsWorldTestFixture
 
     private EndCommandEntityCommandBufferSystem _endCommand;
 
+    [TestCase(double.NaN, false)]
+    [TestCase(1d, true)]
+    public void InvalidMixedOutputRetainsTheUnappliedBatch(double amount, bool duplicate)
+    {
+        var pipeline = CreatePipeline(true);
+        Entity building = CreateBufferedBuilding(TestBuildingIds.Crafter, int2.zero);
+        _entityManager.GetBuffer<ProductResult>(building).Add(new ProductResult(ItemIndex.Copper, 3));
+        PrepareProductFluidDefinitions();
+        const int water = 16000001;
+        var fluid = new FluidProductionResult();
+        fluid.Amounts.Add(new FluidRecipeAmount { FluidId = water, Amount = amount });
+        if (duplicate) fluid.Amounts.Add(new FluidRecipeAmount { FluidId = water, Amount = 2 });
+        _entityManager.AddComponentData(building, fluid);
+        _entityManager.AddBuffer<FluidInventoryElement>(building).Add(
+            new FluidInventoryElement { FluidId = water, Mode = FluidInventoryMode.Output, Amount = 0.25 });
+        Entities.PrepareSimulationConfiguration();
+        UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+            "[ItemLifecycleApplySystem] Invalid fluid output definition, quantity or capacity.");
+        pipeline.Update();
+        Assert.AreEqual(0, _entityManager.GetBuffer<ProductSlotElement>(building).Length);
+        Assert.AreEqual(0.25d, _entityManager.GetBuffer<FluidInventoryElement>(building)[0].Amount);
+        Assert.AreEqual(1, _entityManager.GetBuffer<ProductResult>(building).Length);
+        Assert.AreEqual(fluid.Amounts.Length, _entityManager.GetComponentData<FluidProductionResult>(building).Amounts.Length);
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void InvalidSecondProductPreservesAllSlotsAndResults(bool duplicateSlot)
+    {
+        var pipeline = CreatePipeline(true);
+        Entity building = CreateBufferedBuilding(TestBuildingIds.Crafter, int2.zero);
+        InventoryTestUtility.AddProduct(_entityManager, building, 1, ItemIndex.Iron);
+        var results = _entityManager.GetBuffer<ProductResult>(building);
+        results.Add(new ProductResult(ItemIndex.Copper, 3, 0));
+        results.Add(new ProductResult(ItemIndex.Stone, 2, duplicateSlot ? 0 : 1));
+        Entities.PrepareSimulationConfiguration();
+        UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+            new System.Text.RegularExpressions.Regex(@"\[ItemLifecycleApplySystem\].*production result", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        pipeline.Update();
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        var slots = _entityManager.GetBuffer<ProductSlotElement>(building);
+        Assert.AreEqual(1, slots.Length);
+        Assert.AreEqual(new ProductSlotElement(1, ItemIndex.Iron, 1), slots[0]);
+        Assert.AreEqual(2, _entityManager.GetBuffer<ProductResult>(building).Length);
+    }
+
     [TestCase(false, false)]
     [TestCase(true, false)]
     [TestCase(false, true)]

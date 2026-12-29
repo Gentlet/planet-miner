@@ -126,6 +126,39 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         Assert.AreEqual(amount, _entityManager.GetBuffer<RecipeIngredientElement>(entity, true)[extraIndex].Amount);
     }
 
+    [TestCase(0)]
+    [TestCase(1)]
+    public void NonFiniteStartCheckIsRejectedBeforePublicationAndInAnExistingRegistry(int references)
+    {
+        EnsureItemConfig();
+        var config = RecipeConfigLoader.CreateDefaultConfig();
+        var recipe = config.Recipes[0];
+        recipe.CheckCount = references;
+        config.Recipes[0] = recipe;
+        var check = new RecipeStartCheckElement
+        {
+            Check = BuildingStockCheckEnum.StoredAtLeast,
+            Item = config.Ingredients[recipe.IngredientStart].ItemType,
+            Amount = double.NaN
+        };
+        config.Checks.Add(check);
+        Assert.Throws<ArgumentException>(() => RecipeConfigLoader.PublishConfig(_entityManager, config));
+        using var query = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
+        Assert.IsTrue(query.IsEmptyIgnoreFilter);
+        Entity source = RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.CreateDefaultConfig());
+        var recipeRows = _entityManager.GetBuffer<RecipeConfigElement>(source);
+        recipeRows[0] = recipe;
+        _entityManager.GetBuffer<RecipeStartCheckElement>(source).Add(check);
+        LogAssert.Expect(LogType.Error, new Regex(@"\[RecipeInitSystem\] Recipe .*start condition"));
+        var initialization = _world.GetOrCreateSystemManaged<RecipeInitSystem>();
+        initialization.Update();
+        Assert.IsFalse(initialization.Enabled);
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(source, query.GetSingletonEntity());
+        Assert.IsTrue(double.IsNaN(_entityManager.GetBuffer<RecipeStartCheckElement>(source, true)[0].Amount));
+        Assert.AreEqual(recipe, _entityManager.GetBuffer<RecipeConfigElement>(source, true)[0]);
+    }
+
     [Test]
     public void Test02_SingleIngredientRecipe_IronAndCopper_CorrectMapping()
     {
@@ -317,6 +350,28 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
     private static string CreateRecipeJson(string ingredientsJson)
         => @"{ ""recipes"": [{ ""id"": 10, ""buildingId"": 11000003, ""outputItemId"": 12000005, ""craftTime"": 1,
             ""ingredients"": [" + ingredientsJson + @"] }] }";
+    [TestCase(40, true)]
+    [TestCase(41, false)]
+    public void GeneratedRecipeInputSlotsIncludeEveryDistinctItem(int stacks, bool accepted)
+    {
+        EnsureItemConfig();
+        using var query = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
+        var items = _entityManager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity(), true);
+        var config = new RecipeConfigData();
+        foreach (var item in new[] { ItemIndex.Iron_Ore, ItemIndex.Copper_Ore, ItemIndex.Stone })
+        {
+            config.Ingredients.Add(new RecipeIngredientElement(item, stacks * ItemRegistry.GetMaxStack(items, item)));
+        }
+        config.Recipes.Add(new RecipeConfigElement
+        {
+            Id = 10, BuildingId = TestBuildingIds.Crafter, IngredientCount = 3, OutputCount = 1, CraftTime = 1
+        });
+        config.Outputs.Add(new RecipeOutputElement(ItemIndex.Iron, 1));
+        if (accepted) Assert.DoesNotThrow(() => RecipeConfigLoader.ValidateItemSlots(_entityManager, config));
+        else StringAssert.Contains("123/120", Assert.Throws<ArgumentException>(() =>
+            RecipeConfigLoader.ValidateItemSlots(_entityManager, config)).Message);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void SingleOutputSlotRejectsBatchLargerThanItsItemStack(bool byproduct)

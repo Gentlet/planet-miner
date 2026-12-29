@@ -62,6 +62,8 @@ namespace PlanetMiner.Config
         public readonly List<RecipeConfigElement> Recipes = new List<RecipeConfigElement>();
         public readonly List<RecipeIngredientElement> Ingredients = new List<RecipeIngredientElement>();
         public readonly List<RecipeOutputElement> Outputs = new List<RecipeOutputElement>();
+        internal readonly List<RecipeStartCheckElement> Checks = new();
+        internal readonly Dictionary<int, string> Names = new();
     }
 
     /// <summary>
@@ -295,7 +297,7 @@ namespace PlanetMiner.Config
             ValidateFluidReferences(entityManager, config);
             Entity registryEntity = entityManager.CreateEntity(
                 typeof(RecipeRegistry), typeof(RecipeConfigElement),
-                typeof(RecipeIngredientElement), typeof(RecipeOutputElement));
+                typeof(RecipeIngredientElement), typeof(RecipeOutputElement), typeof(RecipeStartCheckElement));
             try
             {
                 var recipes = entityManager.GetBuffer<RecipeConfigElement>(registryEntity);
@@ -319,6 +321,12 @@ namespace PlanetMiner.Config
                     outputs.Add(output);
                 }
 
+                var checks = entityManager.GetBuffer<RecipeStartCheckElement>(registryEntity);
+                checks.EnsureCapacity(config.Checks.Count);
+                foreach (var check in config.Checks)
+                {
+                    checks.Add(check);
+                }
                 RuntimeEntityDebugNames.SetConfig(entityManager, registryEntity, "Config / Recipes");
                 return registryEntity;
             }
@@ -345,7 +353,7 @@ namespace PlanetMiner.Config
                     throw new ArgumentException($"Recipe ingredient {ingredient.ItemType} is not registered.");
                 }
             }
-            // ValidateConfig가 중복 재료를 거부한다. 실제 선택과 같은 스택 단위로 합산한다.
+            // ValidateConfig가 중복 재료를 거부한다. 실제 선택과 같은 스택 단위로 촉매를 포함해 합산한다.
             var packs = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Packs;
             foreach (var recipe in config.Recipes)
             {
@@ -354,7 +362,7 @@ namespace PlanetMiner.Config
                 {
                     var ingredient = config.Ingredients[recipe.IngredientStart + i];
                     int maximum = ItemRegistry.GetMaxStack(items, ingredient.ItemType);
-                    PackFields.ValidateMaterialStack(packs, recipe.Id, "ingredients",
+                    PackFields.ValidateMaterialStack(packs, recipe.Id, ingredient.IsCatalyst ? "catalysts" : "ingredients",
                         ingredient.ItemType, ingredient.Amount, maximum);
                     slots += BuildingInputSlotUtility.RequiredSlotCount(ingredient.Amount, maximum);
                 }
@@ -399,6 +407,7 @@ namespace PlanetMiner.Config
         internal static void ValidateConfig(RecipeConfigData config)
         {
             var recipeIds = new HashSet<int>();
+            var referencedChecks = new bool[config.Checks.Count];
             foreach (var recipe in config.Recipes)
             {
                 ValidateRecipeId(recipe.Id, recipeIds);
@@ -411,16 +420,39 @@ namespace PlanetMiner.Config
                     throw new ArgumentException($"Recipe {recipe.Id} requires a finite positive craftTime.", nameof(config));
                 }
                 ValidateRecipeRange(recipe, config.Ingredients.Count, config.Outputs.Count);
+                if (recipe.CheckStart < 0 || recipe.CheckCount < 0 || recipe.CheckCount > RecipeStartCheckElement.MaxChecks ||
+                    (long)recipe.CheckStart + recipe.CheckCount > config.Checks.Count ||
+                    !math.isfinite(recipe.MinimumPowerRatio) || recipe.MinimumPowerRatio > 1f ||
+                    recipe.MinimumPowerRatio != 0f && recipe.MinimumPowerRatio < 0.001f)
+                {
+                    throw new ArgumentException($"Recipe {recipe.Id} has invalid start conditions.", nameof(config));
+                }
                 ValidateFluidAmounts(recipe.Id, recipe.FluidIngredients);
                 ValidateFluidAmounts(recipe.Id, recipe.FluidOutputs);
+                for (int index = recipe.CheckStart; index < recipe.CheckStart + recipe.CheckCount; index++)
+                {
+                    referencedChecks[index] = true;
+                    string error = StartConditionError(config, recipe, config.Checks[index], index);
+                    if (error != null)
+                    {
+                        throw new ArgumentException($"Recipe {recipe.Id} has invalid start condition at {index}. {error}", nameof(config));
+                    }
+                }
                 var ingredientTypes = new HashSet<ItemIndex>();
+                bool catalystOnly = recipe.IngredientCount > 0 && recipe.FluidIngredients.Length == 0;
                 for (int ingredientIndex = 0; ingredientIndex < recipe.IngredientCount; ingredientIndex++)
                 {
-                    ItemIndex ingredientType = config.Ingredients[recipe.IngredientStart + ingredientIndex].ItemType;
+                    var ingredient = config.Ingredients[recipe.IngredientStart + ingredientIndex];
+                    catalystOnly &= ingredient.IsCatalyst;
+                    ItemIndex ingredientType = ingredient.ItemType;
                     if (!ingredientTypes.Add(ingredientType))
                     {
                         throw new ArgumentException($"Recipe {recipe.Id} contains duplicate ingredient '{ingredientType}'.", "config");
                     }
+                }
+                if (catalystOnly)
+                {
+                    throw new ArgumentException($"Recipe {recipe.Id} must consume a solid or fluid ingredient.", nameof(config));
                 }
                 for (int outputIndex = 0; outputIndex < recipe.OutputCount; outputIndex++)
                 {
@@ -431,6 +463,13 @@ namespace PlanetMiner.Config
                         throw new ArgumentException($"Recipe {recipe.Id} requires a primary output in slot 0 and byproducts in later slots.", "config");
                     }
                 }
+            }
+
+            // 재고 조건은 소속 공정의 입출력과 대조해야 하므로 어떤 공정에도 속하지 않은 행은 게시하지 않는다.
+            int orphan = Array.IndexOf(referencedChecks, false);
+            if (orphan >= 0)
+            {
+                throw new ArgumentException($"Recipe registry has an unreferenced start condition at {orphan}.", nameof(config));
             }
 
             // 참조 범위 밖의 행도 같은 버퍼로 복사하므로 모든 행의 품목과 수량을 검증한다.
@@ -452,6 +491,55 @@ namespace PlanetMiner.Config
                     throw new ArgumentException($"Output at index {outputIndex} requires a positive amount.", "config");
                 }
             }
+        }
+
+        // 팩 작성 중에는 해당 JSON 행을 표시하고, 사전 등록과 게시에서는 같은 규칙으로 수치 버퍼를 거부한다.
+        internal static string StartConditionError(RecipeConfigData config, RecipeConfigElement recipe,
+            RecipeStartCheckElement check, int index)
+        {
+            if ((byte)check.Check > (byte)BuildingStockCheckEnum.OutputAtLeast || !math.isfinite(check.Amount))
+            {
+                return "지원하지 않는 조건 종류 또는 유한하지 않은 수량입니다.";
+            }
+
+            bool member;
+            if (check.FluidId != 0)
+            {
+                if (check.Item != ItemIndex.None || check.Amount < 0.001 || check.Amount > 1_000_000)
+                {
+                    return "유체 재고 조건에는 유체 한 종류와 0.001~1000000 수량이 필요합니다.";
+                }
+                var fluids = check.Output ? recipe.FluidOutputs : recipe.FluidIngredients;
+                member = FluidInventoryUtility.GetRecipeAmount(fluids, check.FluidId) > 0;
+            }
+            else
+            {
+                if (check.Item == ItemIndex.None || check.Amount < 1 || check.Amount > int.MaxValue ||
+                    check.Amount != Math.Truncate(check.Amount))
+                {
+                    return "품목 재고 조건에는 품목 한 종류와 양의 정수 수량이 필요합니다.";
+                }
+                member = false;
+                int count = check.Output ? recipe.OutputCount : recipe.IngredientCount;
+                for (int i = 0; i < count; i++)
+                {
+                    var item = check.Output ? config.Outputs[recipe.OutputStart + i].ItemType
+                        : config.Ingredients[recipe.IngredientStart + i].ItemType;
+                    if (check.Item != item) continue;
+                    member = true;
+                    break;
+                }
+            }
+            if (!member) return "이 레시피의 해당 방향에 없는 재고입니다.";
+            for (int i = recipe.CheckStart; i < index; i++)
+            {
+                var prior = config.Checks[i];
+                if (prior.Item != check.Item || prior.FluidId != check.FluidId || prior.Output != check.Output) continue;
+                double lower = check.Below ? prior.Amount : check.Amount;
+                double upper = check.Below ? check.Amount : prior.Amount;
+                if (prior.Below == check.Below || lower >= upper) return "중복 또는 모순되는 재고 조건";
+            }
+            return null;
         }
 
         private static void ValidateRecipeId(int recipeId, HashSet<int> recipeIds)
