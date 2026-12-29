@@ -1,0 +1,568 @@
+{
+  "format": "planetminer-survey-v1",
+  "digests": {
+    "automation": "32eea455d162409f233b22bb6bc2fd4dfe9b4404e12ec7b343741b88de4cff82",
+    "foundry": "8e48e3198e02bfa1667785ff8833b44714b78bd278764ef3738340f31ba7ce83",
+    "ironworks": "08335d8aad82aaf6ea62ed44fdd610c33b8578f3e451c878f26f0ea9fcf0cef6",
+    "saltworks": "71e52b7c20e79157434e692d246e95ad8a5fe758f33de9524d8089be006eead1",
+    "sounding": "07262c060f24cf625ac763c6e6bce8b0183f13b263d56275a9b091491552aef1",
+    "volcanic": "cb88808f0e08228ae0c43de97681e582d010f3ed71e881e9f0e010a682fffc45"
+  },
+  "tables": {
+    "BuildingConstructionMaterials": "94fd5fde37410ea4f6828c3c9a4f71b40f97858674d9cd901ea6969530685628",
+    "BuildingDefinitions": "6ef96463e920572423d0d3749ac0408321f706a5a3fc7e55a074933cc6ddede3",
+    "ContentCatalog": "c6a7b08d957c62f764d8c219cc140d418c0cabda60b191d04963bdb22ea385a0",
+    "CrafterRecipeConfig": "021b760ee645bd54393fe793f24a47c90ceedb966975fe504489cf63e178934c",
+    "FluidConfig": "0d25514c4f5daa52dafa0d034478361744902cb6cd937d7208566d6858777375",
+    "ItemConfig": "66516683a51e1ba8b4a74a886fd1c165273f40516211f56edbb860a83cd070a8",
+    "ResearchConfig": "e2b8963d828b3789af57fc55479009f87e2af143b8e24e313cbacc702ae0cb02",
+    "StartingItemConfig": "ea57ac8bb3176af6605580c8db4efd26c0d79026b63b5902d8e0ab5825f82c74",
+    "WorldGenerationConfig": "61f77548665c5e90cd1f61cf8549e1e6e28bf5efd252b94b3643d3829de30217"
+  },
+  "samples": [
+    {
+      "seed": 1,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 215,
+        "base:item/copper_ore": 104,
+        "base:item/coal": 74,
+        "base:item/stone": 201,
+        "base:fluid/water": 199,
+        "saltworks:fluid/brine": 12,
+        "sounding:fluid/brine": 29,
+        "foundry:item/zinc_ore": 15,
+        "sounding:item/amber": 0,
+        "sounding:item/quartz": 44,
+        "sounding:item/shale": 41
+      }
+    },
+    {
+      "seed": 1,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1301,
+        "base:item/copper_ore": 1263,
+        "base:item/coal": 828,
+        "base:item/stone": 883,
+        "base:fluid/water": 983,
+        "saltworks:fluid/brine": 186,
+        "sounding:fluid/brine": 391,
+        "foundry:item/zinc_ore": 411,
+        "sounding:item/amber": 32,
+        "sounding:item/quartz": 685,
+        "sounding:item/shale": 482
+      }
+    },
+    {
+      "seed": 2,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 251,
+        "base:item/copper_ore": 83,
+        "base:item/coal": 79,
+        "base:item/stone": 190,
+        "base:fluid/water": 122,
+        "saltworks:fluid/brine": 36,
+        "sounding:fluid/brine": 25,
+        "foundry:item/zinc_ore": 24,
+        "sounding:item/amber": 3,
+        "sounding:item/quartz": 55,
+        "sounding:item/shale": 30
+      }
+    },
+    {
+      "seed": 2,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1345,
+        "base:item/copper_ore": 1169,
+        "base:item/coal": 944,
+        "base:item/stone": 872,
+        "base:fluid/water": 1110,
+        "saltworks:fluid/brine": 253,
+        "sounding:fluid/brine": 364,
+        "foundry:item/zinc_ore": 426,
+        "sounding:item/amber": 196,
+        "sounding:item/quartz": 473,
+        "sounding:item/shale": 445
+      }
+    },
+    {
+      "seed": 3,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 180,
+        "base:item/copper_ore": 81,
+        "base:item/coal": 64,
+        "base:item/stone": 207,
+        "base:fluid/water": 159,
+        "saltworks:fluid/brine": 48,
+        "sounding:fluid/brine": 17,
+        "foundry:item/zinc_ore": 24,
+        "sounding:item/amber": 3,
+        "sounding:item/quartz": 59,
+        "sounding:item/shale": 29
+      }
+    },
+    {
+      "seed": 3,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1534,
+        "base:item/copper_ore": 1167,
+        "base:item/coal": 1072,
+        "base:item/stone": 848,
+        "base:fluid/water": 1177,
+        "saltworks:fluid/brine": 254,
+        "sounding:fluid/brine": 144,
+        "foundry:item/zinc_ore": 395,
+        "sounding:item/amber": 202,
+        "sounding:item/quartz": 357,
+        "sounding:item/shale": 400
+      }
+    },
+    {
+      "seed": 4,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 192,
+        "base:item/copper_ore": 101,
+        "base:item/coal": 131,
+        "base:item/stone": 152,
+        "base:fluid/water": 98,
+        "saltworks:fluid/brine": 21,
+        "sounding:fluid/brine": 33,
+        "foundry:item/zinc_ore": 12,
+        "sounding:item/amber": 0,
+        "sounding:item/quartz": 87,
+        "sounding:item/shale": 26
+      }
+    },
+    {
+      "seed": 4,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1878,
+        "base:item/copper_ore": 1233,
+        "base:item/coal": 1156,
+        "base:item/stone": 765,
+        "base:fluid/water": 1013,
+        "saltworks:fluid/brine": 214,
+        "sounding:fluid/brine": 282,
+        "foundry:item/zinc_ore": 407,
+        "sounding:item/amber": 162,
+        "sounding:item/quartz": 505,
+        "sounding:item/shale": 414
+      }
+    },
+    {
+      "seed": 5,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 221,
+        "base:item/copper_ore": 110,
+        "base:item/coal": 65,
+        "base:item/stone": 161,
+        "base:fluid/water": 104,
+        "saltworks:fluid/brine": 17,
+        "sounding:fluid/brine": 89,
+        "foundry:item/zinc_ore": 12,
+        "sounding:item/amber": 12,
+        "sounding:item/quartz": 45,
+        "sounding:item/shale": 49
+      }
+    },
+    {
+      "seed": 5,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1578,
+        "base:item/copper_ore": 1303,
+        "base:item/coal": 1069,
+        "base:item/stone": 874,
+        "base:fluid/water": 1180,
+        "saltworks:fluid/brine": 191,
+        "sounding:fluid/brine": 540,
+        "foundry:item/zinc_ore": 420,
+        "sounding:item/amber": 196,
+        "sounding:item/quartz": 546,
+        "sounding:item/shale": 491
+      }
+    },
+    {
+      "seed": 6,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 392,
+        "base:item/copper_ore": 43,
+        "base:item/coal": 315,
+        "base:item/stone": 184,
+        "base:fluid/water": 16,
+        "saltworks:fluid/brine": 15,
+        "sounding:fluid/brine": 22,
+        "foundry:item/zinc_ore": 11,
+        "sounding:item/amber": 0,
+        "sounding:item/quartz": 25,
+        "sounding:item/shale": 8
+      }
+    },
+    {
+      "seed": 6,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1908,
+        "base:item/copper_ore": 1145,
+        "base:item/coal": 1456,
+        "base:item/stone": 872,
+        "base:fluid/water": 706,
+        "saltworks:fluid/brine": 222,
+        "sounding:fluid/brine": 134,
+        "foundry:item/zinc_ore": 402,
+        "sounding:item/amber": 53,
+        "sounding:item/quartz": 440,
+        "sounding:item/shale": 358
+      }
+    },
+    {
+      "seed": 7,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 199,
+        "base:item/copper_ore": 49,
+        "base:item/coal": 38,
+        "base:item/stone": 165,
+        "base:fluid/water": 61,
+        "saltworks:fluid/brine": 43,
+        "sounding:fluid/brine": 53,
+        "foundry:item/zinc_ore": 12,
+        "sounding:item/amber": 51,
+        "sounding:item/quartz": 32,
+        "sounding:item/shale": 41
+      }
+    },
+    {
+      "seed": 7,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1344,
+        "base:item/copper_ore": 1224,
+        "base:item/coal": 1065,
+        "base:item/stone": 954,
+        "base:fluid/water": 1139,
+        "saltworks:fluid/brine": 296,
+        "sounding:fluid/brine": 507,
+        "foundry:item/zinc_ore": 380,
+        "sounding:item/amber": 134,
+        "sounding:item/quartz": 622,
+        "sounding:item/shale": 439
+      }
+    },
+    {
+      "seed": 8,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 326,
+        "base:item/copper_ore": 56,
+        "base:item/coal": 223,
+        "base:item/stone": 176,
+        "base:fluid/water": 127,
+        "saltworks:fluid/brine": 5,
+        "sounding:fluid/brine": 39,
+        "foundry:item/zinc_ore": 24,
+        "sounding:item/amber": 14,
+        "sounding:item/quartz": 43,
+        "sounding:item/shale": 11
+      }
+    },
+    {
+      "seed": 8,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 2006,
+        "base:item/copper_ore": 1237,
+        "base:item/coal": 1572,
+        "base:item/stone": 778,
+        "base:fluid/water": 625,
+        "saltworks:fluid/brine": 244,
+        "sounding:fluid/brine": 283,
+        "foundry:item/zinc_ore": 382,
+        "sounding:item/amber": 256,
+        "sounding:item/quartz": 477,
+        "sounding:item/shale": 392
+      }
+    },
+    {
+      "seed": 9,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 264,
+        "base:item/copper_ore": 84,
+        "base:item/coal": 135,
+        "base:item/stone": 180,
+        "base:fluid/water": 88,
+        "saltworks:fluid/brine": 3,
+        "sounding:fluid/brine": 49,
+        "foundry:item/zinc_ore": 22,
+        "sounding:item/amber": 3,
+        "sounding:item/quartz": 32,
+        "sounding:item/shale": 17
+      }
+    },
+    {
+      "seed": 9,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 2073,
+        "base:item/copper_ore": 1206,
+        "base:item/coal": 1497,
+        "base:item/stone": 843,
+        "base:fluid/water": 676,
+        "saltworks:fluid/brine": 193,
+        "sounding:fluid/brine": 270,
+        "foundry:item/zinc_ore": 425,
+        "sounding:item/amber": 31,
+        "sounding:item/quartz": 367,
+        "sounding:item/shale": 380
+      }
+    },
+    {
+      "seed": 10,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 277,
+        "base:item/copper_ore": 91,
+        "base:item/coal": 232,
+        "base:item/stone": 176,
+        "base:fluid/water": 46,
+        "saltworks:fluid/brine": 5,
+        "sounding:fluid/brine": 110,
+        "foundry:item/zinc_ore": 23,
+        "sounding:item/amber": 29,
+        "sounding:item/quartz": 30,
+        "sounding:item/shale": 49
+      }
+    },
+    {
+      "seed": 10,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 2367,
+        "base:item/copper_ore": 1167,
+        "base:item/coal": 1699,
+        "base:item/stone": 787,
+        "base:fluid/water": 624,
+        "saltworks:fluid/brine": 134,
+        "sounding:fluid/brine": 318,
+        "foundry:item/zinc_ore": 410,
+        "sounding:item/amber": 148,
+        "sounding:item/quartz": 518,
+        "sounding:item/shale": 437
+      }
+    },
+    {
+      "seed": 11,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 237,
+        "base:item/copper_ore": 98,
+        "base:item/coal": 69,
+        "base:item/stone": 156,
+        "base:fluid/water": 96,
+        "saltworks:fluid/brine": 22,
+        "sounding:fluid/brine": 0,
+        "foundry:item/zinc_ore": 17,
+        "sounding:item/amber": 4,
+        "sounding:item/quartz": 39,
+        "sounding:item/shale": 41
+      }
+    },
+    {
+      "seed": 11,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1420,
+        "base:item/copper_ore": 1185,
+        "base:item/coal": 965,
+        "base:item/stone": 936,
+        "base:fluid/water": 621,
+        "saltworks:fluid/brine": 254,
+        "sounding:fluid/brine": 322,
+        "foundry:item/zinc_ore": 383,
+        "sounding:item/amber": 105,
+        "sounding:item/quartz": 733,
+        "sounding:item/shale": 452
+      }
+    },
+    {
+      "seed": 12,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 183,
+        "base:item/copper_ore": 88,
+        "base:item/coal": 74,
+        "base:item/stone": 155,
+        "base:fluid/water": 176,
+        "saltworks:fluid/brine": 36,
+        "sounding:fluid/brine": 29,
+        "foundry:item/zinc_ore": 18,
+        "sounding:item/amber": 38,
+        "sounding:item/quartz": 19,
+        "sounding:item/shale": 13
+      }
+    },
+    {
+      "seed": 12,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1712,
+        "base:item/copper_ore": 1190,
+        "base:item/coal": 1360,
+        "base:item/stone": 917,
+        "base:fluid/water": 1156,
+        "saltworks:fluid/brine": 185,
+        "sounding:fluid/brine": 227,
+        "foundry:item/zinc_ore": 407,
+        "sounding:item/amber": 125,
+        "sounding:item/quartz": 363,
+        "sounding:item/shale": 377
+      }
+    },
+    {
+      "seed": 13,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 163,
+        "base:item/copper_ore": 87,
+        "base:item/coal": 79,
+        "base:item/stone": 210,
+        "base:fluid/water": 100,
+        "saltworks:fluid/brine": 19,
+        "sounding:fluid/brine": 49,
+        "foundry:item/zinc_ore": 25,
+        "sounding:item/amber": 5,
+        "sounding:item/quartz": 25,
+        "sounding:item/shale": 16
+      }
+    },
+    {
+      "seed": 13,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1259,
+        "base:item/copper_ore": 1211,
+        "base:item/coal": 926,
+        "base:item/stone": 894,
+        "base:fluid/water": 1280,
+        "saltworks:fluid/brine": 225,
+        "sounding:fluid/brine": 241,
+        "foundry:item/zinc_ore": 409,
+        "sounding:item/amber": 161,
+        "sounding:item/quartz": 459,
+        "sounding:item/shale": 403
+      }
+    },
+    {
+      "seed": 14,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 341,
+        "base:item/copper_ore": 111,
+        "base:item/coal": 205,
+        "base:item/stone": 139,
+        "base:fluid/water": 59,
+        "saltworks:fluid/brine": 1,
+        "sounding:fluid/brine": 17,
+        "foundry:item/zinc_ore": 32,
+        "sounding:item/amber": 3,
+        "sounding:item/quartz": 54,
+        "sounding:item/shale": 8
+      }
+    },
+    {
+      "seed": 14,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1472,
+        "base:item/copper_ore": 1245,
+        "base:item/coal": 1025,
+        "base:item/stone": 912,
+        "base:fluid/water": 1220,
+        "saltworks:fluid/brine": 227,
+        "sounding:fluid/brine": 199,
+        "foundry:item/zinc_ore": 411,
+        "sounding:item/amber": 27,
+        "sounding:item/quartz": 531,
+        "sounding:item/shale": 431
+      }
+    },
+    {
+      "seed": 15,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 187,
+        "base:item/copper_ore": 114,
+        "base:item/coal": 82,
+        "base:item/stone": 170,
+        "base:fluid/water": 165,
+        "saltworks:fluid/brine": 27,
+        "sounding:fluid/brine": 1,
+        "foundry:item/zinc_ore": 27,
+        "sounding:item/amber": 4,
+        "sounding:item/quartz": 50,
+        "sounding:item/shale": 7
+      }
+    },
+    {
+      "seed": 15,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1219,
+        "base:item/copper_ore": 1255,
+        "base:item/coal": 796,
+        "base:item/stone": 845,
+        "base:fluid/water": 981,
+        "saltworks:fluid/brine": 238,
+        "sounding:fluid/brine": 284,
+        "foundry:item/zinc_ore": 457,
+        "sounding:item/amber": 37,
+        "sounding:item/quartz": 572,
+        "sounding:item/shale": 409
+      }
+    },
+    {
+      "seed": 16,
+      "radius": 1,
+      "counts": {
+        "base:item/iron_ore": 239,
+        "base:item/copper_ore": 111,
+        "base:item/coal": 57,
+        "base:item/stone": 192,
+        "base:fluid/water": 169,
+        "saltworks:fluid/brine": 11,
+        "sounding:fluid/brine": 18,
+        "foundry:item/zinc_ore": 12,
+        "sounding:item/amber": 16,
+        "sounding:item/quartz": 46,
+        "sounding:item/shale": 12
+      }
+    },
+    {
+      "seed": 16,
+      "radius": 4,
+      "counts": {
+        "base:item/iron_ore": 1807,
+        "base:item/copper_ore": 1307,
+        "base:item/coal": 1220,
+        "base:item/stone": 854,
+        "base:fluid/water": 712,
+        "saltworks:fluid/brine": 149,
+        "sounding:fluid/brine": 286,
+        "foundry:item/zinc_ore": 400,
+        "sounding:item/amber": 288,
+        "sounding:item/quartz": 319,
+        "sounding:item/shale": 341
+      }
+    }
+  ]
+}

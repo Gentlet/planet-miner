@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "id": "condensate",
+  "version": "1.0.0",
+  "title": "세라믹 정제선",
+  "description": "세정기 두 대에서 회수한 고체와 유체를 모아 여과막을 만듭니다.",
+  "items": [
+    {"id": "condensate:item/silica", "displayName": "규산 분말", "template": "base:item/stone", "maxStack": 60},
+    {"id": "condensate:item/membrane", "displayName": "세라믹 여과막", "template": "base:item/iron", "maxStack": 30}
+  ],
+  "fluids": [
+    {"id": "condensate:fluid/sol", "displayName": "규산 졸", "phase": "Liquid", "maxStack": 100}
+  ],
+  "buildings": [
+    {
+      "id": "condensate:building/washer",
+      "displayName": "규산 세정기",
+      "template": "base:building/crafter",
+      "footprint": [3, 2],
+      "materials": [{"item": "base:item/iron", "amount": 3}],
+      "requiredResearch": "condensate:research/ceramics",
+      "features": {
+        "crafting": {"speed": 1, "fluidInputPerSecond": 4, "fluidOutputPerSecond": 4},
+        "workPower": {"maximumConsumption": 12}
+      },
+      "fluidPorts": [
+        {"cell": [0, 0], "side": "West", "direction": "Input", "fluid": "base:fluid/water"},
+        {"cell": [2, 1], "side": "East", "direction": "Output", "fluid": "condensate:fluid/sol"},
+        {"cell": [0, 1], "side": "West", "direction": "Input", "fluid": "condensate:fluid/sol"}
+      ],
+      "behavior": {
+        "when": [{"type": "powerAtLeast", "ratio": 0.5}],
+        "actions": [{"type": "produce"}]
+      }
+    }
+  ],
+  "recipes": [
+    {
+      "id": "condensate:recipe/wash",
+      "displayName": "규산 세척",
+      "building": "condensate:building/washer",
+      "craftTime": 2,
+      "ingredients": [{"item": "base:item/stone", "amount": 2}],
+      "catalysts": [{"item": "base:item/iron", "amount": 1}],
+      "fluidIngredients": [{"fluid": "base:fluid/water", "amount": 4}],
+      "output": {"item": "condensate:item/silica", "amount": 1},
+      "byproducts": [{"item": "base:item/stone", "amount": 1}],
+      "fluidOutputs": [{"fluid": "condensate:fluid/sol", "amount": 2}],
+      "when": [
+        {"type": "powerAtLeast", "ratio": 0.8},
+        {"type": "storedAtLeast", "fluid": "base:fluid/water", "amount": 4},
+        {"type": "outputBelow", "item": "base:item/stone", "amount": 4}
+      ]
+    },
+    {
+      "id": "condensate:recipe/press",
+      "displayName": "여과막 압착",
+      "building": "condensate:building/washer",
+      "craftTime": 2,
+      "ingredients": [{"item": "condensate:item/silica", "amount": 1}],
+      "fluidIngredients": [{"fluid": "condensate:fluid/sol", "amount": 2}],
+      "output": {"item": "condensate:item/membrane", "amount": 1},
+      "waitForOutputs": true
+    }
+  ],
+  "researches": [
+    {
+      "id": "condensate:research/ceramics",
+      "displayName": "세라믹 성형",
+      "description": "규산 세정기와 두 가지 공정을 해금합니다.",
+      "prerequisites": [],
+      "ingredients": [{"item": "base:item/iron", "amount": 2}],
+      "cycleDuration": 2,
+      "progressPerCycle": 1,
+      "requiredProgress": 1,
+      "unlocks": ["condensate:building/washer", "condensate:recipe/wash", "condensate:recipe/press"]
+    }
+  ],
+  "goals": [
+    {
+      "id": "condensate:goal/line",
+      "displayName": "정제선 가동",
+      "description": "전력을 받는 규산 세정기 두 대를 준비합니다.",
+      "buildings": [{"building": "condensate:building/washer", "count": 2, "powered": true}]
+    },
+    {
+      "id": "condensate:goal/supply",
+      "displayName": "여과막 보급",
+      "description": "세척한 분말과 졸을 압착해 여과막 12장을 납품합니다.",
+      "prerequisites": ["condensate:goal/line"],
+      "deliveries": [{"item": "condensate:item/membrane", "amount": 12}]
+    }
+  ],
+  "translations": {
+    "en": {
+      "@pack": {"displayName": "Ceramic filtration"},
+      "condensate:item/silica": {"displayName": "Silica powder"},
+      "condensate:item/membrane": {"displayName": "Ceramic membrane"},
+      "condensate:fluid/sol": {"displayName": "Silica sol"},
+      "condensate:building/washer": {"displayName": "Silica washer"},
+      "condensate:recipe/wash": {"displayName": "Wash silica"},
+      "condensate:recipe/press": {"displayName": "Press membranes"},
+      "condensate:research/ceramics": {"displayName": "Ceramic forming"},
+      "condensate:goal/line": {"displayName": "Start the line", "description": "Power two silica washers."},
+      "condensate:goal/supply": {"displayName": "Supply membranes", "description": "Deliver 12 ceramic membranes."}
+    }
+  }
+}

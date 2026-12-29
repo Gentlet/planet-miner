@@ -1,0 +1,324 @@
+{
+  "automation": {
+    "accepted": true,
+    "digests": {
+      "automation": "32eea455d162409f233b22bb6bc2fd4dfe9b4404e12ec7b343741b88de4cff82"
+    },
+    "failure": null
+  },
+  "foundry": {
+    "accepted": true,
+    "digests": {
+      "foundry": "8e48e3198e02bfa1667785ff8833b44714b78bd278764ef3738340f31ba7ce83"
+    },
+    "failure": null
+  },
+  "ironworks": {
+    "accepted": true,
+    "digests": {
+      "ironworks": "08335d8aad82aaf6ea62ed44fdd610c33b8578f3e451c878f26f0ea9fcf0cef6"
+    },
+    "failure": null
+  },
+  "saltworks": {
+    "accepted": true,
+    "digests": {
+      "saltworks": "71e52b7c20e79157434e692d246e95ad8a5fe758f33de9524d8089be006eead1"
+    },
+    "failure": null
+  },
+  "sounding": {
+    "accepted": true,
+    "digests": {
+      "sounding": "07262c060f24cf625ac763c6e6bce8b0183f13b263d56275a9b091491552aef1"
+    },
+    "failure": null
+  },
+  "volcanic": {
+    "accepted": true,
+    "digests": {
+      "volcanic": "cb88808f0e08228ae0c43de97681e582d010f3ed71e881e9f0e010a682fffc45"
+    },
+    "failure": null
+  },
+  "combined": {
+    "accepted": true,
+    "digests": {
+      "automation": "32eea455d162409f233b22bb6bc2fd4dfe9b4404e12ec7b343741b88de4cff82",
+      "foundry": "8e48e3198e02bfa1667785ff8833b44714b78bd278764ef3738340f31ba7ce83",
+      "ironworks": "08335d8aad82aaf6ea62ed44fdd610c33b8578f3e451c878f26f0ea9fcf0cef6",
+      "saltworks": "71e52b7c20e79157434e692d246e95ad8a5fe758f33de9524d8089be006eead1",
+      "sounding": "07262c060f24cf625ac763c6e6bce8b0183f13b263d56275a9b091491552aef1",
+      "volcanic": "cb88808f0e08228ae0c43de97681e582d010f3ed71e881e9f0e010a682fffc45"
+    },
+    "failure": null
+  },
+  "missing_id": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\sounding\\manifest.json / id / 문자열 필요"
+  },
+  "bad_stack": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / recipes[0].id (ironworks:recipe/rolled_rods) / recipes[0].ingredients[0].amount / 1~100 필요"
+  },
+  "stack_fraction": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / recipes[0].id (ironworks:recipe/rolled_rods) / recipes[0].ingredients[0].amount / 정수 필요"
+  },
+  "unknown_item": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / recipes[0].id (ironworks:recipe/rolled_rods) / recipes[0].ingredients[0].item: Unknown Item reference 'base:item/ironn'."
+  },
+  "wrong_type": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / recipes[0].id (ironworks:recipe/rolled_rods) / recipes[0].building: Expected Building, found base:item/iron at Config/ContentCatalog.entries[27]."
+  },
+  "not_crafter": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / recipes[0].id (ironworks:recipe/rolled_rods) / building / 제작 기능 없음 base:building/storage"
+  },
+  "recipe_condition": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / recipes[0].id (ironworks:recipe/rolled_rods) / recipes[0].conditions / 지원하지 않는 필드"
+  },
+  "missing_reward": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / researches[0].id (ironworks:research/rolling) / unlocks / 해금 대상 누락"
+  },
+  "research_self": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / researches[0].id (ironworks:research/rolling) / researches[0].prerequisites[0] / 자기 자신 또는 중복 선행 연구 ironworks:research/rolling"
+  },
+  "research_cycle": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\sounding\\manifest.json / Research prerequisites contain a cycle."
+  },
+  "tiny_duration": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / recipes[0].id (ironworks:recipe/rolled_rods) / recipes[0].craftTime / 0.01~60 필요"
+  },
+  "boundary_duration": {
+    "accepted": true,
+    "digests": {
+      "ironworks": "a8193ef09f2699c0caa42cb4da48a9da34afaa41de794a936e0ff9e6ce6ae816"
+    },
+    "failure": null
+  },
+  "too_many_bytes": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / researches[0].id (ironworks:research/rolling) / researches[0].displayName / 일반 텍스트 1~125바이트 필요"
+  },
+  "utf8_boundary": {
+    "accepted": true,
+    "digests": {
+      "ironworks": "c61d9ea7745773daf8f61ff5883c38b7a2bff2ce45b32d20e25d38190bef25c5"
+    },
+    "failure": null
+  },
+  "missing_dependency": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\ironworks\\manifest.json / ironworks에 필요한 팩 / brass 1.0.0"
+  },
+  "reserved": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\base\\manifest.json / manifest: 잘못된 팩 id 'base'"
+  },
+  "charging": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\foundry\\manifest.json / buildings / Building 11099999: Feature dependencies or shared input ownership are invalid."
+  },
+  "shared_slots": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\foundry\\manifest.json / buildings / Building 11099999: Feature dependencies or shared input ownership are invalid."
+  },
+  "no_power": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\foundry\\manifest.json / buildings / Building 11099999: Feature dependencies or shared input ownership are invalid."
+  },
+  "two_workers": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\foundry\\manifest.json / buildings / Building 11099999: Feature dependencies or shared input ownership are invalid."
+  },
+  "mineral_range": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\foundry\\manifest.json / items[0].id (foundry:item/zinc_ore) / deposit / Invalid amount for type 'Item #11': min=2147483646, max=180. Must satisfy 1 <= min <= max < 2147483647."
+  },
+  "unsupported_template": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\foundry\\manifest.json / buildings[0].id (foundry:building/press) / template / 단일 외형을 사용하는 기본 건물이 필요합니다."
+  },
+  "pipe_template": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\foundry\\manifest.json / buildings[0].id (foundry:building/press) / fluidStorage / 파이프는 기본 파이프 원형 및 연결 이미지를 사용합니다."
+  },
+  "png_missing": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\foundry\\manifest.json / Could not find file 'Mods\\foundry\\absent.png'."
+  },
+  "building_pair": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\automation\\manifest.json / researches[0].id (automation:research/control) / researches[0].unlocks[0] / 건물의 requiredResearch와 일치하지 않습니다. automation:building/press"
+  },
+  "collector_shape": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\automation\\manifest.json / buildings[0].id (automation:building/collector) / buildings[0].behavior.actions[0].radius / 지원하지 않는 필드"
+  },
+  "collector_no_last": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\automation\\manifest.json / buildings[0].id (automation:building/collector) / buildings[0].behavior.actions / collect 누락"
+  },
+  "collector_slot": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\automation\\manifest.json / buildings[0].id (automation:building/collector) / buildings[0].features.itemStorage.slots / 1~120 정수가 필요합니다."
+  },
+  "collector_duplicate_filter": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\automation\\manifest.json / buildings[0].id (automation:building/collector) / buildings[0].behavior.actions[1].items[1] / 중복 필터 품목"
+  },
+  "collector_limit": {
+    "accepted": true,
+    "digests": {
+      "automation": "c1990877c4982e7b5493a99602d4386e59c61062dc9c5a4da39afa7dea54a484"
+    },
+    "failure": null
+  },
+  "duplicate_condition": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\automation\\manifest.json / buildings[0].id (automation:building/collector) / buildings[0].behavior.when[1] / 중복 전력 조건"
+  },
+  "conflicting_stock": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\automation\\manifest.json / buildings[1].id (automation:building/press) / buildings[1].behavior.when[1] / 중복 또는 모순되는 재고 조건"
+  },
+  "empty_output_start": {
+    "accepted": true,
+    "digests": {
+      "automation": "3d4652d3bc8a27247301c3724e183f5e50b958a272690dbec6461e880aaaf487"
+    },
+    "failure": null
+  },
+  "tank_footprint": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\saltworks\\manifest.json / buildings / Building 11099995: Invalid fluid role, capacity, production settings, or port layout."
+  },
+  "intake_power": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\saltworks\\manifest.json / buildings[0].id (saltworks:building/intake) / features / 유체 설비는 단독 기능으로 선언하고 펌프에만 workPower를 지정합니다."
+  },
+  "intake_capacity": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\saltworks\\manifest.json / buildings / Building 11099999: Invalid fluid role, capacity, production settings, or port layout."
+  },
+  "intake_gas": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\saltworks\\manifest.json / buildings[0].id (saltworks:building/intake) / buildings[0].features.waterIntake.fluid / 취수기에는 유체원이 등록된 액체가 필요합니다."
+  },
+  "source_gas": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\saltworks\\manifest.json / fluids[0].id (saltworks:fluid/brine) / source / 액체와 기본 유체원 원형이 필요합니다."
+  },
+  "intake_boundary": {
+    "accepted": true,
+    "digests": {
+      "saltworks": "d96153e8bb79377f0ba979882682887899ad81aad55e27fc049de18f3da742dd"
+    },
+    "failure": null
+  },
+  "large_input": {
+    "accepted": true,
+    "digests": {
+      "saltworks": "904a4b4aee37cef5f6a523e33f7486acc67950e58cb38d2b021576c0ecf84657"
+    },
+    "failure": null
+  },
+  "pipe_picture": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\saltworks\\manifest.json / buildings[4].id (saltworks:building/pipe) / fluidStorage / 파이프는 기본 파이프 원형 및 연결 이미지를 사용합니다."
+  },
+  "biome_repeat": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\volcanic\\manifest.json / biomes[0].id (volcanic:biome/ash) / biomes[0].resources[1] / 중복 자원 가중치"
+  },
+  "biome_metal": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\volcanic\\manifest.json / biomes[0].id (volcanic:biome/ash) / biomes[0].resources[0].resource / 광맥 또는 유체원으로 등록되지 않은 자원 base:item/iron"
+  },
+  "biome_range": {
+    "accepted": false,
+    "digests": {},
+    "failure": "Mods\\volcanic\\manifest.json / biomes[0].id (volcanic:biome/ash) / biomes[0].resources[0].weight / 0~1 필요"
+  },
+  "ordered": {
+    "accepted": true,
+    "digests": {
+      "volcanic": "bab40e9cd0d4bf54c62b59505bbf8b2a7c1636092b802badeabbf2e0dca436f3"
+    },
+    "failure": null
+  },
+  "narrow": {
+    "accepted": true,
+    "digests": {
+      "volcanic": "2b8f07ec4e7b241dc19112a39c9a277ffc8519f38fb724102fd23f687491864e"
+    },
+    "failure": null
+  },
+  "half": {
+    "accepted": true,
+    "digests": {
+      "ironworks": "b84c8f8c3e5f6e74cdedb79ccec7a602612ad7b04d6970237d76855f2f8a7c0b"
+    },
+    "failure": null
+  },
+  "precise": {
+    "accepted": true,
+    "digests": {
+      "ironworks": "f30e30916a03f781b4339bc8c19f8823a0cf5f305aacbe1d8e0bdd556f53a777"
+    },
+    "failure": null
+  },
+  "hidden_dependency": {
+    "accepted": true,
+    "digests": {
+      "foundry": "8e48e3198e02bfa1667785ff8833b44714b78bd278764ef3738340f31ba7ce83",
+      "ironworks": "02fe39b7be16bab137c8689bce0ad9cc453680ed0aa6b53df8d9250d45ce0262"
+    },
+    "failure": null
+  }
+}
