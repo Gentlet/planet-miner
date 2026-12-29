@@ -62,11 +62,12 @@ internal sealed class WorldContent
     internal readonly IReadOnlyList<PackFluid> Fluids;
     internal readonly PackBiomes Biomes;
     internal readonly IReadOnlyList<string> Warnings;
+    internal readonly PackGoals Goals;
     internal bool HasDeposits => Items.Any(i => i.Deposit.HasValue) || Fluids.Any(f => f.Source.HasValue);
 
     internal WorldContent(ContentCatalog catalog, ContentPackSet packs, RecipeConfigData recipes, ResearchConfigData research,
         IReadOnlyList<PackItem> items = null, PackBuildings buildings = null, IReadOnlyList<PackFluid> fluids = null,
-        PackBiomes biomes = null, IReadOnlyList<string> warnings = null)
+        PackBiomes biomes = null, IReadOnlyList<string> warnings = null, PackGoals goals = null)
     {
         Catalog = catalog;
         Packs = packs;
@@ -77,6 +78,7 @@ internal sealed class WorldContent
         Fluids = fluids ?? Array.Empty<PackFluid>();
         Biomes = biomes;
         Warnings = warnings ?? Array.Empty<string>();
+        Goals = goals;
     }
 }
 
@@ -215,6 +217,12 @@ internal sealed class LocalContentLoader
             CollectRows(package, ContentKindEnum.Recipe, ArrayField(root, "recipes"));
             CollectRows(package, ContentKindEnum.Research, ArrayField(root, "researches"));
         }
+        if (root["goals"] != null)
+        {
+            var goals = ArrayField(root, "goals");
+            if (goals.Count == 0) throw new InvalidDataException($"{Location(goals)} / 목표를 한 개 이상 선언하세요.");
+            CollectRows(package, ContentKindEnum.Goal, goals);
+        }
         if (start == _definitions.Count)
         {
             throw new InvalidDataException("비어 있는 팩");
@@ -337,8 +345,9 @@ internal sealed class LocalContentLoader
             var researchData = ResearchConfigLoader.ParseJson(research.ToString(Formatting.None), items, DescribeResearchCycle);
             ValidateResearchCapacity(researchData, items);
             ResearchConfigLoader.ValidateUnlocksAndBonuses(researchData, recipeData.Recipes.Select(row => row.Id).ToHashSet(), buildings);
+            var goals = PackGoals.Build(this, ordered, _packSet, items, buildings);
             return new WorldContent(_catalog, _packSet, recipeData, researchData, packItems.AsReadOnly(), _buildings,
-                packFluids.AsReadOnly(), biomes, _warnings.AsReadOnly());
+                packFluids.AsReadOnly(), biomes, _warnings.AsReadOnly(), goals);
         }
         catch (ArgumentException error)
         {

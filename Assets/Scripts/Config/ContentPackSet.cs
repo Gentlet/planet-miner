@@ -52,6 +52,8 @@ internal sealed class ContentPackSet
     private readonly Dictionary<int, ItemIndex> _itemTypes = new();
     // 팩의 외부 유체 또는 바이옴 키가 저장 형식 선택에 영향을 준다.
     internal bool HasWorldKeys { get; }
+    internal int GoalCount { get; }
+    internal bool HasGoals => GoalCount > 0;
     internal int ItemCount => _itemIds.Count;
     internal IReadOnlyList<Pack> Packs { get; }
     internal IReadOnlyList<string> Keys { get; }
@@ -82,6 +84,7 @@ internal sealed class ContentPackSet
                 key.StartsWith(package + ":research/", StringComparison.Ordinal) ? ContentKindEnum.Research :
                 key.StartsWith(package + ":fluid/", StringComparison.Ordinal) ? ContentKindEnum.Fluid :
                 key.StartsWith(package + ":biome/", StringComparison.Ordinal) ? ContentKindEnum.Biome :
+                key.StartsWith(package + ":goal/", StringComparison.Ordinal) ? ContentKindEnum.Goal :
                 throw new InvalidDataException($"지원하지 않는 팩 콘텐츠 키 '{key}'");
             // 저장에서 읽은 키도 팩을 읽을 때와 같은 문법으로 검증한다.
             _ = new ContentDefinition(package, kind, key, 0, "Mods");
@@ -91,6 +94,10 @@ internal sealed class ContentPackSet
             if (kind is ContentKindEnum.Fluid or ContentKindEnum.Biome)
             {
                 HasWorldKeys = true;
+            }
+            if (kind == ContentKindEnum.Goal)
+            {
+                GoalCount = GoalCount + 1;
             }
             if (kind == ContentKindEnum.Item)
             {

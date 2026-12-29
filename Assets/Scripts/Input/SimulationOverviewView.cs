@@ -12,6 +12,7 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     private const int ResearchPage = 1;
     private const int TaskPage = 2;
     private const int InventoryPage = 3;
+    private const int GoalsPage = 4;
 
     private sealed class ResearchConnections : VisualElement
     {
@@ -194,10 +195,13 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     private Button _researchNavigation;
     private Button _taskNavigation;
     private Button _inventoryNavigation;
+    private Button _goalsNavigation;
     private VisualElement _researchPage;
     private VisualElement _taskPage;
     private VisualElement _inventoryPage;
     private FactoryInventoryView _inventory;
+    private VisualElement _goalsPage;
+    private ModGoalsView _goals;
     private VisualElement _roots;
     private ScrollView _graphScroll;
     private ResearchConnections _graph;
@@ -303,6 +307,9 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         _focus = new OverviewTargetFocus(root, GetComponent<Camera>(), GetComponent<CameraMovementController>());
         _inventory = new FactoryInventoryView(_inventoryPage, _focus, GetComponent<WorldSelectionController>());
         _panel.Add(_inventoryPage);
+        _goalsPage = Element("overview-page", "mod-goals-page");
+        _goals = new ModGoalsView(_goalsPage);
+        _panel.Add(_goalsPage);
 
         _research.Changed += RenderResearch;
         _tasks.Changed += RenderTasks;
@@ -322,6 +329,9 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         navigation.Add(_researchNavigation);
         navigation.Add(_taskNavigation);
         navigation.Add(_inventoryNavigation);
+        _goalsNavigation = PlanetMinerUi.Button("목표", () => ShowPage(GoalsPage), name: "open-mod-goals");
+        navigation.Add(_goalsNavigation);
+        PlanetMinerUi.Show(_goalsNavigation, ModGoalsView.Available);
         root.Add(navigation);
         PlanetMinerDocking.RegisterTop(navigation);
     }
@@ -575,11 +585,17 @@ public sealed class SimulationOverviewView : PeriodicWorldView
 
     internal bool TryHandleBack()
     {
-        if (!isActiveAndEnabled || _panel == null || _page < ResearchPage || _page > InventoryPage)
+        if (!isActiveAndEnabled || _panel == null || _page < ResearchPage || _page > GoalsPage)
         {
             return false;
         }
-        var previous = _page == ResearchPage ? _researchNavigation : _page == TaskPage ? _taskNavigation : _inventoryNavigation;
+        var previous = _page switch
+        {
+            ResearchPage => _researchNavigation,
+            TaskPage => _taskNavigation,
+            GoalsPage => _goalsNavigation,
+            _ => _inventoryNavigation
+        };
         ShowPage(NoPage);
         previous.Focus();
         return true;
@@ -587,13 +603,15 @@ public sealed class SimulationOverviewView : PeriodicWorldView
 
     public void ShowPage(int page)
     {
-        if (!isActiveAndEnabled || _panel == null || page < NoPage || page > InventoryPage)
+        if (!isActiveAndEnabled || _panel == null || page < NoPage || page > GoalsPage ||
+            page == GoalsPage && !ModGoalsView.Available)
         {
             return;
         }
 
         if (_page != page)
         {
+            if (_page == GoalsPage) _goals.Clear();
             TryCloseConfirmation();
             _focus?.Clear();
             _page = page;
@@ -609,10 +627,12 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         PlanetMinerUi.Show(_researchPage, research);
         PlanetMinerUi.Show(_taskPage, tasks);
         PlanetMinerUi.Show(_inventoryPage, inventory);
+        PlanetMinerUi.Show(_goalsPage, page == GoalsPage);
         UpdateResearchLayout();
         _researchNavigation.EnableInClassList("overview-selected", research);
         _taskNavigation.EnableInClassList("overview-selected", tasks);
         _inventoryNavigation.EnableInClassList("overview-selected", inventory);
+        _goalsNavigation.EnableInClassList("overview-selected", page == GoalsPage);
 
         if (research)
         {
@@ -627,6 +647,11 @@ public sealed class SimulationOverviewView : PeriodicWorldView
         else if (inventory)
         {
             _panelTitle.text = _inventoryNavigation.text;
+            Refresh();
+        }
+        else if (page == GoalsPage)
+        {
+            _panelTitle.text = "확장팩 목표";
             Refresh();
         }
     }
@@ -676,6 +701,13 @@ public sealed class SimulationOverviewView : PeriodicWorldView
 
     public override void Refresh()
     {
+        if (_goalsNavigation != null)
+        {
+            bool available = ModGoalsView.Available;
+            PlanetMinerUi.Show(_goalsNavigation, available);
+            if (_page == GoalsPage && !available) ShowPage(NoPage);
+        }
+        if (_page == GoalsPage) _goals.Refresh();
         if (_page == InventoryPage)
         {
             _inventory?.Refresh();
@@ -1014,6 +1046,10 @@ public sealed class SimulationOverviewView : PeriodicWorldView
     private void OnDisable()
     {
         _page = NoPage;
+        _goals?.Clear();
+        _goals = null;
+        _goalsPage = null;
+        _goalsNavigation = null;
         TryCloseConfirmation();
         RestoreSelectionDock();
         _documentRoot = null;

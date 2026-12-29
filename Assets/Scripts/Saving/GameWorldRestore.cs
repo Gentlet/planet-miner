@@ -25,6 +25,7 @@ internal static class GameWorldRestore
         {
             throw new InvalidDataException(mismatch);
         }
+        GameModGoalSave.Restore(manager, snapshot.Goals);
 
         var savedWorld = snapshot.World;
         using var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings));

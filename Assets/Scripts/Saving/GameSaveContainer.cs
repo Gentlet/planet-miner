@@ -21,6 +21,10 @@ internal static class GameSaveContainer
     {
         // 기본 게임과 파일별 지문이 없는 이전 스냅샷은 원래 컨테이너 형식을 유지한다.
         bool includeFiles = snapshot.Packs?.Packs.All(pack => pack.Files != null) == true;
+        if (snapshot.Packs?.HasGoals == true && !includeFiles)
+        {
+            throw new InvalidDataException("목표 저장에 필요한 팩 파일별 지문이 없습니다.");
+        }
         file.Position = HeaderSize;
         using (var compressed = new GZipStream(file, CompressionLevel.Optimal, leaveOpen: true))
         {
@@ -83,6 +87,10 @@ internal static class GameSaveContainer
         if (files != null)
         {
             return GamePackFileArchive.Attach(packs, files);
+        }
+        if (packs?.HasGoals == true)
+        {
+            throw new NotSupportedException("목표 저장의 컨테이너 형식이 일치하지 않습니다.");
         }
         return packs;
     }

@@ -13,6 +13,7 @@ internal static class GameWorldBinarySnapshot
     internal const ushort PackSchemaVersion = 16;
     // 외부 유체나 바이옴 키가 있으면 이전 Reader가 본문을 손상으로 오인하지 않도록 버전으로 구분한다.
     internal const ushort WorldPackSchemaVersion = 17;
+    internal const ushort GoalSchemaVersion = 18;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte
@@ -23,16 +24,19 @@ internal static class GameWorldBinarySnapshot
         Drones = 4,
         Fluids = 5,
         Underground = 6,
-        Packs = 7
+        Packs = 7,
+        Goals = 8
     }
+
+    private static ushort SchemaFor(ContentPackSet packs) => packs == null ? CurrentSchemaVersion :
+        packs.HasGoals ? GoalSchemaVersion : packs.HasWorldKeys ? WorldPackSchemaVersion : PackSchemaVersion;
 
     public static void Write(Stream destination, GameWorldSnapshot snapshot, DateTimeOffset savedAt)
     {
         ValidateSnapshot(snapshot);
         using var writer = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
-        writer.Write(snapshot.Packs == null ? CurrentSchemaVersion :
-            snapshot.Packs.HasWorldKeys ? WorldPackSchemaVersion : PackSchemaVersion);
+        writer.Write(SchemaFor(snapshot.Packs));
         writer.Write(savedAt.UtcDateTime.Ticks);
         TransferHeaderVersions(new GameSnapshotArchive(writer), snapshot);
         if (snapshot.Packs != null)
@@ -45,6 +49,10 @@ internal static class GameWorldBinarySnapshot
         WriteSection(writer, Section.Drones, snapshot, DroneFields);
         WriteSection(writer, Section.Fluids, snapshot, GameFluidSave.Transfer);
         WriteSection(writer, Section.Underground, snapshot, GameUndergroundSave.Transfer);
+        if (snapshot.Packs?.HasGoals == true)
+        {
+            WriteSection(writer, Section.Goals, snapshot, GameModGoalSave.Transfer);
+        }
     }
 
     public static GameWorldSnapshot Read(Stream source, out DateTimeOffset savedAt) => Read(source, out savedAt, out _);
@@ -52,6 +60,27 @@ internal static class GameWorldBinarySnapshot
     public static GameWorldSnapshot Read(Stream source, out DateTimeOffset savedAt, out ushort schemaVersion)
     {
         using var reader = new BinaryReader(source, Encoding.UTF8, leaveOpen: true);
+        var snapshot = ReadHeader(reader, out savedAt, out schemaVersion);
+        ReadSection(reader, Section.World, snapshot, GameWorldBinaryLayout.World);
+        ReadSection(reader, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
+        ReadSection(reader, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
+        ReadSection(reader, Section.Drones, snapshot, DroneFields);
+        ReadSection(reader, Section.Fluids, snapshot, GameFluidSave.Transfer);
+        ReadSection(reader, Section.Underground, snapshot, GameUndergroundSave.Transfer);
+        if (schemaVersion == GoalSchemaVersion)
+        {
+            ReadSection(reader, Section.Goals, snapshot, GameModGoalSave.Transfer);
+        }
+        if (source.ReadByte() != -1)
+        {
+            throw new InvalidDataException("저장 섹션 뒤에 사용하지 않는 데이터가 있습니다.");
+        }
+        ValidateSnapshot(snapshot);
+        return snapshot;
+    }
+
+    private static GameWorldSnapshot ReadHeader(BinaryReader reader, out DateTimeOffset savedAt, out ushort schemaVersion)
+    {
         if (reader.ReadUInt32() != Magic)
         {
             throw new InvalidDataException("바이너리 스냅샷 식별자가 올바르지 않습니다.");
@@ -61,7 +90,8 @@ internal static class GameWorldBinarySnapshot
         {
             throw new RetiredSaveSchemaException();
         }
-        if (version != CurrentSchemaVersion && version != PackSchemaVersion && version != WorldPackSchemaVersion)
+        if (version != CurrentSchemaVersion && version != PackSchemaVersion &&
+            version != WorldPackSchemaVersion && version != GoalSchemaVersion)
         {
             throw new NotSupportedException("지원하지 않는 바이너리 저장 버전입니다.");
         }
@@ -75,25 +105,14 @@ internal static class GameWorldBinarySnapshot
         schemaVersion = version;
         var snapshot = new GameWorldSnapshot();
         TransferHeaderVersions(new GameSnapshotArchive(reader), snapshot);
-        if (version == PackSchemaVersion || version == WorldPackSchemaVersion)
+        if (version != CurrentSchemaVersion)
         {
             ReadSection(reader, Section.Packs, snapshot, PackFields);
-            if (snapshot.Packs.HasWorldKeys != (version == WorldPackSchemaVersion))
+            if (SchemaFor(snapshot.Packs) != version)
             {
                 throw new NotSupportedException("저장 형식과 팩 콘텐츠 종류가 일치하지 않습니다.");
             }
         }
-        ReadSection(reader, Section.World, snapshot, GameWorldBinaryLayout.World);
-        ReadSection(reader, Section.BuildingsAndItems, snapshot, GameWorldBinaryLayout.BuildingsAndItems);
-        ReadSection(reader, Section.ResearchAndConstruction, snapshot, GameWorldBinaryLayout.ResearchAndConstruction);
-        ReadSection(reader, Section.Drones, snapshot, DroneFields);
-        ReadSection(reader, Section.Fluids, snapshot, GameFluidSave.Transfer);
-        ReadSection(reader, Section.Underground, snapshot, GameUndergroundSave.Transfer);
-        if (source.ReadByte() != -1)
-        {
-            throw new InvalidDataException("저장 섹션 뒤에 사용하지 않는 데이터가 있습니다.");
-        }
-        ValidateSnapshot(snapshot);
         return snapshot;
     }
 
@@ -178,7 +197,8 @@ internal static class GameWorldBinarySnapshot
             throw new InvalidDataException($"필수 저장 섹션이 빠졌거나 순서가 잘못되었습니다. {expected}");
         }
         int length = reader.ReadInt32();
-        if (length <= 0 || length > MaxSectionBytes)
+        int limit = expected is Section.Packs or Section.Goals ? 256 * 1024 : MaxSectionBytes;
+        if (length <= 0 || length > limit)
         {
             throw new InvalidDataException("저장 섹션의 길이가 잘못되었습니다.");
         }
@@ -247,6 +267,10 @@ internal static class GameWorldBinarySnapshot
         if (snapshot == null)
         {
             throw new ArgumentNullException(nameof(snapshot));
+        }
+        if ((snapshot.Packs?.HasGoals == true) != (snapshot.Goals != null))
+        {
+            throw new InvalidDataException("저장 팩과 목표 진척 정보가 일치하지 않습니다.");
         }
         var drones = snapshot.DroneLogistics;
         if (drones == null)

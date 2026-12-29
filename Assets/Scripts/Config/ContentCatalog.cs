@@ -15,7 +15,8 @@ internal enum ContentKindEnum
     Recipe = ConfigIdUtility.RecipeCategory,
     Research = ConfigIdUtility.ResearchCategory,
     Biome = ConfigIdUtility.FloorBiomeCategory,
-    Fluid = ConfigIdUtility.FluidCategory
+    Fluid = ConfigIdUtility.FluidCategory,
+    Goal = ConfigIdUtility.GoalCategory
 }
 
 /// <summary>기본 팩의 바이옴 호환 번호다. 결번은 재사용하지 않으며 외부 팩의 World 인덱스와 구분한다.</summary>

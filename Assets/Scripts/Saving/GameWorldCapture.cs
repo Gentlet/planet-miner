@@ -90,6 +90,10 @@ internal static class GameWorldCapture
         snapshot.Underground = GameUndergroundSave.Capture(manager, savedIds, items);
         var beltCells = SavedBeltPathCells.FromSnapshot(manager, snapshot);
         GameWorldSnapshot.ValidateBeltSpacing(beltCells, snapshot.WorldItems);
+        if (snapshot.Packs?.HasGoals == true)
+        {
+            snapshot.Goals = GameModGoalSave.Capture(manager);
+        }
         return snapshot;
     }
 

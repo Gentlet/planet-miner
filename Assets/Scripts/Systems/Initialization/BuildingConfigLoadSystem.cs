@@ -69,6 +69,8 @@ public partial class BuildingConfigInitSystem : SystemBase
                     ReportFailure("Pre-registered BuildingConfig is incomplete.");
                     return;
                 }
+                // 카탈로그 검사와 건물 초기화 사이에 사전 등록된 설정에도 같은 조건을 적용한다.
+                ModGoalBoard.ValidateRegisteredBuildings(catalog?.Goals, EntityManager.GetBuffer<BuildingConfigElement>(entity, true));
                 // 사전 등록 스펙은 보존하고 아직 없는 연구 효과의 초기 상태만 준비한다.
                 if (!EntityManager.HasComponent<ResearchStatBonuses>(entity))
                 {

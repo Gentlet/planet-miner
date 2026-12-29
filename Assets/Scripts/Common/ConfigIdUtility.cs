@@ -7,6 +7,7 @@ public static class ConfigIdUtility
     public const int ResearchCategory = 140;
     public const int FloorBiomeCategory = 150;
     public const int FluidCategory = 160;
+    public const int GoalCategory = 170;
     public const int CategoryStride = 100000;
 
     public static bool IsInCategory(int id, int category)
