@@ -23,7 +23,7 @@ internal sealed class ModSelection
 
     internal static ModSelection Current(bool allowRecovery = false)
     {
-        return Discover(DirectoryFor(UnityEngine.Application.persistentDataPath), allowRecovery);
+        return Discover(DirectoryFor(GameDataPath.Root), allowRecovery);
     }
 
     // 슬롯 조회 작업에서는 Unity 객체에 접근하지 않고 선택된 팩의 버전과 이미지 포함 지문만 대조한다.

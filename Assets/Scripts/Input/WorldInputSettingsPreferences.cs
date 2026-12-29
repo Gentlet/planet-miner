@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEngine;
 
 internal static class WorldInputSettingsPreferences
@@ -23,14 +24,24 @@ internal static class WorldInputSettingsPreferences
     {
         try
         {
-            string key = PlayerPrefs.HasKey(PreferenceKey) ? PreferenceKey : LegacyPreferenceKey;
-            if (!PlayerPrefs.HasKey(key))
+            int expectedVersion = CurrentVersion;
+            string json;
+            if (GameDataPath.IsIsolated)
+            {
+                json = GameDataPath.ReadControls();
+            }
+            else
+            {
+                string key = PlayerPrefs.HasKey(PreferenceKey) ? PreferenceKey : LegacyPreferenceKey;
+                expectedVersion = key == PreferenceKey ? CurrentVersion : 1;
+                json = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+            }
+            if (json == null)
             {
                 return null;
             }
 
-            var saved = JsonUtility.FromJson<SavedPreferences>(PlayerPrefs.GetString(key));
-            int expectedVersion = key == PreferenceKey ? CurrentVersion : 1;
+            var saved = JsonUtility.FromJson<SavedPreferences>(json);
             if (saved == null || saved.Version != expectedVersion || saved.Settings == null)
             {
                 return "저장한 조작 설정을 읽을 수 없습니다.";
@@ -47,11 +58,7 @@ internal static class WorldInputSettingsPreferences
             PlanetMinerUi.SetTextScale(input, textScale);
             return "저장한 조작 설정을 불러왔습니다.";
         }
-        catch (ArgumentException)
-        {
-            return "저장한 조작 설정을 읽을 수 없습니다.";
-        }
-        catch (PlayerPrefsException)
+        catch (Exception error) when (error is ArgumentException or PlayerPrefsException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
             return "저장한 조작 설정을 읽을 수 없습니다.";
         }
@@ -73,11 +80,16 @@ internal static class WorldInputSettingsPreferences
         try
         {
             var saved = new SavedPreferences { Version = CurrentVersion, Settings = settings, TextScale = textScale };
+            if (GameDataPath.IsIsolated)
+            {
+                GameDataPath.SaveControls(JsonUtility.ToJson(saved));
+                return true;
+            }
             PlayerPrefs.SetString(PreferenceKey, JsonUtility.ToJson(saved));
             PlayerPrefs.Save();
             return true;
         }
-        catch (PlayerPrefsException)
+        catch (Exception error) when (error is ArgumentException or PlayerPrefsException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
             return false;
         }

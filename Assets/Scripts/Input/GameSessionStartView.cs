@@ -131,7 +131,7 @@ public sealed class GameSessionStartView : MonoBehaviour
     private Button _returnModsButton;
     private bool _returnFailed;
 
-    private string ModsDirectory => ModSelection.DirectoryFor(_slot?.PersistentDataPath ?? Application.persistentDataPath);
+    private string ModsDirectory => ModSelection.DirectoryFor(_slot?.PersistentDataPath ?? GameDataPath.Root);
     private bool CanRepairReturn => _returnFailed && _exitPrompt == SessionExitEnum.ReturnToTitle &&
         (_pauseGroup != null || _fatalMessage != null) && !_awaitingOverwrite && !SaveInProgress;
     private bool _settingsLoaded;
@@ -163,7 +163,7 @@ public sealed class GameSessionStartView : MonoBehaviour
             return;
         }
 
-        _slot ??= new GameSaveSlot(Application.persistentDataPath);
+        _slot ??= new GameSaveSlot(GameDataPath.Root);
         _input = GetComponent<WorldInputController>();
         CreateMenu();
         if (!_settingsLoaded)
