@@ -20,8 +20,10 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
     private readonly List<Vector2> _cellUvs = new(VerticesPerChunk);
     private readonly List<Vector4> _firstLayers = new(VerticesPerChunk);
     private readonly List<Vector4> _layerCounts = new(VerticesPerChunk);
+    private readonly List<Color32> _cellCornerDistances = new(VerticesPerChunk);
     private readonly List<int> _triangles = new(VerticesPerChunk / 4 * 6);
     private readonly int[] _cornerBiomes = new int[CornersPerSide * CornersPerSide];
+    private readonly byte[] _cornerDistances = new byte[CornersPerSide * CornersPerSide];
     private readonly FloorBiomeTextures _textures = new();
 
     public FloorChunkMeshBuilder()
@@ -47,15 +49,15 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
     {
         _firstLayers.Clear();
         _layerCounts.Clear();
+        _cellCornerDistances.Clear();
         SampleCornerBiomes(minimumCell, seed, settings, biomes);
 
-        // 레이어 채널은 고정 정점과 같은 셀 순서로 채운다.
-
+        // 고정 정점과 같은 셀 순서로 레이어와 경계 거리를 채운다.
         for (int y = 0; y < ChunkUtility.ChunkSize; y++)
         {
             for (int x = 0; x < ChunkUtility.ChunkSize; x++)
             {
-                AppendCellLayers(x, y);
+                AppendCellBiomeData(x, y);
             }
         }
 
@@ -66,6 +68,7 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
             mesh.SetUVs(0, _cellUvs);
             mesh.SetUVs(1, _firstLayers);
             mesh.SetUVs(2, _layerCounts);
+            mesh.SetColors(_cellCornerDistances);
             mesh.SetTriangles(_triangles, 0, calculateBounds: false);
             mesh.bounds = LocalMeshBounds;
             return mesh;
@@ -87,15 +90,18 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
         {
             for (int x = 0; x < CornersPerSide; x++)
             {
-                int2 region = FloorBiomeSampler.SampleCornerRegion(seed, settings, minimumCell, x, y);
+                int2 region = FloorBiomeSampler.SampleCornerRegion(seed, settings, minimumCell, x, y, out float distance);
                 // 같은 청크 빌드에서 시드와 설정이 고정되므로 연속한 같은 영역의 선택을 재사용한다.
                 if (!hasPreviousRegion || !region.Equals(previousRegion))
                 {
                     previousRegion = region;
-                    previousBiome = FloorBiomeSampler.SelectBiomeIndex(seed, biomes, region);
+                    previousBiome = FloorBiomeSampler.SelectBiomeIndex(seed, biomes, region, settings.GeneratorVersion);
                     hasPreviousRegion = true;
                 }
-                _cornerBiomes[y * CornersPerSide + x] = previousBiome;
+                int corner = y * CornersPerSide + x;
+                _cornerBiomes[corner] = previousBiome;
+                // 영역 경계에서 한 셀 이내의 거리만 셰이더의 혼합 비율에 사용한다.
+                _cornerDistances[corner] = (byte)math.round(math.saturate(distance) * byte.MaxValue);
             }
         }
     }
@@ -119,7 +125,7 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
         _triangles.Add(firstVertex + 2);
     }
 
-    private void AppendCellLayers(int x, int y)
+    private void AppendCellBiomeData(int x, int y)
     {
         int bottomLeft = y * CornersPerSide + x;
         int topLeft = bottomLeft + CornersPerSide;
@@ -132,11 +138,14 @@ internal sealed class FloorChunkMeshBuilder : IDisposable
         var layerCounts = new Vector4(lowerLeft.LayerCount, lowerRight.LayerCount, upperRight.LayerCount,
             upperLeft.LayerCount);
 
-        // 두 삼각형 모두 같은 네 꼭짓점 정보를 읽고, 셀 UV로 양선형 마스크를 계산한다.
+        // COLOR의 RGBA도 레이어와 같은 좌하/우하/우상/좌상 순서다. 두 삼각형이 같은 네 값을 읽는다.
+        var distances = new Color32(_cornerDistances[bottomLeft], _cornerDistances[bottomLeft + 1],
+            _cornerDistances[topLeft + 1], _cornerDistances[topLeft]);
         for (int vertex = 0; vertex < 4; vertex++)
         {
             _firstLayers.Add(firstLayers);
             _layerCounts.Add(layerCounts);
+            _cellCornerDistances.Add(distances);
         }
     }
 

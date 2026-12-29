@@ -16,14 +16,31 @@ using Unity.Transforms;
 [BurstCompile]
 public static class ResourceGenerationUtility
 {
+    // 경계에 걸친 2×2 수원도 같은 후보로 판정하기 위해 청크 바깥 한 줄까지 읽는다.
+    private const int SourceStride = ChunkUtility.ChunkSize + 2;
+    private const float MinLakeStretch = 1.08f;
+    private const float MaxLakeStretch = 1.34f;
+    private const float MaxLakeBend = 0.56f;
+    private const float MaxLakeTaper = 0.27f;
+    private const float LakeBendPivotSquared = 0.3f;
+    private const float LakeRadiusLimitSquared = 1.08f;
+
     /// <summary>
     /// 월드 시드, 후보 청크 좌표, 자원 종류를 조합한 결정론적 해시 시드를 생성합니다.
     /// </summary>
     public static uint HashSeed(uint worldSeed, int2 chunkPosition, ItemIndex type)
-        => HashMineralSeed(worldSeed, chunkPosition, (uint)type);
+        => HashMineralSeed(worldSeed, chunkPosition, (uint)type, WorldGeneratorVersions.Current);
 
-    private static uint HashMineralSeed(uint worldSeed, int2 chunkPosition, uint seedKey)
+    internal static uint HashMineralSeed(uint worldSeed, int2 chunkPosition, uint seedKey, WorldGeneratorVersionEnum version)
     {
+        if (version == WorldGeneratorVersionEnum.Natural)
+        {
+            // 좌표와 종류를 각각 다른 축으로 섞고, 선형 결합에 남은 규칙을 첫 추첨 전에 흩는다.
+            uint hashInput = math.hash(new uint4((uint)chunkPosition.x, (uint)chunkPosition.y, worldSeed, seedKey));
+            return WorldGenerationHash.Mix(hashInput);
+        }
+
+        // Grid 저장의 미방문 청크는 기존 광맥과 경계를 공유한다.
         uint hash = worldSeed == 0 ? 1u : worldSeed;
         hash ^= (uint)chunkPosition.x * 73856093u;
         hash ^= (uint)chunkPosition.y * 19349663u;
@@ -113,13 +130,17 @@ public static class ResourceGenerationUtility
         private readonly FloorGenerationSettings _floor;
         private readonly DynamicBuffer<FloorBiomeElement> _biomes;
         private readonly DynamicBuffer<BiomeResourceWeightElement> _weights;
-        internal bool IsCreated => _weights.IsCreated;
+        internal bool HasWeightBuffer => _weights.IsCreated;
+        // 설정이 없는 광물 단독 호출은 새 게임의 생성 규칙을 따른다.
+        internal WorldGeneratorVersionEnum Version => _floor.GeneratorVersion == WorldGeneratorVersionEnum.None
+            ? WorldGeneratorVersions.Current : _floor.GeneratorVersion;
 
         public BiomeRules(EntityManager manager, Entity settings)
         {
             _floor = manager.GetComponentData<FloorGenerationSettings>(settings);
-            _biomes = manager.GetBuffer<FloorBiomeElement>(settings, true);
-            _weights = manager.GetBuffer<BiomeResourceWeightElement>(settings, true);
+            _weights = manager.HasBuffer<BiomeResourceWeightElement>(settings)
+                ? manager.GetBuffer<BiomeResourceWeightElement>(settings, true) : default;
+            _biomes = _weights.IsCreated ? manager.GetBuffer<FloorBiomeElement>(settings, true) : default;
         }
 
         // 한 광맥의 모든 셀이 같은 추첨값을 사용한다. 셀 캐시의 0은 아직 바이옴을 조회하지 않았다는 뜻이다.
@@ -146,27 +167,15 @@ public static class ResourceGenerationUtility
         NativeArray<Entity> resolvedPrefabs,
         NativeParallelHashSet<int2> occupied,
         NativeList<FluidSourceCandidate> fluidCandidates,
-        BiomeRules biomeRules = default)
+        BiomeRules biomeRules)
     {
-        // 무효 입력을 정상적인 빈 생성으로 처리하지 않고 ECB 기록 전에 거절한다.
-        ChunkUtility.GetChunkBounds(targetChunkCoord, out int2 minCell, out int2 maxCell);
-        for (int i = 0; i < configs.Length; i++)
-        {
-            ResourceGenerationConfigElement config = configs[i];
-            if (config.BiomeWeightOffset > 0 && !biomeRules.IsCreated)
-            {
-                throw new ArgumentException("바이옴 가중치 표가 없습니다.", nameof(biomeRules));
-            }
-            if (!ResourceGenerationConfigLookupUtility.IsPatchRadiusSupported(config.MinPatchRadius, config.MaxPatchRadius) ||
-                (!config.IsFluidSource && !ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount)))
-            {
-                throw new ArgumentException("Resource generation parameters exceed the supported ranges.", nameof(configs));
-            }
-        }
-
+        bool hasLakes = ValidatePatchesAndFindLakes(configs, biomeRules);
+        bool sampleLakes = hasLakes && biomeRules.Version == WorldGeneratorVersionEnum.Natural && fluidCandidates.IsCreated;
+        var area = new PatchArea(targetChunkCoord, sampleLakes);
         int neighborRange = GetMaxPatchRadius(configs) / ChunkUtility.ChunkSize + 1;
+        using var claims = area.HasBorder ? new NativeArray<int>(area.CellCount, Allocator.Temp) : default;
         using var patchCells = new NativeList<PatchCell>(Allocator.Temp);
-        using var sampledBiomes = biomeRules.IsCreated ? new NativeArray<int>(ChunkUtility.CellCount, Allocator.Temp) : default;
+        using var sampledBiomes = biomeRules.HasWeightBuffer ? new NativeArray<int>(area.CellCount, Allocator.Temp) : default;
 
         for (int y = -neighborRange; y <= neighborRange; y++)
         {
@@ -186,18 +195,26 @@ public static class ResourceGenerationUtility
                     }
                     uint seed = config.IsFluidSource
                         ? HashFluidSeed(worldSeed, candidate, config)
-                        : HashMineralSeed(worldSeed, candidate, config.PackSeed != 0 ? config.PackSeed : (uint)config.ResourceType);
-                    SamplePatch(seed, candidate, minCell, maxCell, config.Patch,
-                        new int2(config.MinAmount, config.MaxAmount), patchCells);
+                        : HashMineralSeed(worldSeed, candidate,
+                            config.PackSeed != 0 ? config.PackSeed : (uint)config.ResourceType, biomeRules.Version);
+                    SamplePatch(seed, candidate, area.SampleMin, area.SampleMax, config.Patch,
+                        new int2(config.MinAmount, config.MaxAmount), area.HasBorder && config.IsLake, patchCells);
                     foreach (var cell in patchCells)
                     {
+                        int cellIndex = area.IndexOf(cell.Position);
                         // 최대 가중치로 뽑은 후보를 셀의 실제 바이옴으로 거른다. 이 단계에서는 난수를 추가로 뽑지 않는다.
-                        if (config.BiomeWeightOffset > 0)
+                        if (config.BiomeWeightOffset > 0 &&
+                            !biomeRules.Allows(worldSeed, cell.Position, config.BiomeWeightOffset, cell.Roll, cellIndex, sampledBiomes))
                         {
-                            int2 local = cell.Position - minCell;
-                            int cellIndex = local.y * ChunkUtility.ChunkSize + local.x;
-                            if (!biomeRules.Allows(worldSeed, cell.Position, config.BiomeWeightOffset, cell.Roll, cellIndex, sampledBiomes))
+                            continue;
+                        }
+                        if (area.HasBorder)
+                        {
+                            RecordClaim(claims, cellIndex, config);
+                            if (!area.IsInChunk(cell.Position))
+                            {
                                 continue;
+                            }
                         }
                         if (config.IsFluidSource)
                         {
@@ -211,6 +228,108 @@ public static class ResourceGenerationUtility
                 }
             }
         }
+
+        if (area.HasBorder)
+        {
+            RetainLakeCells(fluidCandidates, configs, claims, area);
+        }
+    }
+
+    // 모든 설정을 ECB 기록 전에 확인한다.
+    private static bool ValidatePatchesAndFindLakes(in DynamicBuffer<ResourceGenerationConfigElement> configs,
+        BiomeRules biomeRules)
+    {
+        bool hasLakes = false;
+        for (int i = 0; i < configs.Length; i++)
+        {
+            ResourceGenerationConfigElement config = configs[i];
+            if (config.IsLake)
+            {
+                hasLakes = true;
+            }
+            if (config.BiomeWeightOffset > 0 && !biomeRules.HasWeightBuffer)
+            {
+                throw new ArgumentException("바이옴 가중치 표가 없습니다.", nameof(biomeRules));
+            }
+            if (!ResourceGenerationConfigLookupUtility.IsPatchRadiusSupported(config.MinPatchRadius, config.MaxPatchRadius) ||
+                (!config.IsFluidSource && !ResourceGenerationConfigLookupUtility.IsAmountRangeSupported(config.MinAmount, config.MaxAmount)))
+            {
+                throw new ArgumentException("Resource generation parameters exceed the supported ranges.", nameof(configs));
+            }
+        }
+        return hasLakes;
+    }
+
+    // Natural의 유체원 후보를 생성할 때 호수 판정에 필요한 한 줄을 추가한다. 월드 끝에서 잘린 여백도 인덱스에는 빈칸으로 남겨 둔다.
+    private readonly struct PatchArea
+    {
+        private readonly int2 _chunkMin;
+        private readonly int _stride;
+        private readonly int _firstCellIndex;
+        public readonly int2 SampleMin;
+        public readonly int2 SampleMax;
+        public bool HasBorder => _stride == SourceStride;
+        public int CellCount => _stride * _stride;
+
+        public PatchArea(int2 chunk, bool includeBorder)
+        {
+            ChunkUtility.GetChunkBounds(chunk, out _chunkMin, out int2 chunkMax);
+            _stride = includeBorder ? SourceStride : ChunkUtility.ChunkSize;
+            _firstCellIndex = includeBorder ? SourceStride + 1 : 0;
+            SampleMin = includeBorder ? math.max(_chunkMin, int.MinValue + 1) - 1 : _chunkMin;
+            SampleMax = includeBorder ? math.min(chunkMax, int.MaxValue - 1) + 1 : chunkMax;
+        }
+
+        public int IndexOf(int2 position)
+        {
+            int2 local = position - _chunkMin;
+            return _firstCellIndex + local.y * _stride + local.x;
+        }
+
+        public bool IsInChunk(int2 position)
+        {
+            int2 local = position - _chunkMin;
+            return math.all(local >= 0) && math.all(local < ChunkUtility.ChunkSize);
+        }
+    }
+
+    // 광물(-1)은 유체보다 우선하고 유체끼리는 먼저 도착한 후보의 ID를 유지한다.
+    private static void RecordClaim(NativeArray<int> claims, int index, in ResourceGenerationConfigElement config)
+    {
+        if (!config.IsFluidSource || claims[index] == 0)
+        {
+            claims[index] = config.IsFluidSource ? config.FluidId : -1;
+        }
+    }
+
+    private static void RetainLakeCells(NativeList<FluidSourceCandidate> candidates,
+        in DynamicBuffer<ResourceGenerationConfigElement> configs, NativeArray<int> claims, in PatchArea area)
+    {
+        // 동일한 원본 점유에서 동시에 판단한다. 남은 각 물 셀은 같은 유체의 2×2 영역에 속한다.
+        int write = 0;
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            var candidate = candidates[i];
+            var config = configs[candidate.ConfigIndex];
+            if (config.IsLake && !HasLakeBlock(claims, area.IndexOf(candidate.Cell), config.FluidId))
+            {
+                continue;
+            }
+            candidates[write++] = candidate;
+        }
+        candidates.ResizeUninitialized(write);
+    }
+
+    private static bool HasLakeBlock(NativeArray<int> claims, int index, int fluidId)
+    {
+        if (claims[index] != fluidId) return false;
+        for (int row = -SourceStride; row <= SourceStride; row += 2 * SourceStride)
+        {
+            if (claims[index + row] != fluidId) continue;
+            if ((claims[index - 1] == fluidId && claims[index + row - 1] == fluidId) ||
+                (claims[index + 1] == fluidId && claims[index + row + 1] == fluidId)) return true;
+        }
+        return false;
     }
 
     internal struct FluidSourceCandidate
@@ -233,15 +352,16 @@ public static class ResourceGenerationUtility
     }
 
     private static void SamplePatch(uint seed, int2 candidateChunk, int2 minCell, int2 maxCell,
-        in ResourcePatchSettings patch, int2 amountRange, NativeList<PatchCell> cells)
+        in ResourcePatchSettings patch, int2 amountRange, bool lake, NativeList<PatchCell> cells)
     {
         // 동기 계산 동안 호출자가 보유한 패치 셀 리스트만 채운다.
-        SamplePatchBurst(seed, candidateChunk, minCell, maxCell, patch, amountRange, ref cells);
+        SamplePatchBurst(seed, candidateChunk, minCell, maxCell, patch, amountRange, lake, ref cells);
     }
 
-    [BurstCompile]
+    // 호수의 가장자리는 부동소수 비교로 정하므로 이웃 청크에서도 같은 연산 순서를 사용한다.
+    [BurstCompile(FloatMode = FloatMode.Strict)]
     private static void SamplePatchBurst(uint seed, in int2 candidateChunk, in int2 minCell, in int2 maxCell,
-        in ResourcePatchSettings patch, in int2 amountRange, ref NativeList<PatchCell> cells)
+        in ResourcePatchSettings patch, in int2 amountRange, bool lake, ref NativeList<PatchCell> cells)
     {
         cells.Clear();
         // 같은 후보 광맥을 평가하는 모든 대상 청크가 같은 난수열에서 시작한다.
@@ -255,20 +375,34 @@ public static class ResourceGenerationUtility
         int radius = random.NextInt(patch.MinRadius, patch.MaxRadius + 1);
         long centerX = (long)candidateChunk.x * ChunkUtility.ChunkSize + random.NextInt(0, ChunkUtility.ChunkSize);
         long centerY = (long)candidateChunk.y * ChunkUtility.ChunkSize + random.NextInt(0, ChunkUtility.ChunkSize);
-        // 원을 감싸는 범위가 대상 청크와 떨어져 있으면 추가할 셀이 없다. 난수는 이 호출 안에서만 쓰므로 남은 흐름을 생략해도 결과가 같다.
-        if (centerX + radius < minCell.x || centerX - radius > maxCell.x ||
-            centerY + radius < minCell.y || centerY - radius > maxCell.y)
+        // 호수 장축은 추첨한 반경보다 길 수 있다. 설정 상한의 원 안에서 모양을 먼저 정하고
+        // 대상 청크 밖의 셀도 같은 순서로 난수를 소비해 청크 경계에서 후보가 달라지지 않게 한다.
+        int extent = lake ? patch.MaxRadius : radius;
+        if (centerX + extent < minCell.x || centerX - extent > maxCell.x ||
+            centerY + extent < minCell.y || centerY - extent > maxCell.y)
         {
             return;
         }
 
-        long squaredRadius = (long)radius * radius;
-        for (int y = -radius; y <= radius; y++)
+        // 같은 패치를 이웃 청크가 독립적으로 재현하므로 회전과 휘어짐도 패치 안에서만 추첨한다.
+        float2 axis = lake ? random.NextFloat2Direction() : default;
+        float stretch = lake ? random.NextFloat(MinLakeStretch, MaxLakeStretch) : 1f;
+        float bend = lake ? random.NextFloat(-MaxLakeBend, MaxLakeBend) : 0f;
+        float taper = lake ? random.NextFloat(-MaxLakeTaper, MaxLakeTaper) : 0f;
+        long squaredRadius = (long)extent * extent;
+        for (int y = -extent; y <= extent; y++)
         {
             // 원 안의 x 범위만 같은 순서로 순회한다. 지원 반경에서 제곱근을 내린 값은 정수 셀 경계와 일치한다.
             int rowHalfWidth = (int)Math.Sqrt(squaredRadius - (long)y * y);
             for (int x = -rowHalfWidth; x <= rowHalfWidth; x++)
             {
+                if (lake)
+                {
+                    float u = (axis.x * x + axis.y * y) / (radius * stretch);
+                    float v = (axis.x * y - axis.y * x) / radius;
+                    v = (v + bend * (u * u - LakeBendPivotSquared)) * stretch / (1f + taper * u);
+                    if (u * u + v * v > LakeRadiusLimitSquared) continue;
+                }
                 if (random.NextFloat() > math.saturate(patch.CellFillChance))
                 {
                     continue;

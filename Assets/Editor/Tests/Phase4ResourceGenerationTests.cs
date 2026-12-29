@@ -70,6 +70,54 @@ public class Phase4ResourceGenerationTests : EcsWorldTestFixture
         return (settingsEntity, prefabDbEntity);
     }
 
+    [TestCase(1u)]
+    [TestCase(77u)]
+    [TestCase(424242u)]
+    public void NaturalMineralCandidates_AvoidMirroredSeedsAndBiasedPairs(uint seed)
+    {
+        // 실제 점유 경쟁에 앞서 후보 추첨만 비교한다. 반평면에서 원점 대칭 쌍을 한 번씩 센다.
+        ItemIndex[] types = { ItemIndex.Iron_Ore, ItemIndex.Copper_Ore, ItemIndex.Coal, ItemIndex.Stone };
+        float[] weights = { 0.35f, 0.3f, 0.25f, 0.3f };
+        var selected = new bool[types.Length];
+        var pairs = new int[types.Length, types.Length];
+        int mirrored = 0;
+        int total = 0;
+        const int side = 128;
+        for (int y = 1; y <= side; y++)
+        {
+            for (int x = -side; x <= side; x++)
+            {
+                var chunk = new int2(x, y);
+                for (int i = 0; i < types.Length; i++)
+                {
+                    uint patchSeed = ResourceGenerationUtility.HashSeed(seed, chunk, types[i]);
+                    selected[i] = new Random(patchSeed).NextFloat() <= weights[i];
+                    if (!selected[i]) continue;
+
+                    total++;
+                    if (patchSeed == ResourceGenerationUtility.HashSeed(seed, -chunk, types[i]))
+                    {
+                        mirrored++;
+                    }
+                    for (int j = 0; j <= i; j++)
+                    {
+                        if (selected[j]) pairs[j, i]++;
+                    }
+                }
+            }
+        }
+
+        Assert.Less(mirrored, total / 1000);
+        for (int i = 0; i < types.Length; i++)
+        {
+            for (int j = i + 1; j < types.Length; j++)
+            {
+                float conditional = (float)pairs[i, j] / pairs[i, i];
+                Assert.AreEqual(weights[j], conditional, 0.025f, $"{types[i]} 선택 시 {types[j]} 출현율");
+            }
+        }
+    }
+
     [Test]
     public void Test02_ResourceGenerationUtility_DeterministicGeneration_SameSeedProducesIdenticalResources()
     {

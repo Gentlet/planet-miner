@@ -50,7 +50,8 @@ internal readonly struct GameWorldReadResult
 public sealed class GameSaveSlot
 {
     public const string ContentVersion = "v2-dev-1";
-    public const int WorldGeneratorVersion = 1;
+    // 새 게임의 생성 버전을 숫자로 노출한다. 재저장할 때는 스냅샷에 담긴 원래 버전을 기록한다.
+    public const int WorldGeneratorVersion = (int)WorldGeneratorVersions.Current;
     internal const string DirectoryName = "Saves";
     internal const string PrimaryName = "slot-01.sav";
 

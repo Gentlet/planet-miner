@@ -44,6 +44,7 @@
     },
     {
       "fluidId": 16000001,
+      "isLake": true,
       "weight": 0.4,
       "minPatchRadius": 3,
       "maxPatchRadius": 5,

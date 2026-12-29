@@ -269,6 +269,7 @@ namespace PlanetMiner.Tests
             if (!_entityManager.HasComponent<FloorGenerationSettings>(worldEntity))
                 _entityManager.AddComponentData(worldEntity, new FloorGenerationSettings
                 {
+                    GeneratorVersion = WorldGeneratorVersions.Current,
                     BiomeRegionSizeInChunks = 1, TransitionWidthInChunks = 1,
                     BoundaryNoiseScaleInCells = 1f, NearBiomePreferenceExponent = 1f, TransitionVariantCount = 1
                 });

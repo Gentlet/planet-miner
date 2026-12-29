@@ -37,6 +37,8 @@ public struct ResourceGenerationConfigElement : IBufferElementData
     // 셀별 바이옴을 확인하기 전에 광맥 전체를 건너뛸 수 있는 추첨 상한이다.
     public float MaxBiomeWeight;
     public int FluidId;
+    // Natural에서 호수 모양과 같은 유체의 2×2 점유 검사를 적용한다. 팩 유체원은 원형을 유지한다.
+    public bool IsLake;
     public float Weight;
     public int MinPatchRadius;
     public int MaxPatchRadius;
@@ -64,6 +66,7 @@ public struct ResourceGenerationConfigElement : IBufferElementData
         BiomeWeightOffset = 0;
         MaxBiomeWeight = 0f;
         FluidId = 0;
+        IsLake = false;
         Weight = weight;
         MinPatchRadius = minPatchRadius;
         MaxPatchRadius = maxPatchRadius;

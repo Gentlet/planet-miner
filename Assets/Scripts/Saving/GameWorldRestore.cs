@@ -81,8 +81,13 @@ internal static class GameWorldRestore
             Options = EntityQueryOptions.IncludeDisabledEntities
         });
         RuntimePrefabLifecycleUtility.DetachSceneOwnership(manager, pendingDetach);
+        // 기존 청크의 바닥과 새로 생성할 자원이 같은 시드와 바이옴 경계를 읽도록 함께 복원한다.
+        Entity config = generation.GetSingletonEntity();
+        var floor = manager.GetComponentData<FloorGenerationSettings>(config);
+        floor.GeneratorVersion = snapshot.GeneratorVersion;
         generationSettings.WorldSeed = savedWorld.Seed;
-        manager.SetComponentData(generation.GetSingletonEntity(), generationSettings);
+        manager.SetComponentData(config, generationSettings);
+        manager.SetComponentData(config, floor);
         RestoreChunkProgress(manager, generatedChunks, pendingChunks);
         RestoreSequences(manager, savedWorld);
         GameFluidSave.Restore(manager, restoredTargets, snapshot.Fluids);

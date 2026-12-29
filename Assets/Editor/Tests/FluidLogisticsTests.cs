@@ -444,6 +444,7 @@ public sealed class FluidLogisticsTests
             config.Weight = config.IsFluidSource ? 1f : 0f;
             if (config.IsFluidSource)
             {
+                config.IsLake = false;
                 config.MinPatchRadius = 1;
                 config.MaxPatchRadius = 1;
                 config.CellFillChance = 1f;

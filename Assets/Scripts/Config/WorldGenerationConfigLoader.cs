@@ -41,6 +41,7 @@ public static class WorldGenerationConfigLoader
     {
         public int itemId;
         public int fluidId;
+        public bool isLake;
         public float weight;
         public int minPatchRadius;
         public int maxPatchRadius;
@@ -138,9 +139,9 @@ public static class WorldGenerationConfigLoader
         WorldGenerationConfigFile configFile;
         try
         {
-            if (!TryValidateNumericTokens(JObject.Parse(jsonText), out string numericError))
+            if (!TryValidateConfigTokens(JObject.Parse(jsonText), out string tokenError))
             {
-                Debug.LogError($"[WorldGenerationConfigLoader] {numericError}");
+                Debug.LogError($"[WorldGenerationConfigLoader] {tokenError}");
                 return false;
             }
             configFile = JsonUtility.FromJson<WorldGenerationConfigFile>(jsonText);
@@ -212,6 +213,7 @@ public static class WorldGenerationConfigLoader
                 entry.maxPatchRadius, entry.cellFillChance, entry.minAmount, entry.maxAmount)
             {
                 FluidId = entry.fluidId,
+                IsLake = entry.isLake,
                 AtlasResourcePath = path == null ? default : new FixedString128Bytes(path)
             };
             if (!TryValidateResourceParameters(element, out string resourceError))
@@ -250,6 +252,7 @@ public static class WorldGenerationConfigLoader
 
         var settings = new FloorGenerationSettings
         {
+            GeneratorVersion = WorldGeneratorVersions.Current,
             BiomeRegionSizeInChunks = config.biomeRegionSizeInChunks,
             TransitionWidthInChunks = config.transitionWidthInChunks,
             BoundaryNoiseScaleInCells = config.boundaryNoiseScaleInCells,
@@ -408,7 +411,7 @@ public static class WorldGenerationConfigLoader
     private static bool IsPositiveFinite(float value) => value > 0f && !float.IsNaN(value) && !float.IsInfinity(value);
     private static bool IsNonNegativeFinite(float value) => value >= 0f && !float.IsNaN(value) && !float.IsInfinity(value);
 
-    private static bool TryValidateNumericTokens(JObject config, out string error)
+    private static bool TryValidateConfigTokens(JObject config, out string error)
     {
         if (!TryValidateIntegerToken(config["initialChunkSize"], "initialChunkSize", out error))
             return false;
@@ -424,6 +427,11 @@ public static class WorldGenerationConfigLoader
                 if (item == fluid)
                 {
                     error = "Resource requires exactly one of itemId and fluidId.";
+                    return false;
+                }
+                if (fluid ? resource["isLake"]?.Type != JTokenType.Boolean : resource["isLake"] != null)
+                {
+                    error = "fluidId 행에만 isLake를 불리언으로 지정해야 합니다.";
                     return false;
                 }
                 if (fluid && (resource["minAmount"] != null || resource["maxAmount"] != null))
@@ -513,6 +521,12 @@ public static class WorldGenerationConfigLoader
             error = $"Invalid resource identity for {owner}.";
             return false;
         }
+        if (config.IsLake && (!config.IsFluidSource || config.PackSeed != 0 ||
+            config.MinPatchRadius < 3 || config.CellFillChance != 1f))
+        {
+            error = $"{owner}의 isLake는 최소 반경 3 이상, cellFillChance 1인 기본 유체원만 지원합니다.";
+            return false;
+        }
         if (!TryValidatePatch(config.Patch, owner, out error))
         {
             return false;
@@ -557,6 +571,11 @@ public static class WorldGenerationConfigLoader
 
     private static bool TryValidateFloorSettings(in FloorGenerationSettings settings, out string error)
     {
+        if (!WorldGeneratorVersions.IsSupported(settings.GeneratorVersion))
+        {
+            error = $"Unsupported world generator version: {(int)settings.GeneratorVersion}.";
+            return false;
+        }
         if (settings.BiomeRegionSizeInChunks <= 0 ||
             settings.TransitionWidthInChunks < 0 || settings.TransitionWidthInChunks > settings.BiomeRegionSizeInChunks ||
             !IsPositiveFinite(settings.BoundaryNoiseScaleInCells) ||

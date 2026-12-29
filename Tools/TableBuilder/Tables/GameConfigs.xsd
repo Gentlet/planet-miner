@@ -223,6 +223,7 @@
                   <xs:attribute name="weight" type="xs:float" use="required" />
                   <xs:attribute name="minPatchRadius" type="NonnegativeInt" use="required" />
                   <xs:attribute name="maxPatchRadius" type="NonnegativeInt" use="required" />
+                  <xs:attribute name="isLake" type="xs:boolean" />
                   <xs:attribute name="cellFillChance" type="xs:float" use="required" />
                   <xs:attribute name="minAmount" type="PositiveInt" />
                   <xs:attribute name="maxAmount" type="PositiveInt" />

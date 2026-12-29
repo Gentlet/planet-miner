@@ -233,6 +233,22 @@ $cases = @(
         param($xml)
         $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('cellFillChance', 'NaN')
     } },
+    @{ Name = 'missing lake flag'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Resource[@fluidId]').RemoveAttribute('isLake')
+    } },
+    @{ Name = 'mineral lake'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Resource[@itemId]').SetAttribute('isLake', 'true')
+    } },
+    @{ Name = 'sparse lake'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('cellFillChance', '0.9')
+    } },
+    @{ Name = 'small lake'; Table = 'WorldGenerationConfig'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('minPatchRadius', '2')
+    } },
     @{ Name = 'water patch radius out of range'; Table = 'WorldGenerationConfig'; Edit = {
         param($xml)
         $xml.SelectSingleNode('//Resource[@fluidId]').SetAttribute('maxPatchRadius', '6')

@@ -33,6 +33,7 @@ dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../../Assets/Resou
 - ID는 구분 3자리 + 일련번호 5자리다. 110 건물, 120 아이템, 130 레시피, 140 연구, 150 바이옴, 160 유체. 기존 ID는 이름/순서와 독립적이다. 자재 행은 `buildingId + itemId`로 연결한다.
 - `Features`가 설비 능력을 소유한다. 건물 표시/프리팹/재료는 BuildingId로 연결한다. `BootstrapOnly`는 주 시설 하나다. 레시피 제작에는 Crafting 건물, 연구 해금에는 정의의 요구 연구와 보상의 양방향 연결이 필요하다.
 - 품목별 MaxStack을 기준으로 시작 지급품/제작 재료의 슬롯 수와 각 산출량을 검증한다. 연료/정거장/제작/유체/지하 기능의 값과 제한은 [도메인 계약](../../Docs/README.md)에서 찾는다.
+- [월드 생성 표](Tables/WorldGenerationConfig.xml)의 유체원에는 `isLake`를 반드시 지정하고 광물에는 생략한다. `true`는 최소 반경 3칸 이상과 채움 확률 1이 필요하다. 원형 샘은 `false`로 지정한다. [생성 버전과 호수 판정](../../Docs/Systems/World.md#호수와-물가)
 - 소스와 스키마/참조 검사를 먼저 끝낸다. 검증 실패는 기존 JSON을 보존한다. 교체 실패는 먼저 교체한 파일의 복구를 시도하고 실패 시 백업 경로를 알린다. 실패 코드는 1, 인자 오류는 2다. 도구 회귀는 `Tests/Verify-TableBuilder.ps1`와 `Tests/Verify-GameConfigs.ps1`이다.
 
 ## 텍스처 적용

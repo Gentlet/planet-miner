@@ -34,7 +34,7 @@ internal static class GameWorldBinarySnapshot
         writer.Write(snapshot.Packs == null ? CurrentSchemaVersion :
             snapshot.Packs.HasWorldKeys ? WorldPackSchemaVersion : PackSchemaVersion);
         writer.Write(savedAt.UtcDateTime.Ticks);
-        TransferContentVersions(new GameSnapshotArchive(writer));
+        TransferHeaderVersions(new GameSnapshotArchive(writer), snapshot);
         if (snapshot.Packs != null)
         {
             WriteSection(writer, Section.Packs, snapshot, PackFields);
@@ -73,8 +73,8 @@ internal static class GameWorldBinarySnapshot
         savedAt = new DateTimeOffset(utcTicks, TimeSpan.Zero);
         // 뒤의 콘텐츠 버전이나 본문이 거부되어도 검증한 헤더 정보는 슬롯 화면에 남긴다.
         schemaVersion = version;
-        TransferContentVersions(new GameSnapshotArchive(reader));
         var snapshot = new GameWorldSnapshot();
+        TransferHeaderVersions(new GameSnapshotArchive(reader), snapshot);
         if (version == PackSchemaVersion || version == WorldPackSchemaVersion)
         {
             ReadSection(reader, Section.Packs, snapshot, PackFields);
@@ -136,15 +136,20 @@ internal static class GameWorldBinarySnapshot
         }
     }
 
-    private static void TransferContentVersions(GameSnapshotArchive archive)
+    private static void TransferHeaderVersions(GameSnapshotArchive archive, GameWorldSnapshot snapshot)
     {
         string content = GameSaveSlot.ContentVersion;
-        int generator = GameSaveSlot.WorldGeneratorVersion;
+        int generator = (int)snapshot.GeneratorVersion;
         archive.Value(ref content);
         archive.Value(ref generator);
-        if (content != GameSaveSlot.ContentVersion || generator != GameSaveSlot.WorldGeneratorVersion)
+        var version = (WorldGeneratorVersionEnum)generator;
+        if (content != GameSaveSlot.ContentVersion || !WorldGeneratorVersions.IsSupported(version))
         {
             throw new NotSupportedException("지원하지 않는 콘텐츠 또는 월드 생성 버전입니다.");
+        }
+        if (archive.Reading)
+        {
+            snapshot.GeneratorVersion = version;
         }
     }
 

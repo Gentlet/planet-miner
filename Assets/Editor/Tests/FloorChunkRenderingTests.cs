@@ -83,10 +83,17 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
         Assert.AreEqual(0, tracker.Pending.Count());
     }
 
-    [Test]
-    public void AdjacentNegativeChunkAndReentry_PreserveSeamCornersAndGameplayState()
+    [TestCase(WorldGeneratorVersionEnum.Grid, 1u)]
+    [TestCase(WorldGeneratorVersionEnum.Natural, 2u)]
+    public void AdjacentNegativeChunkAndReentry_PreserveSeamCornersAndGameplayState(WorldGeneratorVersionEnum version, uint seed)
     {
         // 음수 청크 끝과 0번 청크 시작이 같은 변의 바이옴과 공유 텍스처를 사용한다.
+        var resources = _entityManager.GetComponentData<ResourceGenerationSettings>(_config);
+        resources.WorldSeed = seed;
+        _entityManager.SetComponentData(_config, resources);
+        var settings = _entityManager.GetComponentData<FloorGenerationSettings>(_config);
+        settings.GeneratorVersion = version;
+        _entityManager.SetComponentData(_config, settings);
         var biomes = _entityManager.GetBuffer<FloorBiomeElement>(_config);
         biomes.ResizeUninitialized(2);
         var tracker = _entityManager.GetComponentData<GeneratedChunkTracker>(_tracker);
@@ -105,19 +112,17 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
             right.transform.position.x + rightMesh.bounds.min.x, 0.001f);
         Assert.AreEqual(-0.5f, rightMesh.bounds.min.x, 0.001f);
         Assert.AreEqual(15.5f, rightMesh.bounds.max.x, 0.001f);
-        Vector4 leftCorners = CellLayers(leftMesh, 15, 3)[0];
-        Vector4 rightCorners = CellLayers(rightMesh, 0, 3)[0];
-        Assert.AreNotEqual(leftCorners.y, leftCorners.z);
-        Assert.AreEqual(leftCorners.y, rightCorners.x);
-        Assert.AreEqual(leftCorners.z, rightCorners.w);
+        var originalLayers = new List<Vector4>();
+        rightMesh.GetUVs(1, originalLayers);
+        var rightDistances = rightMesh.colors32;
+        AssertSharedSeam(leftMesh, originalLayers, rightDistances);
+
         var originalUvs = rightMesh.uv;
         var originalVertices = rightMesh.vertices;
         var originalTriangles = rightMesh.triangles;
         var originalBounds = rightMesh.bounds;
         rightMesh.RecalculateBounds();
         Assert.AreEqual(originalBounds, rightMesh.bounds);
-        var originalLayers = new List<Vector4>();
-        rightMesh.GetUVs(1, originalLayers);
         var originalLayerCounts = new List<Vector4>();
         rightMesh.GetUVs(2, originalLayerCounts);
         Material sharedMaterial = right.GetComponent<MeshRenderer>().sharedMaterial;
@@ -134,6 +139,7 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
         Invoke("Refresh");
         var recreated = FindDisplay(0, -1);
         Mesh rebuiltMesh = recreated.GetComponent<MeshFilter>().sharedMesh;
+        CollectionAssert.AreEqual(rightDistances, rebuiltMesh.colors32);
         CollectionAssert.AreEqual(originalUvs, rebuiltMesh.uv);
         CollectionAssert.AreEqual(originalVertices, rebuiltMesh.vertices);
         CollectionAssert.AreEqual(originalTriangles, rebuiltMesh.triangles);
@@ -148,6 +154,34 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
         Invoke("Refresh");
         Assert.AreEqual(2, CountDisplays());
         Assert.AreSame(recreated, FindDisplay(0, -1));
+    }
+
+    private static void AssertSharedSeam(Mesh leftMesh, List<Vector4> rightLayers, Color32[] rightDistances)
+    {
+        var leftLayers = new List<Vector4>();
+        leftMesh.GetUVs(1, leftLayers);
+        var leftDistances = leftMesh.colors32;
+        bool crossesBiome = false;
+        for (int row = 0; row < ChunkUtility.ChunkSize; row++)
+        {
+            int right = row * ChunkUtility.ChunkSize * 4;
+            int left = right + (ChunkUtility.ChunkSize - 1) * 4;
+            // 왼쪽 셀의 우하/우상과 오른쪽 셀의 좌하/좌상이 같은 월드 꼭짓점이다.
+            for (int vertex = 0; vertex < 4; vertex++)
+            {
+                Assert.AreEqual(leftLayers[left + vertex].y, rightLayers[right + vertex].x);
+                Assert.AreEqual(leftLayers[left + vertex].z, rightLayers[right + vertex].w);
+                Assert.AreEqual(rightDistances[right], rightDistances[right + vertex]);
+                Assert.AreEqual(leftDistances[left + vertex].g, rightDistances[right + vertex].r);
+                Assert.AreEqual(leftDistances[left + vertex].b, rightDistances[right + vertex].a);
+            }
+            if (rightLayers[right].x != rightLayers[right].w)
+            {
+                crossesBiome = true;
+                Assert.AreNotEqual(rightDistances[right].r, rightDistances[right].a);
+            }
+        }
+        Assert.IsTrue(crossesBiome, "바이옴이 바뀌는 공유 변이 검사 대상에 포함되어야 합니다.");
     }
 
     [TestCase(15000001, 0)]

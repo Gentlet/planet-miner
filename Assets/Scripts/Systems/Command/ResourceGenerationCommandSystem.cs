@@ -106,7 +106,8 @@ public partial struct ResourceGenerationCommandSystem : ISystem
                 mainFacilityFootprint = mainFacility.Footprint;
         }
 
-        var terrain = state.EntityManager.HasBuffer<BiomeResourceWeightElement>(settingsEntity)
+        // 광물만 활성화된 기존 월드도 저장된 생성 버전으로 미방문 청크를 만든다.
+        var terrain = state.EntityManager.HasComponent<FloorGenerationSettings>(settingsEntity)
             ? new ResourceGenerationUtility.BiomeRules(state.EntityManager, settingsEntity) : default;
         using var resourceCells = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
         using var fluidCandidates = new NativeList<ResourceGenerationUtility.FluidSourceCandidate>(Allocator.Temp);

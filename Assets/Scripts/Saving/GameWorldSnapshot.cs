@@ -4,6 +4,8 @@ using Unity.Mathematics;
 
 internal sealed class GameWorldSnapshot
 {
+    // 생성 버전은 World 섹션 앞의 헤더에 기록된다.
+    internal WorldGeneratorVersionEnum GeneratorVersion = WorldGeneratorVersions.Current;
     internal ContentPackSet Packs;
     public SavedWorld World = new();
     public List<SavedBuilding> Buildings = new();

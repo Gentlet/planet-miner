@@ -48,6 +48,9 @@ public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
     [TestCase("weight", "-0.01")]
     [TestCase("weight", "\"invalid\"")]
     [TestCase("cellFillChance", "1.01")]
+    [TestCase("cellFillChance", "0.9")]
+    [TestCase("minPatchRadius", "2")]
+    [TestCase("isLake", "1")]
     [TestCase("maxPatchRadius", "6")]
     [TestCase("atlasResourcePath", "\"Sprites/Resource/Atlases/MissingTestAtlas\"")]
     public void FluidResource_RejectsInvalidJson(string property, string invalidValue)
@@ -57,6 +60,33 @@ public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
         source[property] = JToken.Parse(invalidValue);
         LogAssert.Expect(LogType.Error, new Regex("WorldGenerationConfigLoader.*(?:fluidId|Resource weight)"));
         Assert.IsFalse(WorldGenerationConfigLoader.TryParseAndValidateJson(json.ToString(), RegisteredItemIds(), out _));
+    }
+
+    [Test]
+    public void LakeFlag_OnlyAppliesToBaseFluidSources()
+    {
+        var json = JObject.Parse(Resources.Load<TextAsset>(WorldGenerationConfigLoader.DefaultResourcePath).text);
+        var rows = json["configs"].Children<JObject>();
+        var mineral = rows.First(row => row["itemId"] != null);
+        mineral["isLake"] = true;
+        LogAssert.Expect(LogType.Error, new Regex("WorldGenerationConfigLoader.*isLake"));
+        Assert.IsFalse(WorldGenerationConfigLoader.TryParseAndValidateJson(json.ToString(), RegisteredItemIds(), out _));
+        mineral.Remove("isLake");
+        var water = rows.Single(row => row["fluidId"] != null);
+        water.Remove("isLake");
+        LogAssert.Expect(LogType.Error, new Regex("WorldGenerationConfigLoader.*isLake"));
+        Assert.IsFalse(WorldGenerationConfigLoader.TryParseAndValidateJson(json.ToString(), RegisteredItemIds(), out _));
+
+        water["isLake"] = false;
+        water["minPatchRadius"] = 2;
+        Assert.IsTrue(WorldGenerationConfigLoader.TryParseAndValidateJson(json.ToString(), RegisteredItemIds(), out var config));
+        var source = config.Resources.Single(row => row.IsFluidSource);
+        Assert.IsFalse(source.IsLake);
+        source.MinPatchRadius = 3;
+        source.PackSeed = 1;
+        source.IsLake = true;
+        Assert.IsFalse(WorldGenerationConfigLoader.TryValidateResourceParameters(source, out string error));
+        StringAssert.Contains("isLake", error);
     }
 
     [Test]
@@ -162,6 +192,20 @@ public class Phase4WorldGenerationConfigTests : EcsWorldTestFixture
         Assert.AreEqual(variantCount, preservedBiome.VariantStart);
         Assert.AreEqual(1, preservedBiome.VariantCount);
         Assert.AreEqual(variantCount, _entityManager.GetBuffer<FloorVariantElement>(entity, true).Length);
+    }
+
+    [TestCase(WorldGeneratorVersionEnum.None)]
+    [TestCase(WorldGeneratorVersionEnum.Count)]
+    public void UnsupportedGenerator_PreservesPreregisteredVersionAndStops(WorldGeneratorVersionEnum version)
+    {
+        Entity entity = PublishWorldConfig();
+        var settings = _entityManager.GetComponentData<FloorGenerationSettings>(entity);
+        settings.GeneratorVersion = version;
+        _entityManager.SetComponentData(entity, settings);
+
+        AssertPreregisteredInitStops(entity, $"Unsupported world generator version: {(int)version}");
+
+        Assert.AreEqual(version, _entityManager.GetComponentData<FloorGenerationSettings>(entity).GeneratorVersion);
     }
 
     [TestCase(-1, 1)]

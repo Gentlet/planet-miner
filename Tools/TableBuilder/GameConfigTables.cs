@@ -534,8 +534,17 @@ internal static partial class Program
                 throw Invalid(row, "Resource requires exactly one of itemId and fluidId.");
             }
             var (weight, minPatchRadius, maxPatchRadius, cellFillChance, atlasResourcePath) = ReadResourcePatch(row);
+            if (hasFluid != (row.Attribute("isLake") != null))
+            {
+                throw Invalid(row, "Only fluidId entries must specify isLake.");
+            }
             if (hasFluid)
             {
+                bool isLake = (bool)row.Attribute("isLake")!;
+                if (isLake && (minPatchRadius < 3 || cellFillChance != 1f))
+                {
+                    throw Invalid(row, "isLake requires minPatchRadius >= 3 and cellFillChance = 1.");
+                }
                 var fluid = ReadRegisteredFluid(row, fluids);
                 if (fluid.Phase != "Liquid" || row.Attribute("minAmount") != null || row.Attribute("maxAmount") != null)
                 {
@@ -545,7 +554,7 @@ internal static partial class Program
                 {
                     throw Invalid(row, $"Duplicate resource fluidId {fluid.FluidId}.");
                 }
-                configs.Add(new { fluidId = fluid.FluidId, weight, minPatchRadius, maxPatchRadius, cellFillChance, atlasResourcePath });
+                configs.Add(new { fluidId = fluid.FluidId, isLake, weight, minPatchRadius, maxPatchRadius, cellFillChance, atlasResourcePath });
                 continue;
             }
 

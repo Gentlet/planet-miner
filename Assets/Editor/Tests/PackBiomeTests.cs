@@ -7,6 +7,7 @@ using NUnit.Framework;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 using UnityEngine;
 using UnityEngine.TestTools;
 using static PlanetMiner.Tests.BakedV2WorldTestUtility;
@@ -107,7 +108,7 @@ public sealed class PackBiomeTests
         bool found = false;
         for (int i = -20; i < 20; i++)
         {
-            int chosen = FloorBiomeSampler.SelectBiomeIndex(seed, biomes, new int2(i, -3));
+            int chosen = FloorBiomeSampler.SelectBiomeIndex(seed, biomes, new int2(i, -3), settings.GeneratorVersion);
             if (biomes[chosen].Id == id) found = true;
         }
         Assert.IsTrue(found);
@@ -116,6 +117,7 @@ public sealed class PackBiomeTests
         Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
         var saved = slot.ReadWorldAsync().GetAwaiter().GetResult();
         Assert.AreEqual(17, saved.SchemaVersion);
+        Assert.AreEqual(GameSaveSlot.WorldGeneratorVersion, (int)saved.Snapshot.GeneratorVersion);
         Assert.AreEqual(seed, saved.Snapshot.World.Seed);
         Assert.AreEqual(id, saved.Packs.Resolve(Key, ContentKindEnum.Biome));
         yield return VerifyRestoredWorld(source, saved.Snapshot, _mods, restored =>
@@ -125,14 +127,19 @@ public sealed class PackBiomeTests
             using var loaded = current.CreateEntityQuery(typeof(FloorGenerationSettings));
             var newEntity = loaded.GetSingletonEntity();
             var other = current.GetBuffer<FloorBiomeElement>(newEntity, true);
+            var otherSettings = current.GetComponentData<FloorGenerationSettings>(newEntity);
+            Assert.AreEqual(WorldGeneratorVersionEnum.Natural, otherSettings.GeneratorVersion);
             var otherSeed = current.GetComponentData<ResourceGenerationSettings>(newEntity).WorldSeed;
             Assert.AreEqual(seed, otherSeed);
             biomes = manager.GetBuffer<FloorBiomeElement>(entity, true);
             for (int i = -20; i < 20; i++)
             {
                 int2 region = new int2(i, -3);
-                Assert.AreEqual(biomes[FloorBiomeSampler.SelectBiomeIndex(seed, biomes, region)].Id,
-                    other[FloorBiomeSampler.SelectBiomeIndex(otherSeed, other, region)].Id);
+                Assert.AreEqual(biomes[FloorBiomeSampler.SelectBiomeIndex(seed, biomes, region, settings.GeneratorVersion)].Id,
+                    other[FloorBiomeSampler.SelectBiomeIndex(otherSeed, other, region, otherSettings.GeneratorVersion)].Id);
+                int2 cell = region * ChunkUtility.ChunkSize;
+                Assert.AreEqual(FloorBiomeSampler.SelectBiomeIndexForCell(seed, settings, biomes, cell, out _, out _),
+                    FloorBiomeSampler.SelectBiomeIndexForCell(otherSeed, otherSettings, other, cell, out _, out _));
             }
         });
     }
@@ -150,26 +157,116 @@ public sealed class PackBiomeTests
         StringAssert.Contains("biomes", Assert.Throws<InvalidDataException>(() => Load()).Message);
     }
 
+    // 시드 1에서 기본 수원이 있고 해당 생성 버전에서는 네 꼭짓점이 모두 화산재인 셀을 검사한다.
     [UnityTest]
-    public IEnumerator UniformAshFloorBlocksWaterEvenInATransitionBand()
+    public IEnumerator NaturalLakesAndAshExclusionsSurviveSaveAndRestore() =>
+        CheckAshFloor(WorldGeneratorVersionEnum.Natural, new int2(-37, 12));
+
+    [UnityTest]
+    public IEnumerator LegacyAshFloorSurvivesSaveAndRestore() =>
+        CheckAshFloor(WorldGeneratorVersionEnum.Grid, new int2(-81, -35));
+
+    private IEnumerator CheckAshFloor(WorldGeneratorVersionEnum version, int2 cell)
     {
         using var world = CreateWorld("Visible terrain and resource constraints");
         var content = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
         content.Initialize(ContentCatalogLoader.ReadResource, _mods);
         yield return WaitForPrefabs(world);
-        StartSimulation(world);
         var manager = world.EntityManager;
         using var query = manager.CreateEntityQuery(typeof(FloorGenerationSettings));
         var entity = query.GetSingletonEntity();
+        var settings = manager.GetComponentData<FloorGenerationSettings>(entity);
+        settings.GeneratorVersion = version;
+        manager.SetComponentData(entity, settings);
+        StartSimulation(world);
+        AssertAshFloorBlocksWater(manager, entity, content, cell);
+
+        var slot = new GameSaveSlot(_root);
+        var original = GameWorldCapture.Capture(manager);
+        Assert.AreEqual(version, original.GeneratorVersion);
+        var snapshot = original;
+        // 복원한 World의 첫 틱에서 다시 캡처한 값을 같은 슬롯에 써도 최초의 생성 규칙과 수원을 유지한다.
+        for (int round = 0; round < 2; round++)
+        {
+            Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
+            var saved = slot.ReadWorldAsync().GetAwaiter().GetResult();
+            Assert.AreEqual(GameSaveStatusEnum.Success, saved.Status);
+            Assert.AreEqual(version, saved.Snapshot.GeneratorVersion);
+            yield return VerifyRestoredWorld(world, saved.Snapshot, _mods, restored =>
+            {
+                Tick(restored);
+                var loaded = restored.EntityManager;
+                using var floor = loaded.CreateEntityQuery(typeof(FloorGenerationSettings));
+                Assert.AreEqual(version, floor.GetSingleton<FloorGenerationSettings>().GeneratorVersion);
+                AssertAshFloorBlocksWater(loaded, floor.GetSingletonEntity(),
+                    restored.GetExistingSystemManaged<ContentCatalogInitializationSystem>(), cell);
+                snapshot = GameWorldCapture.Capture(loaded);
+                Assert.AreEqual(version, snapshot.GeneratorVersion);
+                Assert.AreEqual(original.World.Seed, snapshot.World.Seed);
+                CollectionAssert.AreEquivalent(original.Fluids.FluidSources, snapshot.Fluids.FluidSources);
+                if (version == WorldGeneratorVersionEnum.Natural)
+                {
+                    AssertRestoredLakeRenderers(restored, snapshot.Fluids);
+                }
+            });
+        }
+    }
+
+    private static void AssertRestoredLakeRenderers(World restored, SavedFluidWorld fluids)
+    {
+        Assert.IsNotEmpty(fluids.FluidSources);
+        var manager = restored.EntityManager;
+        var graphics = restored.GetExistingSystemManaged<EntitiesGraphicsSystem>();
+        bool hasGraphics = graphics != null && EntitiesGraphicsSystem.EntitiesGraphicsEnabled;
+        if (hasGraphics)
+        {
+            restored.GetExistingSystemManaged<ResourceTilePresentationSystem>().Update();
+            manager.CompleteAllTrackedJobs();
+        }
+        using var index = manager.CreateEntityQuery(typeof(ResourceSpatialIndex));
+        var nodes = index.GetSingleton<ResourceSpatialIndex>().Map;
+        // 8방향의 원본 수원으로 첫 표시를 독립 검산한다. 프리팹의 기본 머티리얼도 같은 셰이더를 쓴다.
+        var savedSources = fluids.FluidSources.ToDictionary(s => s.Cell, s => s.FluidId);
+        int2[] offsets =
+        {
+            new(0, 1), new(1, 0), new(0, -1), new(-1, 0),
+            new(1, 1), new(1, -1), new(-1, -1), new(-1, 1)
+        };
+        foreach (var source in fluids.FluidSources)
+        {
+            Assert.IsTrue(nodes.TryGetValue(source.Cell, out Entity entity));
+            Assert.AreEqual(source.FluidId, manager.GetComponentData<ResourceNode>(entity).FluidId);
+            Assert.IsTrue(manager.HasComponent<WaterShoreNeighbors>(entity));
+            if (!hasGraphics) continue;
+            int mask = 0;
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                if (savedSources.TryGetValue(source.Cell + offsets[i], out int fluid) && fluid == source.FluidId)
+                {
+                    mask |= 1 << i;
+                }
+            }
+            Assert.AreEqual((float)mask, manager.GetComponentData<WaterShoreNeighbors>(entity).Value);
+            var selection = manager.GetComponentData<MaterialMeshInfo>(entity);
+            var material = selection.Material >= 0 ? graphics.GetMaterial(selection.MaterialID) :
+                manager.GetSharedComponent<RenderMeshArray>(entity).GetMaterial(selection);
+            Assert.AreEqual("Planet Miner/Water Shore", material.shader.name);
+            int tile = ResourceTileSelector.SelectConnected((ResourceTileNeighbors)mask);
+            Assert.AreEqual(ResourceTileAtlasLayout.GetTileUv(tile, true).position, material.GetTextureOffset("_BaseMap"));
+        }
+    }
+
+    private static void AssertAshFloorBlocksWater(EntityManager manager, Entity entity,
+        ContentCatalogInitializationSystem content, int2 cell)
+    {
         var settings = manager.GetComponentData<FloorGenerationSettings>(entity);
         var biomes = manager.GetBuffer<FloorBiomeElement>(entity, true);
         var variants = manager.GetBuffer<FloorVariantElement>(entity, true);
         var resources = manager.GetBuffer<ResourceGenerationConfigElement>(entity, true);
         var rules = new ResourceGenerationUtility.BiomeRules(manager, entity);
         int ash = content.Packs.Resolve(Key, ContentKindEnum.Biome);
-        const uint seed = 1;
-        var cell = new int2(-81, -35);
-        var chunk = new int2(-6, -3);
+        uint seed = manager.GetComponentData<ResourceGenerationSettings>(entity).WorldSeed;
+        var chunk = ChunkUtility.ToChunkPosition(cell);
         var origin = chunk * GameConstants.ChunkSize;
         var local = cell - origin;
         var material = new Material(Shader.Find("Planet Miner/Floor Biome"));

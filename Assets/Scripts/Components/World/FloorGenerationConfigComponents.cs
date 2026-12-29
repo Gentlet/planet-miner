@@ -2,6 +2,24 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
+/// <summary>저장 헤더에 쓰는 고정 번호다. 기존 월드의 미방문 청크도 같은 생성 규칙을 따른다.</summary>
+public enum WorldGeneratorVersionEnum
+{
+    None = 0,
+    Grid = 1,
+    Natural = 2,
+    Count
+}
+
+/// <summary>새 월드의 기본값과 초기화 및 저장 헤더에서 허용하는 생성 버전을 함께 관리한다.</summary>
+internal static class WorldGeneratorVersions
+{
+    public const WorldGeneratorVersionEnum Current = WorldGeneratorVersionEnum.Natural;
+
+    public static bool IsSupported(WorldGeneratorVersionEnum version) =>
+        version >= WorldGeneratorVersionEnum.Grid && version <= Current;
+}
+
 /// <summary>
 /// 역할·목적: 바닥 바이옴 경계·전이 폭·잡음·변형 선택의 공통 파라미터다. ResourceGenerationSettings.WorldSeed를 공유한다.
 /// 부착 엔티티: 자원 설정과 동일한 World 설정 엔티티다.
@@ -11,6 +29,8 @@ using Unity.Mathematics;
 /// </summary>
 public struct FloorGenerationSettings : IComponentData
 {
+    // 바이옴, 광물과 호수 생성에 함께 쓴다. GameWorldRestore는 첫 청크 조회 전 시드와 이 값을 함께 복원한다.
+    public WorldGeneratorVersionEnum GeneratorVersion;
     public int BiomeRegionSizeInChunks;
     public int TransitionWidthInChunks;
     public float BoundaryNoiseScaleInCells;

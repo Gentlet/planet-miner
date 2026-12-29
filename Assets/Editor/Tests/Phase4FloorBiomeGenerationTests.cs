@@ -39,6 +39,7 @@ public class Phase4FloorBiomeGenerationTests : EcsWorldTestFixture
         var variants = _entityManager.GetBuffer<FloorVariantElement>(entity);
 
         Assert.AreEqual(1u, resource.WorldSeed);
+        Assert.AreEqual(WorldGeneratorVersionEnum.Natural, floor.GeneratorVersion);
         Assert.AreEqual(3, floor.BiomeRegionSizeInChunks);
         Assert.AreEqual(2, floor.TransitionWidthInChunks);
         Assert.AreEqual(24f, floor.BoundaryNoiseScaleInCells);
@@ -96,6 +97,72 @@ public class Phase4FloorBiomeGenerationTests : EcsWorldTestFixture
             FloorVariantElement variant = FloorBiomeSampler.GetVariant(biomes, variants, next);
             Assert.IsNotNull(Resources.Load<Sprite>(variant.SpriteResourcePath.ToString()));
         }
+    }
+
+    [TestCase(WorldGeneratorVersionEnum.Natural, -2, -2, 6.390f)]
+    [TestCase(WorldGeneratorVersionEnum.Grid, -2, -1, 9.890f)]
+    public void RegionAndDistance_MatchGeneratorOnBothSidesOfChunkSeam(WorldGeneratorVersionEnum version,
+        int regionX, int regionY, float distance)
+    {
+        Entity entity = PublishDefault();
+        var settings = _entityManager.GetComponentData<FloorGenerationSettings>(entity);
+        settings.GeneratorVersion = version;
+        var cell = new int2(-81, -35);
+        int2 region = FloorBiomeSampler.SampleCornerRegion(1, settings, cell, 0, 0, out float actual);
+        Assert.AreEqual(new int2(regionX, regionY), region);
+        Assert.AreEqual(distance, actual, 0.002f);
+
+        var left = new int2(-96, -48);
+        var right = left + new int2(ChunkUtility.ChunkSize, 0);
+        for (int row = 0; row <= ChunkUtility.ChunkSize; row++)
+        {
+            var a = FloorBiomeSampler.SampleCornerRegion(1, settings, left, ChunkUtility.ChunkSize, row, out float da);
+            var b = FloorBiomeSampler.SampleCornerRegion(1, settings, right, 0, row, out float db);
+            Assert.AreEqual(a, b);
+            Assert.AreEqual(da, db);
+        }
+    }
+
+    [TestCase(WorldGeneratorVersionEnum.Grid)]
+    [TestCase(WorldGeneratorVersionEnum.Natural)]
+    public void CoordinateLimits_KeepTableBuilderRangeAcrossGenerators(WorldGeneratorVersionEnum version)
+    {
+        Entity entity = PublishDefault();
+        var settings = _entityManager.GetComponentData<FloorGenerationSettings>(entity);
+        settings.GeneratorVersion = version;
+        settings.BiomeRegionSizeInChunks = 1;
+        settings.TransitionWidthInChunks = 1;
+        settings.BoundaryNoiseScaleInCells = 2f;
+        settings.BoundaryNoiseAmplitudeInCells = 3e10f;
+        Assert.IsTrue(FloorBiomeSampler.HasSafeCoordinateConversions(settings));
+        var edge = new int2(int.MaxValue, int.MinValue);
+        FloorBiomeSampler.SampleCornerRegion(1, settings, edge, 1, 0, out float distance);
+        Assert.IsTrue(math.isfinite(distance));
+        Assert.GreaterOrEqual(distance, 0f);
+
+        settings.BoundaryNoiseAmplitudeInCells = 3.3e10f;
+        Assert.IsFalse(FloorBiomeSampler.HasSafeCoordinateConversions(settings));
+    }
+
+    [Test]
+    public void OppositeRegions_DoNotForceIdenticalBiomes()
+    {
+        var entity = PublishDefault();
+        var biomes = _entityManager.GetBuffer<FloorBiomeElement>(entity, true);
+        int same = 0;
+        const int side = 64;
+        for (int y = 1; y <= side; y++)
+        {
+            for (int x = 1; x <= side; x++)
+            {
+                var region = new int2(x, y);
+                int a = FloorBiomeSampler.SelectBiomeIndex(1, biomes, region, WorldGeneratorVersionEnum.Natural);
+                int b = FloorBiomeSampler.SelectBiomeIndex(1, biomes, -region, WorldGeneratorVersionEnum.Natural);
+                if (a == b) same++;
+            }
+        }
+        // 기본 세 바이옴은 같은 가중치다. 대칭 위치도 독립적으로 고르면 약 1/3이 일치한다.
+        Assert.That(same / (float)(side * side), Is.InRange(0.30f, 0.37f));
     }
 
     [Test]

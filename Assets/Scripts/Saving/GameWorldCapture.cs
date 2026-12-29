@@ -21,7 +21,7 @@ internal static class GameWorldCapture
         {
             Packs = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Packs
         };
-        CaptureWorld(manager, snapshot.World, items);
+        CaptureWorld(manager, snapshot, items);
         snapshot.Research = CaptureResearch(manager);
 
         using var occupiedQuery = new EntityQueryBuilder(Allocator.Temp);
@@ -92,10 +92,13 @@ internal static class GameWorldCapture
         return snapshot;
     }
 
-    private static void CaptureWorld(EntityManager manager, SavedWorld world, DynamicBuffer<ItemConfigElement> items)
+    private static void CaptureWorld(EntityManager manager, GameWorldSnapshot snapshot, DynamicBuffer<ItemConfigElement> items)
     {
+        var world = snapshot.World;
         using var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings));
-        world.Seed = generation.GetSingleton<ResourceGenerationSettings>().WorldSeed;
+        Entity config = generation.GetSingletonEntity();
+        world.Seed = manager.GetComponentData<ResourceGenerationSettings>(config).WorldSeed;
+        snapshot.GeneratorVersion = manager.GetComponentData<FloorGenerationSettings>(config).GeneratorVersion;
         using var placementSequence = manager.CreateEntityQuery(typeof(BuildingPlacementReceiptSequence));
         var sequence = placementSequence.GetSingleton<BuildingPlacementReceiptSequence>();
         world.PlacementTick = sequence.CurrentTick;
