@@ -22,22 +22,26 @@ internal sealed class ContentPackSet
         }
     }
 
+    internal static bool IsDigest(string digest) => Regex.IsMatch(digest ?? "", @"\A[0-9a-f]{64}\z");
+
     internal readonly struct Pack
     {
         internal readonly string Id;
         internal readonly string Version;
         internal readonly string Digest;
+        internal readonly PackFileIndex Files;
 
-        internal Pack(string id, string version, string digest, string source)
+        internal Pack(string id, string version, string digest, string source, PackFileIndex files = null)
         {
             ValidateIdentity(id, version, source);
-            if (!Regex.IsMatch(digest ?? "", @"\A[0-9a-f]{64}\z"))
+            if (!IsDigest(digest))
             {
                 throw new InvalidDataException($"{source}: {id} SHA256 오류");
             }
             Id = id;
             Version = version;
             Digest = digest;
+            Files = files;
         }
     }
 
@@ -163,11 +167,12 @@ internal sealed class ContentPackSet
             }
             else if (required.Version != found.Version)
             {
-                issues.Add($"팩 버전 불일치 / {required.Id} 필요 {required.Version}, 현재 {found.Version}");
+                issues.Add($"팩 버전 불일치 / {required.Id} 필요 {required.Version}, 현재 {found.Version}" +
+                    FileChangeHint(required, found));
             }
             else if (required.Digest != found.Digest)
             {
-                issues.Add($"팩 내용 변경 / {required.Id} {required.Version}");
+                issues.Add($"팩 내용 변경 / {required.Id} {required.Version}" + FileChangeHint(required, found));
             }
         }
         foreach (Pack extra in installed)
@@ -182,5 +187,43 @@ internal sealed class ContentPackSet
             return string.Join("\n", issues.Take(2)) + (issues.Count > 2 ? $" 외 {issues.Count - 2}건" : "");
         }
         return null;
+    }
+
+    private static string FileChangeHint(Pack saved, Pack current)
+    {
+        string first = DescribeFileChanges(saved, current).FirstOrDefault();
+        return first == null ? string.Empty : $" / {first}";
+    }
+
+    // 전체 지문과 영구 키 비교만 복원/덮어쓰기 여부를 결정한다. 파일별 정보가 없는 이전 저장에도 같은 기준을 적용한다.
+    internal static IEnumerable<string> DescribeFileChanges(Pack saved, Pack current)
+    {
+        if (saved.Files == null || current.Files == null)
+        {
+            yield return "파일별 지문 기록 없음";
+            yield break;
+        }
+        if (saved.Files.ManifestDigest != current.Files.ManifestDigest)
+        {
+            yield return "manifest.json 변경";
+        }
+        foreach (var image in saved.Files.Images)
+        {
+            if (!current.Files.Images.TryGetValue(image.Key, out string digest))
+            {
+                yield return $"PNG 참조 제거 / {image.Key}";
+            }
+            else if (image.Value != digest)
+            {
+                yield return $"PNG 변경 / {image.Key}";
+            }
+        }
+        foreach (string name in current.Files.Images.Keys)
+        {
+            if (!saved.Files.Images.ContainsKey(name))
+            {
+                yield return $"PNG 참조 추가 / {name}";
+            }
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -8,7 +9,8 @@ using System.Text;
 internal static class GameSaveContainer
 {
     private const uint Magic = 0x5a474d50; // PMGZ
-    private const ushort Version = 1;
+    private const ushort OriginalVersion = 1;
+    private const ushort PackFileVersion = 2;
     private const int HashLength = 32;
     private const int HashOffset = sizeof(uint) + sizeof(ushort) + sizeof(long);
     private const int HeaderSize = HashOffset + HashLength;
@@ -17,16 +19,22 @@ internal static class GameSaveContainer
 
     public static void Write(Stream file, GameWorldSnapshot snapshot, DateTimeOffset savedAt)
     {
+        // 기본 게임과 파일별 지문이 없는 이전 스냅샷은 원래 컨테이너 형식을 유지한다.
+        bool includeFiles = snapshot.Packs?.Packs.All(pack => pack.Files != null) == true;
         file.Position = HeaderSize;
         using (var compressed = new GZipStream(file, CompressionLevel.Optimal, leaveOpen: true))
         {
+            if (includeFiles)
+            {
+                GamePackFileArchive.Write(compressed, snapshot.Packs);
+            }
             GameWorldBinarySnapshot.Write(compressed, snapshot, savedAt);
         }
         long length = file.Length - HeaderSize;
         file.Position = 0;
         using var writer = new BinaryWriter(file, Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
-        writer.Write(Version);
+        writer.Write(includeFiles ? PackFileVersion : OriginalVersion);
         writer.Write(length);
         byte[] checksum = HashContent(file);
         file.Position = HashOffset;
@@ -35,12 +43,21 @@ internal static class GameSaveContainer
 
     public static GameWorldSnapshot Read(Stream file, out DateTimeOffset savedAt, out string identity, out ushort schemaVersion)
     {
+        using var compressed = OpenPayload(file, out identity, out ushort version);
+        var files = version == PackFileVersion ? GamePackFileArchive.Read(compressed) : null;
+        var snapshot = GameWorldBinarySnapshot.Read(compressed, out savedAt, out schemaVersion);
+        snapshot.Packs = AttachFiles(snapshot.Packs, files);
+        return snapshot;
+    }
+
+    private static GZipStream OpenPayload(Stream file, out string identity, out ushort version)
+    {
         using var reader = new BinaryReader(file, Encoding.UTF8, leaveOpen: true);
         if (reader.ReadUInt32() != Magic)
         {
             throw new InvalidDataException("저장 파일 식별자가 올바르지 않습니다.");
         }
-        ushort version = reader.ReadUInt16();
+        version = reader.ReadUInt16();
         long length = reader.ReadInt64();
         if (length <= 0 || length > MaxCompressedBytes || length != file.Length - HeaderSize)
         {
@@ -52,14 +69,22 @@ internal static class GameSaveContainer
         {
             throw new InvalidDataException("압축 저장 바이트가 손상되었습니다.");
         }
-        if (version != Version)
+        if (version != OriginalVersion && version != PackFileVersion)
         {
             throw new NotSupportedException("지원하지 않는 압축 저장 버전입니다.");
         }
         file.Position = HeaderSize;
-        using var compressed = new GZipStream(file, CompressionMode.Decompress, leaveOpen: true);
         identity = Convert.ToBase64String(actual);
-        return GameWorldBinarySnapshot.Read(compressed, out savedAt, out schemaVersion);
+        return new GZipStream(file, CompressionMode.Decompress, leaveOpen: true);
+    }
+
+    private static ContentPackSet AttachFiles(ContentPackSet packs, ContentPackSet.Pack[] files)
+    {
+        if (files != null)
+        {
+            return GamePackFileArchive.Attach(packs, files);
+        }
+        return packs;
     }
 
     // 이후 컨테이너 버전도 이 헤더 검증 방식으로 손상과 미지원 버전을 구분할 수 있게 한다.

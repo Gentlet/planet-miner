@@ -45,10 +45,32 @@ internal sealed class PackImageReader
         return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
     }
 
-    // 이미지가 없는 팩은 기존 스키마 16에서 사용한 매니페스트 해시와 같다.
-    internal string Fingerprint(string folder, JObject manifest)
+    // 호환 판정은 선언 순서와 반복 참조까지 포함한다. 파일별 진단은 같은 원본을 한 번만 기록한다.
+    internal string Fingerprint(string folder, JObject manifest, out PackFileIndex files)
     {
-        var source = new StringBuilder(manifest.ToString(Formatting.None));
+        string json = manifest.ToString(Formatting.None);
+        var source = new StringBuilder(json);
+        var images = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        void AppendTexture(JToken token)
+        {
+            if (token == null)
+            {
+                return;
+            }
+            PackImage image;
+            try
+            {
+                image = Read(folder, token);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                throw new InvalidDataException($"{PackFields.Location(token)} / {error.Message}", error);
+            }
+            source.Append('\n').Append(image.Digest);
+            images[(string)token] = image.Digest;
+        }
+
         foreach (string table in new[] { "items", "buildings", "fluids" })
         {
             if (manifest[table] is not JArray entries)
@@ -57,12 +79,11 @@ internal sealed class PackImageReader
             }
             foreach (var entry in entries)
             {
-                if (entry is not JObject row || row["texture"] == null)
+                if (entry is not JObject row)
                 {
                     continue;
                 }
-                PackImage image = Read(folder, row["texture"]);
-                source.Append('\n').Append(image.Digest);
+                AppendTexture(row["texture"]);
             }
         }
         if (manifest["biomes"] is JArray biomes)
@@ -72,14 +93,16 @@ internal sealed class PackImageReader
                 if (biome is not JObject row || row["floorVariants"] is not JArray variants) continue;
                 foreach (var variant in variants)
                 {
-                    if (variant is JObject tile && tile["texture"] != null)
+                    if (variant is JObject tile)
                     {
-                        source.Append('\n').Append(Read(folder, tile["texture"]).Digest);
+                        AppendTexture(tile["texture"]);
                     }
                 }
             }
         }
-        return Digest(Encoding.UTF8.GetBytes(source.ToString()));
+        string manifestDigest = Digest(Encoding.UTF8.GetBytes(json));
+        files = new PackFileIndex(manifestDigest, images);
+        return images.Count == 0 ? manifestDigest : Digest(Encoding.UTF8.GetBytes(source.ToString()));
     }
 
     internal PackImage ForDefinition(string manifest, JObject row)
@@ -87,12 +110,14 @@ internal sealed class PackImageReader
         return row["texture"] == null ? null : Read(Path.GetDirectoryName(manifest), row["texture"]);
     }
 
+    internal static bool IsImageName(string name) => Regex.IsMatch(name ?? "", @"\A[a-zA-Z0-9_-]{1,96}\.png\z");
+
     private PackImage Read(string folder, JToken token)
     {
         // 파일명만 허용해 절대 경로, 상위 경로, 대체 스트림, 폴더 링크를 경유하지 않는다.
-        if (token.Type != JTokenType.String || !Regex.IsMatch((string)token, @"\A[a-zA-Z0-9_-]{1,96}\.png\z"))
+        if (token.Type != JTokenType.String || !IsImageName((string)token))
         {
-            throw new InvalidDataException($"{token.Path} / 같은 폴더의 PNG 파일명이 필요합니다.");
+            throw new InvalidDataException("같은 폴더의 PNG 파일명이 필요합니다.");
         }
         string path = Path.Combine(folder, (string)token);
         if (_images.TryGetValue(path, out var existing))

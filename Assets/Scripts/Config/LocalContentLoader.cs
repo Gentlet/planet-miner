@@ -181,7 +181,7 @@ internal sealed class LocalContentLoader
         {
             throw new InvalidDataException($"{FieldLocation(root, "id")} / 중복 팩 '{package}' / {_sources[package]}");
         }
-        _packs.Add(new ContentPackSet.Pack(package, manifest.Version, manifest.Digest, "manifest"));
+        _packs.Add(new ContentPackSet.Pack(package, manifest.Version, manifest.Digest, "manifest", manifest.Files));
         int start = _definitions.Count;
         if (root["items"] != null)
         {

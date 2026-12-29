@@ -38,7 +38,7 @@ internal sealed class ModSelection
                 return $"팩 수 제한 {ContentPackSet.MaxPacks}개 초과";
             }
             var manifest = source.Read(images);
-            var pack = new ContentPackSet.Pack(manifest.Id, manifest.Version, manifest.Digest, manifest.File);
+            var pack = new ContentPackSet.Pack(manifest.Id, manifest.Version, manifest.Digest, manifest.File, manifest.Files);
             if (!installed.TryAdd(pack.Id, pack))
             {
                 return $"중복 팩 / {pack.Id}";

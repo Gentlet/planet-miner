@@ -62,7 +62,9 @@ internal sealed class ModSource
             {
                 throw new InvalidDataException("팩 뒤에 추가 데이터가 있습니다.");
             }
-            return new PackManifest(file.FullName, root, readImages ? images.Fingerprint(Folder, root) : null);
+            PackFileIndex files = null;
+            string digest = readImages ? images.Fingerprint(Folder, root, out files) : null;
+            return new PackManifest(file.FullName, root, digest, files);
         }
         catch (Exception error)
         {
@@ -81,9 +83,10 @@ internal sealed class PackManifest
     internal readonly string Title;
     internal readonly string Description;
     internal readonly string Digest;
+    internal readonly PackFileIndex Files;
     internal readonly Dictionary<string, string> Dependencies = new(StringComparer.Ordinal);
 
-    internal PackManifest(string file, JObject data, string digest)
+    internal PackManifest(string file, JObject data, string digest, PackFileIndex files)
     {
         RequireFields(data, "format", "id", "version", "recipes?", "researches?", "items?", "buildings?",
             "fluids?", "biomes?", "title?", "description?", "dependencies?");
@@ -103,6 +106,7 @@ internal sealed class PackManifest
         Version = RequireString(data["version"]);
         ContentPackSet.ValidateIdentity(Id, Version, Location(data["id"]), Location(data["version"]));
         Digest = digest;
+        Files = files;
         Title = data["title"] == null ? Id : Label(data["title"], 120);
         Description = data["description"] == null ? "" : Label(data["description"], 500);
         if (data["dependencies"] == null)

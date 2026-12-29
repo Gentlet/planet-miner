@@ -11,6 +11,9 @@
 
 ### 콘텐츠 호환 경계
 
+- PMGZ 컨테이너 버전과 내부 PMSV 월드 스키마를 따로 판정한다. 기본 게임은 PMGZ 1을 유지한다. 새 모드 저장은 PMGZ 2의 압축 본문에 파일별 지문 표와 PMSV 본문을 차례로 넣는다. 한 파일의 SHA-256 검사가 두 부분을 함께 보호한다. PMGZ 1도 계속 읽으며 조회나 모드 적용만으로 변환하지 않는다. 예전 팩 저장을 이어서 직접 저장하면 PMGZ 2가 되므로 이전 실행 파일에서는 열 수 없다. 이전 실행 파일도 유효한 PMGZ 2를 미지원으로 판정해 덮어쓰지 않는다.
+- `GamePackFileArchive`는 팩 ID/버전/전체 지문이 PMSV 본문과 일치하는지 확인한다. 진단에는 공백을 제거한 JSON 표기와 참조된 PNG별 SHA-256을 사용한다. JSON 속성/배열 순서를 유지한다. PNG는 팩 폴더 안의 파일명만 저장하며, 같은 파일을 여러 번 참조해도 진단 표에는 한 번만 기록한다. 저장 전체에서 최대 64팩, PNG 지문 2,048개, 파일명 100바이트까지 검사하고 저장의 이름을 파일 접근에 쓰지 않는다.
+- 전체 지문은 PNG 참조의 순서와 횟수도 반영한다. 품목, 건물, 유체 순서로 각 행의 `texture`와 해당 `deposit.texture` 또는 `source.texture`를 읽고 마지막에 바이옴 바닥 이미지를 읽는다. 타이틀은 팩 차이를 최대 두 건과 나머지 건수로 표시한다. 파일 변경 원인은 표시된 팩별로 첫 건을 보여 준다. 모드 미리보기에서는 JSON 변경과 PNG 변경/참조 추가/제거를 확인할 수 있다. 파일별 지문이 없는 이전 저장은 전체 지문만 비교한다. 두 형식 모두 전체 팩 및 키 호환 조건을 유지한다.
 - 기본 품목의 일반 재고/필터/월드 아이템은 설정 ItemId를 저장한다. [콘텐츠 식별](../Architecture/Startup.md#콘텐츠-식별)의 새 World 인덱스는 저장하지 않는다. 기본 저장의 스키마 15, 콘텐츠 `v2-dev-1`과 기본 품목 번호를 유지한다. 후보 초기화에 실패하면 현재 World를 교체하지 않고 복원 성공을 기록하는 `GameSaveSlot.ConfirmRestored`도 호출하지 않는다.
 - 스키마 15/16/17 모두 헤더의 월드 생성 버전 1(Grid)과 2(Natural)를 읽는다. [WorldGeneratorVersions](../../Assets/Scripts/Components/World/FloorGenerationConfigComponents.cs)가 새 게임의 기본값(2)과 설정 초기화 및 저장 헤더의 지원 범위를 정한다. 기존 월드는 다시 저장해도 원래 생성 버전을 유지한다.
 - `GameWorldRestore`가 후보 World에 시드와 `FloorGenerationSettings.GeneratorVersion`을 함께 복원하고 `GameWorldCapture`가 완료 틱에 다시 읽는다. [바이옴 영역](World.md#바이옴-영역)과 새로 방문할 청크의 광물과 [호수](World.md#호수와-물가)는 해당 버전과 시드를 따른다.
