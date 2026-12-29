@@ -23,7 +23,7 @@ public sealed class PackBiomeTests
     [SetUp]
     public void Install()
     {
-        _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        _root = PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath();
         _mods = Path.Combine(_root, "Mods");
         _folder = Directory.CreateDirectory(Path.Combine(_mods, "example")).FullName;
         foreach (string file in Directory.GetFiles("Examples/Mods/volcanic"))

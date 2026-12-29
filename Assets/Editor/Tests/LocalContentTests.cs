@@ -23,7 +23,7 @@ public class LocalContentTests
     [SetUp]
     public void SetUp()
     {
-        _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        _root = PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath();
         _mods = Path.Combine(_root, "Mods");
         _sample = File.ReadAllText("Examples/Mods/ironworks/manifest.json");
     }

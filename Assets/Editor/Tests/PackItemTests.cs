@@ -21,7 +21,7 @@ public class PackItemTests
     [SetUp]
     public void CreateFolders()
     {
-        _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        _root = PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath();
         _mods = Path.Combine(_root, "Mods");
         Directory.CreateDirectory(_mods);
     }

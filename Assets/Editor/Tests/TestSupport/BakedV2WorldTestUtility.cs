@@ -13,9 +13,16 @@ namespace PlanetMiner.Tests
 {
     internal static class BakedV2WorldTestUtility
     {
+        private static Unity.Entities.Hash128 PrefabSceneGuid =>
+            new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
+
+        // Editor의 시스템 임시 경로는 다른 프로젝트와 공유될 수 있다. 테스트별 저장과 Mods는 프로젝트 안에만 둔다.
+        internal static string NewProfilePath() => System.IO.Path.GetFullPath(System.IO.Path.Combine(
+            UnityEngine.Application.dataPath, "..", "Temp", "Profile-" + System.Guid.NewGuid().ToString("N")));
+
         internal static World CreateWorld(string name)
         {
-            var sceneGuid = new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
+            var sceneGuid = PrefabSceneGuid;
             Assert.IsTrue(sceneGuid.IsValid);
             var world = new World(name, WorldFlags.Game);
             try
@@ -25,7 +32,10 @@ namespace PlanetMiner.Tests
                 DefaultWorldInitialization.AddSystemsToRootLevelSystemGroups(world, systems);
                 // 테스트에서는 실제 사용자의 Mods와 선택 파일을 읽는 자동 초기화를 사용하지 않는다.
                 world.GetExistingSystemManaged<ContentCatalogInitializationSystem>().Enabled = false;
-                SceneSystem.LoadSceneAsync(world.Unmanaged, sceneGuid);
+                // 재컴파일 직후에는 임포트 작업자가 아직 도메인을 다시 읽고 있을 수 있다.
+                // Play의 SubScene처럼 임포트와 헤더만 동기로 끝내고 섹션 로딩은 계속 비동기로 진행한다.
+                SceneSystem.LoadSceneAsync(world.Unmanaged, sceneGuid,
+                    new SceneSystem.LoadParameters { Flags = SceneLoadFlags.BlockOnImport });
                 return world;
             }
             catch
@@ -45,21 +55,55 @@ namespace PlanetMiner.Tests
             }
             var initialization = world.GetExistingSystemManaged<InitializationSystemGroup>();
             using var ready = world.EntityManager.CreateEntityQuery(typeof(PrefabDatabaseReady));
+            // 임포트 작업자의 도메인 리로드와 베이크는 프리팹 등록의 선행 작업이다.
+            // 설정과 Ready를 게시하는 Initialization은 실행하지 않고 장면 헤더까지만 확인한다.
+            world.GetExistingSystemManaged<SceneSystemGroup>().Update();
+            var scene = SceneSystem.GetSceneEntity(world.Unmanaged, PrefabSceneGuid);
+            if (scene == Entity.Null || !world.EntityManager.HasBuffer<ResolvedSectionEntity>(scene))
+            {
+                Assert.Fail($"The V2 prefab scene was not imported. {DescribePrefabScene(world, scene)}");
+            }
+
             double deadline = Time.realtimeSinceStartupAsDouble + 45;
             while (ready.IsEmptyIgnoreFilter)
             {
-                Assert.Less(Time.realtimeSinceStartupAsDouble, deadline, "The V2 prefab database was not ready.");
                 initialization.Update();
                 Assert.IsFalse(SimulationFailureUtility.HasFatalError(world.EntityManager));
+                if (Time.realtimeSinceStartupAsDouble >= deadline)
+                {
+                    Assert.Fail($"The V2 prefab database was not ready. {DescribePrefabScene(world, scene)}");
+                }
                 yield return null;
             }
+        }
+
+        private static string DescribePrefabScene(World world, Entity scene)
+        {
+            string status = $"World={world.Name}, scene={PrefabSceneGuid}, editorUpdating={EditorApplication.isUpdating}, " +
+                $"artifactVersion={AssetDatabase.GlobalArtifactProcessedVersion}";
+            if (scene == Entity.Null) return $"{status}, scene entity missing";
+
+            if (!world.EntityManager.HasComponent<RequestSceneLoaded>(scene)) return $"{status}, load request missing";
+            status += $", state={SceneSystem.GetSceneStreamingState(world.Unmanaged, scene)}";
+            if (!world.EntityManager.HasBuffer<ResolvedSectionEntity>(scene))
+            {
+                return $"{status}, import/header unresolved";
+            }
+
+            var sections = world.EntityManager.GetBuffer<ResolvedSectionEntity>(scene, true);
+            status += $", import/header resolved, sections={sections.Length}";
+            for (int i = 0; i < sections.Length; i++)
+            {
+                status += $" [{i}]={SceneSystem.GetSectionStreamingState(world.Unmanaged, sections[i].SectionEntity)}";
+            }
+            return status;
         }
 
         // 실제 SubScene에서 후보를 활성화한다. 원본 World는 호출자가 유지한다.
         // 검사 중 예외가 나도 테스트 전 PlayerLoop와 기본 World를 복구하고 후보를 해제한다.
         internal static IEnumerator VerifyRestoredWorld(World source, GameWorldSnapshot snapshot, string mods, Action<World> verify)
         {
-            var scene = new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
+            var scene = PrefabSceneGuid;
             using var candidate = new GameLoadWorldPreparation(scene, mods);
             double deadline = Time.realtimeSinceStartupAsDouble + 45;
             while (!candidate.IsReady)

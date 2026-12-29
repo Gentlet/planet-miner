@@ -23,7 +23,8 @@ public class ModSelectionTests
     [SetUp]
     public void SetUp()
     {
-        _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        _root = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Library", "ModSelectionTests",
+            Guid.NewGuid().ToString("N")));
         _mods = Directory.CreateDirectory(Path.Combine(_root, "Mods")).FullName;
         _sample = File.ReadAllText("Examples/Mods/ironworks/manifest.json");
     }

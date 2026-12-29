@@ -31,7 +31,7 @@ public class PackBuildingTests
     [SetUp]
     public void Install()
     {
-        _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        _root = PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath();
         _mods = Path.Combine(_root, "Mods");
         _folder = Directory.CreateDirectory(Path.Combine(_mods, "foundry")).FullName;
         _manifest = Path.Combine(_folder, "manifest.json");

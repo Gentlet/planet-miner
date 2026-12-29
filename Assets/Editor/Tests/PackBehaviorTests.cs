@@ -21,7 +21,7 @@ public sealed class PackBehaviorTests
     [SetUp]
     public void Install()
     {
-        _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        _root = PlanetMiner.Tests.BakedV2WorldTestUtility.NewProfilePath();
         _mods = Path.Combine(_root, "Mods");
         var directory = Directory.CreateDirectory(Path.Combine(_mods, "factory"));
         _file = Path.Combine(directory.FullName, "manifest.json");
