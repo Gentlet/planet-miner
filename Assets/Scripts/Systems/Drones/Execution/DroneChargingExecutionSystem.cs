@@ -45,7 +45,9 @@ public partial struct DroneChargingExecutionSystem : ISystem
             double remainingEnergy = supply.AllocatedEnergy;
             double requestedEnergy = 0d;
             foreach (var preparation in preparations) requestedEnergy += preparation.RequestedEnergy;
-            double supplyRatio = requestedEnergy > 0d ? math.min(supply.SupplyRatio, remainingEnergy / requestedEnergy) : 0d;
+            // 공통률만 0으로 반올림되면 실제 정거장 배정과 요청량으로 복원한 비율을 사용한다.
+            double supplyRatio = requestedEnergy > 0d ? remainingEnergy / requestedEnergy : 0d;
+            if (supply.SupplyRatio > 0f) supplyRatio = math.min(supply.SupplyRatio, supplyRatio);
             foreach (var preparation in preparations)
             {
                 var battery = Batteries[preparation.Drone];

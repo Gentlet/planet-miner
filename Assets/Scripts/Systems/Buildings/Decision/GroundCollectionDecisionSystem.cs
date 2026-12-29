@@ -29,8 +29,8 @@ internal partial struct DecideGroundCollectionJob : IJobEntity
     {
         decision = default;
         if (candidates.IsEmpty ||
-            !PowerFrameUtility.TryGetAllocatedPower(entity, Demands, Supplies, out float supplyRatio, out _) ||
-            supplyRatio < behavior.MinimumPowerRatio)
+            !PowerFrameUtility.TryGetAllocatedPower(entity, Demands, Supplies, out var supply, out _) ||
+            !supply.MeetsStartPower(behavior.MinimumPowerRatio))
         {
             return;
         }

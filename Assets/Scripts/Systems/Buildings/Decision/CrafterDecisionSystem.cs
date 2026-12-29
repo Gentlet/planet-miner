@@ -220,14 +220,14 @@ public partial struct CrafterDecisionJob : IJobChunk
             preparation = default;
         }
         bool powered = PowerFrameUtility.TryGetAllocatedPower(building, Demands, Supplies,
-            out float supplyRatio, out decision.PowerTimeRatio);
+            out var supply, out decision.PowerTimeRatio);
         if (!state.IsCraftingActive)
         {
             // 재료가 준비되면 무전력이어도 실행 결정을 게시한다. 실제 착수는 전력이 있어야 한다.
             decisionEnabled.ValueRW = preparation.CanStartCraft;
             // 실제 전력 배정과 별도로, 새 묶음을 시작할 때만 모드의 공급률 하한을 적용한다.
             bool meetsStartRatio = !Behaviors.TryGetComponent(building, out var behavior) ||
-                supplyRatio >= behavior.MinimumPowerRatio;
+                behavior.MinimumPowerRatio <= 0f || supply.MeetsStartPower(behavior.MinimumPowerRatio);
             decision.CanCraft = preparation.CanStartCraft && powered && meetsStartRatio;
             decision.CanStartCraft = decision.CanCraft;
             decision.CanAdvance = decision.CanCraft;

@@ -37,6 +37,8 @@ public struct FuelEnergyState : IComponentData
 public struct PowerDemand : IComponentData, IEnableableComponent
 {
     public float RequestedEnergy;
+    // 작업 요청에만 정격을 함께 넘긴다. 충전 수요는 정격 대신 실제 요청 에너지를 사용한다.
+    internal float RequestedWorkPower;
 }
 
 /// <summary>Power에서 소비로 확정한 이번 틱 에너지. 후속 작업이 실행되지 않아도 환급하지 않는다.</summary>
@@ -44,6 +46,11 @@ public struct PowerSupplyResult : IComponentData
 {
     public float SupplyRatio;
     public float AllocatedEnergy;
+    // 조건부 행동의 착수 전용 비율이다. 작업 시간과 충전량은 실제 배정에서만 계산한다.
+    public float StartSupplyRatio;
+
+    public readonly bool MeetsStartPower(float minimumPowerRatio) =>
+        AllocatedEnergy > 0f && SupplyRatio > 0f && StartSupplyRatio >= minimumPowerRatio;
 }
 
 /// <summary>Decision의 가용량과 Reservation의 확정 소비 계획. 활성은 준비 완료이며 정상 0도 준비 완료다.</summary>
@@ -51,6 +58,8 @@ public struct PowerGeneratorSupplyPlan : IComponentData, IEnableableComponent
 {
     public float AvailableEnergy;
     public float AllocatedEnergy;
+    // 가용량이 정격에 도달하면 착수 계산용 정격을 전달한다. 연료가 부족하면 0이다.
+    internal float AvailableRatedPower;
     // Reservation이 잔량, 미반영분과 기준 용량을 함께 계획한다. Execution에서 대조한 뒤 한 번만 교체한다.
     public FuelEnergyState ExpectedFuel;
     public FuelEnergyState PlannedFuel;
@@ -65,6 +74,7 @@ public struct PowerSupplyReservation : IComponentData, IEnableableComponent
 {
     public float SupplyRatio;
     public float AllocatedEnergy;
+    public float StartSupplyRatio;
 }
 
 

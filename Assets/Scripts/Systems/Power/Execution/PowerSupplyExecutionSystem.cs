@@ -175,6 +175,7 @@ internal struct CommitPowerSupplyJob : IJob
             Results[consumer] = new PowerSupplyResult
             {
                 SupplyRatio = reservation.SupplyRatio,
+                StartSupplyRatio = reservation.StartSupplyRatio,
                 AllocatedEnergy = reservation.AllocatedEnergy
             };
         }

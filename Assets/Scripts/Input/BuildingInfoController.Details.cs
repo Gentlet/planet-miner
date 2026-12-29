@@ -183,9 +183,21 @@ public sealed partial class BuildingInfoController
         }
         if (behavior.MinimumPowerRatio > 0f)
         {
-            _text.AppendLine($"최소 전력 공급률 {behavior.MinimumPowerRatio:P1}");
+            AppendStartPower(manager, entity, behavior.MinimumPowerRatio);
         }
         CompleteSection("behavior", collector ? "자동 수집 조건" : "제작 착수 조건");
+    }
+
+    private void AppendStartPower(EntityManager manager, Entity entity, float minimum)
+    {
+        _text.Append($"최소 전력 공급률 {minimum:P1}");
+        if (ReadPowerRatio(manager, entity).HasValue)
+        {
+            var supply = manager.GetComponentData<PowerSupplyResult>(entity);
+            string result = supply.MeetsStartPower(minimum) ? "충족" : "미달";
+            _text.Append($" / 직전 착수 판정 {supply.StartSupplyRatio:P1} / {result}");
+        }
+        _text.AppendLine();
     }
 
     private void ReadCraftingStatus(EntityManager manager, Entity building)

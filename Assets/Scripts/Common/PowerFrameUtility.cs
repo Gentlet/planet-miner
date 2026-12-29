@@ -52,14 +52,14 @@ public static class PowerFrameUtility
         return sum > 0d && sum - amount > remainder ? math.asdouble(math.asulong(sum) - 1UL) : sum;
     }
 
-    // 같은 망의 착수 조건은 공개된 공통 공급률로 판단한다. 작업 시간은 개별 배정량의 내림까지 반영한다.
+    // 착수 조건은 공개된 결과로 따로 판단한다. 작업 시간은 실제 망 예산과 개별 배정량의 내림을 모두 반영한다.
     public static bool TryGetAllocatedPower(Entity entity, ComponentLookup<PowerDemand> demands,
-        ComponentLookup<PowerSupplyResult> supplies, out float supplyRatio, out float powerTimeRatio)
+        ComponentLookup<PowerSupplyResult> supplies, out PowerSupplyResult supply, out float powerTimeRatio)
     {
-        supplyRatio = 0f;
+        supply = default;
         powerTimeRatio = 0f;
         if (!demands.TryGetComponent(entity, out var demand) || !demands.IsComponentEnabled(entity) ||
-            !supplies.TryGetComponent(entity, out var supply))
+            !supplies.TryGetComponent(entity, out supply))
         {
             return false;
         }
@@ -70,8 +70,7 @@ public static class PowerFrameUtility
             return false;
         }
 
-        supplyRatio = supply.SupplyRatio;
-        powerTimeRatio = math.min(supplyRatio, supply.AllocatedEnergy / requested);
+        powerTimeRatio = math.min(supply.SupplyRatio, supply.AllocatedEnergy / requested);
         return true;
     }
 

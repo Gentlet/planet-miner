@@ -818,6 +818,56 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.AreEqual(fullFuel ? maxStack : 1, inventory[1].Quantity);
     }
 
+    [Test]
+    public void PowerBudget_SmallDeficitSurvivesReservationAndFuelExecutionAcrossThreeScales()
+    {
+        EnablePowerSystems();
+        AddHighOutputGenerator();
+        // 1/16초의 정격 524288, 128, 1/512다. 부족분은 공급률을 1로 반올림할 만큼 작다.
+        const float large = 32768f;
+        const float medium = 8f;
+        const float small = 1f / 8192;
+        using var configQuery = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        var configs = _entityManager.GetBuffer<BuildingConfigElement>(configQuery.GetSingletonEntity());
+        for (int i = 0; i < configs.Length; i++)
+        {
+            var row = configs[i];
+            if (row.BuildingId == TestBuildingIds.HighOutputGenerator) row.Power.Generation.MaximumGeneration = large * 16;
+            if (row.BuildingId == TestBuildingIds.CoalGenerator) row.Power.Generation.MaximumGeneration = medium * 16;
+            configs[i] = row;
+        }
+        SubmitPole(int2.zero, 1);
+        SubmitParticipant(TestBuildingIds.CoalGenerator, new int2(1, 0));
+        SubmitParticipant(TestBuildingIds.HighOutputGenerator, new int2(3, 0));
+        SubmitParticipant(TestBuildingIds.DroneStation, new int2(2, 0));
+        SubmitParticipant(TestBuildingIds.DroneStation, new int2(0, 1));
+        SubmitParticipant(TestBuildingIds.DroneStation, new int2(0, 2));
+        _simulation.Update();
+        Simulation.SetDeltaTime(1f / 16f);
+        Entity first = ParticipantAt(new int2(1, 0));
+        Entity second = ParticipantAt(new int2(3, 0));
+        var loads = new[] { ParticipantAt(new int2(2, 0)), ParticipantAt(new int2(0, 1)), ParticipantAt(new int2(0, 2)) };
+        _entityManager.SetComponentData(first, new FuelEnergyState { RemainingEnergy = medium });
+        _entityManager.SetComponentData(second, new FuelEnergyState { RemainingEnergy = large });
+        PreparePowerInputs();
+        SetDemand(loads[0], large);
+        SetDemand(loads[1], medium);
+        SetDemand(loads[2], small);
+        ReservePower();
+        Assert.AreEqual(0f, Supply(loads[2]).AllocatedEnergy);
+        Assert.AreEqual(math.asfloat(math.asuint(small) - 1u), Reservation(loads[2]).AllocatedEnergy);
+        Simulation.UpdateAndComplete(_supplyExecution);
+        Assert.AreEqual(medium, Generation(first).AllocatedEnergy);
+        Assert.AreEqual(large, Generation(second).AllocatedEnergy);
+        Assert.AreEqual(0d, _entityManager.GetComponentData<FuelEnergyState>(first).RemainingEnergy);
+        Assert.AreEqual(0d, _entityManager.GetComponentData<FuelEnergyState>(second).RemainingEnergy);
+        foreach (var load in loads)
+        {
+            Assert.AreEqual(math.asfloat(math.asuint(Demand(load)) - 1u), Supply(load).AllocatedEnergy);
+            Assert.AreEqual(math.asfloat(math.asuint(1f) - 1u), Supply(load).StartSupplyRatio);
+        }
+    }
+
     [TestCase(1f, 10f, TestBuildingIds.CoalGenerator, 5.5f, 1f, 4.5f)]
     [TestCase(10f, 10f, TestBuildingIds.CoalGenerator, 5f, 2.5f, 2.5f)]
     [TestCase(10f, 20f, TestBuildingIds.HighOutputGenerator, 6f, 2f, 4f)]

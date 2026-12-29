@@ -76,23 +76,37 @@ public partial struct PowerBudgetReservationSystem : ISystem
 // 집계는 이 Job 안의 임시 파생 값이며 별도 ECS 원본이나 공개 망 상태가 아니다.
 internal struct PowerGridBudget
 {
-    public double Requested;
-    public double BaseAvailable;
-    public double FuelAvailable;
-    public double Assigned;
+    public Entity Representative;
+    public PowerBudgetAmount Requested;
+    public PowerBudgetAmount BaseAvailable;
+    public PowerBudgetAmount FuelAvailable;
+    public PowerBudgetAmount Assigned;
+    public PowerBudgetAmount StartRequested;
+    public PowerBudgetAmount StartAvailable;
+    public double SupplyRatio;
+    public float StartSupplyRatio;
+
+    // 발전기별 내림과 연료 계획이 끝난 망에서만 이번 틱의 두 비율을 확정한다.
+    public void CompleteAllocation()
+    {
+        SupplyRatio = Assigned.Ratio(Requested);
+        StartSupplyRatio = Assigned.HasEnergy ? StartAvailable.StartRatio(StartRequested) : 0f;
+    }
 }
 
 internal struct PowerGeneratorBudgetInput
 {
     public Entity Representative;
     public bool PowerSettingsRead;
-    public double RatedEnergy;
+    public bool AtLimit;
+    public float RatedEnergy;
 }
 
 internal struct PowerConsumerBudgetInput
 {
     public Entity Representative;
     public float RequestedEnergy;
+    public float RequestedWorkPower;
 }
 
 [BurstCompile]
@@ -124,18 +138,18 @@ internal struct AllocatePowerBudgetsJob : IJob
             return;
         }
 
-        int capacity = math.max(1, Generators.Length + Consumers.Length);
-        var budgets = new NativeParallelHashMap<Entity, PowerGridBudget>(capacity, Allocator.Temp);
-        CollectBudgets(budgets);
+        // 정밀 합계는 대표 전봇대마다 하나만 둔다. 장치 수만큼 큰 예산 구조체를 예약하거나 복사하지 않는다.
+        using var indices = new NativeParallelHashMap<Entity, int>(math.max(1, Generators.Length + Consumers.Length), Allocator.Temp);
+        using var budgets = new NativeList<PowerGridBudget>(Allocator.Temp);
+        CollectBudgets(indices, budgets);
         DynamicBuffer<BuildingConfigElement> configs = default;
-        using var representatives = budgets.GetKeyArray(Allocator.Temp);
-        foreach (Entity representative in representatives)
+        for (int i = 0; i < budgets.Length; i++)
         {
-            var budget = budgets[representative];
-            double requestedAllocation = System.Math.Min(budget.Requested, budget.BaseAvailable + budget.FuelAvailable);
-            double baseAllocation = System.Math.Min(requestedAllocation, budget.BaseAvailable);
-            AllocateGenerators(representative, usesFuel: false, baseAllocation, ref configs);
-            AllocateGenerators(representative, usesFuel: true, requestedAllocation - baseAllocation, ref configs);
+            ref var budget = ref budgets.ElementAt(i);
+            var baseAllocation = budget.Requested.Min(budget.BaseAvailable);
+            var fuelAllocation = budget.Requested.Subtract(baseAllocation).Min(budget.FuelAvailable);
+            AllocateGenerators(budget.Representative, usesFuel: false, baseAllocation, ref configs);
+            AllocateGenerators(budget.Representative, usesFuel: true, fuelAllocation, ref configs);
         }
         // 발전기 float 예산을 반영한 합계로 공급률을 다시 계산하여 소비자에게 더 큰 예산을 게시하지 않는다.
         for (int i = 0; i < Generators.Length; i++)
@@ -162,15 +176,26 @@ internal struct AllocatePowerBudgetsJob : IJob
             {
                 continue;
             }
-            var budget = budgets[representative];
-            budget.Assigned += plan.AllocatedEnergy;
-            budgets[representative] = budget;
+            budgets.ElementAt(indices[representative]).Assigned.Add(plan.AllocatedEnergy);
         }
-        PrepareConsumerReservations(budgets);
-        budgets.Dispose();
+        for (int i = 0; i < budgets.Length; i++)
+        {
+            budgets.ElementAt(i).CompleteAllocation();
+        }
+        PrepareConsumerReservations(indices, budgets);
     }
 
-    private void CollectBudgets(NativeParallelHashMap<Entity, PowerGridBudget> budgets)
+    private static int GetBudgetIndex(Entity representative, NativeParallelHashMap<Entity, int> indices,
+        NativeList<PowerGridBudget> budgets)
+    {
+        if (indices.TryGetValue(representative, out int index)) return index;
+        index = budgets.Length;
+        indices.Add(representative, index);
+        budgets.Add(new PowerGridBudget { Representative = representative });
+        return index;
+    }
+
+    private void CollectBudgets(NativeParallelHashMap<Entity, int> indices, NativeList<PowerGridBudget> budgets)
     {
         for (int i = 0; i < Generators.Length; i++)
         {
@@ -180,17 +205,21 @@ internal struct AllocatePowerBudgetsJob : IJob
             {
                 continue;
             }
-            budgets.TryGetValue(representative, out var budget);
-            float available = GeneratorLookup.IsComponentEnabled(generator) ? GeneratorPlans[generator].AvailableEnergy : 0f;
+            int index = GetBudgetIndex(representative, indices, budgets);
+            ref var budget = ref budgets.ElementAt(index);
+            var plan = GeneratorPlans[generator];
+            float available = GeneratorLookup.IsComponentEnabled(generator) ? plan.AvailableEnergy : 0f;
+            // 작업/발전 정격은 틱 곱셈의 반올림 없이 비교한다. 연료 제한과 충전은 실제 에너지를 유지한다.
+            budget.StartAvailable.Add(available > 0f && plan.AvailableRatedPower > 0f
+                ? (double)plan.AvailableRatedPower * DeltaTime : available);
             if (!FuelSlots.HasComponent(generator))
             {
-                budget.BaseAvailable += available;
+                budget.BaseAvailable.Add(available);
             }
             else
             {
-                budget.FuelAvailable += available;
+                budget.FuelAvailable.Add(available);
             }
-            budgets[representative] = budget;
         }
         for (int i = 0; i < Consumers.Length; i++)
         {
@@ -201,12 +230,14 @@ internal struct AllocatePowerBudgetsJob : IJob
             {
                 continue;
             }
-            budgets.TryGetValue(representative, out var budget);
+            int index = GetBudgetIndex(representative, indices, budgets);
+            ref var budget = ref budgets.ElementAt(index);
             if (ConsumerLookup.IsComponentEnabled(consumer))
             {
-                budget.Requested += input.RequestedEnergy;
+                budget.Requested.Add(input.RequestedEnergy);
+                budget.StartRequested.Add(input.RequestedWorkPower > 0f
+                    ? (double)input.RequestedWorkPower * DeltaTime : input.RequestedEnergy);
             }
-            budgets[representative] = budget;
         }
     }
 
@@ -223,34 +254,33 @@ internal struct AllocatePowerBudgetsJob : IJob
             configs = ConfigLookup[ConfigEntity];
         }
         BuildingConfigLookupUtility.TryGetConfig(configs, Identities[Generators[index]].BuildingId, out var config);
-        // 기존 에너지 계산과 같이 float 곱셈을 마친 뒤 합산용 double로 보관한다.
-        float ratedEnergy = config.Power.Generation.MaximumGeneration * DeltaTime;
-        input.RatedEnergy = ratedEnergy;
+        // 실제 배정은 가용량과 같은 float 틱 에너지에서 출발한다.
+        input.RatedEnergy = config.Power.Generation.MaximumGeneration * DeltaTime;
         input.PowerSettingsRead = true;
         GeneratorInputs[index] = input;
         return input;
     }
 
-    private void AllocateGenerators(Entity representative, bool usesFuel, double required,
+    private void AllocateGenerators(Entity representative, bool usesFuel, PowerBudgetAmount remaining,
         ref DynamicBuffer<BuildingConfigElement> configs)
     {
-        if (required <= 0d)
+        if (!remaining.HasEnergy)
         {
             return;
         }
-        double remainingRated = 0d;
+        PowerBudgetAmount remainingRated = default;
         for (int i = 0; i < Generators.Length; i++)
         {
             if (FuelSlots.HasComponent(Generators[i]) == usesFuel && GeneratorInputs[i].Representative == representative)
             {
-                remainingRated += GetGeneratorPowerSettings(i, ref configs).RatedEnergy;
+                remainingRated.Add(GetGeneratorPowerSettings(i, ref configs).RatedEnergy);
             }
         }
-        var limited = new NativeParallelHashSet<Entity>(math.max(1, Generators.Length), Allocator.Temp);
-        double remaining = required;
-        while (remainingRated > 0d)
+        while (remainingRated.HasEnergy && remaining.HasEnergy)
         {
-            double utilization = System.Math.Min(1d, remaining / remainingRated);
+            // 같은 순회 안에서는 제한 판정에 쓰는 총량을 유지한다.
+            var passEnergy = remaining;
+            var passRated = remainingRated;
             bool foundLimit = false;
             for (int i = 0; i < Generators.Length; i++)
             {
@@ -259,19 +289,20 @@ internal struct AllocatePowerBudgetsJob : IJob
                 {
                     continue;
                 }
-                if (limited.Contains(generator))
+                if (GeneratorInputs[i].AtLimit)
                 {
                     continue;
                 }
                 var plan = GeneratorPlans[generator];
-                double rated = GetGeneratorPowerSettings(i, ref configs).RatedEnergy;
-                if (plan.AvailableEnergy < rated * utilization)
+                float rated = GetGeneratorPowerSettings(i, ref configs).RatedEnergy;
+                if (passEnergy.ExceedsLimit(rated, passRated, plan.AvailableEnergy))
                 {
                     plan.AllocatedEnergy = plan.AvailableEnergy;
                     GeneratorPlans[generator] = plan;
-                    remaining = System.Math.Max(0d, remaining - plan.AvailableEnergy);
-                    remainingRated = System.Math.Max(0d, remainingRated - rated);
-                    limited.Add(generator);
+                    remaining.Add(-plan.AvailableEnergy);
+                    remainingRated.Add(-rated);
+                    // 한 발전기는 한 망의 한 발전 방식에만 속한다. 이 틱의 다음 분배에서만 제외한다.
+                    GeneratorInputs.ElementAt(i).AtLimit = true;
                     foundLimit = true;
                 }
             }
@@ -279,6 +310,7 @@ internal struct AllocatePowerBudgetsJob : IJob
             {
                 continue;
             }
+            double utilization = remaining.Ratio(remainingRated);
             for (int i = 0; i < Generators.Length; i++)
             {
                 Entity generator = Generators[i];
@@ -286,21 +318,20 @@ internal struct AllocatePowerBudgetsJob : IJob
                 {
                     continue;
                 }
-                if (limited.Contains(generator))
+                if (GeneratorInputs[i].AtLimit)
                 {
                     continue;
                 }
                 var plan = GeneratorPlans[generator];
-                plan.AllocatedEnergy = PowerFrameUtility.RoundEnergyDown(GetGeneratorPowerSettings(i, ref configs).RatedEnergy * utilization,
-                    plan.AvailableEnergy);
+                float rated = GetGeneratorPowerSettings(i, ref configs).RatedEnergy;
+                plan.AllocatedEnergy = math.min(plan.AvailableEnergy, remaining.Allocate(rated, remainingRated, utilization));
                 GeneratorPlans[generator] = plan;
             }
             break;
         }
-        limited.Dispose();
     }
 
-    private void PrepareConsumerReservations(NativeParallelHashMap<Entity, PowerGridBudget> budgets)
+    private void PrepareConsumerReservations(NativeParallelHashMap<Entity, int> indices, NativeList<PowerGridBudget> budgets)
     {
         for (int i = 0; i < Consumers.Length; i++)
         {
@@ -310,13 +341,13 @@ internal struct AllocatePowerBudgetsJob : IJob
             var reservation = default(PowerSupplyReservation);
             if (representative != Entity.Null)
             {
-                var budget = budgets[representative];
-                double ratio = budget.Requested > 0d ? System.Math.Min(1d, budget.Assigned / budget.Requested) : 1d;
-                reservation.SupplyRatio = (float)ratio;
-                if (reservation.SupplyRatio > 0f)
+                ref var budget = ref budgets.ElementAt(indices[representative]);
+                reservation.SupplyRatio = (float)budget.SupplyRatio;
+                // 공통률이 float에서 0이 되어도 큰 개별 수요에 대한 몫은 표현할 수 있다.
+                if (budget.SupplyRatio > 0d)
                 {
-                    float requested = input.RequestedEnergy;
-                    reservation.AllocatedEnergy = PowerFrameUtility.RoundEnergyDown(requested * ratio, requested);
+                    reservation.AllocatedEnergy = budget.Assigned.Allocate(input.RequestedEnergy, budget.Requested, budget.SupplyRatio);
+                    reservation.StartSupplyRatio = budget.StartSupplyRatio;
                 }
             }
             Reservations[consumer] = reservation;
@@ -376,7 +407,8 @@ internal struct ValidatePowerBudgetsJob : IJob
             {
                 return;
             }
-            float requested = PowerDemandLookup[consumer].RequestedEnergy;
+            var demand = PowerDemandLookup[consumer];
+            float requested = demand.RequestedEnergy;
             if (!math.isfinite(requested) || requested < 0f)
             {
                 PowerValidationUtility.Fail(Validation, "[PowerBudgetReservationSystem] Invalid power frame input.");
@@ -385,7 +417,8 @@ internal struct ValidatePowerBudgetsJob : IJob
             ConsumerInputs.Add(new PowerConsumerBudgetInput
             {
                 Representative = representative,
-                RequestedEnergy = requested
+                RequestedEnergy = requested,
+                RequestedWorkPower = demand.RequestedWorkPower
             });
         }
         Ready.Value = true;

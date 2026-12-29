@@ -119,6 +119,63 @@ public class DroneChargingTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void SmallChargeBudgetIsPreservedBelowOneBatteryStep()
+    {
+        // 정격 비율 2^-28로 1/16초 충전한 양은 현재 충전량 1의 다음 float 간격보다 작다.
+        using var query = _entityManager.CreateEntityQuery(typeof(DroneChargingConfig));
+        _entityManager.SetComponentData(query.GetSingletonEntity(), new DroneChargingConfig
+        {
+            ChargePerSecond = 1f, PowerPerDrone = 524288f
+        });
+        SetGeneration(1f / 512);
+        Entity station = SpawnStation();
+        Entity worker = Park(station, 1f);
+        Tick(1f / 16f);
+        Assert.AreEqual(32768f, Demand(station));
+        Assert.AreEqual(1f / (1 << 28), Supply(station).SupplyRatio);
+        Assert.AreEqual(1f / 8192, Supply(station).AllocatedEnergy);
+        Assert.IsFalse(Supply(station).MeetsStartPower(.001f));
+        var battery = _entityManager.GetComponentData<DroneBatteryState>(worker);
+        Assert.AreEqual(1f, battery.CurrentCharge);
+        Assert.AreEqual(1d / (1L << 32), battery.FractionalCharge);
+    }
+
+    [Test]
+    public void TinyChargeDeficitOnLargeGridCannotCompleteTheBattery()
+    {
+        Entities.PrepareBuildingConfiguration(TestBuildingIds.CoalGenerator);
+        SetGeneration(1_000_000f);
+        using var settings = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        var rows = _entityManager.GetBuffer<BuildingConfigElement>(settings.GetSingletonEntity());
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            if (row.BuildingId == TestBuildingIds.Crafter) row.Power.Work.MaximumConsumption = 1_000_000f;
+            if (row.BuildingId == TestBuildingIds.CoalGenerator) row.Power.Generation.MaximumGeneration = .0012207030085846782f;
+            rows[i] = row;
+        }
+        var station = SpawnStation();
+        var worker = Park(station, 100f - 1f / 4096);
+        BuildingPlacementRequestUtility.SubmitSpawn(_entityManager,
+            new SpawnBuildingRequest(TestBuildingIds.CoalGenerator, new int2(3, 1), DirectionEnum.Up));
+        var crafter = AddPersistentProductionLoad();
+        using var generator = _entityManager.CreateEntityQuery(typeof(FuelEnergyState));
+        var source = generator.GetSingletonEntity();
+        var slots = _entityManager.GetBuffer<StorageSlotElement>(source);
+        slots[0] = new StorageSlotElement(ItemIndex.Coal, 1);
+        Tick(.1f);
+        Assert.AreEqual(100000f, Demand(crafter));
+        Assert.AreEqual(1f / 8192, Demand(station));
+        var allocation = _entityManager.GetComponentData<PowerGeneratorSupplyPlan>(source);
+        Assert.AreEqual(math.asfloat(math.asuint(Demand(station)) - 1u), allocation.AllocatedEnergy);
+        Assert.AreEqual(1f, Supply(station).SupplyRatio);
+        Assert.AreEqual(allocation.AllocatedEnergy, Supply(station).AllocatedEnergy);
+        Assert.Less(Charge(worker), 100f);
+        Tick(.1f);
+        Assert.AreEqual(100f, Charge(worker));
+    }
+
+    [Test]
     public void NearFull_RequestsOnlyMissingCharge_AndStoresOnTheFollowingDecision()
     {
         Entity station = SpawnStation();

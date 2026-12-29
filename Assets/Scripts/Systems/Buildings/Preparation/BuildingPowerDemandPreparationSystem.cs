@@ -145,7 +145,8 @@ internal partial struct PrepareBuildingPowerDemandJob : IJobChunk
                 chargingEnergy += charging.RequestedEnergy;
             requestedEnergy = PowerFrameUtility.RoundEnergyUp(chargingEnergy);
         }
-        demand.RequestedEnergy = canWork ? config.Power.Work.MaximumConsumption * DeltaTime : requestedEnergy;
+        demand.RequestedWorkPower = canWork ? config.Power.Work.MaximumConsumption : 0f;
+        demand.RequestedEnergy = canWork ? demand.RequestedWorkPower * DeltaTime : requestedEnergy;
         intent.ValueRW = demand.RequestedEnergy > 0f;
         prepared.ValueRW = true;
     }

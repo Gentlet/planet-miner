@@ -99,6 +99,7 @@ internal struct PreparePowerAvailabilityJob : IJobChunk
             double energy = PowerFuelUtility.CountAvailable(FuelLookup[entity], stored, range, config);
             plan.AvailableEnergy = PowerFrameUtility.RoundEnergyDown(System.Math.Min(maximumEnergy, energy), maximumEnergy);
         }
+        plan.AvailableRatedPower = plan.AvailableEnergy == maximumEnergy ? config.Power.Generation.MaximumGeneration : 0f;
         available.ValueRW = plan.AvailableEnergy > 0f;
         prepared.ValueRW = true;
     }
