@@ -13,6 +13,7 @@ internal sealed class ModSource
     internal readonly string SourceId;
     internal readonly string Folder;
     internal string Label => Path.GetFileName(Folder);
+    internal string TranslationCode;
 
     private ModSource(string folder)
     {
@@ -64,7 +65,7 @@ internal sealed class ModSource
             }
             PackFileIndex files = null;
             string digest = readImages ? images.Fingerprint(Folder, root, out files) : null;
-            return new PackManifest(file.FullName, root, digest, files);
+            return new PackManifest(file.FullName, root, digest, files, TranslationCode);
         }
         catch (Exception error)
         {
@@ -86,10 +87,10 @@ internal sealed class PackManifest
     internal readonly PackFileIndex Files;
     internal readonly Dictionary<string, string> Dependencies = new(StringComparer.Ordinal);
 
-    internal PackManifest(string file, JObject data, string digest, PackFileIndex files)
+    internal PackManifest(string file, JObject data, string digest, PackFileIndex files, string translationCode = null)
     {
         RequireFields(data, "format", "id", "version", "recipes?", "researches?", "items?", "buildings?",
-            "fluids?", "biomes?", "title?", "description?", "dependencies?");
+            "fluids?", "biomes?", "title?", "description?", "dependencies?", "translations?");
         // 유체/바이옴 팩은 생산 표를 생략할 수 있다. 기존 생산 팩은 두 표를 함께 선언한다.
         if ((data["fluids"] == null && data["biomes"] == null) || data["recipes"] != null || data["researches"] != null)
         {
@@ -107,6 +108,8 @@ internal sealed class PackManifest
         ContentPackSet.ValidateIdentity(Id, Version, Location(data["id"]), Location(data["version"]));
         Digest = digest;
         Files = files;
+        // 전체 원문과 이미지 지문을 확정한 뒤 이번 읽기에서만 소유하는 JSON의 표시 필드를 고른다.
+        ModLocalization.Apply(data, Id, translationCode);
         Title = data["title"] == null ? Id : Label(data["title"], 120);
         Description = data["description"] == null ? "" : Label(data["description"], 500);
         if (data["dependencies"] == null)

@@ -12,6 +12,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
     private readonly InitializationSystemGroup _initialization;
     private readonly EntityQuery _ready;
     private readonly EntityQuery _fatal;
+    private readonly ModLanguageEnum? _selectedLanguage;
 
     public GameLoadWorldPreparation(Unity.Entities.Hash128 prefabSceneGuid, string modsDirectory = null, ModSelection selection = null)
     {
@@ -20,6 +21,7 @@ internal sealed class GameLoadWorldPreparation : IDisposable
             throw new ArgumentException("복원용 프리팹 SubScene GUID가 필요합니다.", nameof(prefabSceneGuid));
         }
 
+        _selectedLanguage = selection?.Language;
         _world = new World("Planet Miner Load", WorldFlags.Game);
         try
         {
@@ -78,11 +80,21 @@ internal sealed class GameLoadWorldPreparation : IDisposable
             throw new InvalidOperationException("시작 화면의 월드가 준비되지 않았습니다.");
         }
 
-        selection?.ValidateCandidate(Packs);
+        ValidateSelection(selection);
         World titleWorld = Activate(previous, selection);
         // 새 World를 공개한 뒤 시작 화면에 게이트 소유권을 넘긴다.
         startGate = _startGate;
         return titleWorld;
+    }
+
+    private void ValidateSelection(ModSelection selection)
+    {
+        // 표시 언어는 저장 지문에 들어가지 않으므로 후보를 만들 때의 초안과 별도로 대조한다.
+        if (selection?.Language != _selectedLanguage)
+        {
+            throw new InvalidDataException("검증 중 모드 표시 언어가 변경되었습니다. 다시 검증하세요.");
+        }
+        selection?.ValidateCandidate(Packs);
     }
 
     private void EnsureCurrentSession(World previous)

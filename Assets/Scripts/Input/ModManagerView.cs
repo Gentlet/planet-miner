@@ -8,6 +8,14 @@ using UnityEngine.UIElements;
 /// <summary>타이틀, 초기화 오류, 타이틀 복귀 실패 화면에서 연다. 적용 요청을 내기 전까지 행 선택은 현재 세션과 파일을 변경하지 않는다.</summary>
 internal sealed class ModManagerView
 {
+    private static readonly (string Label, ModLanguageEnum Language)[] Languages =
+    {
+        ("원문", ModLanguageEnum.Original),
+        ("시스템 언어", ModLanguageEnum.Automatic),
+        ("한국어", ModLanguageEnum.Korean),
+        ("English", ModLanguageEnum.English)
+    };
+
     private readonly VisualElement _screen;
     private readonly ScrollView _list;
     private readonly Label _heading;
@@ -17,6 +25,7 @@ internal sealed class ModManagerView
     private readonly Button _match;
     private readonly Button _apply;
     private readonly Button _refresh;
+    private readonly DropdownField _language;
     private readonly Action<ModSelection> _submit;
     private readonly Action _dismiss;
     private readonly Dictionary<ModSource, Toggle> _checks = new();
@@ -43,6 +52,12 @@ internal sealed class ModManagerView
         tools.Add(_refresh);
         _list = new ScrollView(ScrollViewMode.Vertical) { name = "mod-list" };
         panel.Add(_list);
+        _language = new DropdownField("모드 표시 언어", Languages.Select(option => option.Label).ToList(), 0)
+        {
+            name = "mod-language"
+        };
+        _language.RegisterValueChangedCallback(_ => ChangeLanguage());
+        panel.Add(_language);
         _summary = PlanetMinerUi.Text("", "pm-caption", "mod-summary");
         panel.Add(_summary);
         _message = PlanetMinerUi.Text("", "pm-status", "mod-message");
@@ -119,15 +134,8 @@ internal sealed class ModManagerView
         try
         {
             _draft = ModSelection.Discover(_directory, allowRecovery: true);
-            foreach (var source in _draft.Sources)
-            {
-                AddRow(source);
-            }
-            if (_draft.Sources.Count == 0)
-            {
-                _list.Add(PlanetMinerUi.Text("설치된 모드가 없습니다. 모드 폴더에 manifest.json을 담은 폴더를 넣고 새로고침하세요.", "pm-caption"));
-            }
-            SyncChoices();
+            _language.SetValueWithoutNotify(Languages.Single(option => option.Language == _draft.Language).Label);
+            RebuildRows();
             _apply.SetEnabled(true);
             string hint = _returnToTitle
                 ? "검증에 성공하면 추가 저장 없이 타이틀로 돌아갑니다. 취소하면 현재 게임을 유지합니다."
@@ -138,6 +146,26 @@ internal sealed class ModManagerView
         {
             ShowMessage(error.Message, true);
         }
+    }
+
+    private void ChangeLanguage()
+    {
+        if (_busy || _draft == null || _language.index < 0) return;
+        _draft.SetLanguage(Languages.Single(option => option.Label == _language.value).Language);
+        RebuildRows();
+        ShowMessage("번역이 없는 항목에는 원문을 표시합니다. 검증 후 적용하면 다음 월드부터 사용합니다.");
+    }
+
+    private void RebuildRows()
+    {
+        _list.Clear();
+        _checks.Clear();
+        foreach (var source in _draft.Sources) AddRow(source);
+        if (_draft.Sources.Count == 0)
+        {
+            _list.Add(PlanetMinerUi.Text("설치된 모드가 없습니다. 모드 폴더에 manifest.json을 담은 폴더를 넣고 새로고침하세요.", "pm-caption"));
+        }
+        SyncChoices();
     }
 
     private void AddRow(ModSource source)

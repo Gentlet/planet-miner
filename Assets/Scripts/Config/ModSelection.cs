@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -11,8 +10,10 @@ internal sealed class ModSelection
 {
     private const string FileName = "disabled-mods.json";
     private readonly HashSet<string> _disabled;
-    private readonly string _preferences;
+    private readonly ModPreferenceFile _preferences;
     private readonly Func<ModSource[]> _rescan;
+    private readonly ModLanguageEnum _platform;
+    internal ModLanguageEnum Language { get; private set; }
     internal bool MatchingSave { get; private set; }
     private ContentPackSet _expected;
     internal readonly IReadOnlyList<ModSource> Sources;
@@ -28,7 +29,7 @@ internal sealed class ModSelection
     // 슬롯 조회 작업에서는 Unity 객체에 접근하지 않고 선택된 팩의 버전과 이미지 포함 지문만 대조한다.
     internal static string CheckInstalled(string directory, ContentPackSet saved)
     {
-        var selected = Discover(directory);
+        var selected = Discover(directory, false, ModLanguageEnum.Original);
         var images = new PackImageReader();
         var installed = new Dictionary<string, ContentPackSet.Pack>(StringComparer.Ordinal);
         foreach (var source in selected.Enabled)
@@ -47,7 +48,11 @@ internal sealed class ModSelection
         return ContentPackSet.ComparePacks(saved, installed.Values.ToArray());
     }
 
-    internal static ModSelection Discover(string directory, bool allowRecovery = false)
+    // 플랫폼 언어는 메인 스레드에서 편집/시작할 초안에만 넣는다. 슬롯 지문 조회에는 필요하지 않다.
+    internal static ModSelection Discover(string directory, bool allowRecovery = false) =>
+        Discover(directory, allowRecovery, ModLocalization.PlatformLanguage(UnityEngine.Application.systemLanguage));
+
+    private static ModSelection Discover(string directory, bool allowRecovery, ModLanguageEnum platform)
     {
         directory = Path.GetFullPath(directory);
         string parent = Path.GetDirectoryName(directory);
@@ -55,26 +60,41 @@ internal sealed class ModSelection
         ModSource[] Scan() => ModSource.Local(directory)
             .OrderBy(source => source.SourceId, StringComparer.Ordinal).ToArray();
         var sources = Scan();
+        ModPreferenceFile preferences = null;
         try
         {
-            return new ModSelection(sources, path, ReadDisabled(path), Scan);
+            preferences = new ModPreferenceFile(path);
+            var (disabled, language) = ReadPreferences(preferences.Text);
+            var selection = new ModSelection(sources, preferences, disabled, Scan, platform);
+            selection.SetLanguage(language);
+            return selection;
         }
         catch (Exception error) when (allowRecovery && error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
         {
             // 손상된 설정을 자동 삭제하지 않는다. 관리 화면에서 새 선택을 적용하기 전까지 모든 팩을 끈 초안을 보여 준다.
-            return new ModSelection(sources, path, sources.Select(row => row.SourceId), Scan)
+            string action = preferences == null ? "파일을 확인하고 새로고침하세요." : "다시 선택한 후 적용하세요.";
+            return new ModSelection(sources, preferences, sources.Select(row => row.SourceId), Scan, platform)
             {
-                Warning = $"모드 선택을 읽지 못했습니다. 다시 선택한 후 적용하세요. {error.Message}"
+                Warning = $"모드 선택을 읽지 못했습니다. {action} {error.Message}"
             };
         }
     }
 
-    private ModSelection(ModSource[] sources, string path, IEnumerable<string> disabled, Func<ModSource[]> rescan)
+    private ModSelection(ModSource[] sources, ModPreferenceFile preferences, IEnumerable<string> disabled, Func<ModSource[]> rescan,
+        ModLanguageEnum platform)
     {
         Sources = Array.AsReadOnly(sources);
-        _preferences = path;
+        _preferences = preferences;
         _rescan = rescan;
+        _platform = platform;
         _disabled = new HashSet<string>(disabled, StringComparer.Ordinal);
+    }
+
+    internal void SetLanguage(ModLanguageEnum language)
+    {
+        string code = ModLocalization.Code(language == ModLanguageEnum.Automatic ? _platform : language);
+        Language = language;
+        foreach (var source in Sources) source.TranslationCode = code;
     }
 
     internal IEnumerable<ModSource> Enabled => Sources.Where(IsEnabled);
@@ -176,52 +196,42 @@ internal sealed class ModSelection
         }
     }
 
-    private static IEnumerable<string> ReadDisabled(string path)
+    private static (string[] Disabled, ModLanguageEnum Language) ReadPreferences(string text)
     {
-        try
+        if (text == null)
         {
-            LocalContentLoader.CheckPath(new FileInfo(path));
+            return (Array.Empty<string>(), ModLanguageEnum.Original);
         }
-        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        var root = JToken.Parse(text, new JsonLoadSettings
         {
-            return Array.Empty<string>();
-        }
-        if (new FileInfo(path).Length > 1024 * 1024)
+            DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
+        });
+        if (root is JArray legacy)
         {
-            throw new InvalidDataException("모드 선택 파일의 크기가 너무 큽니다.");
+            return (legacy.Select(PackFields.RequireString).ToArray(), ModLanguageEnum.Original);
         }
-        var list = JArray.Parse(File.ReadAllText(path));
-        return list.Select(PackFields.RequireString).ToArray();
+        var data = PackFields.ObjectValue(root);
+        PackFields.RequireFields(data, "format", "disabled", "language");
+        if (PackFields.Integer(data["format"]) != 2)
+        {
+            throw new InvalidDataException("지원하지 않는 모드 선택 파일 형식입니다.");
+        }
+        var disabled = PackFields.ArrayField(data, "disabled").Select(PackFields.RequireString).ToArray();
+        return (disabled, ModLocalization.ReadChoice(data["language"]));
     }
 
     internal void Save()
     {
-        var text = JsonConvert.SerializeObject(_disabled.OrderBy(id => id, StringComparer.Ordinal), Formatting.Indented);
-        string temp = _preferences + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        if (_preferences == null)
         {
-            using (var stream = File.Open(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                byte[] bytes = Encoding.UTF8.GetBytes(text);
-                stream.Write(bytes, 0, bytes.Length);
-                stream.Flush(true);
-            }
-            if (File.Exists(_preferences))
-            {
-                LocalContentLoader.CheckPath(new FileInfo(_preferences));
-                File.Replace(temp, _preferences, null);
-            }
-            else
-            {
-                File.Move(temp, _preferences);
-            }
+            throw new InvalidDataException("기존 모드 선택 파일을 확인할 수 없습니다. 파일을 확인하고 새로고침하세요.");
         }
-        finally
+        // 선택된 팩과 표시 언어를 한 번에 교체한다. 원문 선택은 기존 배열 형식을 유지한다.
+        var disabled = new JArray(_disabled.OrderBy(id => id, StringComparer.Ordinal));
+        JToken preferences = Language == ModLanguageEnum.Original ? disabled : new JObject
         {
-            if (File.Exists(temp))
-            {
-                File.Delete(temp);
-            }
-        }
+            ["format"] = 2, ["disabled"] = disabled, ["language"] = ModLocalization.Code(Language)
+        };
+        _preferences.Save(preferences.ToString(Formatting.Indented));
     }
 }
