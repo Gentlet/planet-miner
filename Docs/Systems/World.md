@@ -32,4 +32,6 @@
 - `ResourceTilePresentationSystem`은 `ResourceSpatialIndexFence`를 따라 같은 `TileId`의 이웃을 읽고 `ResourceTileSelector`로 아틀라스 칸을 고른다. 월드 최초 준비 시 렌더러와 연결 목록을 쓰던 작업이 완료된 뒤 프리팹을 조회한다. 준비가 실패하면 부분 등록한 머티리얼과 선택 표를 해제하고 다음 갱신에서 다시 준비한다. 이전 타일 선택이 있고 관련 Writer가 완료된 상태에서 자원의 구성, 위치, 종류, 렌더러 연결과 시드 변경이 감지되지 않으면 기존 선택을 유지한다. 자원 타일 머티리얼 선택은 이 시스템이 소유하며 저장에 넣지 않는다. [아틀라스 원본과 생성](../../Tools/TableBuilder/README.md#자원-아틀라스)
 - `FloorBiomeSampler`가 시드와 좌표로 바이옴을 정한다. `FloorChunkRenderController`는 완료 청크 중 시야+여유 범위에 메시를 만들고 범위 밖 표시 객체를 회수한다. 표시 회수 뒤에도 시뮬레이션 청크와 완료 이력이 남는다.
   - `FloorChunkMeshBuilder`는 샘플러가 계산한 꼭짓점별 거리를 한 셀까지로 제한하고 메시 색상 RGBA에 좌하/우하/우상/좌상 순으로 담는다. 인접 청크는 공유 변 양끝의 바이옴과 거리 값이 같다.
+  - [바닥 셰이더](../../Assets/Settings/FloorBiome.shader)는 혼합 셀에서 네 꼭짓점의 거리와 월드 좌표에 고정한 노이즈로 바이옴 비율을 조절한다. 셀 변에서는 공유하는 두 꼭짓점만 기여한다. 바닥 무늬와 혼합 비율은 표시 전용이며 자원 배치와 저장 데이터에 쓰지 않는다.
+  - `FloorBiomeTextures`는 [기본 바이옴 호환 번호](../../Assets/Scripts/Config/ContentCatalog.cs)로 초원/모래/붉은 흙의 첫 레이어를 찾는다. [바닥 머티리얼](../../Assets/Settings/FloorChunk.mat)에 연결된 그림에서 시드와 위치로 구역별 시작점과 좌우 방향을 선택해 기존 변형과 섞는다. 외부 바이옴은 등록한 변형만 사용한다.
 - 완료 알림이 Tracker에 아직 반영되지 않은 저장은 실제 완료 좌표를 합쳐 처리한다. [게임 저장](SaveLoad.md)

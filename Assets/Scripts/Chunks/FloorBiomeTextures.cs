@@ -10,6 +10,7 @@ internal sealed class FloorBiomeTextures : IDisposable
     private static readonly int TilesProperty = Shader.PropertyToID("_FloorTiles");
     private static readonly int IntervalsProperty = Shader.PropertyToID("_VariantIntervals");
     private static readonly int WorldSeedProperty = Shader.PropertyToID("_WorldSeed");
+    private static readonly int DetailLayersProperty = Shader.PropertyToID("_DetailLayers");
 
     private readonly List<(int FirstLayer, int LayerCount)> _biomeLayers = new();
     private Texture2DArray _tiles;
@@ -37,9 +38,23 @@ internal sealed class FloorBiomeTextures : IDisposable
 
         var sources = new List<(Texture2D Texture, Rect PixelRect)>();
         var intervals = new List<float>();
+        // 기본 바이옴의 호환 ID로 연결한다. 변형 개수가 달라져도 팩의 첫 레이어에 기본 그림이 섞이지 않는다.
+        var detailLayers = new Vector4(-1, -1, -1, -1);
         foreach (FloorBiomeElement biome in biomes)
         {
             int firstLayer = sources.Count;
+            switch (biome.Id)
+            {
+                case BuiltInBiomeIds.Grass when template.GetTexture("_GrasslandDetail") != null:
+                    detailLayers.x = firstLayer;
+                    break;
+                case BuiltInBiomeIds.Sand when template.GetTexture("_OchreDetail") != null:
+                    detailLayers.y = firstLayer;
+                    break;
+                case BuiltInBiomeIds.RedDirt when template.GetTexture("_RedMesaDetail") != null:
+                    detailLayers.z = firstLayer;
+                    break;
+            }
             double totalWeight = 0;
             for (int index = 0; index < biome.VariantCount; index++)
             {
@@ -111,6 +126,7 @@ internal sealed class FloorBiomeTextures : IDisposable
         Material.SetTexture(TilesProperty, _tiles);
         Material.SetTexture(IntervalsProperty, _variantIntervals);
         Material.SetInteger(WorldSeedProperty, unchecked((int)seed));
+        Material.SetVector(DetailLayersProperty, detailLayers);
         error = null;
         return true;
     }

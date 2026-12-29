@@ -18,11 +18,17 @@ internal enum ContentKindEnum
     Fluid = ConfigIdUtility.FluidCategory
 }
 
+/// <summary>기본 팩의 바이옴 호환 번호다. 결번은 재사용하지 않으며 외부 팩의 World 인덱스와 구분한다.</summary>
+internal static class BuiltInBiomeIds
+{
+    public const int Grass = 15000001;
+    public const int Sand = 15000002;
+    public const int Reserved = 15000003;
+    public const int RedDirt = 15000004;
+}
+
 internal readonly struct ContentDefinition
 {
-    // 기본 바이옴의 결번은 새 정의에 배정하지 않는다.
-    private const int ReservedBiomeId = 15000003;
-
     public readonly string Key;
     public readonly int LegacyId;
     public readonly ContentKindEnum Kind;
@@ -42,7 +48,7 @@ internal readonly struct ContentDefinition
         }
         // 기본 팩만 기존 숫자 공간을 사용한다. 0은 매핑 없음이며 실제 콘텐츠 ID가 아니다.
         bool validId = package == "base"
-            ? ConfigIdUtility.IsInCategory(legacyId, (int)kind) && legacyId != ReservedBiomeId
+            ? ConfigIdUtility.IsInCategory(legacyId, (int)kind) && legacyId != BuiltInBiomeIds.Reserved
             : legacyId == 0;
         if (!validId)
         {
@@ -127,7 +133,7 @@ internal sealed class ContentCatalog
                 ContentKindEnum.Item => 12000009,
                 ContentKindEnum.Recipe => 13000007,
                 ContentKindEnum.Research => 14000004,
-                ContentKindEnum.Biome => 15000004,
+                ContentKindEnum.Biome => BuiltInBiomeIds.RedDirt,
                 ContentKindEnum.Fluid => 16000002,
                 _ => 0
             };

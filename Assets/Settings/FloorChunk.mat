@@ -22,9 +22,31 @@ Material:
   m_LockedProperties:
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
-    m_Ints: []
+    m_TexEnvs:
+    - _FloorTiles:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GrasslandDetail:
+        m_Texture: {fileID: 2800000, guid: 5cdde6e4fa05bdb4ba85c21998b2b74d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _OchreDetail:
+        m_Texture: {fileID: 2800000, guid: 10d10bea131b69e478f485227042f9a4, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RedMesaDetail:
+        m_Texture: {fileID: 2800000, guid: 52addaddf3a6f7149b738bddce08f8d2, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VariantIntervals:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints:
+    - _WorldSeed: 0
     m_Floats: []
-    m_Colors: []
+    m_Colors:
+    - _DetailLayers: {r: -1, g: -1, b: -1, a: -1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

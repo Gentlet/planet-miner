@@ -31,7 +31,7 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
         camera.orthographicSize = 4f;
         camera.transform.position = new Vector3(7.5f, 7.5f, -10f);
         _renderer = _cameraObject.AddComponent<FloorChunkRenderController>();
-        _template = new Material(Shader.Find("Planet Miner/Floor Biome"));
+        _template = new Material(UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Settings/FloorChunk.mat"));
         typeof(FloorChunkRenderController).GetField("_materialTemplate", PrivateInstance).SetValue(_renderer, _template);
         Invoke("OnEnable");
     }
@@ -184,9 +184,9 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
         Assert.IsTrue(crossesBiome, "바이옴이 바뀌는 공유 변이 검사 대상에 포함되어야 합니다.");
     }
 
-    [TestCase(15000001, 0)]
-    [TestCase(15000002, 3)]
-    [TestCase(15000004, 6)]
+    [TestCase(BuiltInBiomeIds.Grass, 0)]
+    [TestCase(BuiltInBiomeIds.Sand, 3)]
+    [TestCase(BuiltInBiomeIds.RedDirt, 6)]
     public void BiomeInterior_UsesRegisteredTextureArrayLayers(int biomeId, int firstLayer)
     {
         var settings = _entityManager.GetComponentData<FloorGenerationSettings>(_config);
@@ -210,8 +210,16 @@ public class FloorChunkRenderingTests : EcsWorldTestFixture
         var counts = new List<Vector4>();
         mesh.GetUVs(2, counts);
         Assert.AreEqual(new Vector4(3, 3, 3, 3), counts[(localCell * ChunkUtility.ChunkSize + localCell) * 4]);
-        var textures = (Texture2DArray)display.GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_FloorTiles");
+        Material material = display.GetComponent<MeshRenderer>().sharedMaterial;
+        var textures = (Texture2DArray)material.GetTexture("_FloorTiles");
         Assert.AreEqual(9, textures.depth);
+        Assert.AreEqual(new Vector4(0, 3, 6, -1), material.GetVector("_DetailLayers"));
+        foreach (string property in new[] { "_GrasslandDetail", "_OchreDetail", "_RedMesaDetail" })
+        {
+            var detail = material.GetTexture(property);
+            Assert.IsNotNull(detail);
+            Assert.Greater(detail.mipmapCount, 1);
+        }
     }
 
     private int2 FindBiomeInteriorChunk(int biomeId, in FloorGenerationSettings settings, int localCell)
