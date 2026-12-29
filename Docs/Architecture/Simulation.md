@@ -14,9 +14,9 @@ SimulationSystemGroup / GameSimulationGroup
 
 | 경계 | 여기까지 공개되는 것 | 이어서 읽는 쪽 |
 | --- | --- | --- |
-| EndCommand | 초기 청크 자원, 배치/취소, 설정/연구 선택 결과와 요청 소비 | 같은 틱 Preparation 이후 |
-| EndPower | 실제 배정/공급과 연료 소모, 전력망, 전력 Fatal | 같은 틱 Building/Drone |
-| EndBuilding | 건물 입출고/생산, 완공과 철거 결과, 유체망 구조 정산 | 같은 틱 Drone |
+| EndCommand | 초기 청크 자원, 배치/취소, 설정/연구 선택, 목표 제출의 거부 또는 승인 계획과 요청 소비 | 같은 틱 Preparation 이후 |
+| EndPower | 실제 배정/공급과 연료 소모, [착수 하한 판정용 비율](../Systems/Power.md#착수-하한과-실제-공급), 전력망, 전력 Fatal | 같은 틱 Building/Drone |
+| EndBuilding | 건물 입출고/생산, [목표 납품과 완료](../Systems/ModGoals.md), 완공과 철거 결과, [유체망 구조 정산](../Systems/Fluids.md) | 같은 틱 Drone |
 | EndSimulation | 드론 작업/경로/배정/결과/삭제 및 정거장 전환 | Synchronization / 다음 틱 판단 |
 | Synchronization | 최종 ECS에서 만든 파생 인덱스 | 다음 틱 공유 맵 사용처 |
 

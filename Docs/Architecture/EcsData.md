@@ -10,6 +10,12 @@
 
 [자동 수집](../Systems/ItemLogistics.md#바닥-수집)의 범위/조건/행동은 건물 생성과 복원에서 `BuildingBehavior` 값으로 구성한다. 후보 버퍼와 결정은 해당 건물 수명 안에서 생성하며 영속 재고가 아니다. 탐색 Job은 품목/벨트 인덱스의 Fence에 Reader로 등록하고 드론 보호 목록은 탐색이 끝난 뒤 해제한다.
 
+### 확장팩의 설정과 상태
+
+- 레시피의 재료/촉매, 주산물/부산물과 착수 조건 구간은 [제작 레지스트리](../Systems/Production.md)에 속한다. 건물의 [유체 포트](../Systems/Fluids.md)와 접점 순번은 다르다. 포트는 설정에서 재구성하고 접점 순번은 현재 월드의 연결 기록으로 다룬다.
+- [목표](../Systems/ModGoals.md)의 `ModGoalBoard` 소유자에 완료/납품 누계 버퍼가 있다. `ModGoalRequest`는 접수 의도, `ModGoalPlan`과 `ModGoalDebit`은 이번 처리에만 쓰는 계획이다. 주 시설 일반 슬롯의 실물과 정산한 누계만 [완료 틱 캡처](../Systems/SaveLoad.md)에 들어간다.
+- `PowerSupplyResult.StartSupplyRatio`는 착수 비교에만 사용한다. 진행이나 소비를 계산할 때는 작업에 확정된 `AllocatedEnergy`와 망의 실제 `SupplyRatio`를 확인한다. [전력](../Systems/Power.md#착수-하한과-실제-공급)
+
 ## 인덱스와 Job
 
 `Assets/Scripts/Systems/Synchronization`의 `BeltSpatialSyncSystem`, `BuildingSpatialSyncSystem`, `ItemSpatialSyncSystem`, `ResourceSpatialSyncSystem`, `PowerGridConnectionSyncSystem`, `DroneStationSpatialSyncSystem`이 각 맵과 Fence의 수명 소유자다. 공개 ECS가 원본이며 현재 구조 변경은 마지막 Synchronization 전까지 인덱스에 즉시 반영되지 않는다.

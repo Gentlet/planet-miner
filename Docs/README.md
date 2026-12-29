@@ -8,6 +8,11 @@
 | 요청 수명, 원본, 공유 인덱스/Fence | [ECS 데이터 계약](Architecture/EcsData.md) |
 | 콘텐츠 영구 키/기존 숫자 ID/World 인덱스 | [콘텐츠 식별](Architecture/Startup.md#콘텐츠-식별) |
 | 모드 관리, 로컬 팩 설치, 품목/광맥/건물/유체/제작/연구/바이옴 | [모드 설치와 제작](LocalMods.md) |
+| 후보 시드와 진행 순서, 레시피별 조건, 촉매, 부산물 | [적용 전 점검](LocalMods.md#적용-전-점검) / [공정과 목표](LocalMods.md#공정과-목표) |
+| 납품/가동/완공 목표와 모드 표시 언어 | [확장팩 목표](Systems/ModGoals.md) / [번역](Systems/ModLocalization.md) |
+| 광맥/유체원 연결 그림과 회전 포트 | [자원 아틀라스](Systems/World.md#팩의-광맥과-유체원-아틀라스) / [유체 포트](Systems/Fluids.md#외부-건물의-유체-포트) |
+| 확장팩 실례, 배포본, 시스템 개선 목록과 실행 근거 | [심층 측선 1.1과 모드 시스템 검증](../ModSystemResults/README.md) |
+| 모드 ZIP, 스키마, 공급망, 저장별 팩 목록과 광맥 이미지 제작 | [ModKit 사용법](../Tools/ModKit/README.md) / [저장 조합 확인과 연결 타일 공방](../Tools/ModKit/StartHere.md) |
 | 건물 행동 정의, 바닥 수집 및 조건부 제작 | [모드 행동 규칙](LocalMods.md#건물-행동-정의) |
 | Steam 연동 전 준비 사항과 향후 검증 범위 | [창작마당 연동 준비](SteamWorkshop.md) |
 | 설정 게시/프리팹/주 시설/초기 지급 | [시작 및 생성](Architecture/Startup.md) |

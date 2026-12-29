@@ -301,7 +301,7 @@ public struct ApplyGameBootstrapJob : IJob
             var definitions = Definitions[DefinitionEntity];
             var items = ItemConfigs[ItemConfigEntity];
             var prefabs = ItemPrefabs[ItemDatabase];
-            // 일반 품목의 공간을 먼저 정하고 드론은 기존 전용 우선/일반 공유 규칙으로 배치한다.
+            // 일반 품목은 일반 칸에, 드론은 전용 칸에만 배치한다.
             for (int pass = 0; pass < 2; pass++)
             {
                 for (int i = 0; i < definitions.Length; i++)
