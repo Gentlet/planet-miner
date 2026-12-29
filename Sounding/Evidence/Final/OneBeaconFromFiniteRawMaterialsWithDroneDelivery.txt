@@ -1,0 +1,95 @@
+OneBeaconFromFiniteRawMaterialsWithDroneDelivery
+sounding digest=07262c060f24cf625ac763c6e6bce8b0183f13b263d56275a9b091491552aef1
+built ResearchBuilding at int2(-3, -3)
+built ResearchBuilding at int2(0, -3)
+completed 노두 조사 cycles=3 rewards=7
+completed 소재 가공 cycles=10 rewards=2
+completed 층상 소결 cycles=5 rewards=5
+completed 공명수 시추 cycles=5 rewards=6
+completed 절연 권선 cycles=6 rewards=6
+completed 물류 분배 cycles=10 rewards=2
+completed 자재 회수 cycles=3 rewards=1
+completed 석탄 발전 cycles=10 rewards=1
+completed 축열 발전 cycles=5 rewards=2
+completed 결정 분극 cycles=6 rewards=7
+completed 진동 절연 cycles=5 rewards=4
+completed 파형 판독 cycles=5 rewards=3
+completed 시추공 계측 cycles=4 rewards=1
+completed 드론 물류 cycles=10 rewards=2
+completed 지표 수신 cycles=4 rewards=3
+completed 위상 동기 cycles=2 rewards=2
+completed 삼각 측선 cycles=3 rewards=1
+built 쌍롤 파쇄기 at int2(-2, 0)
+built Crafter at int2(-2, 2)
+built 내압 프레스 at int2(3, -3)
+built 쌍롤 파쇄기 at int2(3, -1)
+built 습식 식각대 at int2(3, 1)
+built 결정 성장조 at int2(0, 3)
+built Crafter at int2(2, 3)
+built 층판 소결로 at int2(-4, 0)
+built 내압 프레스 at int2(-4, 3)
+built Crafter at int2(4, 3)
+built Crafter at int2(-2, 4)
+built 쌍롤 파쇄기 at int2(-5, -5)
+built 건식 추출탑 at int2(-2, -5)
+built 정밀 권선기 at int2(0, -5)
+built 분극 반응기 at int2(-5, -3)
+built 결정 성장조 at int2(5, -2)
+built 건식 추출탑 at int2(5, 0)
+built 방진 조립실 at int2(-5, 5)
+built 정밀 권선기 at int2(0, 5)
+built 광섬유 인발대 at int2(2, 5)
+built 정밀 권선기 at int2(4, 5)
+built 방진 조립실 at int2(6, 2)
+order delivered to main sounding:item/probe x 6 after 146 batches
+built 내압 프레스 at int2(-6, -1)
+built 내압 프레스 at int2(-6, 1)
+built 습식 식각대 at int2(-6, 3)
+built 습식 식각대 at int2(6, 5)
+built 방진 조립실 at int2(7, -3)
+built 방진 조립실 at int2(-2, 7)
+order delivered to main sounding:item/receiver x 6 after 293 batches
+built 위상 교정대 at int2(1, 7)
+order delivered to main sounding:item/gyro x 3 after 357 batches
+order base:item/copper batches=75
+order base:item/copper_stick batches=15
+order base:item/iron batches=44
+order base:item/iron_stick batches=11
+order sounding:fluid/gel batches=6
+order sounding:fluid/lacquer batches=13
+order sounding:fluid/mist batches=6
+order sounding:item/board batches=6
+order sounding:item/cell batches=5
+order sounding:item/coil batches=15
+order sounding:item/dish batches=6
+order sounding:item/fiber batches=11
+order sounding:item/fork batches=5
+order sounding:item/frame batches=11
+order sounding:item/grit batches=21
+order sounding:item/gyro batches=3
+order sounding:item/insulator batches=7
+order sounding:item/lens batches=5
+order sounding:item/mat batches=6
+order sounding:item/membrane batches=6
+order sounding:item/probe batches=6
+order sounding:item/receiver batches=6
+order sounding:item/resin batches=15
+order sounding:item/scope batches=6
+order sounding:item/seed batches=7
+order sounding:item/sensor batches=9
+order sounding:item/slate batches=12
+order sounding:item/spring batches=6
+order sounding:item/wafer batches=13
+surplus sounding:fluid/brine=2
+surplus sounding:item/frame=1
+surplus sounding:item/wafer=1
+surplus sounding:item/lens=1
+surplus sounding:item/insulator=1
+surplus sounding:item/fork=1
+surplus sounding:fluid/lacquer=3
+surplus sounding:item/coil=1
+surplus sounding:fluid/mist=6
+surplus sounding:fluid/gel=6
+surplus sounding:item/fiber=2
+surplus sounding:item/cell=1
+drone completed beacon at int2(4, 7) in 217 ticks from 357 batches across 29 recipes

@@ -1,0 +1,11 @@
+{
+  "testedPackage": "301ee5a0d2567538e908c77b43ee59b8aed7d4c319894afa3ea33f3773699322",
+  "release": "9f29d533c6a141fbb77a0804c6e067f52e42da270145e2297dbed198cf9adcda",
+  "unchangedFiles": 55,
+  "changedFiles": [
+    "Handbook.html"
+  ],
+  "identicalGameFiles": 53,
+  "baseTagsWithoutLinks": 39,
+  "verifiedItemLinks": 127
+}

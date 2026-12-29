@@ -1,0 +1,108 @@
+UnlocksBuildsProducesEveryRecipeAndRestoresTheCampaign
+sounding digest=07262c060f24cf625ac763c6e6bce8b0183f13b263d56275a9b091491552aef1
+built ResearchBuilding at int2(-3, -3)
+built ResearchBuilding at int2(0, -3)
+completed 노두 조사 cycles=3 rewards=7
+completed 소재 가공 cycles=10 rewards=2
+completed 층상 소결 cycles=5 rewards=5
+completed 공명수 시추 cycles=5 rewards=6
+completed 절연 권선 cycles=6 rewards=6
+completed 물류 분배 cycles=10 rewards=2
+completed 자재 회수 cycles=3 rewards=1
+completed 석탄 발전 cycles=10 rewards=1
+completed 축열 발전 cycles=5 rewards=2
+completed 결정 분극 cycles=6 rewards=7
+completed 진동 절연 cycles=5 rewards=4
+completed 파형 판독 cycles=5 rewards=3
+completed 시추공 계측 cycles=4 rewards=1
+completed 드론 물류 cycles=10 rewards=2
+completed 지표 수신 cycles=4 rewards=3
+completed 위상 동기 cycles=2 rewards=2
+completed 삼각 측선 cycles=3 rewards=1
+built Crafter at int2(-2, 0)
+produced sounding:recipe/sift_quartz ticks=62
+built Crafter at int2(-2, 2)
+produced sounding:recipe/sift_shale ticks=52
+built Crafter at int2(3, -3)
+produced sounding:recipe/sift_amber ticks=71
+built 쌍롤 파쇄기 at int2(3, -1)
+produced sounding:recipe/grit ticks=21
+built 쌍롤 파쇄기 at int2(3, 1)
+produced sounding:recipe/slate ticks=21
+built 쌍롤 파쇄기 at int2(0, 3)
+produced sounding:recipe/resin ticks=31
+built 층판 소결로 at int2(2, 3)
+produced sounding:recipe/insulator ticks=31
+built 내압 프레스 at int2(-4, 0)
+produced sounding:recipe/frame ticks=31
+built 내압 프레스 at int2(-4, 3)
+produced sounding:recipe/die_rod ticks=31
+built 건식 추출탑 at int2(4, 3)
+produced sounding:recipe/brine ticks=42
+built 습식 식각대 at int2(-2, 4)
+produced sounding:recipe/wafer ticks=31
+built 건식 추출탑 at int2(-5, -5)
+produced sounding:recipe/lacquer ticks=31
+built 광섬유 인발대 at int2(-2, -5)
+produced sounding:recipe/fiber ticks=31
+built 정밀 권선기 at int2(0, -5)
+produced sounding:recipe/coil ticks=31
+built 내압 프레스 at int2(-5, -3)
+produced sounding:recipe/membrane ticks=21
+built 층판 소결로 at int2(5, -2)
+produced sounding:recipe/fuel ticks=42
+built 분극 반응기 at int2(5, 0)
+produced sounding:recipe/mist ticks=42
+built 결정 성장조 at int2(-5, 5)
+produced sounding:recipe/seed ticks=52
+built 결정 성장조 at int2(0, 5)
+produced sounding:recipe/lens ticks=42
+built 습식 식각대 at int2(2, 5)
+produced sounding:recipe/board ticks=31
+built 내압 프레스 at int2(4, 5)
+produced sounding:recipe/fork ticks=31
+built 정밀 권선기 at int2(-6, -1)
+produced sounding:recipe/mat ticks=31
+built 정밀 권선기 at int2(-6, 1)
+produced sounding:recipe/spring ticks=31
+built 건식 추출탑 at int2(6, 2)
+produced sounding:recipe/gel ticks=42
+built 습식 식각대 at int2(-6, 3)
+produced sounding:recipe/cell ticks=42
+built 방진 조립실 at int2(6, 4)
+produced sounding:recipe/scope ticks=52
+built 방진 조립실 at int2(-3, 6)
+produced sounding:recipe/sensor ticks=62
+built 방진 조립실 at int2(7, -3)
+produced sounding:recipe/probe ticks=82
+built 내압 프레스 at int2(-7, -7)
+produced sounding:recipe/dish ticks=42
+built 방진 조립실 at int2(-7, 7)
+produced sounding:recipe/receiver ticks=82
+built 방진 조립실 at int2(0, 7)
+produced sounding:recipe/field_drones ticks=62
+built 위상 교정대 at int2(3, 7)
+produced sounding:recipe/gyro ticks=122
+built 심층 관측소 at int2(-11, -11)
+built 심층 관측소 at int2(-11, 3)
+built 심층 관측소 at int2(1, -13)
+three beacons connected to main grid
+disabled restore rejected 필요한 팩 누락 / sounding 1.0.0
+slot schema=17 size=6036 disabled overwrite rejected / matched restore OK
+gyro production blocked at two outputs, next inputs retained
+built 축열 터빈 at int2(27, 22)
+built 위상 교정대 at int2(26, 25)
+isolated grid int2(26, 23) stopped without fuel and produced gyro with dynamo
+built 공명수 취수기 at int2(7, -11)
+built 파이프 at int2(8, -11)
+built 습식 식각대 at int2(9, -11)
+source int2(7, -11) -> intake -> pipe -> wafer
+built 측선 완충조 at int2(-11, 18)
+built 노두 회수기 at int2(19, -9)
+collected nearby quartz only / excluded stone and distant quartz
+built 건식 추출탑 at int2(-10, 14)
+built 파이프 at int2(-8, 14)
+built 위상 교정대 at int2(-7, 14)
+built 파이프 at int2(-4, 14)
+built 분극 반응기 at int2(-3, 14)
+separate pipes origin=int2(-10, 14), gel only held, mist arrived, gyro=1 gel=8 mist=10
