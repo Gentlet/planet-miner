@@ -339,6 +339,7 @@ public sealed partial class BuildingInfoController
             return;
         }
         var state = manager.GetComponentObject<FluidNetworkWorldState>(configQuery.GetSingletonEntity());
+        BuildingFluidPortText.Append(_text, manager, building, state);
         if (state.Topology.NetworkByBuilding.TryGetValue(building, out var network))
         {
             AppendFluidNetwork(manager, network, "유체망", state.MaximumSpan);

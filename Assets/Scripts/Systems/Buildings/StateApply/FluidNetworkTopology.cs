@@ -70,7 +70,16 @@ internal static class FluidNetworkTopology
 
     internal static FluidTopologyResult Rebuild(IReadOnlyList<FluidStorageMember> members,
         IReadOnlyList<FluidStorageConnection> connections, IReadOnlyList<FluidNetwork> previous,
-        IReadOnlyDictionary<(Entity Member, int FluidId), ulong> supplyOrders, int maximumSpan, ref ulong nextConnectionOrder)
+        IReadOnlyDictionary<(Entity Member, int FluidId), ulong> supplyOrders, int maximumSpan, ref ulong nextConnectionOrder) =>
+        Rebuild(members, connections, previous, _ => supplyOrders, maximumSpan, ref nextConnectionOrder);
+
+    // 새 빈 관을 배속하기 전에 잔량이 남아 있고 길이 제한 안인 구간의 대표와 유체만 공급 판정에 넘긴다.
+    internal delegate IReadOnlyDictionary<(Entity Member, int FluidId), ulong> SupplyOrderReader(
+        IReadOnlyDictionary<Entity, (int Root, int FluidId)> eligibleSegments);
+
+    internal static FluidTopologyResult Rebuild(IReadOnlyList<FluidStorageMember> members,
+        IReadOnlyList<FluidStorageConnection> connections, IReadOnlyList<FluidNetwork> previous,
+        SupplyOrderReader readSupplyOrders, int maximumSpan, ref ulong nextConnectionOrder)
     {
         var indices = new Dictionary<Entity, int>(members.Count);
         var adjacency = new List<int>[members.Count];
@@ -86,7 +95,20 @@ internal static class FluidNetworkTopology
         }
 
         var stock = DividePreviousStock(previous, indices, ref nextConnectionOrder);
-        ResolveStoredFluidComponents(members, adjacency, stock, supplyOrders);
+        // 빈 관의 소속을 정하기 전에 이번 물리 연결에 실제로 남은 유체 구간으로만 공급 자격을 정한다.
+        var segments = ResolveStoredFluidComponents(members, adjacency, stock, maximumSpan);
+        foreach (var (key, order) in readSupplyOrders(segments))
+        {
+            if (segments.TryGetValue(key.Member, out var segment) && segment.FluidId == key.FluidId)
+            {
+                ref var source = ref stock[segment.Root];
+                source.FirstSupplyConnectionOrder = Earliest(source.FirstSupplyConnectionOrder, order);
+            }
+        }
+        foreach (var (member, segment) in segments)
+        {
+            stock[indices[member]].FirstSupplyConnectionOrder = stock[segment.Root].FirstSupplyConnectionOrder;
+        }
         var kinds = AssignFluidTypes(members, stock, adjacency);
         return AssembleNetworks(members, connections, adjacency, stock, kinds, maximumSpan, ref nextConnectionOrder);
     }
@@ -143,9 +165,10 @@ internal static class FluidNetworkTopology
         return share;
     }
 
-    private static void ResolveStoredFluidComponents(IReadOnlyList<FluidStorageMember> members,
-        List<int>[] adjacency, MemberStock[] stock, IReadOnlyDictionary<(Entity Member, int FluidId), ulong> supplyOrders)
+    private static Dictionary<Entity, (int Root, int FluidId)> ResolveStoredFluidComponents(
+        IReadOnlyList<FluidStorageMember> members, List<int>[] adjacency, MemberStock[] stock, int maximumSpan)
     {
+        var segments = new Dictionary<Entity, (int Root, int FluidId)>(members.Count);
         var visited = new bool[stock.Length];
         var component = new List<int>();
         for (int start = 0; start < stock.Length; start++)
@@ -158,16 +181,14 @@ internal static class FluidNetworkTopology
             visited[start] = true;
             component.Clear();
             component.Add(start);
-            ulong firstSupply = 0;
             bool hasStock = false;
+            int2 minimumCell = members[start].Origin;
+            int2 maximumCell = minimumCell;
             for (int index = 0; index < component.Count; index++)
             {
                 int current = component[index];
+                IncludeCellRange(members[current], ref minimumCell, ref maximumCell);
                 hasStock |= stock[current].Amount > 0;
-                if (supplyOrders.TryGetValue((members[current].Building, fluidId), out ulong order))
-                {
-                    firstSupply = Earliest(firstSupply, order);
-                }
                 foreach (int neighbor in adjacency[current])
                 {
                     if (!visited[neighbor] && stock[neighbor].FluidId == fluidId)
@@ -179,19 +200,30 @@ internal static class FluidNetworkTopology
             }
             // 개별 몫이 0이어도 유체가 남은 같은 종류의 연결 구간은 실제 공급 포트를 유지한다.
             // 완전히 비어 분리된 구간은 새 연결에 어느 종류로든 참여할 수 있다.
+            bool exceedsSpan = ExceedsSpan(minimumCell, maximumCell, maximumSpan);
             foreach (int index in component)
             {
-                if (hasStock)
-                {
-                    stock[index].FirstSupplyConnectionOrder = firstSupply;
-                }
-                else
+                if (!hasStock)
                 {
                     stock[index].FluidId = 0;
                 }
+                else if (!exceedsSpan)
+                {
+                    segments.Add(members[index].Building, (start, fluidId));
+                }
             }
         }
+        return segments;
     }
+
+    private static void IncludeCellRange(in FluidStorageMember member, ref int2 minimum, ref int2 maximum)
+    {
+        minimum = math.min(minimum, member.Origin);
+        maximum = math.max(maximum, member.Origin + (member.Footprint - new int2(1)));
+    }
+
+    private static bool ExceedsSpan(int2 minimum, int2 maximum, int maximumSpan) =>
+        (long)maximum.x - minimum.x + 1 > maximumSpan || (long)maximum.y - minimum.y + 1 > maximumSpan;
 
     private static int[] AssignFluidTypes(IReadOnlyList<FluidStorageMember> members, MemberStock[] stock, List<int>[] adjacency)
     {
@@ -288,8 +320,7 @@ internal static class FluidNetworkTopology
                 FluidQuantityMath.Accumulate(ref capacity, ref capacityRoundoff, member.Capacity);
                 network.FirstConnectionOrder = Earliest(network.FirstConnectionOrder, stock[current].FirstConnectionOrder);
                 result.NetworkByBuilding.Add(member.Building, network);
-                minimumCell = math.min(minimumCell, member.Origin);
-                maximumCell = math.max(maximumCell, member.Origin + (member.Footprint - new int2(1)));
+                IncludeCellRange(member, ref minimumCell, ref maximumCell);
                 foreach (int neighbor in adjacency[current])
                 {
                     if (!visited[neighbor] && CanJoin(members, kinds, current, neighbor))
@@ -306,8 +337,7 @@ internal static class FluidNetworkTopology
             {
                 network.FirstConnectionOrder = ++nextConnectionOrder;
             }
-            network.ExceedsSpan = (long)maximumCell.x - minimumCell.x + 1 > maximumSpan ||
-                (long)maximumCell.y - minimumCell.y + 1 > maximumSpan;
+            network.ExceedsSpan = ExceedsSpan(minimumCell, maximumCell, maximumSpan);
             result.Networks.Add(network);
         }
 

@@ -75,6 +75,22 @@ internal static class BuildingFluidConfigLoader
         {
             return false;
         }
+        if (!building.FluidPorts.SupportsRole(config.Role, config.ProducedFluidId)) return false;
+        var ports = building.FluidPorts.Entries;
+        for (int i = 0; i < ports.Length; i++)
+        {
+            var port = ports[i];
+            if (!port.IsOuterFace(building.Footprint) ||
+                port.Mode is not (FluidInventoryMode.Input or FluidInventoryMode.Output) ||
+                !ConfigIdUtility.IsInCategory(port.FluidId, ConfigIdUtility.FluidCategory))
+            {
+                return false;
+            }
+            for (int j = 0; j < i; j++)
+            {
+                if (ports[j].Face == port.Face && ports[j].Cell.Equals(port.Cell)) return false;
+            }
+        }
 
         bool singleTile = math.all(building.Footprint == new int2(1));
         return config.Role switch

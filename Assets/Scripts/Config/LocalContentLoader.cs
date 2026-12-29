@@ -90,7 +90,7 @@ internal sealed class LocalContentLoader
     private readonly Dictionary<string, JObject> _rows = new(StringComparer.Ordinal);
     private readonly Dictionary<int, string> _unlocks = new();
     private readonly Dictionary<int, int> _stacks = new();
-    private readonly HashSet<int> _crafters = new();
+    private readonly Dictionary<int, (bool UsesFluid, BuildingFluidPorts Ports)> _crafters = new();
     private readonly Dictionary<int, (FluidPhase Phase, int MaxStack)> _fluidTypes = new();
     private readonly Dictionary<int, string> _sourceAtlases = new();
     private readonly Dictionary<int, int> _resourceTiles = new();
@@ -403,7 +403,7 @@ internal sealed class LocalContentLoader
         {
             if (config.Crafting.IsPresent)
             {
-                _crafters.Add(config.BuildingId);
+                _crafters.Add(config.BuildingId, (config.Fluid.Role == FluidBuildingRole.Crafter, config.FluidPorts));
             }
         }
         return buildings;
@@ -562,12 +562,17 @@ internal sealed class LocalContentLoader
         RequireFields(row, "id", "building", "craftTime", "ingredients?", "output?", "fluidIngredients?", "fluidOutputs?",
             "displayName?", "byproducts?", "catalysts?", "when?", "waitForOutputs?");
         int building = Reference(row["building"], ContentKindEnum.Building);
-        if (!_crafters.Contains(building))
+        if (!_crafters.TryGetValue(building, out var crafter))
         {
             throw new InvalidDataException($"{FieldLocation(row, "building")} / 제작 기능 없음 {row["building"]}");
         }
         var fluidInputs = FluidAmounts(row, "fluidIngredients", false);
         var fluidOutputs = FluidAmounts(row, "fluidOutputs", true);
+        if (!crafter.UsesFluid && (fluidInputs.Count != 0 || fluidOutputs.Count != 0))
+        {
+            throw new InvalidDataException($"{FieldLocation(row, "building")} / 유체 제작 기능이 필요합니다.");
+        }
+        PackBuildings.ValidateFluidPorts(crafter.Ports, row, fluidInputs, fluidOutputs);
         var inputs = row["ingredients"] == null ? new JArray() : Ingredients(row, allowEmpty: true);
         if (inputs.Count == 0 && fluidInputs.Count == 0)
         {

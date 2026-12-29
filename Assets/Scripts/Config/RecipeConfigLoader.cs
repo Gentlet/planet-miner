@@ -401,6 +401,20 @@ namespace PlanetMiner.Config
                 {
                     throw new ArgumentException($"Fluid recipe {recipe.Id} requires fluid crafting on buildingId {recipe.BuildingId}.");
                 }
+                // 카탈로그 검증 뒤 사전 등록된 설정도 게시 시점의 모든 레시피와 호환되어야 한다.
+                if (building.FluidPorts.Entries.Length == 0) continue;
+                ValidatePorts(recipe.Id, building.FluidPorts, recipe.FluidIngredients, FluidInventoryMode.Input);
+                ValidatePorts(recipe.Id, building.FluidPorts, recipe.FluidOutputs, FluidInventoryMode.Output);
+            }
+        }
+
+        private static void ValidatePorts(int recipeId, in BuildingFluidPorts ports,
+            in FixedList128Bytes<FluidRecipeAmount> amounts, FluidInventoryMode mode)
+        {
+            foreach (var amount in amounts)
+            {
+                if (!ports.Allows(amount.FluidId, mode))
+                    throw new ArgumentException($"Recipe {recipeId} requires a {mode} port for fluid {amount.FluidId}.");
             }
         }
 

@@ -12,8 +12,8 @@
 
 ## 현장과 실물
 
-- EndCommand가 `ConstructionSite`와 footprint, 자재 요구/도착량 및 예정 설정을 공개한다. `BuildingConfigElement.UsesDirection`이 참인 벨트/지하벨트/펌프 현장에 `Direction`을 붙인다. 지하파이프 현장은 끝점 쌍으로 방향을 구한다. `ConstructionCancelCommandSystem`은 먼저 Cancelled를 세워 중복 소비를 막고 실제 도착분의 월드 반환과 현장 삭제를 EndCommand에 기록한다.
+- EndCommand가 `ConstructionSite`와 footprint, 자재 요구/도착량 및 예정 설정을 공개한다. `BuildingConfigElement.UsesDirection`이 참인 모든 현장에 `Direction`을 붙인다. 벨트/지하벨트/펌프뿐 아니라 명시적 [유체 포트](Fluids.md)가 있는 제작기와 취수기도 해당한다. 이 방향으로 점유 영역과 완공 후 접속면을 회전한다. 지하파이프 현장은 끝점 쌍으로 방향을 구한다. `ConstructionCancelCommandSystem`은 먼저 Cancelled를 세워 중복 소비를 막고 실제 도착분의 월드 반환과 현장 삭제를 EndCommand에 기록한다.
 - 공급 예약 및 성공한 납품량은 [드론 작업](../Drones/Tasks.md) / [실물 인계](../Drones/FlightAndTransfer.md)의 소유자에게 맡긴다. 현장 `DeliveredQuantity`와 점유 칸의 바닥 차단이 다음 완공 판단의 입력이다.
 - `ConstructionLifecycleApplySystem`은 BuildingStateApply 마지막에 `ConstructionCompletionUtility`로 모든 요구 충족과 바닥 정리를 검사한다. `BuildingLifecycleUtility.SpawnBuilding`이 성공한 뒤에만 자재/현장 삭제를 기록한다. 완공은 EndBuilding에 공개한다. 직접 `SpawnBuildingRequest`는 `BuildingLifecycleApplySystem`이 소비한다.
 - 복사한 보관 필터는 완공과 같은 EndBuilding, 제작 레시피는 다음 Command에 적용한다. 기존 완공 건물 필터 붙여넣기는 `StorageFilterCommandSystem`이 처리한다. [건설 입력](../UI/WorldInput.md)
-- 프리팹의 저장 이미지 비율과 footprint로 기본 표시 메시를 계산한다. 일반 건물은 기본 자세를 쓰고, 벨트/펌프/지하 설비는 이동 방향이나 접속면에 맞춰 표시한다. 표시 너비는 점유 범위에 맞추고 넘는 높이는 하단에 정렬한다. 표시 겹침 폭은 `BuildingFootprintUtility.GetVisualOverlapPerSide`가 정하며 벨트/지하 설비는 0이다. 프리팹 루트에 작성된 `PostTransformMatrix`는 우선한다.
+- 프리팹의 저장 이미지 비율과 footprint로 기본 표시 메시를 계산한다. 일반 건물은 기본 자세를 쓰고, 벨트/펌프/지하 설비와 명시적 유체 포트가 있는 설비는 이동 방향이나 접속면에 맞춰 표시한다. 표시 너비는 점유 범위에 맞추고 넘는 높이는 하단에 정렬한다. 표시 겹침 폭은 `BuildingFootprintUtility.GetVisualOverlapPerSide`가 정하며 벨트/지하 설비는 0이다. 프리팹 루트에 작성된 `PostTransformMatrix`는 우선한다.

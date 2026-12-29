@@ -62,9 +62,10 @@ public partial class FluidTransferDecisionSystem : SystemBase
             {
                 var inventory = EntityManager.GetBuffer<FluidInventoryElement>(building, true);
                 int output = decision.GetOrAddInventory(building, config.ProducedFluidId, FluidInventoryMode.Output, inventory, 0);
-                foreach (var (network, connectionOrder) in ReadConnectedNetworks(state, connections))
+                foreach (var (network, access) in ReadConnectedNetworks(state, connections))
                 {
-                    decision.Add(output, decision.GetOrAddNetwork(network), config.MaximumTransferPerSecond * elapsed, connectionOrder);
+                    if (access.TryGetOrder(config.ProducedFluidId, FluidInventoryMode.Output, out ulong connectionOrder))
+                        decision.Add(output, decision.GetOrAddNetwork(network), config.MaximumTransferPerSecond * elapsed, connectionOrder);
                 }
             }
             else if (config.Role == FluidBuildingRole.Crafter && recipes.IsCreated &&
@@ -80,18 +81,20 @@ public partial class FluidTransferDecisionSystem : SystemBase
 
     private static void PlanCrafterTransfers(TransferCandidates decision, Entity building, in BuildingFluidConfig config,
         in RecipeConfigElement recipe, in DynamicBuffer<FluidInventoryElement> inventory,
-        in DynamicBuffer<FluidDefinitionElement> definitions, Dictionary<FluidNetwork, ulong> networks, double elapsed, bool holdInput)
+        in DynamicBuffer<FluidDefinitionElement> definitions, Dictionary<FluidNetwork, NetworkAccess> networks,
+        double elapsed, bool holdInput)
     {
         double inputLimit = config.InputPerSecond * elapsed;
         double outputLimit = config.OutputPerSecond * elapsed;
         // 제작 착수로 새로 생길 공간과 이 틱 생산품은 다음 Decision의 입력이다.
-        foreach (var (network, order) in networks)
+        foreach (var (network, access) in networks)
         {
             int endpoint = decision.GetOrAddNetwork(network);
             if (network.Amount == 0)
             {
                 foreach (var output in recipe.FluidOutputs)
                 {
+                    if (!access.TryGetOrder(output.FluidId, FluidInventoryMode.Output, out ulong order)) continue;
                     int source = decision.GetOrAddInventory(building, output.FluidId, FluidInventoryMode.Output, inventory, 0);
                     decision.Add(source, endpoint, outputLimit, order);
                 }
@@ -102,37 +105,65 @@ public partial class FluidTransferDecisionSystem : SystemBase
             double required = FluidInventoryUtility.GetRecipeAmount(recipe.FluidIngredients, fluidId);
             bool isOutput = FluidInventoryUtility.GetRecipeAmount(recipe.FluidOutputs, fluidId) > 0;
             double available = FluidInventoryUtility.GetAmount(inventory, fluidId, FluidInventoryMode.Input);
-            if (required > 0 && (!isOutput || available < required))
+            if (required > 0 && (!isOutput || available < required) &&
+                access.TryGetOrder(fluidId, FluidInventoryMode.Input, out ulong inputOrder))
             {
                 if (!holdInput && FluidConfigLoader.TryGetDefinition(definitions, fluidId, out var definition))
                 {
-                    double capacity = isOutput ? required : FluidInventoryUtility.InputCapacity(required, definition.MaxStack);
+                    double capacity = FluidInventoryUtility.InputCapacity(required, definition.MaxStack, isOutput);
                     int target = decision.GetOrAddInventory(building, fluidId, FluidInventoryMode.Input, inventory, capacity);
                     // 입력 전용도 한 주기분이 모자라면 마지막 미세 이송을 허용한다. 추가 비축에는 보정을 쓰지 않는다.
-                    decision.Add(endpoint, target, inputLimit, order, available < required ? required : 0);
+                    decision.Add(endpoint, target, inputLimit, inputOrder, available < required ? required : 0);
                 }
             }
-            else if (isOutput)
+            else if (isOutput && access.TryGetOrder(fluidId, FluidInventoryMode.Output, out ulong outputOrder))
             {
                 int source = decision.GetOrAddInventory(building, fluidId, FluidInventoryMode.Output, inventory, 0);
-                decision.Add(source, endpoint, outputLimit, order);
+                decision.Add(source, endpoint, outputLimit, outputOrder);
             }
         }
     }
 
-    private Dictionary<FluidNetwork, ulong> ReadConnectedNetworks(FluidNetworkWorldState state,
+    private Dictionary<FluidNetwork, NetworkAccess> ReadConnectedNetworks(FluidNetworkWorldState state,
         List<FluidBuildingConnection> connections)
     {
-        var networks = new Dictionary<FluidNetwork, ulong>();
+        var networks = new Dictionary<FluidNetwork, NetworkAccess>();
         foreach (var connection in connections)
         {
-            if (FluidTransferEndpointUtility.TryGetConnectedNetwork(EntityManager, state, connection.Storage, out var network) &&
-                (!networks.TryGetValue(network, out ulong previous) || connection.Order < previous))
-            {
-                networks[network] = connection.Order;
-            }
+            if (!FluidTransferEndpointUtility.TryGetConnectedNetwork(EntityManager, state, connection.Storage, out var network))
+                continue;
+            networks.TryGetValue(network, out var access);
+            access.Include(connection);
+            networks[network] = access;
         }
         return networks;
+    }
+
+    // 같은 망에 여러 면이 닿아도 한 번만 제안한다. 최초 순번은 그 이송을 허용하는 면에서만 고른다.
+    private struct NetworkAccess
+    {
+        private ulong _unrestrictedOrder;
+        private Dictionary<(int FluidId, FluidInventoryMode Mode), ulong> _orders;
+
+        internal void Include(in FluidBuildingConnection connection)
+        {
+            if (connection.Port.FluidId == 0)
+            {
+                if (_unrestrictedOrder == 0 || connection.Order < _unrestrictedOrder)
+                    _unrestrictedOrder = connection.Order;
+                return;
+            }
+            _orders ??= new Dictionary<(int, FluidInventoryMode), ulong>();
+            var key = (connection.Port.FluidId, connection.Port.Mode);
+            if (!_orders.TryGetValue(key, out var previous) || connection.Order < previous)
+                _orders[key] = connection.Order;
+        }
+
+        internal readonly bool TryGetOrder(int fluidId, FluidInventoryMode mode, out ulong order)
+        {
+            order = _unrestrictedOrder;
+            return _orders == null || _orders.TryGetValue((fluidId, mode), out order);
+        }
     }
 
     private sealed class TransferCandidates

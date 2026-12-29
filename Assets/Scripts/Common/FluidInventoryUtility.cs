@@ -92,7 +92,9 @@ internal static class FluidInventoryUtility
         return true;
     }
 
-    internal static double InputCapacity(double requiredAmount, int maxStack) => math.ceil(requiredAmount / maxStack) * maxStack;
+    // 동일 유체가 산출되면 한 묶음을 채운 뒤 출력 경로로 전환한다. 미리보기에도 같은 한도를 사용한다.
+    internal static double InputCapacity(double requiredAmount, int maxStack, bool alsoOutput) =>
+        alsoOutput ? requiredAmount : math.ceil(requiredAmount / maxStack) * maxStack;
 
     internal static double GetRecipeAmount(in FixedList128Bytes<FluidRecipeAmount> amounts, int fluidId)
     {

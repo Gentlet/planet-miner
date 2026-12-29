@@ -17,7 +17,8 @@ internal static class FluidPumpConnectionUtility
             return false;
         }
         outletOrder = output.Order;
-        return source != target;
+        return source != target && input.Allows(source.FluidId, FluidInventoryMode.Input) &&
+            output.Allows(source.FluidId, FluidInventoryMode.Output);
     }
 
     internal static bool TryGetEnds(List<FluidBuildingConnection> connections, out FluidBuildingConnection input,

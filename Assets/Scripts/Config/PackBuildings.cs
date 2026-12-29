@@ -5,6 +5,7 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Unity.Collections;
+using Unity.Mathematics;
 using static PackFields;
 
 internal readonly struct PackBuilding
@@ -26,6 +27,7 @@ internal sealed class PackBuildings
 {
     private readonly Dictionary<int, PackBuilding> _templates = new();
     private readonly Dictionary<int, int> _requiredResearch = new();
+    private readonly Dictionary<int, BuildingFluidPorts> _fluidPorts = new();
     internal IEnumerable<PackBuilding> Templates => _templates.Values;
     internal List<BuildingConfigElement> Definitions { get; private set; }
     internal List<BuildingConstructionMaterialElement> Materials { get; private set; }
@@ -57,7 +59,7 @@ internal sealed class PackBuildings
         }
 
         BuildingConfigLoader.ReadTables(table.ToString(Formatting.None), materials.ToString(Formatting.None), itemTypes,
-            out var configs, out var construction, behaviors);
+            out var configs, out var construction, behaviors, _fluidPorts);
         Definitions = configs;
         Materials = construction;
     }
@@ -66,7 +68,8 @@ internal sealed class PackBuildings
         JArray rows, JArray costs, Dictionary<int, BuildingBehavior> behaviors)
     {
         JObject row = loader.Definition(definition.Key);
-        RequireFields(row, "id", "displayName", "template", "materials", "footprint?", "features?", "texture?", "requiredResearch?", "behavior?");
+        RequireFields(row, "id", "displayName", "template", "materials", "footprint?", "features?", "texture?",
+            "requiredResearch?", "behavior?", "fluidPorts?");
         int id = loader.Reference(row["id"], ContentKindEnum.Building);
         int template = loader.Reference(row["template"], ContentKindEnum.Building);
         if (!templates.TryGetValue(template, out JObject source) || !IsSimpleBuilding((JObject)source["features"]))
@@ -85,6 +88,24 @@ internal sealed class PackBuildings
             behaviors.Add(id, PackBehaviorLoader.Read(ObjectValue(row["behavior"]), (JObject)features, loader));
         }
         var footprint = row["footprint"] == null ? (JArray)source["footprint"].DeepClone() : Footprint(row);
+        if (row["fluidPorts"] != null)
+        {
+            var ports = ReadFluidPorts(ArrayField(row, "fluidPorts"), new int2((int)footprint[0], (int)footprint[1]), loader);
+            var role = features["crafting"] != null ? FluidBuildingRole.Crafter :
+                features["waterIntake"] != null ? FluidBuildingRole.WaterIntake :
+                features["fluidPump"] != null ? FluidBuildingRole.Pump : FluidBuildingRole.None;
+            if (!ports.SupportsRole(role, (int?)features["waterIntake"]?["fluidId"] ?? 0))
+            {
+                string reason = role switch
+                {
+                    FluidBuildingRole.WaterIntake => "취수기는 생산 유체의 출력 포트만 허용합니다.",
+                    FluidBuildingRole.Pump => "펌프는 동일 유체에 South 입력과 North 출력 한 쌍이 필요합니다.",
+                    _ => "제작기, 취수기 또는 펌프에만 지정할 수 있습니다."
+                };
+                throw new InvalidDataException($"{Location(row["fluidPorts"])} / {reason}");
+            }
+            _fluidPorts.Add(id, ports);
+        }
         // 배관의 회전별 렌더러는 기본 파이프에만 베이킹되어 있다. 다른 역할로 전용하지 않는다.
         bool pipeTemplate = (string)source["features"]["fluidStorage"]?["kind"] == "Pipe";
         bool pipe = (string)features["fluidStorage"]?["kind"] == "Pipe";
@@ -132,6 +153,65 @@ internal sealed class PackBuildings
         }
         _templates.Add(id, new PackBuilding(id, template, loader.Image(row)));
         _requiredResearch.Add(id, required);
+    }
+
+    private static BuildingFluidPorts ReadFluidPorts(JArray rows, int2 size, LocalContentLoader loader)
+    {
+        var ports = new BuildingFluidPorts();
+        if (rows.Count == 0 || rows.Count > ports.Entries.Capacity)
+        {
+            throw new InvalidDataException($"{Location(rows)} / 유체 포트는 1~{ports.Entries.Capacity}개가 필요합니다.");
+        }
+        var used = new HashSet<(int2 Cell, DirectionEnum Face)>();
+        foreach (var token in rows)
+        {
+            var row = ObjectValue(token);
+            RequireFields(row, "cell", "side", "direction", "fluid");
+            var coordinates = ArrayField(row, "cell");
+            if (coordinates.Count != 2)
+                throw new InvalidDataException($"{Location(coordinates)} / 좌하단 기준 x, y 두 정수가 필요합니다.");
+            var cell = new int2(InRange(coordinates[0], 0, size.x - 1), InRange(coordinates[1], 0, size.y - 1));
+            var face = RequireString(row["side"]) switch
+            {
+                "North" => DirectionEnum.Up,
+                "East" => DirectionEnum.Right,
+                "South" => DirectionEnum.Down,
+                "West" => DirectionEnum.Left,
+                _ => throw new InvalidDataException($"{Location(row["side"])} / North, East, South, West 중 하나가 필요합니다.")
+            };
+            var mode = RequireString(row["direction"]) switch
+            {
+                "Input" => FluidInventoryMode.Input,
+                "Output" => FluidInventoryMode.Output,
+                _ => throw new InvalidDataException($"{Location(row["direction"])} / Input 또는 Output이 필요합니다.")
+            };
+            var port = new BuildingFluidPort(cell, face, mode, loader.Reference(row["fluid"], ContentKindEnum.Fluid));
+            if (!port.IsOuterFace(size))
+                throw new InvalidDataException($"{Location(row["side"])} / 건물 외곽을 향한 면이 필요합니다.");
+            if (!used.Add((cell, face)))
+                throw new InvalidDataException($"{Location(row)} / 같은 칸의 같은 면에 포트를 중복 지정했습니다.");
+            ports.Entries.Add(port);
+        }
+        return ports;
+    }
+
+    // 다른 팩이 추가한 레시피도 대상 건물의 포트로 모든 유체를 입출고할 수 있어야 한다.
+    internal static void ValidateFluidPorts(BuildingFluidPorts ports, JObject recipe, JArray inputs, JArray outputs)
+    {
+        if (ports.Entries.Length == 0) return;
+        Check(inputs, FluidInventoryMode.Input, "fluidIngredients", "입력");
+        Check(outputs, FluidInventoryMode.Output, "fluidOutputs", "출력");
+
+        void Check(JArray entries, FluidInventoryMode mode, string field, string label)
+        {
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (!ports.Allows((int)entries[i]["fluidId"], mode))
+                {
+                    throw new InvalidDataException($"{Location(recipe[field][i]["fluid"])} / 제작기 fluidPorts에 해당 유체의 {label} 포트가 없습니다.");
+                }
+            }
+        }
     }
 
     // 벨트 코너, 지하 쌍 및 주 시설은 별도의 베이킹 데이터나 시작 수명을 갖는다.

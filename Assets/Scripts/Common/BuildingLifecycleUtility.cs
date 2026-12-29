@@ -216,6 +216,10 @@ public static class BuildingLifecycleUtility
         if (config.Fluid.Role != FluidBuildingRole.None)
         {
             ecb.AddComponent(building, new FluidBuilding { Config = config.Fluid });
+            if (config.FluidPorts.Entries.Length > 0)
+            {
+                ecb.AddComponent(building, config.FluidPorts);
+            }
             if (config.Fluid.Role == FluidBuildingRole.Pipe && config.Underground.Kind == UndergroundTransportKind.None)
             {
                 ecb.AddComponent<FluidPipeState>(building);

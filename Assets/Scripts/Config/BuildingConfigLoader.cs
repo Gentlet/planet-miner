@@ -117,9 +117,11 @@ public static class BuildingConfigLoader
     // 외부 행은 같은 테이블 해석 경로를 쓰되 누락된 참조의 예외를 팩 로더에 전달한다.
     internal static void ReadTables(string definitions, string costs, IReadOnlyDictionary<int, ItemIndex> itemIds,
         out List<BuildingConfigElement> configs, out List<BuildingConstructionMaterialElement> materials,
-        IReadOnlyDictionary<int, BuildingBehavior> behaviors = null)
+        IReadOnlyDictionary<int, BuildingBehavior> behaviors = null,
+        IReadOnlyDictionary<int, BuildingFluidPorts> fluidPorts = null)
     {
-        DecodeTable(ReadBuildingDefinitions(definitions), ReadConstructionMaterials(costs), out configs, out materials, itemIds, behaviors);
+        DecodeTable(ReadBuildingDefinitions(definitions), ReadConstructionMaterials(costs), out configs, out materials,
+            itemIds, behaviors, fluidPorts);
         if (!HasOneBootstrap(configs))
         {
             throw new JsonSerializationException("Exactly one BootstrapOnly building is required.");
@@ -158,7 +160,8 @@ public static class BuildingConfigLoader
         BuildingDefinitions table, List<ConstructionMaterialRow> materialRows,
         out List<BuildingConfigElement> configs,
         out List<BuildingConstructionMaterialElement> materials, IReadOnlyDictionary<int, ItemIndex> itemIds,
-        IReadOnlyDictionary<int, BuildingBehavior> behaviors = null)
+        IReadOnlyDictionary<int, BuildingBehavior> behaviors = null,
+        IReadOnlyDictionary<int, BuildingFluidPorts> fluidPorts = null)
     {
         configs = new List<BuildingConfigElement>(table.Buildings.Count);
         materials = new List<BuildingConstructionMaterialElement>(materialRows.Count);
@@ -186,6 +189,10 @@ public static class BuildingConfigLoader
             if (behaviors != null && behaviors.TryGetValue(row.BuildingId, out var behavior))
             {
                 config.Behavior = behavior;
+            }
+            if (fluidPorts != null && fluidPorts.TryGetValue(row.BuildingId, out var ports))
+            {
+                config.FluidPorts = ports;
             }
             if (!ValidateDefinition(config, out var reason, out var field, resolvedItems: true))
             {
@@ -781,6 +788,14 @@ public static class BuildingConfigLoader
         reason = null;
         foreach (var config in configs)
         {
+            foreach (var port in config.FluidPorts.Entries)
+            {
+                if (!phase(port.FluidId).HasValue)
+                {
+                    reason = $"Building {config.BuildingId} references unknown fluid {port.FluidId}.";
+                    return false;
+                }
+            }
             if (config.Fluid.Role != FluidBuildingRole.WaterIntake)
             {
                 continue;
