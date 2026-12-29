@@ -162,6 +162,25 @@ public class ResearchConfigurationTests : EcsWorldTestFixture
         Assert.IsFalse(GetBuilding(TestBuildingIds.Splitter).IsUnlocked);
     }
 
+    [TestCase(0)]
+    [TestCase(1)]
+    public void DuplicateRecipeRewardReportsBothResearchIdsBeforePublication(int target)
+    {
+        var root = DefaultJson();
+        var researches = (JArray)root["researches"];
+        var unlock = researches[1]["rewards"][0];
+        ((JArray)researches[target]["rewards"]).Add(unlock.DeepClone());
+
+        var error = Assert.Throws<ArgumentException>(() => ResearchConfigLoader.ParseJson(root.ToString(), RegisteredItemIds()));
+        StringAssert.Contains(unlock["recipeId"].ToString(), error.Message);
+        StringAssert.Contains(researches[target]["researchId"].ToString(), error.Message);
+        StringAssert.Contains(researches[1]["researchId"].ToString(), error.Message);
+        ExpectInitializationFailure();
+        Assert.AreEqual(Entity.Null, ResearchConfigInitializationSystem.Initialize(_entityManager, root.ToString()));
+        AssertNoPublishedResearch();
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+    }
+
     [Test]
     public void FourPositiveStatKeys_ArePublishedAsDefinitionsWithoutChangingBuildingSpeeds()
     {

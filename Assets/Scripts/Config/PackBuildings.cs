@@ -71,12 +71,12 @@ internal sealed class PackBuildings
         int template = loader.Reference(row["template"], ContentKindEnum.Building);
         if (!templates.TryGetValue(template, out JObject source) || !IsSimpleBuilding((JObject)source["features"]))
         {
-            throw new InvalidDataException("template / 단일 외형을 사용하는 기본 건물이 필요합니다.");
+            throw new InvalidDataException($"{FieldLocation(row, "template")} / 단일 외형을 사용하는 기본 건물이 필요합니다.");
         }
         int required = row["requiredResearch"] == null ? 0 : loader.Reference(row["requiredResearch"], ContentKindEnum.Research);
         if (required != 0 && !loader.IsPackId(required))
         {
-            throw new InvalidDataException("requiredResearch / 팩 연구만 건물을 해금할 수 있습니다.");
+            throw new InvalidDataException($"{FieldLocation(row, "requiredResearch")} / 팩 연구만 건물을 해금할 수 있습니다.");
         }
         var features = row["features"] == null ? source["features"].DeepClone() :
             ReadFeatures(ObjectValue(row["features"]), loader);
@@ -90,21 +90,21 @@ internal sealed class PackBuildings
         bool pipe = (string)features["fluidStorage"]?["kind"] == "Pipe";
         if (pipe != pipeTemplate || pipe && row["texture"] != null)
         {
-            throw new InvalidDataException("fluidStorage / 파이프는 기본 파이프 원형 및 연결 이미지를 사용합니다.");
+            throw new InvalidDataException($"{Location(row["features"] ?? row["template"])} / fluidStorage / 파이프는 기본 파이프 원형 및 연결 이미지를 사용합니다.");
         }
         if (features["fluidStorage"] != null || features["fluidPump"] != null || features["waterIntake"] != null)
         {
             int allowed = features["fluidPump"] != null && features["workPower"] != null ? 2 : 1;
             if (((JObject)features).Count != allowed)
             {
-                throw new InvalidDataException("features / 유체 설비는 단독 기능으로 선언하고 펌프에만 workPower를 지정합니다.");
+                throw new InvalidDataException($"{FieldLocation(row, "features")} / 유체 설비는 단독 기능으로 선언하고 펌프에만 workPower를 지정합니다.");
             }
         }
         // 라우터는 원점 옆의 네 칸에서 입출고한다. 보관/작업과 결합하면 같은 벨트 실물을 두 경로가 예약한다.
         if (features["beltRouting"] != null &&
             ((int)footprint[0] != 1 || (int)footprint[1] != 1 || ((JObject)features).Count != 1))
         {
-            throw new InvalidDataException("beltRouting / 분배기와 합류기는 1×1 단독 기능만 지원합니다.");
+            throw new InvalidDataException($"{Location(row["features"] ?? row["template"])} / beltRouting / 분배기와 합류기는 1×1 단독 기능만 지원합니다.");
         }
         rows.Add(new JObject
         {
@@ -122,13 +122,13 @@ internal sealed class PackBuildings
             int itemId = (int)value["itemId"];
             if (!used.Add(itemId))
             {
-                throw new InvalidDataException($"{material.Path} / 중복 건설 재료");
+                throw new InvalidDataException($"{Location(material)} / 중복 건설 재료");
             }
             costs.Add(new JObject { ["buildingId"] = id, ["itemId"] = itemId, ["quantity"] = value["amount"] });
         }
         if (used.Count == 0)
         {
-            throw new InvalidDataException("materials / 건설 재료가 필요합니다.");
+            throw new InvalidDataException($"{FieldLocation(row, "materials")} / 건설 재료가 필요합니다.");
         }
         _templates.Add(id, new PackBuilding(id, template, loader.Image(row)));
         _requiredResearch.Add(id, required);
@@ -145,7 +145,7 @@ internal sealed class PackBuildings
         var dimensions = ArrayField(row, "footprint");
         if (dimensions.Count != 2)
         {
-            throw new InvalidDataException("footprint / 가로, 세로 두 정수가 필요합니다.");
+            throw new InvalidDataException($"{FieldLocation(row, "footprint")} / 가로, 세로 두 정수가 필요합니다.");
         }
         return new JArray(InRange(dimensions[0], 1, GameConstants.ChunkSize), InRange(dimensions[1], 1, GameConstants.ChunkSize));
     }
@@ -195,11 +195,17 @@ internal sealed class PackBuildings
                     break;
                 case "beltRouting":
                     RequireFields(input, "mode");
-                    RequireString(input["mode"]);
+                    if (RequireString(input["mode"]) is not ("Split" or "Merge"))
+                    {
+                        throw new InvalidDataException($"{Location(input["mode"])} / Split 또는 Merge를 지정하세요.");
+                    }
                     break;
                 case "fluidStorage":
                     RequireFields(input, "kind", "capacity");
-                    RequireString(input["kind"]);
+                    if (RequireString(input["kind"]) is not ("Pipe" or "Tank"))
+                    {
+                        throw new InvalidDataException($"{Location(input["kind"])} / Pipe 또는 Tank를 지정하세요.");
+                    }
                     FluidQuantity(input["capacity"]);
                     break;
                 case "fluidPump":
@@ -222,7 +228,7 @@ internal sealed class PackBuildings
                     result[feature.Name] = Generation(input, loader);
                     break;
                 default:
-                    throw new InvalidDataException($"{feature.Path} / 지원하지 않는 기능");
+                    throw new InvalidDataException($"{Location(feature)} / 지원하지 않는 기능");
             }
         }
         return result;

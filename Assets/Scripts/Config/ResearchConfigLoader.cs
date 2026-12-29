@@ -33,7 +33,11 @@ public static class ResearchConfigLoader
         return ParseJson(asset.text, itemIds);
     }
 
-    public static ResearchConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemIndex> itemIds = null)
+    public static ResearchConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemIndex> itemIds = null) =>
+        ParseJson(json, itemIds, null);
+
+    internal static ResearchConfigData ParseJson(string json, IReadOnlyDictionary<int, ItemIndex> itemIds,
+        Func<IReadOnlyList<int>, string> describeCycle)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -94,7 +98,7 @@ public static class ResearchConfigLoader
             data.Definitions.Add(definition);
         }
 
-        ValidateDefinitions(data);
+        ValidateDefinitions(data, describeCycle);
         return data;
     }
 
@@ -216,7 +220,7 @@ public static class ResearchConfigLoader
         }
     }
 
-    private static void ValidateDefinitions(ResearchConfigData data)
+    private static void ValidateDefinitions(ResearchConfigData data, Func<IReadOnlyList<int>, string> describeCycle = null)
     {
         if (data == null)
         {
@@ -224,6 +228,7 @@ public static class ResearchConfigLoader
         }
 
         var indices = new Dictionary<int, int>();
+        var recipeOwners = new Dictionary<int, int>();
         int prerequisiteEnd = 0;
         int ingredientEnd = 0;
         int rewardEnd = 0;
@@ -246,7 +251,7 @@ public static class ResearchConfigLoader
             ingredientEnd = ValidateRange(definition.IngredientStart, definition.IngredientCount, ingredientEnd, data.Ingredients.Count);
             rewardEnd = ValidateRange(definition.RewardStart, definition.RewardCount, rewardEnd, data.Rewards.Count);
             ValidateIngredients(data, definition);
-            ValidateRewards(data, definition);
+            ValidateRewards(data, definition, recipeOwners);
         }
         if (prerequisiteEnd != data.Prerequisites.Count || ingredientEnd != data.Ingredients.Count || rewardEnd != data.Rewards.Count)
         {
@@ -261,10 +266,11 @@ public static class ResearchConfigLoader
                 throw new ArgumentException("Initial recipe IDs must be positive and unique.");
             }
         }
-        ValidatePrerequisites(data, indices);
+        ValidatePrerequisites(data, indices, describeCycle);
     }
 
-    private static void ValidatePrerequisites(ResearchConfigData data, Dictionary<int, int> indices)
+    private static void ValidatePrerequisites(ResearchConfigData data, Dictionary<int, int> indices,
+        Func<IReadOnlyList<int>, string> describeCycle)
     {
         // 깊은 선행 관계도 관리형 호출 스택에 의존하지 않도록 진입 차수로 전체 순환을 검사한다.
         var indegrees = new int[data.Definitions.Count];
@@ -312,8 +318,35 @@ public static class ResearchConfigLoader
         }
         if (visited != data.Definitions.Count)
         {
-            throw new ArgumentException("Research prerequisites contain a cycle.");
+            var cycle = FindCycle(data, indices, indegrees);
+            string route = describeCycle?.Invoke(cycle) ?? string.Join(" → ", cycle);
+            throw new ArgumentException($"Research prerequisites contain a cycle. {route}");
         }
+    }
+
+    // 제거되지 않은 선행 연구만 따라가면 반드시 같은 정점에 다시 도달한다. 순환에 진입하기 전 경로는 뺀다.
+    private static List<int> FindCycle(ResearchConfigData data, Dictionary<int, int> indices, int[] indegrees)
+    {
+        var route = new List<int>();
+        var seen = new Dictionary<int, int>();
+        int current = Array.FindIndex(indegrees, count => count > 0);
+        while (seen.TryAdd(current, route.Count))
+        {
+            var definition = data.Definitions[current];
+            route.Add(definition.StableId);
+            for (int j = 0; j < definition.PrerequisiteCount; j++)
+            {
+                int next = indices[data.Prerequisites[definition.PrerequisiteStart + j].ResearchId];
+                if (indegrees[next] > 0)
+                {
+                    current = next;
+                    break;
+                }
+            }
+        }
+        route.Add(data.Definitions[current].StableId);
+        route.RemoveRange(0, seen[current]);
+        return route;
     }
 
     private static void ValidateIngredients(ResearchConfigData data, ResearchDefinitionElement definition)
@@ -330,10 +363,10 @@ public static class ResearchConfigLoader
         }
     }
 
-    private static void ValidateRewards(ResearchConfigData data, ResearchDefinitionElement definition)
+    private static void ValidateRewards(ResearchConfigData data, ResearchDefinitionElement definition,
+        Dictionary<int, int> recipeOwners)
     {
         var buildingIds = new HashSet<int>();
-        var recipes = new HashSet<int>();
         for (int i = 0; i < definition.RewardCount; i++)
         {
             var reward = data.Rewards[definition.RewardStart + i];
@@ -347,10 +380,15 @@ public static class ResearchConfigLoader
                     }
                     break;
                 case ResearchRewardTypeEnum.RecipeUnlock:
-                    if (reward.RecipeId <= 0 || !recipes.Add(reward.RecipeId) || reward.BuildingId != 0 ||
+                    if (reward.RecipeId <= 0 || reward.BuildingId != 0 ||
                         reward.StatKey != ResearchStatKeyEnum.None || reward.Bonus != 0)
                     {
                         throw new ArgumentException("RecipeUnlock requires one positive recipe ID and no building/stat payload.");
+                    }
+                    if (!recipeOwners.TryAdd(reward.RecipeId, definition.StableId))
+                    {
+                        throw new ArgumentException($"Recipe '{reward.RecipeId}' has duplicate unlocks in research " +
+                            $"'{recipeOwners[reward.RecipeId]}' and '{definition.StableId}'.");
                     }
                     break;
                 case ResearchRewardTypeEnum.StatModifier:
@@ -382,11 +420,40 @@ public static class ResearchConfigLoader
         {
             recipeIds.Add(recipe.Id);
         }
-        var itemTypes = new HashSet<ItemIndex>();
+        var stacks = new Dictionary<ItemIndex, int>();
         foreach (var item in items)
         {
-            itemTypes.Add(item.ItemType);
+            stacks[item.ItemType] = item.MaxStack;
         }
+        var packs = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Packs;
+        if (packs != null)
+        {
+            foreach (var definition in data.Definitions)
+            {
+                for (int i = 0; i < definition.IngredientCount; i++)
+                {
+                    var ingredient = data.Ingredients[definition.IngredientStart + i];
+                    if (stacks.TryGetValue(ingredient.ItemType, out int maximum))
+                    {
+                        PackFields.ValidateMaterialStack(packs, definition.StableId, "ingredients",
+                            ingredient.ItemType, ingredient.Amount, maximum);
+                    }
+                }
+            }
+        }
+        long researchSlots = CountInputSlots(data, stacks, out _);
+        if (researchSlots > GameConstants.MaxStorageSlots)
+        {
+            throw new ArgumentException($"Research input layout exceeds the supported storage slot limit. {researchSlots}/{GameConstants.MaxStorageSlots}");
+        }
+
+        ValidateUnlocksAndBonuses(data, recipeIds, buildings.AsNativeArray().ToArray());
+    }
+
+    // 후보 검사와 실제 게시는 각 시점의 건물 및 공정 표를 같은 보상 규칙으로 검사한다.
+    internal static void ValidateUnlocksAndBonuses(ResearchConfigData data, HashSet<int> recipeIds,
+        IReadOnlyList<BuildingConfigElement> buildings)
+    {
         foreach (var initial in data.InitialRecipes)
         {
             if (!recipeIds.Contains(initial.RecipeId))
@@ -394,40 +461,6 @@ public static class ResearchConfigLoader
                 throw new ArgumentException($"Initial recipe '{initial.RecipeId}' is not configured.");
             }
         }
-        foreach (var ingredient in data.Ingredients)
-        {
-            if (!itemTypes.Contains(ingredient.ItemType))
-            {
-                throw new ArgumentException($"Research ingredient '{ingredient.ItemType}' is not configured.");
-            }
-        }
-
-        long researchSlots = 0;
-        foreach (var item in items)
-        {
-            int maximum = 0;
-            foreach (var ingredient in data.Ingredients)
-            {
-                if (ingredient.ItemType == item.ItemType && ingredient.Amount > maximum)
-                {
-                    maximum = ingredient.Amount;
-                }
-            }
-            if (maximum == 0)
-            {
-                continue;
-            }
-            if (item.MaxStack <= 0)
-            {
-                throw new ArgumentException("Research input layout requires positive configured item stack sizes.");
-            }
-            researchSlots += BuildingInputSlotUtility.RequiredSlotCount((long)maximum * ResearchMaterialUtility.BufferedCycleCount, item.MaxStack);
-        }
-        if (researchSlots > GameConstants.MaxStorageSlots)
-        {
-            throw new ArgumentException("Research input layout exceeds the supported storage slot limit.");
-        }
-
         // 양수 보너스만 지원하므로 전체 완료 합계가 모든 중간 완료 조합의 상한이다.
         ResearchStatBonuses maximumBonuses = default;
         foreach (var reward in data.Rewards)
@@ -437,8 +470,10 @@ public static class ResearchConfigLoader
                 ResearchRewardUtility.AddBonus(ref maximumBonuses, reward);
             }
         }
+        var requiredResearch = new Dictionary<int, int>();
         foreach (var building in buildings)
         {
+            requiredResearch.Add(building.BuildingId, building.RequiredResearch);
             ValidateSpeedBonus(building.Mining, maximumBonuses.MiningSpeed);
             ValidateSpeedBonus(building.Crafting, maximumBonuses.CraftingSpeed);
             ValidateSpeedBonus(building.Research, maximumBonuses.ResearchSpeed);
@@ -459,8 +494,7 @@ public static class ResearchConfigLoader
                 }
                 if (reward.Type == ResearchRewardTypeEnum.BuildingUnlock)
                 {
-                    if (!BuildingConfigLookupUtility.TryGetConfig(buildings, reward.BuildingId, out var building) ||
-                        building.RequiredResearch != definition.StableId)
+                    if (!requiredResearch.TryGetValue(reward.BuildingId, out int required) || required != definition.StableId)
                     {
                         throw new ArgumentException($"Building reward ID {reward.BuildingId} has no matching BuildingConfig.RequiredResearch.");
                     }
@@ -655,6 +689,35 @@ public static class ResearchConfigLoader
         {
             throw new ArgumentException($"Research '{name}' must be finite and positive.");
         }
+    }
+
+    // 모든 연구에 한 배치를 공유한다. 같은 품목은 주기당 최대 요구량을 처리할 만큼만 칸을 늘린다.
+    internal static long CountInputSlots(ResearchConfigData data, IReadOnlyDictionary<ItemIndex, int> stacks,
+        out int firstOverflow)
+    {
+        var reserved = new Dictionary<ItemIndex, long>();
+        long total = 0;
+        firstOverflow = -1;
+        for (int i = 0; i < data.Ingredients.Count; i++)
+        {
+            var ingredient = data.Ingredients[i];
+            if (!stacks.TryGetValue(ingredient.ItemType, out int stack))
+            {
+                throw new ArgumentException($"Research ingredient '{ingredient.ItemType}' is not configured.");
+            }
+            if (stack <= 0)
+            {
+                throw new ArgumentException("Research input layout requires positive configured item stack sizes.");
+            }
+            long needed = BuildingInputSlotUtility.RequiredSlotCount(
+                (long)ingredient.Amount * ResearchMaterialUtility.BufferedCycleCount, stack);
+            long previous = reserved.GetValueOrDefault(ingredient.ItemType);
+            if (previous >= needed) continue;
+            reserved[ingredient.ItemType] = needed;
+            total += needed - previous;
+            if (firstOverflow == -1 && total > GameConstants.MaxStorageSlots) firstOverflow = i;
+        }
+        return total;
     }
 
     private static void ValidateSpeedBonus(in BuildingSpeedConfig settings, double bonus, float maximum = float.MaxValue)

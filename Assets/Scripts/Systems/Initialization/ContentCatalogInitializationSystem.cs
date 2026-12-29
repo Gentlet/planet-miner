@@ -64,6 +64,40 @@ public partial class ContentCatalogInitializationSystem : SystemBase
         }
     }
 
+    private PackRegistration ReadRegisteredSettings(ContentCatalog catalog)
+    {
+        using var registries = EntityManager.CreateEntityQuery(new EntityQueryDesc
+        {
+            Any = new[] { ComponentType.ReadOnly<RecipeRegistry>(), ComponentType.ReadOnly<ResearchRegistry>() }
+        });
+        if (!registries.IsEmptyIgnoreFilter)
+        {
+            throw new InvalidOperationException("팩과 사전 등록 레시피/연구를 함께 사용할 수 없습니다.");
+        }
+        var registered = new PackRegistration();
+        ItemConfigInitSystem.ReadRegisteredItemIds(EntityManager, catalog, registered.ItemStacks);
+        using var fluids = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<FluidConfig>());
+        if (!fluids.IsEmptyIgnoreFilter)
+        {
+            var entity = fluids.GetSingletonEntity();
+            if (!FluidConfigLoader.IsPublishedConfigValid(EntityManager, entity))
+            {
+                throw new InvalidOperationException("사전 등록 유체 설정이 올바르지 않습니다.");
+            }
+            registered.Fluids = EntityManager.GetBuffer<FluidDefinitionElement>(entity, true).AsNativeArray().ToArray();
+        }
+        using var buildings = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<BuildingConfig>());
+        if (!buildings.IsEmptyIgnoreFilter)
+        {
+            if (!BuildingConfigLoader.TryReadRegisteredBuildings(EntityManager, buildings.GetSingletonEntity(), out var configs))
+            {
+                throw new InvalidOperationException("사전 등록 건물의 정의와 건설 재료를 확인하세요.");
+            }
+            registered.Buildings = configs;
+        }
+        return registered;
+    }
+
     protected override void OnUpdate()
     {
         InitializeSelected(ContentCatalogLoader.ReadResource, () => ModSelection.Current().Enabled);
@@ -83,38 +117,19 @@ public partial class ContentCatalogInitializationSystem : SystemBase
 
         try
         {
-            var content = LocalContentLoader.LoadSelected(read, selected());
-            if (content.Packs != null)
+            PackRegistration registered = null;
+            var content = LocalContentLoader.LoadSelected(read, selected(), catalog =>
+                registered = ReadRegisteredSettings(catalog));
+            if (registered == null)
             {
-                using var registries = EntityManager.CreateEntityQuery(new EntityQueryDesc
-                {
-                    Any = new[] { ComponentType.ReadOnly<RecipeRegistry>(), ComponentType.ReadOnly<ResearchRegistry>() }
-                });
-                if (!registries.IsEmptyIgnoreFilter)
-                {
-                    throw new InvalidOperationException("팩과 사전 등록 레시피/연구를 함께 사용할 수 없습니다.");
-                }
+                ItemConfigInitSystem.ReadRegisteredItemIds(EntityManager, content.Catalog);
             }
-            // 사전 등록 품목이 같은 번호를 다른 품목으로 해석하면 뒤의 레시피와 저장 복원도 달라진다.
-            if (ItemConfigInitSystem.ReadRegisteredItemIds(EntityManager, content.Catalog).Count > 0 && content.Items.Count != 0)
+            else
             {
-                throw new InvalidOperationException("팩 품목과 사전 등록 품목을 함께 사용할 수 없습니다.");
-            }
-            if (content.Fluids.Count != 0)
-            {
-                using var registered = EntityManager.CreateEntityQuery(typeof(FluidConfig));
-                if (!registered.IsEmptyIgnoreFilter)
-                {
-                    throw new InvalidOperationException("팩 유체와 사전 등록 유체 설정을 함께 사용할 수 없습니다.");
-                }
-            }
-            if (content.Buildings != null)
-            {
-                using var existing = EntityManager.CreateEntityQuery(typeof(BuildingConfig));
-                if (!existing.IsEmptyIgnoreFilter)
-                {
-                    throw new InvalidOperationException("팩 건물과 사전 등록 건물을 함께 사용할 수 없습니다.");
-                }
+                // 기본 레시피를 포함한 최종 표도 실제 게시자가 쓸 스택과 제작 건물에 대조한다.
+                if (registered.ItemStacks.Count != 0) RecipeConfigLoader.ValidateItemSlots(EntityManager, content.Recipes);
+                if (registered.Buildings != null) RecipeConfigLoader.ValidateCraftingBuildings(EntityManager, content.Recipes);
+                if (registered.Fluids != null) RecipeConfigLoader.ValidateFluidReferences(EntityManager, content.Recipes);
             }
             if (content.Biomes != null || content.HasDeposits)
             {
@@ -125,7 +140,7 @@ public partial class ContentCatalogInitializationSystem : SystemBase
         }
         catch (Exception error)
         {
-            FailureReason = error.Message.Replace("<", "＜");
+            RejectVisuals(error.Message);
             SimulationFailureUtility.RecordInitializationFailure(EntityManager,
                 $"[ContentCatalogInitializationSystem] {error.Message} Game simulation stopped.",
                 "Content catalog initialization failed.");

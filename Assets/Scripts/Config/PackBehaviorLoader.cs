@@ -9,22 +9,22 @@ internal static class PackBehaviorLoader
     {
         RequireFields(row, "when?", "actions");
         var actions = ArrayField(row, "actions");
-        if (actions.Count == 0) throw new InvalidDataException($"{actions.Path} / 행동 누락");
+        if (actions.Count == 0) throw new InvalidDataException($"{Location(actions)} / 행동 누락");
         var result = new BuildingBehavior();
         int next = 0;
         var first = ObjectValue(actions[next++]);
-        string kind = RequireString(first["type"]);
+        string kind = StringField(first, "type");
         if (kind == "produce")
         {
             RequireFields(first, "type");
             if (features["crafting"] == null)
-                throw new InvalidDataException($"{first.Path} / produce는 제작 기능이 필요합니다.");
+                throw new InvalidDataException($"{Location(first)} / produce는 제작 기능이 필요합니다.");
             result.Action = BuildingActionEnum.Produce;
         }
         else if (kind == "scanGround")
         {
             if (features.Count != 2 || features["itemStorage"] == null || features["workPower"] == null)
-                throw new InvalidDataException($"{first.Path} / 수집기는 itemStorage와 workPower만 사용합니다.");
+                throw new InvalidDataException($"{Location(first)} / 수집기는 itemStorage와 workPower만 사용합니다.");
             RequireFields(first, "type", "radius", "order?");
             result.Action = BuildingActionEnum.Collect;
             result.Radius = InRange(first["radius"], 1, GameConstants.ChunkSize);
@@ -33,28 +33,28 @@ internal static class PackBehaviorLoader
             {
                 "nearest" => false,
                 "farthest" => true,
-                _ => throw new InvalidDataException($"{first.Path}.order / nearest 또는 farthest 필요")
+                _ => throw new InvalidDataException($"{Location(first["order"])} / nearest 또는 farthest 필요")
             };
-            if (next < actions.Count && RequireString(ObjectValue(actions[next])["type"]) == "filterItems")
+            if (next < actions.Count && StringField(ObjectValue(actions[next]), "type") == "filterItems")
             {
                 ReadFilter(ObjectValue(actions[next++]), loader, ref result);
             }
             if (next >= actions.Count)
-                throw new InvalidDataException($"{actions.Path} / collect 누락");
+                throw new InvalidDataException($"{Location(actions)} / collect 누락");
             var collect = ObjectValue(actions[next++]);
             RequireFields(collect, "type", "limit");
             if (RequireString(collect["type"]) != "collect")
-                throw new InvalidDataException($"{collect.Path} / collect 필요");
+                throw new InvalidDataException($"{Location(collect)} / collect 필요");
             result.Limit = InRange(collect["limit"], 1, GameConstants.MaxStorageSlots);
             // 수집은 실물을 한 번에 옮긴다. powerAtLeast로 별도 하한을 정하지 않으면 전량 공급이 필요하다.
             result.MinimumPowerRatio = 1f;
         }
         else
         {
-            throw new InvalidDataException($"{first.Path} / 지원하지 않는 행동 {kind}");
+            throw new InvalidDataException($"{Location(first)} / 지원하지 않는 행동 {kind}");
         }
         if (next != actions.Count)
-            throw new InvalidDataException($"{actions.Path} / 최종 행동 이후 추가 동작은 허용하지 않습니다.");
+            throw new InvalidDataException($"{Location(actions)} / 최종 행동 이후 추가 동작은 허용하지 않습니다.");
         // 산출품 조건은 produce에서만 유효하므로 행동을 확정한 뒤 조건을 읽는다.
         if (row["when"] != null)
         {
@@ -71,17 +71,17 @@ internal static class PackBehaviorLoader
         {
             "include" => false,
             "exclude" => true,
-            _ => throw new InvalidDataException($"{filter.Path}.mode / include 또는 exclude 필요")
+            _ => throw new InvalidDataException($"{Location(filter["mode"])} / include 또는 exclude 필요")
         };
         var items = ArrayField(filter, "items");
         if (items.Count == 0 || items.Count > result.Items.Capacity)
-            throw new InvalidDataException($"{items.Path} / 품목 1~{result.Items.Capacity}개 필요");
+            throw new InvalidDataException($"{Location(items)} / 품목 1~{result.Items.Capacity}개 필요");
         foreach (var key in items)
         {
             var item = loader.Item(key);
             for (int i = 0; i < result.Items.Length; i++)
             {
-                if (result.Items[i] == item) throw new InvalidDataException($"{key.Path} / 중복 필터 품목");
+                if (result.Items[i] == item) throw new InvalidDataException($"{Location(key)} / 중복 필터 품목");
             }
             result.Items.Add(item);
         }
@@ -93,11 +93,11 @@ internal static class PackBehaviorLoader
         foreach (var token in conditions)
         {
             var condition = ObjectValue(token);
-            string type = RequireString(condition["type"]);
+            string type = StringField(condition, "type");
             if (type == "powerAtLeast")
             {
                 RequireFields(condition, "type", "ratio");
-                if (power) throw new InvalidDataException($"{condition.Path} / 중복 전력 조건");
+                if (power) throw new InvalidDataException($"{Location(condition)} / 중복 전력 조건");
                 result.MinimumPowerRatio = NumberInRange(condition["ratio"], 0.001, 1);
                 power = true;
                 continue;
@@ -109,10 +109,10 @@ internal static class PackBehaviorLoader
                 "storedAtLeast" => BuildingStockCheckEnum.StoredAtLeast,
                 "outputBelow" when result.Action == BuildingActionEnum.Produce => BuildingStockCheckEnum.OutputBelow,
                 "outputAtLeast" when result.Action == BuildingActionEnum.Produce => BuildingStockCheckEnum.OutputAtLeast,
-                _ => throw new InvalidDataException($"{condition.Path} / 지원하지 않는 조건 {type}")
+                _ => throw new InvalidDataException($"{Location(condition)} / 지원하지 않는 조건 {type}")
             };
             if (result.Conditions.Length == result.Conditions.Capacity)
-                throw new InvalidDataException($"{condition.Path} / 재고 조건은 최대 {result.Conditions.Capacity}개입니다.");
+                throw new InvalidDataException($"{Location(condition)} / 재고 조건은 최대 {result.Conditions.Capacity}개입니다.");
             var item = loader.Item(condition["item"]);
             int amount = InRange(condition["amount"], 1, int.MaxValue);
             var current = new BuildingStockCheck { Item = item, Amount = amount, Check = check };
@@ -121,7 +121,7 @@ internal static class PackBehaviorLoader
                 var other = result.Conditions[i];
                 if (other.Item != item || other.Output != current.Output) continue;
                 if (other.Check == check || ExclusiveUpperBoundConflicts(current, other))
-                    throw new InvalidDataException($"{condition.Path} / 중복 또는 모순되는 재고 조건");
+                    throw new InvalidDataException($"{Location(condition)} / 중복 또는 모순되는 재고 조건");
             }
             result.Conditions.Add(current);
         }

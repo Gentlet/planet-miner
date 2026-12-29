@@ -69,7 +69,7 @@ public partial class RecipeInitSystem : SystemBase
                 }
                 RecipeConfigLoader.ValidateConfig(config);
                 RecipeConfigLoader.ValidateRequiredRecipes(config);
-                RecipeConfigLoader.ValidateOutputStacks(EntityManager, config);
+                RecipeConfigLoader.ValidateItemSlots(EntityManager, config);
                 RecipeConfigLoader.ValidateCraftingBuildings(EntityManager, config);
                 RecipeConfigLoader.ValidateFluidReferences(EntityManager, config);
             }

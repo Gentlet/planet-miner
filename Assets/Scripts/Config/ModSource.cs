@@ -53,7 +53,11 @@ internal sealed class ModSource
             }
             using var text = new StreamReader(stream, new UTF8Encoding(true, true), false);
             using var reader = new JsonTextReader(text) { DateParseHandling = DateParseHandling.None, MaxDepth = 12 };
-            var root = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+            var root = JObject.Load(reader, new JsonLoadSettings
+            {
+                LineInfoHandling = LineInfoHandling.Load,
+                DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
+            });
             if (reader.Read())
             {
                 throw new InvalidDataException("팩 뒤에 추가 데이터가 있습니다.");
@@ -91,13 +95,13 @@ internal sealed class PackManifest
         }
         if (Integer(data["format"]) != 1)
         {
-            throw new InvalidDataException("지원하지 않는 format");
+            throw new InvalidDataException($"{Location(data["format"])} / 지원하지 않는 format");
         }
         File = file;
         Data = data;
         Id = RequireString(data["id"]);
         Version = RequireString(data["version"]);
-        ContentPackSet.ValidateIdentity(Id, Version, "manifest");
+        ContentPackSet.ValidateIdentity(Id, Version, Location(data["id"]), Location(data["version"]));
         Digest = digest;
         Title = data["title"] == null ? Id : Label(data["title"], 120);
         Description = data["description"] == null ? "" : Label(data["description"], 500);
@@ -111,10 +115,10 @@ internal sealed class PackManifest
             RequireFields(required, "id", "version");
             string dependency = RequireString(required["id"]);
             string version = RequireString(required["version"]);
-            ContentPackSet.ValidateIdentity(dependency, version, entry.Path);
+            ContentPackSet.ValidateIdentity(dependency, version, Location(required["id"]), Location(required["version"]));
             if (dependency == Id || !Dependencies.TryAdd(dependency, version))
             {
-                throw new InvalidDataException($"{entry.Path} / 자기 참조 또는 중복 의존성 {dependency}");
+                throw new InvalidDataException($"{Location(required["id"])} / 자기 참조 또는 중복 의존성 {dependency}");
             }
         }
     }
@@ -122,7 +126,7 @@ internal sealed class PackManifest
     internal static void ValidateDependencies(IReadOnlyDictionary<string, PackManifest> packs)
     {
         var done = new HashSet<string>(StringComparer.Ordinal);
-        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        var visiting = new List<string>();
         foreach (var pack in packs.Values)
         {
             Visit(pack);
@@ -134,19 +138,27 @@ internal sealed class PackManifest
             {
                 return;
             }
-            if (!visiting.Add(pack.Id))
-            {
-                throw new InvalidDataException($"{pack.File} / 순환 의존성 / {pack.Id}");
-            }
+            visiting.Add(pack.Id);
             foreach (var requirement in pack.Dependencies)
             {
-                if (!packs.TryGetValue(requirement.Key, out var dependency) || dependency.Version != requirement.Value)
+                var entry = pack.Data["dependencies"].First(token => (string)token["id"] == requirement.Key);
+                if (!packs.TryGetValue(requirement.Key, out var dependency))
                 {
-                    throw new InvalidDataException($"{pack.File} / {pack.Id}에 필요한 팩 / {requirement.Key} {requirement.Value}");
+                    throw new InvalidDataException($"{pack.File} / {Location(entry["id"])} / {pack.Id}에 필요한 팩 / {requirement.Key} {requirement.Value}");
+                }
+                if (dependency.Version != requirement.Value)
+                {
+                    throw new InvalidDataException($"{pack.File} / {Location(entry["version"])} / {pack.Id}에 필요한 팩 / {requirement.Key} {requirement.Value} / 선택한 버전 {dependency.Version}");
+                }
+                int start = visiting.IndexOf(requirement.Key);
+                if (start >= 0)
+                {
+                    string cycle = string.Join(" → ", visiting.Skip(start).Append(requirement.Key));
+                    throw new InvalidDataException($"{pack.File} / {Location(entry["id"])} / 순환 의존성 / {cycle}");
                 }
                 Visit(dependency);
             }
-            visiting.Remove(pack.Id);
+            visiting.RemoveAt(visiting.Count - 1);
             done.Add(pack.Id);
         }
     }

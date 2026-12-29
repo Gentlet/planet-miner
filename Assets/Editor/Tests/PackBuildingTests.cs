@@ -46,6 +46,33 @@ public class PackBuildingTests
 
     private WorldContent Load() => LocalContentLoader.Load(ContentCatalogLoader.ReadResource, _mods);
 
+    [TestCase("workPower", null)]
+    [TestCase("mining", "{speed: 1}")]
+    [TestCase("droneCharging", "{}")]
+    [TestCase("itemStorage", "{slots: 1, filterEditable: true}")]
+    public void IncompatibleFeaturesReportTheOriginalRowAndField(string field, string replacement)
+    {
+        var json = JObject.Parse(File.ReadAllText(_manifest));
+        var features = (JObject)json["buildings"][0]["features"];
+        if (replacement == null)
+        {
+            Assert.IsTrue(features.Remove(field));
+        }
+        else
+        {
+            features.Add(field, JObject.Parse(replacement));
+        }
+        File.WriteAllText(_manifest, json.ToString());
+        var example = Directory.CreateDirectory(Path.Combine(_mods, "ironworks"));
+        File.Copy("Examples/Mods/ironworks/manifest.json", Path.Combine(example.FullName, "manifest.json"));
+        string message = Assert.Throws<InvalidDataException>(() => Load()).Message;
+        StringAssert.Contains(_manifest, message);
+        StringAssert.DoesNotContain(example.FullName, message);
+        StringAssert.Contains(Building, message);
+        string parent = replacement == null ? "부모 " : "";
+        StringAssert.IsMatch(@"\$\.buildings\[0\]\.features\." + field + @" \(" + parent + @"\d+행 \d+열\)", message);
+    }
+
     [TestCase("buildings[0].texture", "../press.png", "texture")]
     [TestCase("buildings[0].texture", "C:/outside.png", "texture")]
     [TestCase("buildings[0].template", "base:building/main_facility", "template")]
@@ -65,6 +92,21 @@ public class PackBuildingTests
         var error = Assert.Throws<InvalidDataException>(() => Load());
         StringAssert.Contains(_manifest, error.Message);
         StringAssert.Contains(reason, error.Message);
+    }
+
+    [TestCase("beltRouting", "mode", "{mode:'Splitt'}", "Split", "Merge")]
+    [TestCase("fluidStorage", "kind", "{kind:'Tankk',capacity:24}", "Pipe", "Tank")]
+    public void InvalidFeatureOptionPointsAtTheLeafAndListsChoices(string feature, string field, string value,
+        string first, string second)
+    {
+        var json = JObject.Parse(File.ReadAllText(_manifest));
+        json["buildings"][0]["features"] = new JObject { [feature] = JObject.Parse(value) };
+        File.WriteAllText(_manifest, json.ToString());
+        var error = Assert.Throws<InvalidDataException>(() => Load()).Message;
+        StringAssert.Contains(_manifest, error);
+        StringAssert.Contains("$.buildings[0].features." + feature + "." + field, error);
+        StringAssert.Contains(first, error);
+        StringAssert.Contains(second, error);
     }
 
     [TestCase("Split")]

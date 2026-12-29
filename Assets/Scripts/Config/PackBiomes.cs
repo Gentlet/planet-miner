@@ -35,7 +35,7 @@ internal sealed class PackBiomes
                     }
                     if (!weights.TryAdd(id, NumberInRange(rule["weight"], 0, 1)))
                     {
-                        throw new InvalidDataException($"{entry.Path} / 중복 자원 가중치");
+                        throw new InvalidDataException($"{Location(entry)} / 중복 자원 가중치");
                     }
                 }
             }
@@ -43,7 +43,7 @@ internal sealed class PackBiomes
             var variants = ArrayField(row, "floorVariants");
             if (variants.Count == 0 || _variants.Count + variants.Count > MaxVariants)
             {
-                throw new InvalidDataException($"floorVariants / 각 바이옴에 최소 한 장, 외부 전체 {MaxVariants}장까지 허용합니다.");
+                throw new InvalidDataException($"{FieldLocation(row, "floorVariants")} / 각 바이옴에 최소 한 장, 외부 전체 {MaxVariants}장까지 허용합니다.");
             }
             _biomes.Add(new FloorBiomeElement
             {

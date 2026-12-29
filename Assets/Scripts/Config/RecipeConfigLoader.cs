@@ -290,7 +290,7 @@ namespace PlanetMiner.Config
 
             // 전체 입력을 검증한 뒤에만 World 수명 레지스트리를 만든다. 후반 부산물 오류도 부분 게시하지 않는다.
             ValidateConfig(config);
-            ValidateOutputStacks(entityManager, config);
+            ValidateItemSlots(entityManager, config);
             ValidateCraftingBuildings(entityManager, config);
             ValidateFluidReferences(entityManager, config);
             Entity registryEntity = entityManager.CreateEntity(
@@ -330,7 +330,7 @@ namespace PlanetMiner.Config
             }
         }
 
-        internal static void ValidateOutputStacks(EntityManager manager, RecipeConfigData config)
+        internal static void ValidateItemSlots(EntityManager manager, RecipeConfigData config)
         {
             using var itemsQuery = manager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
             if (itemsQuery.CalculateEntityCount() != 1)
@@ -343,6 +343,24 @@ namespace PlanetMiner.Config
                 if (ItemRegistry.GetMaxStack(items, ingredient.ItemType) <= 0)
                 {
                     throw new ArgumentException($"Recipe ingredient {ingredient.ItemType} is not registered.");
+                }
+            }
+            // ValidateConfig가 중복 재료를 거부한다. 실제 선택과 같은 스택 단위로 합산한다.
+            var packs = manager.World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Packs;
+            foreach (var recipe in config.Recipes)
+            {
+                long slots = 0;
+                for (int i = 0; i < recipe.IngredientCount; i++)
+                {
+                    var ingredient = config.Ingredients[recipe.IngredientStart + i];
+                    int maximum = ItemRegistry.GetMaxStack(items, ingredient.ItemType);
+                    PackFields.ValidateMaterialStack(packs, recipe.Id, "ingredients",
+                        ingredient.ItemType, ingredient.Amount, maximum);
+                    slots += BuildingInputSlotUtility.RequiredSlotCount(ingredient.Amount, maximum);
+                }
+                if (slots > GameConstants.MaxStorageSlots)
+                {
+                    throw new ArgumentException($"Recipe {recipe.Id} requires {slots}/{GameConstants.MaxStorageSlots} input slots.");
                 }
             }
             foreach (var output in config.Outputs)

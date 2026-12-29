@@ -10,15 +10,15 @@ internal sealed class ContentPackSet
     internal const int MaxPacks = 64;
     internal const int MaxDefinitions = 512;
 
-    internal static void ValidateIdentity(string id, string version, string source)
+    internal static void ValidateIdentity(string id, string version, string source, string versionSource = null)
     {
         if (id == "base" || !Regex.IsMatch(id ?? "", @"\A[a-z][a-z0-9_]{0,47}\z"))
         {
-            throw new InvalidDataException($"{source}: 잘못된 팩 id '{id}'");
+            throw new InvalidDataException($"{source} / 잘못된 팩 id '{id}' / example_pack처럼 영문 소문자로 시작하고 소문자, 숫자, 밑줄만 48자까지 쓰세요. base는 예약 이름입니다.");
         }
         if (!Regex.IsMatch(version ?? "", @"\A[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z"))
         {
-            throw new InvalidDataException($"{source}: {id} version 오류");
+            throw new InvalidDataException($"{versionSource ?? source} / {id} version 오류 / 1.0.0처럼 각 1~6자리 숫자 세 묶음을 점으로 구분하세요.");
         }
     }
 

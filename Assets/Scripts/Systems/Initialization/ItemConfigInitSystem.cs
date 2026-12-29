@@ -167,7 +167,8 @@ public partial class ItemConfigInitSystem : SystemBase
         return ReadRegisteredItemIds(manager, owner?.Catalog);
     }
 
-    internal static IReadOnlyDictionary<int, ItemIndex> ReadRegisteredItemIds(EntityManager manager, ContentCatalog catalog)
+    internal static IReadOnlyDictionary<int, ItemIndex> ReadRegisteredItemIds(EntityManager manager, ContentCatalog catalog,
+        Dictionary<int, int> registeredStacks = null)
     {
         var itemIds = new Dictionary<int, ItemIndex>();
         using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ItemRegistry>());
@@ -178,6 +179,10 @@ public partial class ItemConfigInitSystem : SystemBase
 
         // 레시피/연구와 복원은 현재 World가 검증한 ID를 기존 품목 버퍼에 연결한다.
         var items = manager.GetBuffer<ItemConfigElement>(query.GetSingletonEntity(), true);
+        if (registeredStacks != null)
+        {
+            ValidateRegisteredItems(items);
+        }
         foreach (var item in items)
         {
             if (item.ItemId != 0)
@@ -201,6 +206,7 @@ public partial class ItemConfigInitSystem : SystemBase
                     }
                 }
                 itemIds.Add(item.ItemId, item.ItemType);
+                registeredStacks?.Add(item.ItemId, item.MaxStack);
             }
         }
         return itemIds;

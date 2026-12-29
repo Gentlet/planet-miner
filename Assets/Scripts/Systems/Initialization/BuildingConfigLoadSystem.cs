@@ -55,7 +55,8 @@ public partial class BuildingConfigInitSystem : SystemBase
                 ReportFailure("Duplicate BuildingConfig.");
                 return;
             }
-            var packs = World.GetExistingSystemManaged<ContentCatalogInitializationSystem>()?.Buildings;
+            var catalog = World.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+            var packs = catalog?.Buildings;
             if (registered == 1)
             {
                 if (packs != null)
@@ -78,6 +79,14 @@ public partial class BuildingConfigInitSystem : SystemBase
 
             if (packs != null)
             {
+                using var itemQuery = EntityManager.CreateEntityQuery(typeof(ItemRegistry), typeof(ItemConfigElement));
+                var items = itemQuery.GetSingletonBuffer<ItemConfigElement>(true);
+                foreach (var material in packs.Materials)
+                {
+                    int maximum = ItemRegistry.GetMaxStack(items, material.ItemType);
+                    PackFields.ValidateMaterialStack(catalog.Packs, material.BuildingId, "materials",
+                        material.ItemType, material.Quantity, maximum);
+                }
                 if (BuildingConfigLoader.PublishValidatedConfig(EntityManager, packs.Definitions, packs.Materials) == Entity.Null)
                 {
                     ReportFailure("Failed to publish pack buildings.");

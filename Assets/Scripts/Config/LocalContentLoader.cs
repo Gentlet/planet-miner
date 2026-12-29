@@ -73,6 +73,14 @@ internal sealed class WorldContent
     }
 }
 
+/// <summary>팩 후보를 해석하는 동안만 사용하는 사전 등록 설정의 복사본이다.</summary>
+internal sealed class PackRegistration
+{
+    internal readonly Dictionary<int, int> ItemStacks = new();
+    internal IReadOnlyList<FluidDefinitionElement> Fluids;
+    internal IReadOnlyList<BuildingConfigElement> Buildings;
+}
+
 /// <summary>초기화 중에만 사용한다. 모든 정의를 먼저 수집한 뒤 참조를 해석하고 기존 설정 검증기를 통과시킨다.</summary>
 internal sealed class LocalContentLoader
 {
@@ -92,7 +100,7 @@ internal sealed class LocalContentLoader
         var kind = RequireString(token).Contains(":fluid/") ? ContentKindEnum.Fluid : ContentKindEnum.Item;
         int id = Reference(token, kind);
         return _resourceTiles.TryGetValue(id, out int tile) ? tile :
-            throw new InvalidDataException($"{token.Path} / 광맥 또는 유체원으로 등록되지 않은 자원 {token}");
+            throw new InvalidDataException($"{Location(token)} / 광맥 또는 유체원으로 등록되지 않은 자원 {token}");
     }
     private readonly PackImageReader _images = new();
     private PackBuildings _buildings;
@@ -101,6 +109,7 @@ internal sealed class LocalContentLoader
     private ContentPackSet _packSet;
 
     internal JObject Definition(string key) => _rows[key];
+    internal string Source(string key) => _sources[key.Split(':')[0]];
     internal bool IsPackId(int id) => _packSet.TryGetKey(id, out _);
     internal PackImage Image(JObject row) => VariantImage(RequireString(row["id"]), row);
     internal PackImage VariantImage(string key, JObject row) => _images.ForDefinition(_sources[key.Split(':')[0]], row);
@@ -108,7 +117,8 @@ internal sealed class LocalContentLoader
     internal static WorldContent Load(Func<string, string> read, string directory) =>
         LoadSelected(read, ModSource.Local(directory));
 
-    internal static WorldContent LoadSelected(Func<string, string> read, IEnumerable<ModSource> sources)
+    internal static WorldContent LoadSelected(Func<string, string> read, IEnumerable<ModSource> sources,
+        Func<ContentCatalog, PackRegistration> readRegistered = null)
     {
         var tables = new Dictionary<string, string>();
         string ReadOnce(string path)
@@ -124,7 +134,7 @@ internal sealed class LocalContentLoader
         loader.Discover(sources);
         if (loader._packs.Count != 0)
         {
-            return loader.Merge(tables);
+            return loader.Merge(tables, readRegistered?.Invoke(loader._catalog));
         }
         return new WorldContent(loader._catalog, null, null, null);
     }
@@ -169,7 +179,7 @@ internal sealed class LocalContentLoader
         var root = manifest.Data;
         if (!_sources.TryAdd(package, path))
         {
-            throw new InvalidDataException($"중복 팩 '{package}' / {_sources[package]}");
+            throw new InvalidDataException($"{FieldLocation(root, "id")} / 중복 팩 '{package}' / {_sources[package]}");
         }
         _packs.Add(new ContentPackSet.Pack(package, manifest.Version, manifest.Digest, "manifest"));
         int start = _definitions.Count;
@@ -205,19 +215,32 @@ internal sealed class LocalContentLoader
         foreach (JToken token in rows)
         {
             JObject row = ObjectValue(token);
+            if (row["id"] == null)
+            {
+                throw new InvalidDataException($"{Location(row, "id")} / 필드 누락 / {package}의 {kind} 영구 키를 id에 지정하세요.");
+            }
             string key = RequireString(row["id"]);
             if (_definitions.Count >= ContentPackSet.MaxDefinitions || key.Length > 160)
             {
-                throw new InvalidDataException($"{row.Path}.id / 정의 수 또는 키 길이 제한 초과");
+                throw new InvalidDataException($"{Location(row["id"])} / 정의 수 또는 키 길이 제한 초과");
             }
-            _definitions.Add(new ContentDefinition(package, kind, key, 0, $"{_sources[package]} / {row.Path}.id"));
+            _definitions.Add(new ContentDefinition(package, kind, key, 0, $"{_sources[package]} / {Location(row["id"])}"));
             // 양쪽 출처를 포함한 중복 검사는 ContentCatalog가 담당한다.
             _rows.TryAdd(key, row);
         }
     }
 
-    private WorldContent Merge(Dictionary<string, string> tables)
+    private WorldContent Merge(Dictionary<string, string> tables, PackRegistration registered)
     {
+        if (registered != null)
+        {
+            if (registered.ItemStacks.Count != 0 && _definitions.Any(d => d.Kind == ContentKindEnum.Item))
+                throw new InvalidDataException("팩 품목과 사전 등록 품목을 함께 사용할 수 없습니다.");
+            if (registered.Fluids != null && _definitions.Any(d => d.Kind == ContentKindEnum.Fluid))
+                throw new InvalidDataException("팩 유체와 사전 등록 유체 설정을 함께 사용할 수 없습니다.");
+            if (registered.Buildings != null && _definitions.Any(d => d.Kind == ContentKindEnum.Building))
+                throw new InvalidDataException("팩 건물과 사전 등록 건물을 함께 사용할 수 없습니다.");
+        }
         var baseRows = Enumerable.Range(1, _catalog.Count).Select(i => _catalog[i]).ToArray();
         _catalog = new ContentCatalog(baseRows.Concat(_definitions));
         _packSet = new ContentPackSet(_packs, _rows.Keys);
@@ -226,15 +249,26 @@ internal sealed class LocalContentLoader
         {
             int id = (int)item["ItemId"];
             items.Add(id, (ItemIndex)ConfigIdUtility.GetSequence(id));
-            _stacks.Add(id, (int)item["MaxStack"]);
+            _stacks.Add(id, registered != null && registered.ItemStacks.Count != 0
+                ? registered.ItemStacks[id] : (int)item["MaxStack"]);
         }
         var ordered = _definitions.OrderBy(d => d.Key, StringComparer.Ordinal).ToArray();
         var packItems = new List<PackItem>();
         var packFluids = new List<PackFluid>();
-        foreach (var fluid in JObject.Parse(tables[FluidConfigLoader.ResourcePath])["fluids"])
+        if (registered?.Fluids != null)
         {
-            int id = (int)fluid["fluidId"];
-            _fluidTypes.Add(id, (FluidConfigLoader.ParsePhase((string)fluid["phase"], id.ToString()), (int)fluid["maxStack"]));
+            foreach (var fluid in registered.Fluids)
+            {
+                _fluidTypes.Add(fluid.FluidId, (fluid.Phase, fluid.MaxStack));
+            }
+        }
+        else
+        {
+            foreach (var fluid in JObject.Parse(tables[FluidConfigLoader.ResourcePath])["fluids"])
+            {
+                int id = (int)fluid["fluidId"];
+                _fluidTypes.Add(id, (FluidConfigLoader.ParsePhase((string)fluid["phase"], id.ToString()), (int)fluid["maxStack"]));
+            }
         }
         foreach (var resource in JObject.Parse(tables[WorldGenerationConfigLoader.DefaultResourcePath])["configs"])
         {
@@ -280,7 +314,7 @@ internal sealed class LocalContentLoader
             biomes ??= new PackBiomes();
             biomes.Add(this, definition, _packSet.Resolve(definition.Key, definition.Kind));
         }
-        CollectBuildingTemplates(tables, items, ordered);
+        var buildings = CollectBuildingTemplates(tables, items, ordered, registered?.Buildings);
         var recipes = JObject.Parse(tables[RecipeConfigLoader.DefaultResourcePath]);
         var research = JObject.Parse(tables[ResearchConfigLoader.DefaultResourcePath]);
         MergeProduction(ordered, recipes, research);
@@ -288,7 +322,9 @@ internal sealed class LocalContentLoader
         {
             var recipeData = RecipeConfigLoader.ParseJson(recipes.ToString(Formatting.None), items);
             RecipeConfigLoader.ValidateRequiredRecipes(recipeData);
-            var researchData = ResearchConfigLoader.ParseJson(research.ToString(Formatting.None), items);
+            var researchData = ResearchConfigLoader.ParseJson(research.ToString(Formatting.None), items, DescribeResearchCycle);
+            ValidateResearchCapacity(researchData, items);
+            ResearchConfigLoader.ValidateUnlocksAndBonuses(researchData, recipeData.Recipes.Select(row => row.Id).ToHashSet(), buildings);
             return new WorldContent(_catalog, _packSet, recipeData, researchData, packItems.AsReadOnly(), _buildings, packFluids.AsReadOnly(), biomes);
         }
         catch (ArgumentException error)
@@ -297,8 +333,37 @@ internal sealed class LocalContentLoader
         }
     }
 
-    private void CollectBuildingTemplates(Dictionary<string, string> tables, Dictionary<int, ItemIndex> items,
-        ContentDefinition[] ordered)
+    private void ValidateResearchCapacity(ResearchConfigData data, Dictionary<int, ItemIndex> items)
+    {
+        var stacks = items.ToDictionary(pair => pair.Value, pair => _stacks[pair.Key]);
+        long required = ResearchConfigLoader.CountInputSlots(data, stacks, out int overflow);
+        if (overflow < 0) return;
+        var definition = data.Definitions.First(d => overflow >= d.IngredientStart &&
+            overflow < d.IngredientStart + d.IngredientCount);
+        string source = ResearchConfigLoader.DefaultResourcePath;
+        if (_packSet.TryGetKey(definition.StableId, out var key))
+        {
+            var entry = _rows[key]["ingredients"][overflow - definition.IngredientStart];
+            source = $"{Source(key)} / {key} / {Location(entry)}";
+        }
+        throw new InvalidDataException($"{source} / 연구 입력 슬롯 {required}/{GameConstants.MaxStorageSlots}칸. " +
+            $"품목별 최대 요구량의 {ResearchMaterialUtility.BufferedCycleCount}주기분을 보관합니다. 재료 종류나 주기당 수량을 줄이세요.");
+    }
+
+    private string DescribeResearchCycle(IReadOnlyList<int> cycle)
+    {
+        var keys = cycle.Select(id => _packSet.TryGetKey(id, out var key) ? key : id.ToString()).ToArray();
+        string route = string.Join(" → ", keys);
+        if (!_rows.TryGetValue(keys[0], out var first))
+        {
+            return route;
+        }
+        var edge = first["prerequisites"].First(token => (string)token == keys[1]);
+        return $"{_sources[keys[0].Split(':')[0]]} / {Location(edge)} / 선행 연구 순환 / {route} / 순환하는 선행 조건을 제거하세요.";
+    }
+
+    private IReadOnlyList<BuildingConfigElement> CollectBuildingTemplates(Dictionary<string, string> tables, Dictionary<int, ItemIndex> items,
+        ContentDefinition[] ordered, IReadOnlyList<BuildingConfigElement> registered)
     {
         string json = tables[BuildingConfigLoader.DefaultResourcePath];
         if (ordered.Any(d => d.Kind == ContentKindEnum.Building))
@@ -308,26 +373,39 @@ internal sealed class LocalContentLoader
                 _buildings = new PackBuildings(json, tables[BuildingConfigLoader.DefaultMaterialsResourcePath], items,
                     ordered.Where(d => d.Kind == ContentKindEnum.Building), this);
             }
+            catch (BuildingConfigLoader.FeatureException error) when (_packSet.TryGetKey(error.BuildingId, out var key))
+            {
+                var row = Definition(key);
+                string location = row["features"] is JObject features
+                    ? error.Field == null ? Location(features) : FieldLocation(features, error.Field)
+                    : FieldLocation(row, "template");
+                throw new InvalidDataException($"{Source(key)} ({key}) / {location} / {error.Reason}", error);
+            }
             catch (Exception error) when (error is JsonException or ArgumentException)
             {
                 throw new InvalidDataException($"{string.Join(", ", _sources.Values)} / buildings / {error.Message}", error);
             }
-            foreach (var config in _buildings.Definitions)
-            {
-                if (config.Crafting.IsPresent)
-                {
-                    _crafters.Add(config.BuildingId);
-                }
-            }
-            return;
         }
-        foreach (var building in JObject.Parse(json)["buildingDefinitions"])
+        var buildings = _buildings?.Definitions ?? registered;
+        if (buildings == null)
         {
-            if (building["features"]?["crafting"] is JObject)
+            BuildingConfigLoader.ReadTables(json, tables[BuildingConfigLoader.DefaultMaterialsResourcePath], items,
+                out var defaults, out _);
+            buildings = defaults;
+        }
+        if (!BuildingConfigLoader.TryValidateFluidReferences(buildings, id =>
+                _fluidTypes.TryGetValue(id, out var fluid) ? fluid.Phase : null, out var errorMessage))
+        {
+            throw new InvalidDataException($"건물의 유체 설정과 현재 유체 표가 일치하지 않습니다. {errorMessage}");
+        }
+        foreach (var config in buildings)
+        {
+            if (config.Crafting.IsPresent)
             {
-                _crafters.Add((int)building["buildingId"]);
+                _crafters.Add(config.BuildingId);
             }
         }
+        return buildings;
     }
 
     private void MergeProduction(ContentDefinition[] ordered, JObject recipes, JObject research)
@@ -372,7 +450,7 @@ internal sealed class LocalContentLoader
             if (!_buildings.IsReward(building.Id, 0) && !_unlocks.ContainsKey(building.Id))
             {
                 _packSet.TryGetKey(building.Id, out var key);
-                throw new InvalidDataException($"{key} / requiredResearch에 대응하는 건물 해금 보상이 없습니다.");
+                throw new InvalidDataException($"{Source(key)} ({key}) / {FieldLocation(_rows[key], "requiredResearch")} / requiredResearch에 대응하는 건물 해금 보상이 없습니다.");
             }
         }
     }
@@ -387,7 +465,7 @@ internal sealed class LocalContentLoader
             {
                 FluidId = id,
                 DisplayName = Label(row["displayName"], default(FixedString128Bytes).Capacity),
-                Phase = FluidConfigLoader.ParsePhase(RequireString(row["phase"]), definition.Key),
+                Phase = FluidConfigLoader.ParsePhase(RequireString(row["phase"]), Location(row["phase"])),
                 MaxStack = InRange(row["maxStack"], 1, int.MaxValue)
             };
             if (row["source"] == null)
@@ -399,7 +477,7 @@ internal sealed class LocalContentLoader
             int template = Reference(source["template"], ContentKindEnum.Fluid);
             if (fluid.Phase != FluidPhase.Liquid || !_sourceAtlases.TryGetValue(template, out string atlas))
             {
-                throw new InvalidDataException("source / 액체와 기본 유체원 원형이 필요합니다.");
+                throw new InvalidDataException($"{FieldLocation(row, "source")} / 액체와 기본 유체원 원형이 필요합니다.");
             }
             var config = new ResourceGenerationConfigElement(ItemIndex.None, NumberInRange(source["weight"], 0, 1),
                 Integer(source["minPatchRadius"]), Integer(source["maxPatchRadius"]),
@@ -411,7 +489,7 @@ internal sealed class LocalContentLoader
             };
             if (!WorldGenerationConfigLoader.TryValidateResourceParameters(config, out string error))
             {
-                throw new InvalidDataException($"source / {error}");
+                throw new InvalidDataException($"{FieldLocation(row, "source")} / {error}");
             }
             return new PackFluid(fluid, Image(row), template, config);
         }
@@ -430,12 +508,12 @@ internal sealed class LocalContentLoader
             int templateId = Reference(row["template"], ContentKindEnum.Item);
             if (!items.TryGetValue(templateId, out var template) || !template.IsBuiltIn)
             {
-                throw new InvalidDataException("template / 기본 품목 키가 필요합니다.");
+                throw new InvalidDataException($"{FieldLocation(row, "template")} / 기본 품목 키가 필요합니다.");
             }
             int stack = Integer(row["maxStack"]);
             if (stack < 1)
             {
-                throw new InvalidDataException("maxStack / 양수가 필요합니다.");
+                throw new InvalidDataException($"{FieldLocation(row, "maxStack")} / 양수가 필요합니다.");
             }
             ItemIndex type = _packSet.ResolveItem(id);
             var deposit = row["deposit"] == null ? (ResourceGenerationConfigElement?)null :
@@ -454,14 +532,14 @@ internal sealed class LocalContentLoader
         RequireFields(row, "weight", "minPatchRadius", "maxPatchRadius", "cellFillChance", "minAmount", "maxAmount");
         if (template.Value < ItemIndex.Iron_Ore.Value || template.Value > ItemIndex.Stone.Value)
         {
-            throw new InvalidDataException("deposit / 기본 광물 원형이 필요합니다.");
+            throw new InvalidDataException($"{Location(row)} / 기본 광물 원형이 필요합니다.");
         }
         var config = new ResourceGenerationConfigElement(type, NumberInRange(row["weight"], 0, 1),
             Integer(row["minPatchRadius"]), Integer(row["maxPatchRadius"]), NumberInRange(row["cellFillChance"], 0, 1),
             Integer(row["minAmount"]), Integer(row["maxAmount"]));
         if (!WorldGenerationConfigLoader.TryValidateResourceParameters(config, out string error))
         {
-            throw new InvalidDataException($"deposit / {error}");
+            throw new InvalidDataException($"{Location(row)} / {error}");
         }
         config.PackSeed = ResourceSeed(key);
         return config;
@@ -484,23 +562,23 @@ internal sealed class LocalContentLoader
         int building = Reference(row["building"], ContentKindEnum.Building);
         if (!_crafters.Contains(building))
         {
-            throw new InvalidDataException($"building / 제작 기능 없음 {row["building"]}");
+            throw new InvalidDataException($"{FieldLocation(row, "building")} / 제작 기능 없음 {row["building"]}");
         }
         var fluidInputs = FluidAmounts(row, "fluidIngredients", false);
         var fluidOutputs = FluidAmounts(row, "fluidOutputs", true);
         var inputs = row["ingredients"] == null ? new JArray() : Ingredients(row, allowEmpty: true);
         if (inputs.Count == 0 && fluidInputs.Count == 0)
         {
-            throw new InvalidDataException("ingredients / 재료 누락");
+            throw new InvalidDataException($"{FieldLocation(row, "ingredients")} / 재료 누락");
         }
         if (row["output"] == null && fluidOutputs.Count == 0)
         {
-            throw new InvalidDataException("output / 산출물 누락");
+            throw new InvalidDataException($"{FieldLocation(row, "output")} / 산출물 누락");
         }
         // 외부 팩의 각 재료는 중복 없이 한 스택 이하이므로 한 행이 전용 슬롯 한 칸을 차지한다.
         if (inputs.Count > GameConstants.MaxStorageSlots)
         {
-            throw new InvalidDataException($"ingredients / 제작기 입력 슬롯 {GameConstants.MaxStorageSlots}개 초과");
+            throw new InvalidDataException($"{FieldLocation(row, "ingredients")} / 제작기 입력 슬롯 {GameConstants.MaxStorageSlots}개 초과");
         }
         var recipe = new JObject
         {
@@ -525,9 +603,9 @@ internal sealed class LocalContentLoader
     internal int Liquid(JToken token)
     {
         int id = Reference(token, ContentKindEnum.Fluid);
-        if (_fluidTypes[id].Phase != FluidPhase.Liquid || !_resourceTiles.ContainsKey(id))
+        if (!_fluidTypes.TryGetValue(id, out var fluid) || fluid.Phase != FluidPhase.Liquid || !_resourceTiles.ContainsKey(id))
         {
-            throw new InvalidDataException($"{token.Path} / 취수기에는 유체원이 등록된 액체가 필요합니다.");
+            throw new InvalidDataException($"{Location(token)} / 취수기에는 유체원이 등록된 액체가 필요합니다.");
         }
         return id;
     }
@@ -540,7 +618,7 @@ internal sealed class LocalContentLoader
         int capacity = default(FixedList128Bytes<FluidRecipeAmount>).Capacity;
         if (entries.Count > capacity)
         {
-            throw new InvalidDataException($"{name} / 유체는 방향별 최대 {capacity}종입니다.");
+            throw new InvalidDataException($"{Location(entries)} / 유체는 방향별 최대 {capacity}종입니다.");
         }
         var seen = new HashSet<int>();
         foreach (var token in entries)
@@ -550,12 +628,16 @@ internal sealed class LocalContentLoader
             int id = Reference(entry["fluid"], ContentKindEnum.Fluid);
             if (!seen.Add(id))
             {
-                throw new InvalidDataException($"{entry.Path} / 중복 유체");
+                throw new InvalidDataException($"{Location(entry)} / 중복 유체");
             }
             double amount = FluidQuantity(entry["amount"]);
-            if (output && amount > _fluidTypes[id].MaxStack)
+            if (!_fluidTypes.TryGetValue(id, out var fluid))
             {
-                throw new InvalidDataException($"{entry.Path} / 유체 산출량이 maxStack을 초과합니다.");
+                throw new InvalidDataException($"{Location(entry["fluid"])} / 사전 등록 설정에 해당 유체가 없습니다.");
+            }
+            if (output && amount > fluid.MaxStack)
+            {
+                throw new InvalidDataException($"{Location(entry["amount"])} / 유체 산출량이 maxStack을 초과합니다.");
             }
             result.Add(new JObject { ["fluidId"] = id, ["amount"] = amount });
         }
@@ -571,14 +653,14 @@ internal sealed class LocalContentLoader
         {
             bool building = RequireString(key).Contains(":building/");
             int target = Reference(key, building ? ContentKindEnum.Building : ContentKindEnum.Recipe);
-            string source = $"{origin} / {key.Path}";
+            string source = $"{origin} / {Location(key)}";
             if (building && (_buildings == null || !_buildings.IsReward(target, id)))
             {
-                throw new InvalidDataException($"{key.Path} / 건물의 requiredResearch와 일치하지 않습니다. {key}");
+                throw new InvalidDataException($"{Location(key)} / 건물의 requiredResearch와 일치하지 않습니다. {key}");
             }
             if (!IsPackId(target) || !_unlocks.TryAdd(target, source))
             {
-                throw new InvalidDataException($"{key.Path} / 기본 또는 중복 해금 {key} {_unlocks.GetValueOrDefault(target)}");
+                throw new InvalidDataException($"{Location(key)} / 기본 또는 중복 해금 {key} {_unlocks.GetValueOrDefault(target)}");
             }
             rewards.Add(building
                 ? new JObject { ["type"] = "BuildingUnlock", ["buildingId"] = target }
@@ -586,7 +668,7 @@ internal sealed class LocalContentLoader
         }
         if (rewards.Count == 0)
         {
-            throw new InvalidDataException("unlocks / 해금 대상 누락");
+            throw new InvalidDataException($"{FieldLocation(row, "unlocks")} / 해금 대상 누락");
         }
         var prerequisites = new JArray();
         var seen = new HashSet<int>();
@@ -595,7 +677,7 @@ internal sealed class LocalContentLoader
             int prerequisite = Reference(key, ContentKindEnum.Research);
             if (prerequisite == id || !seen.Add(prerequisite))
             {
-                throw new InvalidDataException($"{key.Path} / 자기 자신 또는 중복 선행 연구 {key}");
+                throw new InvalidDataException($"{Location(key)} / 자기 자신 또는 중복 선행 연구 {key}");
             }
             prerequisites.Add(prerequisite);
         }
@@ -618,13 +700,13 @@ internal sealed class LocalContentLoader
             var material = Material(token);
             if (!seen.Add((int)material["itemId"]))
             {
-                throw new InvalidDataException($"{token.Path}.item / 중복 재료");
+                throw new InvalidDataException($"{Location(token["item"])} / 중복 재료");
             }
             result.Add(material);
         }
         if (!allowEmpty && result.Count == 0)
         {
-            throw new InvalidDataException("ingredients / 재료 누락");
+            throw new InvalidDataException($"{FieldLocation(row, "ingredients")} / 재료 누락");
         }
         return result;
     }
@@ -637,7 +719,7 @@ internal sealed class LocalContentLoader
         int amount = Integer(row["amount"]);
         if (amount < 1 || amount > _stacks[item])
         {
-            throw new InvalidDataException($"{row.Path}.amount / 1~{_stacks[item]} 필요");
+            throw new InvalidDataException($"{Location(row["amount"])} / 1~{_stacks[item]} 필요");
         }
         return new JObject { ["itemId"] = item, ["amount"] = amount };
     }
@@ -647,9 +729,9 @@ internal sealed class LocalContentLoader
         string key = RequireString(token);
         if (!key.Contains(":"))
         {
-            throw new InvalidDataException($"{token.Path} / 영구 키 필요 '{key}'");
+            throw new InvalidDataException($"{Location(token)} / 영구 키 필요 '{key}'");
         }
-        var definition = _catalog[_catalog.Resolve(kind, key, token.Path)];
+        var definition = _catalog[_catalog.Resolve(kind, key, Location(token))];
         return definition.LegacyId != 0 ? definition.LegacyId : _packSet.Resolve(key, kind);
     }
 }

@@ -286,20 +286,34 @@ public class Phase5CrafterInputPipelineTests : EcsWorldTestFixture
         Assert.AreEqual(2, _entityManager.GetComponentData<Storage>(crafter).SlotCount);
     }
 
+    private RecipeConfigData WithInputRecipe(int amount, out int ingredientIndex)
+    {
+        var config = RecipeConfigLoader.LoadFromResources(itemIds: RegisteredItemIds());
+        ingredientIndex = config.Ingredients.Count;
+        config.Recipes.Add(new RecipeConfigElement
+        {
+            Id = 99, BuildingId = TestBuildingIds.Crafter, CraftTime = 1,
+            IngredientStart = ingredientIndex, IngredientCount = 1, OutputStart = config.Outputs.Count, OutputCount = 1
+        });
+        config.Ingredients.Add(new RecipeIngredientElement(ItemIndex.Iron_Ore, amount));
+        config.Outputs.Add(new RecipeOutputElement(ItemIndex.Iron, 1));
+        return config;
+    }
+
+    [Test]
+    public void InvalidSlotCalculation_RejectsWholeRegistryBeforePublication()
+    {
+        var config = WithInputRecipe(100000, out _);
+        var error = Assert.Throws<System.ArgumentException>(() => RecipeConfigLoader.PublishConfig(_entityManager, config));
+        StringAssert.Contains("Recipe 99 requires", error.Message);
+        using var query = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
+        Assert.IsTrue(query.IsEmptyIgnoreFilter);
+    }
+
     [Test]
     public void InvalidSlotCalculation_LeavesRecipeProgressBuffersAndFilterUnchanged()
     {
-        // Publish the invalid-slot fixture alongside the normal recipes before gameplay starts.
-        var config = RecipeConfigLoader.LoadFromResources(itemIds: RegisteredItemIds());
-        var invalidConfig = RecipeConfigLoader.ParseJson(
-            "{\"recipes\":[{\"id\":99,\"buildingId\":11000003,\"outputItemId\":12000005,\"craftTime\":1," +
-            "\"ingredients\":[{\"itemId\":12000001,\"amount\":100000}]}]}", RegisteredItemIds());
-        var invalidRecipe = invalidConfig.Recipes[0];
-        invalidRecipe.IngredientStart += config.Ingredients.Count;
-        invalidRecipe.OutputStart += config.Outputs.Count;
-        config.Recipes.Add(invalidRecipe);
-        config.Ingredients.AddRange(invalidConfig.Ingredients);
-        config.Outputs.AddRange(invalidConfig.Outputs);
+        var config = WithInputRecipe(1, out int ingredientIndex);
         _recipes = RecipeConfigLoader.PublishConfig(_entityManager, config);
         Entities.AllowAllConfiguredRecipes();
 
@@ -310,6 +324,15 @@ public class Phase5CrafterInputPipelineTests : EcsWorldTestFixture
         state.Progress = 0.5f;
         state.IsCraftingActive = true;
         _entityManager.SetComponentData(crafter, state);
+        var before = _entityManager.GetComponentData<StorageFilter>(crafter);
+        Assert.AreEqual(StorageFilterMode.Whitelist, before.Mode);
+        var previousSlots = _entityManager.GetBuffer<BuildingInputSlotElement>(crafter, true);
+        Assert.AreEqual(1, previousSlots.Length);
+        Assert.AreEqual(ItemIndex.Iron_Ore, previousSlots[0].ItemType);
+
+        // 정상 게시 후 시험 World의 대상 행에만 잘못된 수량을 주입해 Command의 상태 보존을 검사한다.
+        var ingredients = _entityManager.GetBuffer<RecipeIngredientElement>(_recipes);
+        ingredients[ingredientIndex] = new RecipeIngredientElement(ItemIndex.Iron_Ore, 100000);
         LogAssert.Expect(LogType.Error,
             "[CrafterRecipeCommandSystem] Invalid input slots for recipe 99: SlotLimitExceeded. Recipe change rejected.");
 
@@ -323,7 +346,14 @@ public class Phase5CrafterInputPipelineTests : EcsWorldTestFixture
         Assert.AreEqual(1, _entityManager.GetBuffer<StorageSlotElement>(crafter)[0].Quantity);
         Assert.Greater(InventoryTestUtility.Count(_entityManager, crafter), 0);
         Assert.AreEqual(0, _entityManager.GetBuffer<ProductSlotElement>(crafter).Length);
-        Assert.IsTrue(_entityManager.GetComponentData<StorageFilter>(crafter).IsItemAllowed(ItemIndex.Iron_Ore));
+        var currentSlots = _entityManager.GetBuffer<BuildingInputSlotElement>(crafter, true);
+        Assert.AreEqual(1, currentSlots.Length);
+        Assert.AreEqual(ItemIndex.Iron_Ore, currentSlots[0].ItemType);
+        var after = _entityManager.GetComponentData<StorageFilter>(crafter);
+        Assert.AreEqual(before.Mode, after.Mode);
+        Assert.AreEqual(before.Mask, after.Mask);
+        Assert.IsTrue(after.IsItemAllowed(ItemIndex.Iron_Ore));
+        Assert.IsFalse(after.IsItemAllowed(ItemIndex.Copper_Ore));
     }
 
     [Test]

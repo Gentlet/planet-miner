@@ -9,6 +9,22 @@ using UnityEngine;
 
 public static class BuildingConfigLoader
 {
+    // 통합 표에서 판정한 기능 충돌도 원래 팩의 필드로 돌아갈 수 있도록 숫자 ID와 필드명을 분리한다.
+    internal sealed class FeatureException : JsonSerializationException
+    {
+        internal readonly int BuildingId;
+        internal readonly string Field;
+        internal readonly string Reason;
+
+        internal FeatureException(int buildingId, string field, string reason, Exception cause = null)
+            : base($"Building {buildingId}: {reason}", cause)
+        {
+            BuildingId = buildingId;
+            Field = field;
+            Reason = reason;
+        }
+    }
+
     public const string DefaultResourcePath = "Config/" + BuildingResourceName;
     public const string DefaultMaterialsResourcePath = "Config/" + MaterialsResourceName;
     private const int MaxFuelTypes = 63;
@@ -158,14 +174,22 @@ public static class BuildingConfigLoader
             {
                 throw new JsonSerializationException($"Missing, invalid, or duplicate buildingId {row.BuildingId}.");
             }
-            var config = DecodeBuilding(row, itemIds);
+            BuildingConfigElement config;
+            try
+            {
+                config = DecodeBuilding(row, itemIds);
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException)
+            {
+                throw new FeatureException(row.BuildingId, null, error.Message, error);
+            }
             if (behaviors != null && behaviors.TryGetValue(row.BuildingId, out var behavior))
             {
                 config.Behavior = behavior;
             }
-            if (!ValidateDefinition(config, out var reason, resolvedItems: true))
+            if (!ValidateDefinition(config, out var reason, out var field, resolvedItems: true))
             {
-                throw new JsonSerializationException($"Building {row.BuildingId}: {reason}");
+                throw new FeatureException(row.BuildingId, field, reason);
             }
             configs.Add(config);
 
@@ -445,6 +469,15 @@ public static class BuildingConfigLoader
     /// <summary>사전 등록된 ECS 설정도 동일한 정의와 재료 계약을 검사한다.</summary>
     public static bool ValidatePublishedConfig(EntityManager entityManager, Entity entity)
     {
+        return TryReadRegisteredBuildings(entityManager, entity, out var configs) &&
+            ValidateFluidReferences(entityManager, configs);
+    }
+
+    // 팩이 합쳐질 때는 아직 유체 버퍼가 없을 수 있다. 구조와 재료를 먼저 검증하고 유체는 후보 표에 대조한다.
+    internal static bool TryReadRegisteredBuildings(EntityManager entityManager, Entity entity,
+        out List<BuildingConfigElement> configs)
+    {
+        configs = null;
         if (!entityManager.HasBuffer<BuildingConfigElement>(entity) ||
             !entityManager.HasBuffer<BuildingConstructionMaterialElement>(entity))
         {
@@ -452,7 +485,7 @@ public static class BuildingConfigLoader
             return false;
         }
 
-        var configs = new List<BuildingConfigElement>();
+        configs = new List<BuildingConfigElement>();
         foreach (var entry in entityManager.GetBuffer<BuildingConfigElement>(entity, true))
         {
             configs.Add(entry);
@@ -462,11 +495,7 @@ public static class BuildingConfigLoader
         {
             materials.Add(entry);
         }
-        if (!ValidateDefinitions(configs, materials) || !ValidateFluidReferences(entityManager, configs))
-        {
-            return false;
-        }
-        return true;
+        return ValidateDefinitions(configs, materials);
     }
 
     /// <summary>
@@ -544,7 +573,7 @@ public static class BuildingConfigLoader
                 Debug.LogError($"[BuildingConfigLoader] Invalid or duplicate buildingId {config.BuildingId}.");
                 return false;
             }
-            if (!ValidateDefinition(config, out var reason))
+            if (!ValidateDefinition(config, out var reason, out _))
             {
                 Debug.LogError($"[BuildingConfigLoader] Building {config.BuildingId}: {reason}");
                 return false;
@@ -599,8 +628,10 @@ public static class BuildingConfigLoader
         return configs.FindAll(config => config.Placement.BootstrapOnly).Count == 1;
     }
 
-    private static bool ValidateDefinition(in BuildingConfigElement config, out string reason, bool resolvedItems = false)
+    private static bool ValidateDefinition(in BuildingConfigElement config, out string reason, out string field,
+        bool resolvedItems = false)
     {
+        field = null;
         bool station = config.DroneStation.IsPresent;
         bool storage = config.ItemStorage.IsPresent;
         var power = config.Power;
@@ -645,16 +676,36 @@ public static class BuildingConfigLoader
             reason = "Invalid underground transport configuration.";
             return false;
         }
-        if ((!underground && !worker && !belt && !routing && !storage && !station && !power.Grid.IsPresent && !power.Generation.IsPresent &&
-                config.Fluid.Role == FluidBuildingRole.None) ||
-            workerCount > 1 || worker != power.Work.IsPresent ||
-            worker && (belt || config.DroneCharging) ||
-            belt && routing || config.BeltRouting > BeltRoutingMode.Merge ||
-            config.ItemStorage.FilterEditable && !storage ||
-            config.DroneCharging && !station ||
-            dynamicInput && (storage || station || fuels.IsPresent))
+        if (workerCount > 1)
         {
-            reason = "Feature dependencies or shared input ownership are invalid.";
+            field = config.Mining.IsPresent ? "mining" : config.Research.IsPresent ? "research" : "crafting";
+            reason = "채굴, 제작, 연구, 펌프, 바닥 수집 중 한 가지 작업만 지정하세요.";
+            return false;
+        }
+        if (worker != power.Work.IsPresent)
+        {
+            field = "workPower";
+            reason = worker ? "작업 기능에는 workPower가 필요합니다." : "작업 기능이 없는 건물에서 workPower를 제거하세요.";
+            return false;
+        }
+        if (config.DroneCharging && (worker || !station))
+        {
+            field = "droneCharging";
+            reason = "드론 충전에는 droneStation이 필요하며 다른 작업과 결합할 수 없습니다.";
+            return false;
+        }
+        if (dynamicInput && (storage || station || fuels.IsPresent))
+        {
+            field = storage ? "itemStorage" : station ? "droneStation" : "powerGeneration";
+            reason = "제작과 연구의 입력 칸을 창고, 드론 정거장 또는 연료 보관함과 공유할 수 없습니다.";
+            return false;
+        }
+        if ((!underground && !worker && !belt && !routing && !storage && !station && !power.Grid.IsPresent &&
+                !power.Generation.IsPresent && config.Fluid.Role == FluidBuildingRole.None) ||
+            worker && belt || belt && routing || config.BeltRouting > BeltRoutingMode.Merge ||
+            config.ItemStorage.FilterEditable && !storage)
+        {
+            reason = "건물 기능이 없거나 운송, 작업, 보관 기능의 조합이 올바르지 않습니다.";
             return false;
         }
         if (config.Placement.BootstrapOnly && (!storage || !station || !config.Placement.Indestructible))
@@ -715,16 +766,28 @@ public static class BuildingConfigLoader
 
     private static bool ValidateFluidReferences(EntityManager manager, List<BuildingConfigElement> configs)
     {
+        if (TryValidateFluidReferences(configs, id =>
+            FluidConfigLoader.TryGetDefinition(manager, id, out var fluid) ? fluid.Phase : null, out var reason))
+        {
+            return true;
+        }
+        Debug.LogError($"[BuildingConfigLoader] {reason}");
+        return false;
+    }
+
+    internal static bool TryValidateFluidReferences(IReadOnlyList<BuildingConfigElement> configs,
+        Func<int, FluidPhase?> phase, out string reason)
+    {
+        reason = null;
         foreach (var config in configs)
         {
             if (config.Fluid.Role != FluidBuildingRole.WaterIntake)
             {
                 continue;
             }
-            if (!FluidConfigLoader.TryGetDefinition(manager, config.Fluid.ProducedFluidId, out var definition) ||
-                definition.Phase != FluidPhase.Liquid)
+            if (phase(config.Fluid.ProducedFluidId) != FluidPhase.Liquid)
             {
-                Debug.LogError($"[BuildingConfigLoader] Building {config.BuildingId} requires a registered liquid.");
+                reason = $"Building {config.BuildingId} requires a registered liquid.";
                 return false;
             }
         }
