@@ -496,6 +496,45 @@ public static class WorldGenerationConfigLoader
         return false;
     }
 
+    // 새 게임을 확정한 시작 화면만 게이트를 열기 직전에 호출한다. 복원은 저장한 시드를 별도 World에 설치한다.
+    internal static bool TrySetNewGameSeed(EntityManager manager, Entity gate, uint seed, out string error)
+    {
+        using var gates = manager.CreateEntityQuery(ComponentType.ReadOnly<GameSessionStartPending>());
+        using var ready = manager.CreateEntityQuery(ComponentType.ReadOnly<PrefabDatabaseReady>());
+        using var generation = manager.CreateEntityQuery(ComponentType.ReadWrite<ResourceGenerationSettings>());
+        using var trackers = manager.CreateEntityQuery(ComponentType.ReadOnly<GeneratedChunkTracker>());
+        using var blocked = manager.CreateEntityQuery(new EntityQueryDesc
+        {
+            Any = new[]
+            {
+                ComponentType.ReadOnly<SimulationFatalError>(),
+                ComponentType.ReadOnly<GameBootstrapRequest>(),
+                ComponentType.ReadOnly<GameBootstrapState>(),
+                ComponentType.ReadOnly<ResourceNode>()
+            }
+        });
+        if (gates.CalculateEntityCount() != 1 || gates.GetSingletonEntity() != gate ||
+            ready.CalculateEntityCount() != 1 || generation.CalculateEntityCount() != 1 ||
+            trackers.CalculateEntityCount() != 1 || !blocked.IsEmptyIgnoreFilter)
+        {
+            error = "시드는 시작 대기 중인 새 월드에서만 설정할 수 있습니다.";
+            return false;
+        }
+
+        var tracker = trackers.GetSingleton<GeneratedChunkTracker>();
+        if (!tracker.Map.IsCreated || !tracker.Pending.IsCreated || tracker.Map.Count() != 0 || tracker.Pending.Count() != 0)
+        {
+            error = "청크 생성을 시작한 월드의 시드는 바꿀 수 없습니다.";
+            return false;
+        }
+        Entity entity = generation.GetSingletonEntity();
+        var settings = manager.GetComponentData<ResourceGenerationSettings>(entity);
+        if (!TryValidateWorldSettings(seed, settings.InitialChunkSize, out error)) return false;
+        settings.WorldSeed = seed;
+        manager.SetComponentData(entity, settings);
+        return true;
+    }
+
     public static bool TryValidateWorldSettings(uint worldSeed, int initialChunkSize, out string error)
     {
         if (worldSeed == 0)

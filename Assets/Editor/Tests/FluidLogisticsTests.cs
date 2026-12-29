@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections;
 using NUnit.Framework;
 using PlanetMiner.Tests;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
@@ -412,6 +413,107 @@ public sealed class FluidLogisticsTests
         Assert.AreEqual(80, state.Topology.NetworkByBuilding[tank].Capacity);
     }
 
+    private struct IgnoreMinerals : ResourceGenerationUtility.IMineralOutput
+    {
+        public void Record(int configIndex, int2 cell, in ResourceNode node) { }
+    }
+
+    private static void ConfigureFullSpringPatches(DynamicBuffer<ResourceGenerationConfigElement> resources)
+    {
+        for (int i = 0; i < resources.Length; i++)
+        {
+            // 반경 1인 샘이 광맥에 전부 가려지지 않도록 새 청크에는 수원만 생성한다.
+            var config = resources[i];
+            config.Weight = config.IsFluidSource ? 1f : 0f;
+            if (config.IsFluidSource)
+            {
+                config.IsLake = false;
+                config.MinPatchRadius = 1;
+                config.MaxPatchRadius = 1;
+                config.CellFillChance = 1f;
+            }
+            resources[i] = config;
+        }
+    }
+
+    private static List<int2> SpringCells(EntityManager manager, int2 chunk)
+    {
+        using var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings), typeof(ResourceGenerationConfigElement));
+        var resources = generation.GetSingletonBuffer<ResourceGenerationConfigElement>();
+        ConfigureFullSpringPatches(resources);
+        uint seed = generation.GetSingleton<ResourceGenerationSettings>().WorldSeed;
+        using var occupied = new NativeParallelHashSet<int2>(ChunkUtility.CellCount, Allocator.Temp);
+        using var sources = new NativeList<ResourceGenerationUtility.FluidSourceCandidate>(Allocator.Temp);
+        ResourceGenerationUtility.SampleChunkResources(chunk, seed, resources, new IgnoreMinerals(), occupied, sources, default);
+        var cells = new List<int2>();
+        foreach (var source in sources)
+        {
+            if (ResourceGenerationUtility.TryClaimFluidSource(source.Cell, int2.zero, occupied))
+                cells.Add(source.Cell);
+        }
+        return cells;
+    }
+
+    [UnityTest]
+    public IEnumerator NewSpringsAvoidActiveAndInactiveFootprintsButKeepTheOtherCandidates()
+    {
+        using var world = CreateWorld("Spring occupancy");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var chunk = new int2(3, 0);
+        var cells = SpringCells(manager, chunk);
+        Assert.GreaterOrEqual(cells.Count, 3);
+        SpawnBuilding(manager, TestBuildingIds.PowerPole, cells[0], DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.PowerPole, cells[1], DirectionEnum.Up);
+        Tick(world);
+        manager.SetEnabled(At<BuildingIdentity>(manager, cells[1]), false);
+        Tick(world);
+        using var requests = manager.CreateEntityQuery(typeof(ChunkLoadRequestQueue));
+        manager.GetBuffer<ChunkLoadRequestElement>(requests.GetSingletonEntity()).Add(new ChunkLoadRequestElement(chunk));
+        var candidate = new PlacementRequestCandidateElement(TestBuildingIds.PowerPole, new int2(1), cells[2]);
+        var request = BuildingPlacementRequestUtility.Submit(manager,
+            new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), new[] { candidate });
+        ulong token = WorldUiRequestFeedbackRelay.Register(world, _ => { });
+        try
+        {
+            WorldUiRequestFeedbackRelay.Track(manager, token, request);
+            world.GetExistingSystem<ChunkLoadCommandSystem>().Update(world.Unmanaged);
+            world.GetExistingSystem<ResourceGenerationCommandSystem>().Update(world.Unmanaged);
+            world.GetExistingSystem<BuildingPlacementCommandSystem>().Update(world.Unmanaged);
+            manager.CompleteAllTrackedJobs();
+            Assert.IsFalse(manager.HasComponent<WorldUiBuildingCommandResult>(request));
+            using var nodes = manager.CreateEntityQuery(typeof(ResourceNode), typeof(GridPosition));
+            using var positions = nodes.ToComponentDataArray<GridPosition>(Allocator.Temp);
+            foreach (var position in positions) Assert.AreNotEqual(cells[2], position.Value);
+            using var before = manager.CreateEntityQuery(typeof(FluidSourceElement));
+            foreach (var existing in before.GetSingletonBuffer<FluidSourceElement>(true))
+                Assert.AreNotEqual(cells[2], existing.Cell);
+            world.GetExistingSystemManaged<EndCommandEntityCommandBufferSystem>().Update();
+            manager.CompleteAllTrackedJobs();
+            var result = manager.GetComponentData<WorldUiBuildingCommandResult>(request);
+            Assert.AreEqual(0, result.AcceptedCount);
+            Assert.AreEqual(PlacementValidationCode.ReservedForFluidIntake, result.Rejection);
+        }
+        finally
+        {
+            WorldUiRequestFeedbackRelay.Unregister(token);
+        }
+        using var sources = manager.CreateEntityQuery(typeof(FluidSourceElement));
+        var generated = new HashSet<int2>();
+        foreach (var source in sources.GetSingletonBuffer<FluidSourceElement>(true))
+        {
+            if (!ChunkUtility.ToChunkPosition(source.Cell).Equals(chunk)) continue;
+            Assert.IsTrue(generated.Add(source.Cell));
+            var node = At<ResourceNode>(manager, source.Cell);
+            Assert.AreNotEqual(Entity.Null, node);
+            Assert.AreEqual(source.FluidId, manager.GetComponentData<ResourceNode>(node).FluidId);
+        }
+        Assert.IsFalse(generated.Contains(cells[0]), "활성 설비의 자리");
+        Assert.IsFalse(generated.Contains(cells[1]), "비활성 설비의 자리");
+        CollectionAssert.AreEquivalent(cells.GetRange(2, cells.Count - 2), generated);
+    }
+
     [UnityTest]
     public IEnumerator FluidProductionUsesBakedSceneAndResumesAfterDemolitionCancellation()
     {
@@ -436,21 +538,7 @@ public sealed class FluidLogisticsTests
         };
 
         using var generation = manager.CreateEntityQuery(typeof(ResourceGenerationSettings), typeof(ResourceGenerationConfigElement));
-        var resources = generation.GetSingletonBuffer<ResourceGenerationConfigElement>();
-        for (int i = 0; i < resources.Length; i++)
-        {
-            // 반경 1인 샘이 광맥에 전부 가려지지 않도록 새 청크에는 수원만 생성한다.
-            var config = resources[i];
-            config.Weight = config.IsFluidSource ? 1f : 0f;
-            if (config.IsFluidSource)
-            {
-                config.IsLake = false;
-                config.MinPatchRadius = 1;
-                config.MaxPatchRadius = 1;
-                config.CellFillChance = 1f;
-            }
-            resources[i] = config;
-        }
+        ConfigureFullSpringPatches(generation.GetSingletonBuffer<ResourceGenerationConfigElement>());
         using var chunkRequests = manager.CreateEntityQuery(typeof(ChunkLoadRequestQueue));
         int2[] distantChunks = { new(-4, -1), new(3, 0), new(3, 1) };
         var requests = manager.GetBuffer<ChunkLoadRequestElement>(chunkRequests.GetSingletonEntity());

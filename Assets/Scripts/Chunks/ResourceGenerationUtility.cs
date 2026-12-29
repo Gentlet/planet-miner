@@ -143,6 +143,32 @@ public static class ResourceGenerationUtility
             _biomes = _weights.IsCreated ? manager.GetBuffer<FloorBiomeElement>(settings, true) : default;
         }
 
+        // 시드별 표본과 별도로 설정상 가능한 원천을 판정한다. 실제 셀 수는 다른 자원의 선점에도 좌우된다.
+        internal bool[] SelectableBiomes()
+        {
+            if (!HasWeightBuffer) return Array.Empty<bool>();
+            var edges = new float[_biomes.Length + 1];
+            for (int i = 0; i < _biomes.Length; i++) edges[i + 1] = edges[i] + _biomes[i].SelectionWeight;
+            var selectable = new bool[_biomes.Length];
+            for (int i = 0; i < selectable.Length; i++)
+            {
+                selectable[i] = FloorBiomeSampler.CountDraws(edges[i], edges[i + 1], edges[_biomes.Length],
+                    i == selectable.Length - 1) > 0;
+            }
+            return selectable;
+        }
+
+        internal bool CanGenerate(in ResourceGenerationConfigElement config, bool[] selectable)
+        {
+            if (!IsValidConfig(config)) return false;
+            if (config.BiomeWeightOffset == 0) return true;
+            for (int i = 0; i < selectable.Length; i++)
+            {
+                if (selectable[i] && _weights[config.BiomeWeightOffset - 1 + i].Weight > 0f) return true;
+            }
+            return false;
+        }
+
         // 한 광맥의 모든 셀이 같은 추첨값을 사용한다. 셀 캐시의 0은 아직 바이옴을 조회하지 않았다는 뜻이다.
         internal bool Allows(uint seed, int2 cell, int weightOffset, float roll, int cellIndex,
             NativeArray<int> sampledBiomes)
@@ -168,6 +194,36 @@ public static class ResourceGenerationUtility
         NativeParallelHashSet<int2> occupied,
         NativeList<FluidSourceCandidate> fluidCandidates,
         BiomeRules biomeRules)
+    {
+        var output = new MineralSpawns { Commands = ecb, Prefabs = resolvedPrefabs };
+        SampleChunkResources(targetChunkCoord, worldSeed, configs, output, occupied, fluidCandidates, biomeRules);
+    }
+
+    // 같은 패치 순회와 점유 판정을 사용한다. Command만 실물을 생성하고 새 게임 미리보기는 셀을 센다.
+    internal interface IMineralOutput
+    {
+        void Record(int configIndex, int2 cell, in ResourceNode node);
+    }
+
+    private struct MineralSpawns : IMineralOutput
+    {
+        internal EntityCommandBuffer Commands;
+        internal NativeArray<Entity> Prefabs;
+
+        public void Record(int configIndex, int2 cell, in ResourceNode node)
+        {
+            SpawnResourceNode(ref Commands, Prefabs[configIndex], cell, node);
+        }
+    }
+
+    internal static void SampleChunkResources<T>(
+        int2 targetChunkCoord,
+        uint worldSeed,
+        in DynamicBuffer<ResourceGenerationConfigElement> configs,
+        T minerals,
+        NativeParallelHashSet<int2> occupied,
+        NativeList<FluidSourceCandidate> fluidCandidates,
+        BiomeRules biomeRules) where T : struct, IMineralOutput
     {
         bool hasLakes = ValidatePatchesAndFindLakes(configs, biomeRules);
         bool sampleLakes = hasLakes && biomeRules.Version == WorldGeneratorVersionEnum.Natural && fluidCandidates.IsCreated;
@@ -222,7 +278,7 @@ public static class ResourceGenerationUtility
                         }
                         else if (occupied.Add(cell.Position))
                         {
-                            SpawnResourceNode(ref ecb, resolvedPrefabs[i], cell.Position, new ResourceNode(config.ResourceType, cell.Amount));
+                            minerals.Record(i, cell.Position, new ResourceNode(config.ResourceType, cell.Amount));
                         }
                     }
                 }
