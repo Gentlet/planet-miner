@@ -439,15 +439,15 @@ public sealed class FluidLogisticsTests
         var resources = generation.GetSingletonBuffer<ResourceGenerationConfigElement>();
         for (int i = 0; i < resources.Length; i++)
         {
-            if (!resources[i].IsFluidSource)
-            {
-                continue;
-            }
+            // 반경 1인 샘이 광맥에 전부 가려지지 않도록 새 청크에는 수원만 생성한다.
             var config = resources[i];
-            config.Weight = 1f;
-            config.MinPatchRadius = 1;
-            config.MaxPatchRadius = 1;
-            config.CellFillChance = 1f;
+            config.Weight = config.IsFluidSource ? 1f : 0f;
+            if (config.IsFluidSource)
+            {
+                config.MinPatchRadius = 1;
+                config.MaxPatchRadius = 1;
+                config.CellFillChance = 1f;
+            }
             resources[i] = config;
         }
         using var chunkRequests = manager.CreateEntityQuery(typeof(ChunkLoadRequestQueue));
@@ -478,6 +478,7 @@ public sealed class FluidLogisticsTests
         var waterTileScale = ResourceTileAtlasLayout.GetTileUv(0, usesConnectedAtlas: true).size;
         var published = sources.GetSingletonBuffer<FluidSourceElement>(true);
         var resourceMap = index.GetSingleton<ResourceSpatialIndex>().Map;
+        int northwestCount = 0;
         for (int i = 2; i < published.Length; i++)
         {
             Assert.AreEqual(TestWaterId, published[i].FluidId);
@@ -489,14 +490,28 @@ public sealed class FluidLogisticsTests
             Assert.IsTrue(resourceMap.TryGetValue(cell, out Entity entity));
             Assert.AreEqual(TestWaterId, manager.GetComponentData<ResourceNode>(entity).FluidId);
             Assert.IsTrue(manager.HasComponent<MaterialMeshInfo>(entity));
+            Assert.IsTrue(manager.HasComponent<WaterShoreNeighbors>(entity));
+            Assert.IsTrue(math.all(manager.GetComponentData<RenderBounds>(entity).Value.Extents.xy >= 0.75f));
+            if (canResolveMaterials)
+            {
+                // 실제 Burst 작업에서도 북서쪽 비트(128)가 음수로 변환되지 않아야 한다.
+                float mask = manager.GetComponentData<WaterShoreNeighbors>(entity).Value;
+                bool northwest = resourceMap.TryGetValue(cell + new int2(-1, 1), out var other) &&
+                    manager.GetComponentData<ResourceNode>(other).FluidId == TestWaterId;
+                Assert.That(mask, Is.InRange(0f, 255f));
+                Assert.AreEqual(northwest, mask >= 128f, $"수원 마스크 {cell}");
+                if (northwest) northwestCount++;
+            }
             var selection = manager.GetComponentData<MaterialMeshInfo>(entity);
             var material = canResolveMaterials && selection.Material >= 0
                 ? graphics.GetMaterial(selection.MaterialID)
                 : manager.GetSharedComponent<RenderMeshArray>(entity).GetMaterial(selection);
             Assert.IsNotNull(material, $"Water has no material at {cell}.");
+            Assert.AreEqual("Planet Miner/Water Shore", material.shader.name);
             Assert.AreSame(waterAtlas, material.GetTexture("_BaseMap"), $"Wrong water atlas at {cell}.");
             Assert.AreEqual(waterTileScale, material.GetTextureScale("_BaseMap"), $"Wrong water tile size at {cell}.");
         }
+        if (canResolveMaterials) Assert.Greater(northwestCount, 0);
         foreach (int count in sourcesPerChunk.Values)
         {
             Assert.Greater(count, 1, "포화 수원 패치는 청크 한 칸 제한을 사용하지 않는다.");

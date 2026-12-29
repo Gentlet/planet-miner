@@ -85,6 +85,7 @@ internal partial class ResourceTilePresentationSystem : SystemBase
             Nodes = SystemAPI.GetComponentLookup<ResourceNode>(true),
             LinkedEntities = SystemAPI.GetBufferLookup<LinkedEntityGroup>(true),
             Visuals = SystemAPI.GetComponentLookup<MaterialMeshInfo>(),
+            Shores = SystemAPI.GetComponentLookup<WaterShoreNeighbors>(),
             TileMaterials = _tileMaterials.AsReadOnly(),
             MaterialSelections = _materialSelections.AsReadOnly(),
             WorldSeed = seed
@@ -241,6 +242,7 @@ internal partial struct SelectResourceTileJob : IJobEntity
     [ReadOnly] public BufferLookup<LinkedEntityGroup> LinkedEntities;
     // 원형마다 단일 렌더러가 있고 인스턴스마다 자신의 루트 또는 복제된 하위 렌더러만 쓴다.
     [NativeDisableParallelForRestriction] public ComponentLookup<MaterialMeshInfo> Visuals;
+    [NativeDisableParallelForRestriction] public ComponentLookup<WaterShoreNeighbors> Shores;
     public NativeParallelHashMap<int, ResourceTileMaterialRange>.ReadOnly TileMaterials;
     public NativeArray<int>.ReadOnly MaterialSelections;
     public uint WorldSeed;
@@ -256,8 +258,15 @@ internal partial struct SelectResourceTileJob : IJobEntity
         {
             return;
         }
-        var neighbors = ResourceTileSelector.ReadTileNeighbors(position.Value, node.TileId, range.UsesConnectedAtlas,
-            new ResourceTileCells { Cells = Cells, Nodes = Nodes });
+        // 물가의 꼭짓점은 4×4 아틀라스에서도 대각선 이웃이 필요하다. 타일 선택과 같은 조회 결과를 쓴다.
+        bool hasShore = Shores.TryGetComponent(renderer, out var shore);
+        var neighbors = ResourceTileSelector.ReadTileNeighbors(position.Value, node.TileId,
+            range.UsesConnectedAtlas || hasShore, new ResourceTileCells { Cells = Cells, Nodes = Nodes });
+        if (hasShore && shore.Value != (int)neighbors)
+        {
+            shore.Value = (int)neighbors;
+            Shores[renderer] = shore;
+        }
         int tile = range.UsesConnectedAtlas ? ResourceTileSelector.SelectConnected(neighbors) :
             ResourceTileSelector.Select(neighbors, WorldSeed, position.Value);
         int selected = MaterialSelections[range.Start + tile];

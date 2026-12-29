@@ -1,8 +1,9 @@
 using System;
 using Unity.Mathematics;
 
+// Burst에서 셰이더의 float 속성으로 변환할 때 북서쪽 비트도 양수로 유지한다.
 [Flags]
-internal enum ResourceTileNeighbors : byte
+internal enum ResourceTileNeighbors
 {
     North = 1 << 0,
     East = 1 << 1,
@@ -24,37 +25,25 @@ internal static class ResourceTileSelector
 {
     public const int ConnectedTileCount = 47;
 
-    // 반환 마스크는 지정한 아틀라스 선택에 필요한 이웃만 담는다.
-    public static ResourceTileNeighbors ReadTileNeighbors<T>(int2 cell, int resourceId, bool usesConnectedAtlas, in T cells)
+    // 연결형 타일과 물가 렌더러는 8방향을 읽는다. 그 외에는 네 면이 모두 닫힐 때만 대각선이 필요하다.
+    public static ResourceTileNeighbors ReadTileNeighbors<T>(int2 cell, int resourceId, bool readAllCorners, in T cells)
         where T : struct, IResourceTileCells
     {
         var neighbors = Neighbor(cell, 0, 1, ResourceTileNeighbors.North, resourceId, cells) |
                         Neighbor(cell, 1, 0, ResourceTileNeighbors.East, resourceId, cells) |
                         Neighbor(cell, 0, -1, ResourceTileNeighbors.South, resourceId, cells) |
                         Neighbor(cell, -1, 0, ResourceTileNeighbors.West, resourceId, cells);
-        if (!usesConnectedAtlas && neighbors != ResourceTileNeighbors.Sides)
+        if (!readAllCorners && neighbors != ResourceTileNeighbors.Sides)
         {
             return neighbors;
         }
 
-        // 연결된 두 면 사이의 대각선만 선택에 관여한다. 일반 아틀라스는 네 면이 연결됐을 때만 안쪽 모서리를 고른다.
-        var supportedCorners = (ResourceTileNeighbors)(GetSupportedCornerMask((int)neighbors) << 4);
-        if ((supportedCorners & ResourceTileNeighbors.NorthEast) != 0)
-        {
-            neighbors |= Neighbor(cell, 1, 1, ResourceTileNeighbors.NorthEast, resourceId, cells);
-        }
-        if ((supportedCorners & ResourceTileNeighbors.SouthEast) != 0)
-        {
-            neighbors |= Neighbor(cell, 1, -1, ResourceTileNeighbors.SouthEast, resourceId, cells);
-        }
-        if ((supportedCorners & ResourceTileNeighbors.SouthWest) != 0)
-        {
-            neighbors |= Neighbor(cell, -1, -1, ResourceTileNeighbors.SouthWest, resourceId, cells);
-        }
-        if ((supportedCorners & ResourceTileNeighbors.NorthWest) != 0)
-        {
-            neighbors |= Neighbor(cell, -1, 1, ResourceTileNeighbors.NorthWest, resourceId, cells);
-        }
+        // 물가는 열린 면 너머의 대각선도 알아야 세 셀이 공유한 꼭짓점을 같은 쪽으로 옮긴다.
+        // 연결 아틀라스 칸을 고를 때는 SelectConnected에서 양쪽 면이 이어진 대각선만 남긴다.
+        neighbors |= Neighbor(cell, 1, 1, ResourceTileNeighbors.NorthEast, resourceId, cells);
+        neighbors |= Neighbor(cell, 1, -1, ResourceTileNeighbors.SouthEast, resourceId, cells);
+        neighbors |= Neighbor(cell, -1, -1, ResourceTileNeighbors.SouthWest, resourceId, cells);
+        neighbors |= Neighbor(cell, -1, 1, ResourceTileNeighbors.NorthWest, resourceId, cells);
         return neighbors;
     }
 

@@ -50,3 +50,5 @@ dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../../Assets/Resou
 ### 자원 아틀라스
 
 `ResourceTileAtlasPostprocessor`는 `Assets/Resources/Sprites/Resource` 아래 `Tiles/<자원>`을 읽어 `Atlases/<자원>.png`를 만든다. 160×160 `Surface.png`가 있으면 우선 사용해 연결형 47칸(1024×1024)을 만들고, 없으면 Center/Edge/Corner의 4×4 아틀라스(672×672)를 만든다. 입력 누락/크기 오류나 원본 폴더 제거 시 마지막 결과를 보존하며 정상 교체에도 기존 `.meta` GUID를 유지한다. [표시 동작](../../Docs/Systems/World.md#원본과-표시)
+
+일반 연결형은 표면의 RGB를 유지하고 노출된 가장자리의 투명도를 조절한다. 젖은 흙과 얕은 물을 채색하려면 원본 `Surface.png`에 Unity 에셋 라벨 `WaterShore`를 지정하고 원본을 다시 임포트한다. 기본 [수면 원본](../../Assets/Resources/Sprites/Resource/Tiles/WaterSpring/Surface.png)에 이 라벨이 있다. [런타임 물가](../../Docs/Systems/World.md#호수와-물가)의 꼭짓점 변형은 렌더러가 결정하며 두 아틀라스 형식 모두 지원한다.

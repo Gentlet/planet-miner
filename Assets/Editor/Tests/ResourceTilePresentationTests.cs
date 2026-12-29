@@ -41,15 +41,18 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
         Assert.AreEqual(tile, ResourceTileSelector.Select(filled, 14, cell));
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void ResourceChildRendererUpdatesWhenNeighborChangesAcrossChunkEdge(bool fluidSource)
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void ResourceChildRendererUpdatesWhenNeighborChangesAcrossChunkEdge(bool fluidSource, bool connectedAtlas)
     {
         var center = new int2(ChunkUtility.ChunkSize - 1, 5);
         var resource = fluidSource ? new ResourceNode(16000001) : new ResourceNode(ItemIndex.Iron_Ore, 1);
         var other = fluidSource ? new ResourceNode(16000003) : new ResourceNode(ItemIndex.Copper_Ore, 1);
         var root = AddNode(center, resource);
         Entity renderer = _entityManager.CreateEntity(typeof(MaterialMeshInfo));
+        if (fluidSource) _entityManager.AddComponent<WaterShoreNeighbors>(renderer);
         var links = _entityManager.AddBuffer<LinkedEntityGroup>(root);
         links.Add(new LinkedEntityGroup { Value = root });
         links.Add(new LinkedEntityGroup { Value = renderer });
@@ -57,7 +60,7 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
         AddNode(center + new int2(0, -1), resource);
         AddNode(center + new int2(0, 1), resource);
 
-        int tileCount = fluidSource ? ResourceTileSelector.ConnectedTileCount : 16;
+        int tileCount = connectedAtlas ? ResourceTileSelector.ConnectedTileCount : 16;
         var selections = new int[tileCount];
         for (int tile = 0; tile < tileCount; tile++)
         {
@@ -65,16 +68,27 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
         }
         using var materialSelections = new NativeArray<int>(selections, Allocator.TempJob);
         using var materials = new NativeParallelHashMap<int, ResourceTileMaterialRange>(1, Allocator.TempJob);
-        materials.Add(resource.TileId, new ResourceTileMaterialRange(0, fluidSource));
+        materials.Add(resource.TileId, new ResourceTileMaterialRange(0, connectedAtlas));
         var sync = _world.GetOrCreateSystem<ResourceSpatialSyncSystem>();
 
-        Assert.AreEqual(fluidSource ? 124 : 105, UpdateTile());
+        Assert.AreEqual(connectedAtlas ? 124 : 105, UpdateTile());
         var east = AddNode(center + new int2(1, 0), resource);
         AddNode(center + new int2(1, 1), other);
-        Assert.AreEqual(fluidSource ? 132 : 108, UpdateTile());
+        Assert.AreEqual(connectedAtlas ? 132 : 108, UpdateTile());
 
         _entityManager.DestroyEntity(east);
-        Assert.AreEqual(fluidSource ? 124 : 105, UpdateTile());
+        Assert.AreEqual(connectedAtlas ? 124 : 105, UpdateTile());
+
+        if (fluidSource)
+        {
+            // 빈 동쪽 너머의 남동쪽 물은 아틀라스 선택을 바꾸지 않아도 모서리 모양에 필요하다.
+            AddNode(center + new int2(-1, 1), resource);
+            AddNode(center + new int2(1, -1), resource);
+            Assert.AreEqual(connectedAtlas ? 126 : 105, UpdateTile());
+            var expected = ResourceTileNeighbors.North | ResourceTileNeighbors.South | ResourceTileNeighbors.West |
+                ResourceTileNeighbors.NorthWest | ResourceTileNeighbors.SouthEast;
+            Assert.AreEqual((float)expected, _entityManager.GetComponentData<WaterShoreNeighbors>(renderer).Value);
+        }
 
         int UpdateTile()
         {
@@ -88,6 +102,7 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
                 Nodes = state.GetComponentLookup<ResourceNode>(true),
                 LinkedEntities = state.GetBufferLookup<LinkedEntityGroup>(true),
                 Visuals = state.GetComponentLookup<MaterialMeshInfo>(),
+                Shores = state.GetComponentLookup<WaterShoreNeighbors>(),
                 TileMaterials = materials.AsReadOnly(),
                 MaterialSelections = materialSelections.AsReadOnly(),
                 WorldSeed = 1
@@ -97,8 +112,42 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
         }
     }
 
-    [Test]
-    public void ConnectedAtlasClosesTheOpenEndAndMatchesTheJoinedEdge()
+    [TestCase("Stone/Center/center-1.png", false)]
+    [TestCase("WaterSpring/Surface.png", true)]
+    public void ConnectedSurfaceColorsOnlyWaterShores(string asset, bool expectWaterShore)
+    {
+        // 실제 원본의 라벨을 읽되 그림은 같은 회색으로 고정해 채색 여부만 비교한다.
+        string path = $"Assets/Resources/Sprites/Resource/Tiles/{asset}";
+        Assert.IsTrue(System.IO.File.Exists(path));
+        bool paintWaterShore = ResourceTileAtlasPostprocessor.HasWaterShoreLabel(path);
+        Assert.AreEqual(expectWaterShore, paintWaterShore);
+        var source = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+        try
+        {
+            var gray = new Color32(128, 128, 128, 255);
+            source.SetPixel(0, 0, gray);
+            source.Apply();
+            var atlas = ResourceTileAtlasPostprocessor.BuildConnectedAtlas(source, paintWaterShore);
+            int unchanged = 0;
+            int tinted = 0;
+            foreach (var pixel in atlas)
+            {
+                if (pixel.a == 0) continue;
+                if (pixel.r == gray.r && pixel.g == gray.g && pixel.b == gray.b) unchanged++;
+                else tinted++;
+            }
+            Assert.Greater(unchanged, 0, "둘러싸인 표면은 원본 색을 유지해야 합니다.");
+            Assert.AreEqual(expectWaterShore, tinted > 0, $"채색된 픽셀 수 {tinted}");
+        }
+        finally
+        {
+            Object.DestroyImmediate(source);
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ConnectedAtlasClosesTheOpenEndAndMatchesTheJoinedEdge(bool paintWaterShore)
     {
         var source = new Texture2D(4, 4, TextureFormat.RGBA32, false);
         try
@@ -110,7 +159,7 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
             }
             source.SetPixels32(colors);
             source.Apply();
-            var atlas = ResourceTileAtlasPostprocessor.BuildConnectedAtlas(source);
+            var atlas = ResourceTileAtlasPostprocessor.BuildConnectedAtlas(source, paintWaterShore);
             int end = ResourceTileSelector.SelectConnected(ResourceTileNeighbors.East | ResourceTileNeighbors.NorthEast);
             int bend = ResourceTileSelector.SelectConnected(ResourceTileNeighbors.West | ResourceTileNeighbors.North);
             int lastPixel = ResourceTileAtlasLayout.ConnectedTileSize - 1;
@@ -220,6 +269,7 @@ public class ResourceTilePresentationTests : EcsWorldTestFixture
             var allNeighbors = (ResourceTileNeighbors)i;
             var cells = new NeighborhoodCells(allNeighbors);
             var read = ResourceTileSelector.ReadTileNeighbors(int2.zero, 1, usesConnectedAtlas, cells);
+            if (usesConnectedAtlas) Assert.AreEqual(allNeighbors, read);
             int expected = usesConnectedAtlas ? ResourceTileSelector.SelectConnected(allNeighbors) :
                 ResourceTileSelector.Select(allNeighbors, 1, int2.zero);
             int selected = usesConnectedAtlas ? ResourceTileSelector.SelectConnected(read) :

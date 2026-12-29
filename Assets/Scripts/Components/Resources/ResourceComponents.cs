@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Rendering;
 
 /// <summary>
 /// 역할·목적: 천연 자원의 품목 또는 유체 ID를 가진다. 매장량은 채굴 자원에만 있고 위치 원본은 GridPosition이다.
@@ -32,4 +33,15 @@ public struct ResourceNode : IComponentData
         Amount = 0;
         FluidId = fluidId;
     }
+}
+
+/// <summary>
+/// 물가 렌더러의 표시 전용 8방향 이웃 마스크다. WaterShoreAuthoring이 베이킹할 때 추가한다.
+/// SelectResourceTileJob이 아틀라스 형식과 무관하게 갱신하고 물가 셰이더가 공유 꼭짓점을 옮길 때 읽는다.
+/// 수원 좌표와 취수 판정은 FluidSourceElement를 사용한다.
+/// </summary>
+[MaterialProperty("_ShoreNeighbors")]
+public struct WaterShoreNeighbors : IComponentData
+{
+    public float Value;
 }

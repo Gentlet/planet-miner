@@ -11,6 +11,7 @@ internal sealed class ResourceTileAtlasPostprocessor : AssetPostprocessor
     private const string SourceDirectory = ResourceDirectory + "/Tiles";
     private const string AtlasDirectory = ResourceDirectory + "/Atlases";
     private const string ConnectedSurfaceFile = "Surface.png";
+    private const string WaterShoreLabel = "WaterShore";
 
     // 위에서 아래로 읽는다. 방향 이름은 광맥에서 열린 쪽이며 각 방향 행은 시계 방향이다.
     private static readonly string[,] TilePaths =
@@ -101,7 +102,7 @@ internal sealed class ResourceTileAtlasPostprocessor : AssetPostprocessor
             if (File.Exists(surfacePath))
             {
                 LoadTile(source, surfacePath);
-                WriteTexture(outputPath, ConnectedAtlasSize, BuildConnectedAtlas(source));
+                WriteTexture(outputPath, ConnectedAtlasSize, BuildConnectedAtlas(source, HasWaterShoreLabel(surfacePath)));
                 return;
             }
 
@@ -123,20 +124,38 @@ internal sealed class ResourceTileAtlasPostprocessor : AssetPostprocessor
         }
     }
 
-    internal static Color32[] BuildConnectedAtlas(Texture2D source)
+    // 연결 형식은 파일 이름으로, 물가 채색은 원본 에셋의 라벨로 선택한다.
+    internal static bool HasWaterShoreLabel(string surfacePath)
+    {
+        var labels = AssetDatabase.GetLabels(AssetDatabase.GUIDFromAssetPath(surfacePath));
+        return Array.IndexOf(labels, WaterShoreLabel) >= 0;
+    }
+
+    internal static Color32[] BuildConnectedAtlas(Texture2D source, bool paintWaterShore = false)
     {
         var atlas = new Color32[ConnectedAtlasSize * ConnectedAtlasSize];
         var surface = new Color32[ConnectedTileSize * ConnectedTileSize];
+        var shoreNoise = paintWaterShore ? new Vector2[surface.Length] : null;
         for (int y = 0; y < ConnectedTileSize; y++)
         {
             for (int x = 0; x < ConnectedTileSize; x++)
             {
                 float u = (float)x / (ConnectedTileSize - 1);
                 float v = (float)y / (ConnectedTileSize - 1);
-                surface[y * ConnectedTileSize + x] = SampleSeamlessSurface(source, u, v);
+                int pixel = y * ConnectedTileSize + x;
+                surface[pixel] = SampleSeamlessSurface(source, u, v);
+                if (paintWaterShore)
+                {
+                    // 47개 연결 모양이 같은 가장자리 무늬를 읽도록 한 타일의 주기 노이즈를 공유한다.
+                    shoreNoise[pixel] = new Vector2(PeriodicNoise(u, v, 3f), PeriodicNoise(u, v, 15f));
+                }
             }
         }
 
+        const float inset = 0.14f;
+        const float feather = 0.025f;
+        // 일반 타일은 여백 안쪽의 반지름 0.28칸을 유지한다. 물가는 셀 끝까지 완만하게 휘어진다.
+        float cornerRadius = paintWaterShore ? 0.82f : inset + 0.28f;
         var tile = new Color32[surface.Length];
         var generated = new bool[ResourceTileSelector.ConnectedTileCount];
         for (int mask = 0; mask <= byte.MaxValue; mask++)
@@ -155,8 +174,17 @@ internal sealed class ResourceTileAtlasPostprocessor : AssetPostprocessor
                     int pixel = y * ConnectedTileSize + x;
                     float u = (float)x / (ConnectedTileSize - 1);
                     float v = (float)y / (ConnectedTileSize - 1);
-                    tile[pixel] = surface[pixel];
-                    tile[pixel].a = ShoreAlpha(neighbors, u, v);
+                    float depth = EdgeDistance(neighbors, u, v, cornerRadius);
+                    if (paintWaterShore)
+                    {
+                        tile[pixel] = ShadeShore(surface[pixel], depth, shoreNoise[pixel]);
+                    }
+                    else
+                    {
+                        // 일반 연결 타일은 원본 RGB를 보존하고 노출된 가장자리의 투명도만 조절한다.
+                        tile[pixel] = surface[pixel];
+                        tile[pixel].a = (byte)Mathf.RoundToInt(Mathf.Clamp01((depth - inset) / feather + 0.5f) * 255f);
+                    }
                 }
             }
             CopyPaddedTile(tile, atlas, index, usesConnectedAtlas: true);
@@ -177,36 +205,60 @@ internal sealed class ResourceTileAtlasPostprocessor : AssetPostprocessor
         return Color.Lerp(bottom, top, blendY);
     }
 
-    private static byte ShoreAlpha(ResourceTileNeighbors neighbors, float u, float v)
+    private static float PeriodicNoise(float u, float v, float scale)
     {
-        const float inset = 0.14f;
-        const float radius = 0.28f;
-        const float feather = 0.025f;
-        bool east = u > 0.5f;
-        bool north = v > 0.5f;
-        float x = east ? 1f - u : u;
-        float y = north ? 1f - v : v;
-        bool openX = (neighbors & (east ? ResourceTileNeighbors.East : ResourceTileNeighbors.West)) == 0;
-        bool openY = (neighbors & (north ? ResourceTileNeighbors.North : ResourceTileNeighbors.South)) == 0;
-        float distance;
+        u = u == 1f ? 0f : u;
+        v = v == 1f ? 0f : v;
+        float x = u * scale + 8.41f;
+        float y = v * scale + 9.73f;
+        float bottom = Mathf.Lerp(Mathf.PerlinNoise(x, y), Mathf.PerlinNoise(x - scale, y), u);
+        float top = Mathf.Lerp(Mathf.PerlinNoise(x, y - scale), Mathf.PerlinNoise(x - scale, y - scale), u);
+        return Mathf.Lerp(bottom, top, v) - 0.5f;
+    }
+
+    private static float EdgeDistance(ResourceTileNeighbors neighbors, float u, float v, float radius)
+    {
+        bool openWest = (neighbors & ResourceTileNeighbors.West) == 0;
+        bool openEast = (neighbors & ResourceTileNeighbors.East) == 0;
+        bool openNorth = (neighbors & ResourceTileNeighbors.North) == 0;
+        bool openSouth = (neighbors & ResourceTileNeighbors.South) == 0;
+        float sw = CornerDistance(u, v, openWest, openSouth, neighbors & ResourceTileNeighbors.SouthWest, radius);
+        float se = CornerDistance(1f - u, v, openEast, openSouth, neighbors & ResourceTileNeighbors.SouthEast, radius);
+        float nw = CornerDistance(u, 1f - v, openWest, openNorth, neighbors & ResourceTileNeighbors.NorthWest, radius);
+        float ne = CornerDistance(1f - u, 1f - v, openEast, openNorth, neighbors & ResourceTileNeighbors.NorthEast, radius);
+        return Mathf.Min(Mathf.Min(sw, se), Mathf.Min(nw, ne));
+    }
+
+    private static float CornerDistance(float x, float y, bool openX, bool openY, ResourceTileNeighbors diagonal, float radius)
+    {
+        // 맞닿은 두 셀은 공유 변에서 같은 노출 면까지의 거리로 합류한다.
         if (openX && openY)
         {
-            float dx = Mathf.Max(0f, inset + radius - x);
-            float dy = Mathf.Max(0f, inset + radius - y);
-            distance = radius - Mathf.Sqrt(dx * dx + dy * dy);
+            if (x >= radius || y >= radius) return Mathf.Min(x, y);
+            float dx = radius - x;
+            float dy = radius - y;
+            return radius - Mathf.Sqrt(dx * dx + dy * dy);
         }
-        else if (openX || openY)
-        {
-            distance = (openX ? x : y) - inset;
-        }
-        else
-        {
-            ResourceTileNeighbors diagonal = north
-                ? (east ? ResourceTileNeighbors.NorthEast : ResourceTileNeighbors.NorthWest)
-                : (east ? ResourceTileNeighbors.SouthEast : ResourceTileNeighbors.SouthWest);
-            distance = (neighbors & diagonal) != 0 ? 1f : Mathf.Sqrt(x * x + y * y) - inset;
-        }
-        return (byte)Mathf.RoundToInt(Mathf.Clamp01(distance / feather + 0.5f) * byte.MaxValue);
+        if (openX) return x;
+        if (openY) return y;
+        return diagonal == 0 ? Mathf.Sqrt(x * x + y * y) : 1f;
+    }
+
+    private static Color32 ShadeShore(Color surface, float depth, Vector2 noise)
+    {
+        // 물 밖은 투명하게 남기고 젖은 흙, 물에 잠긴 모래, 얕은 물, 원본 수면 순서로 이어 간다.
+        float d = depth + Mathf.Clamp(noise.x * 0.29f + noise.y * 0.11f, -0.11f, 0.11f);
+        float grain = 1f + 0.32f * noise.y;
+        Color bank = Color.Lerp(new Color(0.27f, 0.21f, 0.15f), new Color(0.69f, 0.57f, 0.36f),
+            Mathf.InverseLerp(0.08f, 0.18f, d)) * grain;
+        Color shallows = Color.Lerp(new Color(0.34f, 0.72f, 0.65f) * grain, surface,
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.21f, 0.83f, d)));
+        Color color = Color.Lerp(bank, shallows, Mathf.InverseLerp(0.15f, 0.23f, d));
+        float glint = Mathf.Clamp01(1f - Mathf.Abs(d - 0.235f) * 34f) * Mathf.Clamp01(0.35f + noise.y * 2f);
+        color = Color.Lerp(color, new Color(0.84f, 0.95f, 0.78f), glint);
+        color.a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.16f, depth)) *
+            Mathf.InverseLerp(-0.03f, 0.16f, d);
+        return color;
     }
 
     private static void LoadTile(Texture2D texture, string inputPath)

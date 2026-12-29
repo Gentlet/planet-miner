@@ -1,5 +1,7 @@
 fileFormatVersion: 2
 guid: db23b7e2da59c074f8af04632e5c998c
+labels:
+- WaterShore
 TextureImporter:
   internalIDToNameTable:
   - first:

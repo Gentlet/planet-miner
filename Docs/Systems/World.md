@@ -11,6 +11,11 @@
 
 초기 청크의 한 변은 1~3청크다. 설정값 0은 기본값 3으로 해석하고 음수/상한 초과는 거부한다. `ChunkUtility`는 전체 셀 범위가 int로 표현되는 청크만 허용한다. 자원 패치 중심/좌표/거리 제곱은 long으로 계산한다.
 
+## 호수와 물가
+
+- [수원 프리팹](../../Assets/Resources/Prefabs/Resource/WaterSpring.prefab)은 베이킹할 때 [표시용 이웃 마스크](../../Assets/Scripts/Components/Resources/ResourceComponents.cs)와 꼭짓점 변위까지 포함한 렌더링 범위를 준비한다. `SelectResourceTileJob`은 `WaterShoreNeighbors`가 있는 렌더러에 같은 유체의 8방향 이웃을 기록한다. 4×4와 연결형 47칸 모두 이 마스크를 사용하며 타일 번호는 각 형식의 규칙으로 선택한다.
+- [물가 셰이더](../../Assets/Settings/WaterShore.shader)는 공유 꼭짓점을 같은 방향으로 옮기고 셀 안에서 물결을 표현한다. [아틀라스 생성 시 물가 채색](../../Tools/TableBuilder/README.md#자원-아틀라스)은 원본의 `WaterShore` 라벨로 따로 선택한다. 취수와 건물 점유의 기준은 계속 `FluidSourceElement`다.
+
 ## 원본과 표시
 
 - 자원 행은 품목 ID 또는 액체 유체 ID를 사용한다. 참조와 반경 0~5칸은 테이블과 `WorldGenerationConfigLoader`가 검사한다. 가중치나 채움 확률 0은 신규 생성 필수 프리팹 요구에서 제외되지만, 저장에 남은 자원의 복원에는 프리팹 등록이 필요하다.
