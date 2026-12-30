@@ -1,4 +1,5 @@
 using PlanetMiner.Tests;
+using ButtonState = WorldPointerButtonStateEnum;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -31,6 +32,55 @@ public class WorldInputPipelineTests
     private HideFlags _previousInputSettingsFlags;
     private bool _previousEventMerging;
     private object _inputFixture;
+
+    [Test]
+    public void SelectionPressMatchesForwardButtonIntervals()
+    {
+        const int left = 1;
+        const int right = 2;
+        const int length = 4;
+        var steps = new WorldPointerStep[length];
+        // 각 전이는 왼쪽, 오른쪽, 양쪽 중 하나를 바꾼다. 이전 갱신에서 시작한 누름은 새 선택이 아니다.
+        for (int initial = 0; initial < 4; initial++)
+        for (int pattern = 0; pattern < 3 * 3 * 3 * 3; pattern++)
+        for (int modifiers = 0; modifiers < 1 << length; modifiers++)
+        {
+            int held = initial;
+            int remaining = pattern;
+            int active = -1;
+            int completed = -1;
+            ButtonState primary = ButtonState.None;
+            ButtonState secondary = ButtonState.None;
+            for (int i = 0; i < length; i++)
+            {
+                int changed = remaining % 3 + 1;
+                remaining /= 3;
+                int previous = held;
+                held ^= changed;
+                bool modifier = (modifiers & (1 << i)) != 0;
+                ButtonState Edge(int button) => (changed & button) == 0 ? ButtonState.None :
+                    (held & button) == 0 ? ButtonState.Released : ButtonState.Pressed | ButtonState.Held;
+                var first = Edge(left);
+                var second = Edge(right);
+                steps[i] = new WorldPointerStep(default, default, first, second, modifier);
+                primary |= first;
+                secondary |= second;
+                if (first.HasFlag(ButtonState.Pressed)) active = modifier ? -1 : i;
+                if (((previous | held) & right) != 0) active = -1;
+                if (first == ButtonState.Released)
+                {
+                    if (active >= 0) completed = active;
+                    active = -1;
+                }
+            }
+            // 이전 갱신부터 계속 누른 버튼은 전이가 없어도 최종 Held에 포함된다.
+            primary = (primary & ~ButtonState.Held) | ((held & left) != 0 ? ButtonState.Held : ButtonState.None);
+            secondary = (secondary & ~ButtonState.Held) | ((held & right) != 0 ? ButtonState.Held : ButtonState.None);
+            var frame = new WorldInputFrame(0, true, default, default, default, primary, secondary, default, steps);
+            Assert.AreEqual(active >= 0 ? active : completed, frame.LastSelectionPressIndex(),
+                $"initial={initial}, pattern={pattern}, modifiers={modifiers}");
+        }
+    }
 
     [SetUp]
     public void SetUp()
@@ -1321,6 +1371,505 @@ public class WorldInputPipelineTests
     {
         typeof(Clickable).GetMethod("SimulateSingleClick", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             .Invoke(button.clickable, new object[] { null, 0 });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void SettingsPressKeepsModifierAndTargetWhenBothChangeBeforeFrame(bool releaseMouse)
+    {
+        var tools = CreateBuildingTools();
+        var start = _camera.pixelRect.center;
+        CreateEditableStorage(start);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.LeftShift));
+        QueueRight(start, true);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        var other = start + Vector2.right * (_camera.pixelRect.height * 0.3f);
+        QueueRight(other, !releaseMouse);
+        StepPointerEvents();
+        Assert.AreEqual("설정을 복사했습니다", tools.Status);
+        QueueRight(other, false);
+        StepPointerEvents();
+        using var requests = _world.EntityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+        Assert.IsTrue(requests.IsEmpty);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DemolitionEndsAtReleaseEvenWithAnotherPressInTheSameUpdate(bool pressAgain)
+    {
+        var tools = CreateBuildingTools();
+        var start = _camera.pixelRect.center;
+        var other = start + Vector2.right * (_camera.pixelRect.height * 0.3f);
+        var local = CreateEditableStorage(start);
+        var remote = CreateEditableStorage(other);
+        QueueRight(start, true);
+        StepPointerEvents();
+        QueueRight(start, false);
+        QueueRight(other, pressAgain);
+        StepPointerEvents();
+        var manager = _world.EntityManager;
+        using var requests = manager.CreateEntityQuery(typeof(DroneTaskRequest));
+        Assert.AreEqual(local, requests.GetSingleton<DroneTaskRequest>().Target);
+        Assert.AreEqual(pressAgain, tools.HasSelectionRectangle);
+        if (pressAgain)
+        {
+            manager.DestroyEntity(requests.GetSingletonEntity());
+            QueueRight(other, false);
+            StepPointerEvents();
+            Assert.AreEqual(remote, requests.GetSingleton<DroneTaskRequest>().Target);
+        }
+    }
+
+    [Test]
+    public void ReboundMoveUsesRightButtonWithoutDemolitionAndResetRestoresGesture()
+    {
+        CreateBuildingTools();
+        var original = _input.GetSettings();
+        var settings = _input.GetSettings();
+        settings.BindingOverrides = new[] { Override("Player/Move", "<Keyboard>/d", "<Mouse>/rightButton") };
+        Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+        var point = _camera.pixelRect.center;
+        CreateEditableStorage(point);
+        var before = _camera.transform.position;
+        QueueRight(point, true);
+        StepPointerEvents();
+        StepPointerEvents(0.25f);
+        Assert.Greater(_camera.transform.position.x, before.x);
+        QueueRight(point, false);
+        StepPointerEvents();
+        using var requests = _world.EntityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+        Assert.IsTrue(requests.IsEmpty);
+
+        Assert.IsTrue(_input.TryApplySettings(original, out error), error);
+        _camera.transform.position = before;
+        StepPointerEvents();
+        QueueRight(point, true);
+        QueueRight(point, false);
+        StepPointerEvents();
+        Assert.AreEqual(1, requests.CalculateEntityCount());
+    }
+
+    [Test]
+    public void SingleUpdateDragUsesBothEndpointsBeforeFinalMovement()
+    {
+        CreateBuildingTools();
+        var start = _camera.pixelRect.center;
+        var delta = Vector2.right * (_camera.pixelRect.height * 0.22f);
+        var first = CreateEditableStorage(start);
+        var last = CreateEditableStorage(start + delta);
+        CreateEditableStorage(start + delta * 2);
+        QueueRight(start, true);
+        QueueRight(start + delta, false);
+        QueueRight(start + delta * 2, false);
+        StepPointerEvents();
+
+        using var query = _world.EntityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+        using var requests = query.ToComponentDataArray<DroneTaskRequest>(Unity.Collections.Allocator.Temp);
+        Assert.AreEqual(2, requests.Length);
+        CollectionAssert.AreEquivalent(new[] { first, last }, new[] { requests[0].Target, requests[1].Target });
+    }
+
+    [UnityTest]
+    public IEnumerator OnlyGesturesCompletedBeforeEnteringUiReachTheWorld()
+    {
+        var document = CreateConstructionBlockingUi(out var blocker);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        var tools = CreateBuildingTools();
+        Vector2 ui = new Vector2(50, Screen.height - 50);
+        Vector2 world = new Vector2(Screen.width * 0.75f, Screen.height * 0.25f);
+        Assert.IsTrue(blocker.ReadState(ui).BlocksPointer);
+        var storage = CreateEditableStorage(world);
+        using var requests = _world.EntityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+        QueueRight(world, true);
+        StepPointerEvents();
+        QueueRight(ui, true);
+        QueueRight(world, false);
+        StepPointerEvents();
+        Assert.AreEqual(WorldPointerButtonStateEnum.Cancelled, _input.CurrentFrame.Secondary);
+        Assert.IsTrue(requests.IsEmpty);
+        QueueRight(ui, true);
+        QueueRight(world, false);
+        StepPointerEvents();
+        Assert.IsTrue(requests.IsEmpty);
+
+        QueueRight(world, true);
+        QueueRight(world, false);
+        QueueRight(ui, false);
+        StepPointerEvents();
+        Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+        Assert.AreEqual(storage, requests.GetSingleton<DroneTaskRequest>().Target);
+        Assert.IsFalse(tools.HasSelectionRectangle);
+        QueueMouse(world, true);
+        QueueMouse(world, false);
+        QueueMouse(ui, false);
+        StepPointerEvents();
+        Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+        Assert.IsTrue(_input.CurrentFrame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed));
+        Assert.AreEqual(_world.EntityManager.GetComponentData<GridPosition>(storage).Value,
+            _input.CurrentFrame.PrimaryPress.GridCell);
+    }
+
+    [UnityTest]
+    public IEnumerator CancellingRightDragWithAnOverlappingLeftClickNeverSubmitsDemolition()
+    {
+        var document = CreateConstructionBlockingUi(out _);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        var tools = CreateBuildingTools();
+        Vector2 world = new Vector2(Screen.width * 0.75f, Screen.height * 0.25f);
+        CreateEditableStorage(world);
+        QueueRight(world, true);
+        StepPointerEvents();
+        Assert.IsTrue(tools.HasSelectionRectangle);
+        InputSystem.QueueStateEvent(_mouse, new MouseState { position = world }
+            .WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right)
+            .WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+        QueueRight(world, true);
+        QueueRight(new Vector2(50, Screen.height - 50), false);
+        StepPointerEvents();
+        Assert.IsTrue(_input.CurrentFrame.HasPrimaryPress);
+        Assert.AreEqual(WorldPointerButtonStateEnum.Cancelled, _input.CurrentFrame.Secondary);
+        Assert.IsFalse(tools.HasSelectionRectangle);
+        StepMouse(world, false);
+        using var requests = _world.EntityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+        Assert.IsTrue(requests.IsEmpty);
+    }
+
+    [Test]
+    public void RightButtonBoundToRotateDoesNotAlsoCancelTheTool()
+    {
+        var tools = CreateBuildingTools();
+        tools.SelectBuilding(TestBuildingIds.Belt);
+        var settings = _input.GetSettings();
+        settings.BindingOverrides = new[] { Override("Construction/Rotate", "<Keyboard>/r", "<Mouse>/rightButton") };
+        Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+        var point = _camera.pixelRect.center;
+        StepMouse(point, false);
+        var before = SelectedDirection(tools);
+        QueueRight(point, true);
+        StepPointerEvents();
+        Assert.AreNotEqual(before, SelectedDirection(tools));
+        Assert.IsTrue(tools.CanRotate);
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Secondary);
+        QueueRight(point, false);
+        StepPointerEvents();
+        Assert.IsTrue(tools.CanRotate);
+    }
+
+    [Test]
+    public void PhysicalLeftButtonAliasesShowOpposingMovementConflict()
+    {
+        var settings = _input.GetSettings();
+        settings.BindingOverrides = new[]
+        {
+            Override("Player/Move", "<Keyboard>/w", "<Mouse>/press"),
+            Override("Player/Move", "<Keyboard>/s", "<Mouse>/leftButton")
+        };
+        Assert.IsTrue(_input.TryApplySettings(settings, out string error), error);
+        var root = new VisualElement();
+        var view = new WorldInputSettingsView(root, _input, () => { });
+        try
+        {
+            view.Open(null);
+            string warning = root.Q<Label>("controls-conflicts").text;
+            StringAssert.Contains("위 / 아래 이동", warning);
+            StringAssert.Contains("마우스 왼쪽", warning);
+        }
+        finally
+        {
+            view.Close();
+        }
+    }
+
+    [TestCase("<Mouse>/<Button>")]
+    [TestCase("<Mouse>/<Button>rightButton")]
+    [TestCase("<Mouse>/scroll/up")]
+    [TestCase("<Keyboard>/<Key>")]
+    [TestCase("<Keyboard>/anyKey")]
+    public void SavedProfileRejectsNonButtonNamesWithoutReplacingLiveControls(string path)
+    {
+        CreateBuildingTools();
+        var settings = _input.GetSettings();
+        settings.BindingOverrides = new[] { Override("Player/Move", "<Keyboard>/d", "<Mouse>/rightButton") };
+        Assert.IsTrue(WorldInputSettingsPreferences.TryApplySavedSettings(_input, settings, out string error), error);
+        var point = _camera.pixelRect.center;
+        CreateEditableStorage(point);
+        uint revision = _input.SettingsRevision;
+        var invalid = _input.GetSettings();
+        invalid.Camera.MoveSpeed = 20f;
+        invalid.BindingOverrides[0].OverridePath = path;
+        Assert.IsFalse(WorldInputSettingsPreferences.TryApplySavedSettings(_input, invalid, out error));
+        Assert.IsNotEmpty(error);
+        Assert.AreEqual(revision, _input.SettingsRevision);
+        Assert.AreEqual(settings.Camera.MoveSpeed, _input.GetSettings().Camera.MoveSpeed);
+        Assert.AreEqual("<Mouse>/rightButton", Binding("Player/Move", "<Keyboard>/d").EffectivePath);
+
+        float before = _camera.transform.position.x;
+        QueueRight(point, true);
+        StepPointerEvents();
+        Assert.AreEqual(WorldPointerButtonStateEnum.None, _input.CurrentFrame.Secondary);
+        StepPointerEvents(0.25f);
+        Assert.AreEqual(before + settings.Camera.MoveSpeed * 0.25f, _camera.transform.position.x, 0.001f);
+        QueueRight(point, false);
+        StepPointerEvents();
+        using var requests = _world.EntityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+        Assert.IsTrue(requests.IsEmpty);
+    }
+
+    [UnityTest]
+    public IEnumerator ToolbarShowsOnlyAvailableFixedClicksAfterRebindingAndReset()
+    {
+        var tools = CreateBuildingTools();
+        var root = CreateInputToolbar(out var toolbar);
+        yield return null;
+        try
+        {
+            var mode = root.Q<Label>("construction-mode");
+            Assert.IsNotNull(mode);
+            var defaults = _input.GetSettings();
+            foreach (string button in new[] { "rightButton", "leftButton", "press", "middleButton", null })
+            {
+                var settings = _input.GetSettings();
+                if (button != null)
+                {
+                    settings.BindingOverrides = new[] { Override("Construction/Rotate", "<Keyboard>/r", "<Mouse>/" + button) };
+                }
+                Assert.IsTrue(_input.TryApplySettings(button == null ? defaults : settings, out string error), error);
+                StepMouse(_camera.pixelRect.center, false);
+                bool primary = button != "leftButton" && button != "press";
+                bool secondary = button != "rightButton";
+                Assert.AreEqual(secondary, mode.text.Contains("우클릭 드래그 철거"), mode.text);
+                Assert.AreEqual(secondary, mode.text.Contains("우클릭 설정 복사"), mode.text);
+                Assert.AreEqual(primary, mode.text.Contains("좌클릭 붙여넣기"), mode.text);
+                tools.SelectBuilding(TestBuildingIds.Belt);
+                Assert.AreEqual(primary, mode.text.Contains("좌클릭 배치"), mode.text);
+                Assert.AreEqual(primary, mode.text.Contains("드래그 직선"), mode.text);
+                Assert.AreEqual(secondary, mode.text.Contains("우클릭 해제"), mode.text);
+                if (!primary) StringAssert.Contains("좌클릭 회전", mode.text);
+                if (!secondary) StringAssert.Contains("우클릭 회전", mode.text);
+                tools.BeginDemolitionRange();
+                Assert.AreEqual(primary, mode.text.Contains("좌클릭 드래그"), mode.text);
+                tools.CancelTool();
+            }
+        }
+        finally
+        {
+            Invoke(toolbar, "OnDisable");
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator SelectionAndResourceHudKeepLastIndependentPressBeforePaste()
+    {
+        var tools = CreateBuildingTools();
+        var point = _camera.pixelRect.center + Vector2.up * (_camera.pixelRect.height * 0.2f);
+        var offset = Vector2.right * (_camera.pixelRect.height * 0.2f);
+        var first = CreateEditableStorage(point - offset);
+        var second = CreateEditableStorage(point);
+        var target = CreateEditableStorage(point + offset);
+        var selection = _cameraObject.AddComponent<WorldSelectionController>();
+        CreateInputToolbar(out var toolbar);
+        var router = ConnectInteraction();
+        yield return null;
+        try
+        {
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.LeftShift));
+            QueueRight(point - offset, true);
+            QueueRight(point - offset, false);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            StepPointerEvents();
+            Assert.AreEqual("설정을 복사했습니다", tools.Status);
+            int changes = 0;
+            selection.Changed += () => changes++;
+            QueueMouse(point - offset, true);
+            QueueMouse(point - offset, false);
+            QueueMouse(point, true);
+            QueueMouse(point, false);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.LeftShift));
+            QueueMouse(point + offset, true);
+            QueueMouse(point + offset, false);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            StepPointerEvents();
+            using var requests = _world.EntityManager.CreateEntityQuery(typeof(ChangeStorageFilterRequest));
+            Assert.AreEqual(target, requests.GetSingleton<ChangeStorageFilterRequest>().Target);
+            Assert.AreEqual(1, changes);
+            Assert.AreEqual(second, selection.Selected);
+            var resource = typeof(BuildingToolbarView).GetField("_selectedResource", BindingFlags.Instance | BindingFlags.NonPublic);
+            toolbar.Refresh();
+            Assert.AreEqual(_world.EntityManager.GetComponentData<GridPosition>(second).Value, resource.GetValue(toolbar));
+
+            // 빈 범위의 해제로 도구가 종료돼도 범위 시작 누름을 정보 선택으로 다시 쓰지 않는다.
+            tools.BeginCopyRange();
+            QueueMouse(point + Vector2.up * offset.x, true);
+            QueueMouse(point + Vector2.up * offset.x, false);
+            StepPointerEvents();
+            Assert.AreEqual(BuildingToolModeEnum.None, tools.Mode);
+            Assert.AreEqual(1, changes);
+            Assert.AreEqual(second, selection.Selected);
+            Assert.AreEqual(_world.EntityManager.GetComponentData<GridPosition>(second).Value, resource.GetValue(toolbar));
+
+            QueueMouse(point - offset, true);
+            QueueMouse(point - offset, false);
+            StepPointerEvents();
+            Assert.AreEqual(first, selection.Selected);
+            Assert.AreEqual(2, changes);
+            Assert.AreEqual(_world.EntityManager.GetComponentData<GridPosition>(first).Value, resource.GetValue(toolbar));
+        }
+        finally
+        {
+            Invoke(router, "OnDisable");
+            Invoke(toolbar, "OnDisable");
+        }
+    }
+
+    [Test]
+    public void FailedCopySuppressesOnlyPastesInTheSameInputUpdate()
+    {
+        var tools = CreateBuildingTools();
+        var a = _camera.pixelRect.center;
+        var offset = new Vector2(_camera.pixelRect.height * .3f, 0);
+        CreateEditableStorage(a);
+        var target = CreateEditableStorage(a + offset);
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.LeftShift));
+        QueueRight(a, true);
+        QueueRight(a, false);
+        StepPointerEvents();
+        Assert.AreEqual("설정을 복사했습니다", tools.Status);
+
+        QueueRight(a - offset, true);
+        QueueRight(a - offset, false);
+        QueueMouse(a + offset, true);
+        QueueMouse(a + offset, false);
+        StepPointerEvents();
+        using var requests = _world.EntityManager.CreateEntityQuery(typeof(ChangeStorageFilterRequest));
+        Assert.IsTrue(requests.IsEmpty);
+        Assert.AreEqual("복사할 설정이 없습니다", tools.Status);
+
+        QueueMouse(a + offset, true);
+        QueueMouse(a + offset, false);
+        StepPointerEvents();
+        Assert.AreEqual(target, requests.GetSingleton<ChangeStorageFilterRequest>().Target);
+    }
+
+    [UnityTest]
+    public IEnumerator OverlappingButtonAndUiCancellationDoNotReplaceIndependentSelection()
+    {
+        var document = CreateConstructionBlockingUi(out var blocker);
+        yield return null;
+        PrepareRuntimeUiForInput(document.rootVisualElement);
+        var tools = CreateBuildingTools();
+        var a = new Vector2(Screen.width * 0.4f, Screen.height * 0.25f);
+        var b = new Vector2(Screen.width * 0.75f, Screen.height * 0.25f);
+        var ui = new Vector2(50, Screen.height - 50);
+        Assert.IsTrue(blocker.ReadState(ui).BlocksPointer);
+        var first = CreateEditableStorage(a);
+        var second = CreateEditableStorage(b);
+        var selection = _cameraObject.AddComponent<WorldSelectionController>();
+        var router = ConnectInteraction();
+        var both = new MouseState { position = b }
+            .WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right)
+            .WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left);
+        try
+        {
+            QueueMouse(a, true);
+            QueueMouse(a, false);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.LeftShift));
+            QueueRight(b, true);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            InputSystem.QueueStateEvent(_mouse, both);
+            QueueRight(b, true);
+            QueueRight(b, false);
+            StepPointerEvents();
+            Assert.AreEqual("설정을 복사했습니다", tools.Status);
+            Assert.AreEqual(first, selection.Selected);
+
+            // 같은 갱신에서 좌버튼을 먼저 눌러도 두 버튼의 구간이 겹치면 선택하지 않는다.
+            QueueMouse(b, true);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.LeftShift));
+            InputSystem.QueueStateEvent(_mouse, both);
+            QueueMouse(b, false);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            StepPointerEvents();
+            Assert.AreEqual(first, selection.Selected);
+
+            QueueRight(b, true);
+            StepPointerEvents();
+            Assert.IsTrue(tools.HasSelectionRectangle);
+            InputSystem.QueueStateEvent(_mouse, both);
+            QueueRight(b, true);
+            QueueRight(ui, false);
+            StepPointerEvents();
+            Assert.AreEqual(WorldPointerButtonStateEnum.Cancelled, _input.CurrentFrame.Secondary);
+            Assert.AreEqual(first, selection.Selected);
+            using var requests = _world.EntityManager.CreateEntityQuery(typeof(DroneTaskRequest));
+            Assert.IsTrue(requests.IsEmpty);
+
+            QueueMouse(ui, true);
+            QueueMouse(b, false);
+            StepPointerEvents();
+            Assert.AreEqual(first, selection.Selected);
+            QueueMouse(b, true);
+            QueueMouse(b, false);
+            QueueMouse(ui, false);
+            StepPointerEvents();
+            Assert.IsFalse(_input.CurrentFrame.HasWorldPosition);
+            Assert.AreEqual(second, selection.Selected);
+        }
+        finally
+        {
+            Invoke(router, "OnDisable");
+        }
+    }
+
+    private VisualElement CreateInputToolbar(out BuildingToolbarView toolbar)
+    {
+        toolbar = _cameraObject.AddComponent<BuildingToolbarView>();
+        var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/UI Toolkit/V2HudPanelSettings.asset");
+        Assert.IsNotNull(settings);
+        var serialized = new SerializedObject(toolbar);
+        serialized.FindProperty("_panelSettings").objectReferenceValue = settings;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        var root = typeof(BuildingToolbarView).GetField("_rootObject", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (root.GetValue(toolbar) == null) Invoke(toolbar, "OnEnable");
+        return ((GameObject)root.GetValue(toolbar)).GetComponent<UIDocument>().rootVisualElement;
+    }
+
+    private WorldInteractionController ConnectInteraction()
+    {
+        var router = _cameraObject.AddComponent<WorldInteractionController>();
+        if (typeof(WorldInteractionController).GetField("_input", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(router) == null)
+        {
+            Invoke(router, "OnEnable");
+        }
+        return router;
+    }
+
+    private void QueueRight(Vector2 point, bool pressed)
+    {
+        var state = new MouseState { position = point };
+        if (pressed) state = state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right);
+        InputSystem.QueueStateEvent(_mouse, state);
+    }
+
+    private void StepPointerEvents(float seconds = 0f)
+    {
+        InputSystem.Update();
+        Invoke(_input, "ProcessFrame", seconds);
+    }
+
+    private Entity CreateEditableStorage(Vector2 point)
+    {
+        StepMouse(point, false);
+        var manager = _world.EntityManager;
+        Entity storage = manager.CreateEntity(typeof(BuildingIdentity), typeof(BuildingFootprint), typeof(GridPosition),
+            typeof(Direction), typeof(StorageFilter), typeof(EditableStorageFilter));
+        TestEntityFactory.SetBuildingIdentity(manager, storage, TestBuildingIds.Storage);
+        manager.SetComponentData(storage, new BuildingFootprint(1, 1));
+        manager.SetComponentData(storage, new GridPosition(_input.CurrentFrame.GridCell));
+        manager.SetComponentData(storage, new Direction(DirectionEnum.Up));
+        manager.SetComponentData(storage, new StorageFilter(StorageFilterMode.AllowAll));
+        return storage;
     }
 
     private WorldConstructionController CreateBuildingTools()

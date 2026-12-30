@@ -321,7 +321,7 @@ public sealed partial class BuildingToolbarView
         PlanetMinerUi.Show(_confirmation, confirming);
         bool hasRange = _tools.Mode == BuildingToolModeEnum.DemolitionRange && _tools.HasSelectionRectangle;
         string summary = hasRange ? DescribeRange(_tools.RangeTargets) : string.Empty;
-        if (hasRange && !confirming)
+        if (hasRange && !confirming && _input.HasFixedPrimaryClick)
         {
             string next = _tools.IsAdjustingRange ? "바꿀 모서리에서 드래그" : DescribeRangeRelease();
             summary = JoinStatus(summary, next);
@@ -535,6 +535,7 @@ public sealed partial class BuildingToolbarView
     private void RefreshPointer(WorldInputFrame frame)
     {
         if (_hudRoot?.panel == null) return;
+        if (_settingsRevision != _input.SettingsRevision) RefreshTool();
         if (!ReferenceEquals(_catalogWorld, _resourceWorld))
         {
             _selectedResource = null;
@@ -555,24 +556,24 @@ public sealed partial class BuildingToolbarView
             _resourceNextRead = Time.unscaledTime + 0.2f;
             _resourceText = BuildingToolbarContent.DescribeWorldResource(_resourceWorld, _resourceCell);
         }
-        if (frame.HasWorldPosition && frame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed) &&
-            !frame.Construction.SettingsModifier && _tools.Mode == BuildingToolModeEnum.None)
-        {
-            _selectedResource = frame.GridCell;
-            RefreshSelectedResource();
-        }
         string placement = frame.HasWorldPosition && !_tools.HasRangeConfirmation ? _preview.text : string.Empty;
         string resource = frame.HasWorldPosition && !_tools.HasRangeConfirmation ? _resourceText : string.Empty;
         Vector2 pointer = ToPanel(frame.ScreenPosition);
         PlaceTag(_preview, placement, pointer + new Vector2(16f, 16f));
         PlaceTag(_cellResource, resource, pointer + new Vector2(16f, placement.Length == 0 ? 16f : 41f));
-        string rangeHint = frame.HasWorldPosition && _tools.Mode == BuildingToolModeEnum.DemolitionRange &&
+        string rangeHint = frame.HasWorldPosition && _input.HasFixedPrimaryClick && _tools.Mode == BuildingToolModeEnum.DemolitionRange &&
             _tools.HasSelectionRectangle && !_tools.IsAdjustingRange && !_tools.HasRangeConfirmation
             ? DescribeRangeRelease() : string.Empty;
         PlaceTag(_rangeReleaseHint, rangeHint, pointer + new Vector2(16f, resource.Length == 0 ? 16f : 41f));
         PlaceWorldTag(_tunnelEntrance, _tools.HasTunnelPreview && frame.HasWorldPosition ? "① 입구" : string.Empty,
             _tools.TunnelStart, 0);
         RefreshOverlayLabels();
+    }
+
+    private void SelectResource(int2 cell)
+    {
+        _selectedResource = cell;
+        RefreshSelectedResource();
     }
 
     private void RefreshSelectedResource()
@@ -792,7 +793,7 @@ public sealed partial class BuildingToolbarView
             "rightarrow" => "→",
             "downarrow" => "↓",
             "leftarrow" => "←",
-            "leftbutton" => "좌클릭",
+            "leftbutton" or "press" => "좌클릭",
             "rightbutton" => "우클릭",
             "middlebutton" => "휠 클릭",
             _ => InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice)

@@ -76,6 +76,7 @@ public sealed class WorldConstructionController : MonoBehaviour
     public int2 SelectionFirst => _start;
     public int2 SelectionLast => HasRangeConfirmation || IsAdjustingRange ? _rangeEnd : _pointer;
     public event Action Changed;
+    internal event Action<int2> SelectionPressed;
 
     private void OnEnable()
     {
@@ -220,10 +221,34 @@ public sealed class WorldConstructionController : MonoBehaviour
 
     private void OnFrame(WorldInputFrame frame)
     {
-        if (!isActiveAndEnabled)
+        if (isActiveAndEnabled) HandleFrame(frame);
+    }
+
+    internal WorldPointerStep? HandleFrame(WorldInputFrame frame)
+    {
+        int selectionIndex = frame.LastSelectionPressIndex();
+        WorldPointerStep? selection = null;
+        if (isActiveAndEnabled)
         {
-            return;
+            if (frame.Construction.SelectedSlot > 0 || frame.Construction.Has(WorldConstructionCommandEnum.Copy))
+            {
+                selectionIndex = -1;
+            }
+            ProcessFrame(frame, selectionIndex, out selection);
+            if (!isActiveAndEnabled) return null;
         }
+        else if (selectionIndex >= 0)
+        {
+            // 도구가 꺼진 동안에도 정보 선택과 셀 자원 표시는 같은 누름을 받는다.
+            selection = frame.PointerSteps == null ? frame.CurrentPointer : frame.PointerSteps[selectionIndex];
+        }
+        if (selection.HasValue) SelectionPressed?.Invoke(selection.Value.GridCell);
+        return selection;
+    }
+
+    private void ProcessFrame(WorldInputFrame frame, int selectionIndex, out WorldPointerStep? selection)
+    {
+        selection = null;
         if (!RefreshWorld())
         {
             _preview.Clear();
@@ -259,8 +284,26 @@ public sealed class WorldConstructionController : MonoBehaviour
             Rotate();
         }
 
-        bool cancelled = frame.Primary.HasFlag(WorldPointerButtonStateEnum.Cancelled) ||
-            frame.Secondary.HasFlag(WorldPointerButtonStateEnum.Cancelled);
+        // 복사 실패 뒤 같은 입력 묶음의 붙여넣기가 이전 복사본을 적용하지 않도록 한다.
+        bool copyFailed = false;
+        bool cancelled = frame.PointerCancelled;
+        if (!cancelled && frame.PointerSteps != null)
+        {
+            // 이번 프레임의 최종 호버가 UI 위여도 그 전에 월드에서 끝낸 작업은 유효하다.
+            _hasPointer = true;
+            HighlightedRejection = null;
+            for (int i = 0; i < frame.PointerSteps.Length; i++)
+            {
+                var step = frame.PointerSteps[i];
+                if (selectionIndex == i && Mode == BuildingToolModeEnum.None && !_dragging)
+                {
+                    selection = step;
+                }
+                ProcessPointer(step, rotatePressed, ref copyFailed);
+                rotatePressed = false;
+                if (HasRangeConfirmation || !isActiveAndEnabled) return;
+            }
+        }
         _hasPointer = frame.HasWorldPosition;
         if (!_hasPointer || cancelled)
         {
@@ -280,26 +323,47 @@ public sealed class WorldConstructionController : MonoBehaviour
             Changed?.Invoke();
             return;
         }
+        if (frame.PointerSteps != null)
+        {
+            // 이동은 미리보기에만 반영한다. 마지막 해제 뒤 움직인 칸으로 범위를 다시 제출하지 않는다.
+            if (!_pointer.Equals(frame.GridCell))
+            {
+                ProcessPointer(new WorldPointerStep(frame.WorldPosition, frame.GridCell,
+                    frame.Primary & WorldPointerButtonStateEnum.Held, frame.Secondary & WorldPointerButtonStateEnum.Held,
+                    frame.Construction.SettingsModifier), false, ref copyFailed);
+            }
+            return;
+        }
         HighlightedRejection = null;
-        if (IsPlacingPipe && !_dragging && !_pointer.Equals(frame.GridCell))
+        var pointer = frame.CurrentPointer;
+        if (selectionIndex == 0 && Mode == BuildingToolModeEnum.None && !_dragging)
+        {
+            selection = pointer;
+        }
+        ProcessPointer(pointer, rotatePressed, ref copyFailed);
+    }
+
+    private void ProcessPointer(in WorldPointerStep step, bool rotatePressed, ref bool copyFailed)
+    {
+        if (IsPlacingPipe && !_dragging && !_pointer.Equals(step.GridCell))
         {
             _initialPipeFluidId = 0;
         }
-        _pointer = frame.GridCell;
+        _pointer = step.GridCell;
         if (rotatePressed && IsPlacingPipe)
         {
             UpdatePreview();
             AdvancePipeFluidSelection();
         }
-        if (frame.Secondary.HasFlag(WorldPointerButtonStateEnum.Pressed))
+        if (step.Secondary.HasFlag(WorldPointerButtonStateEnum.Pressed))
         {
-            if (frame.Construction.SettingsModifier)
+            if (step.SettingsModifier)
             {
-                if (Mode == BuildingToolModeEnum.None && _dragging && frame.Secondary.HasFlag(WorldPointerButtonStateEnum.Released))
+                if (Mode == BuildingToolModeEnum.None && _dragging && step.Secondary.HasFlag(WorldPointerButtonStateEnum.Released))
                 {
                     ProcessGesture(WorldPointerButtonStateEnum.Released);
                 }
-                CopySettings();
+                copyFailed = !CopySettings();
                 return;
             }
             if (Mode != BuildingToolModeEnum.None)
@@ -308,11 +372,11 @@ public sealed class WorldConstructionController : MonoBehaviour
                 return;
             }
         }
-        if (frame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed))
+        if (step.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed))
         {
-            if (frame.Construction.SettingsModifier)
+            if (step.SettingsModifier)
             {
-                PasteSettings();
+                if (!copyFailed) PasteSettings();
                 return;
             }
             if (Mode == BuildingToolModeEnum.None && _requestFeedback.SettingsTarget.Length > 0)
@@ -321,21 +385,11 @@ public sealed class WorldConstructionController : MonoBehaviour
                 Changed?.Invoke();
             }
         }
-        if (Mode == BuildingToolModeEnum.None && !_dragging && frame.Secondary == WorldPointerButtonStateEnum.None)
+        if (Mode == BuildingToolModeEnum.None && !_dragging && step.Secondary == WorldPointerButtonStateEnum.None)
         {
             return;
         }
-        ProcessGesture(Mode == BuildingToolModeEnum.None ? frame.Secondary : frame.Primary);
-    }
-
-    internal bool HandleFrame(WorldInputFrame frame)
-    {
-        bool consumed = Mode != BuildingToolModeEnum.None || _dragging || frame.Construction.SettingsModifier ||
-            frame.Secondary != WorldPointerButtonStateEnum.None || frame.Construction.SelectedSlot > 0 ||
-            frame.Construction.Has(WorldConstructionCommandEnum.Copy) ||
-            frame.Construction.Has(WorldConstructionCommandEnum.Cancel);
-        OnFrame(frame);
-        return consumed || Mode != BuildingToolModeEnum.None;
+        ProcessGesture(Mode == BuildingToolModeEnum.None ? step.Secondary : step.Primary);
     }
 
     internal void RouteExternally()
@@ -768,32 +822,27 @@ public sealed class WorldConstructionController : MonoBehaviour
         HasActionWarning = warning;
     }
 
-    private void CopySettings()
+    private bool CopySettings()
     {
         _dragging = false;
         _requestFeedback.ClearSettings();
         Entity target = BuildingToolWorld.TargetAt(_world.EntityManager, _pointer);
-        if (!BuildingToolWorld.TryCapture(_world.EntityManager, target, out var candidate))
+        if (!BuildingToolWorld.TryCapture(_world.EntityManager, target, out var candidate) || !candidate.Settings.HasValues)
         {
             SetActionFeedback("복사할 설정이 없습니다", warning: true);
             Changed?.Invoke();
-            return;
-        }
-        if (!candidate.Settings.HasValues)
-        {
-            SetActionFeedback("복사할 설정이 없습니다", warning: true);
-            Changed?.Invoke();
-            return;
+            return false;
         }
         if (candidate.Settings.InitialPipeFluidId != 0)
         {
             SetActionFeedback("첫 연결 유체는 범위 복사에 포함됩니다");
             Changed?.Invoke();
-            return;
+            return false;
         }
         _copiedSettings = candidate.Settings;
         SetActionFeedback("설정을 복사했습니다");
         Changed?.Invoke();
+        return true;
     }
 
     private void PasteSettings()

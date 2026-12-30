@@ -611,7 +611,7 @@ internal sealed class WorldInputSettingsView
             Button button = _bindingButtons[binding.BindingId];
             string path = DraftPath(binding);
             button.text = FormatPath(path);
-            button.tooltip = $"기본값 {FormatPath(binding.DefaultPath)}";
+            button.tooltip = ClickNotice(path) ?? $"기본값 {FormatPath(binding.DefaultPath)}";
             button.EnableInClassList("pm-controls-conflict", false);
         }
         for (int i = 0; i < _bindings.Length; i++)
@@ -626,7 +626,7 @@ internal sealed class WorldInputSettingsView
             {
                 var second = _bindings[j];
                 if (IsHeldModifier(second) || (first.ActionName == second.ActionName && first.Name == second.Name) ||
-                    !string.Equals(path, DraftPath(second), StringComparison.OrdinalIgnoreCase))
+                    !WorldInputBindingUtility.SameButton(path, DraftPath(second)))
                 {
                     continue;
                 }
@@ -652,6 +652,17 @@ internal sealed class WorldInputSettingsView
             _firstConflictButton.text = CaptureTitle(_shownConflict.First);
             _secondConflictButton.text = CaptureTitle(_shownConflict.Second);
         }
+    }
+
+    private static string ClickNotice(string path)
+    {
+        if (WorldInputBindingUtility.UsesPrimaryClick(path))
+        {
+            return "이 키를 적용하면 왼쪽 클릭의 월드 선택, 배치와 설정 붙여넣기가 중지됩니다.";
+        }
+        return WorldInputBindingUtility.UsesSecondaryClick(path)
+            ? "이 키를 적용하면 오른쪽 클릭의 도구 해제, 설정 복사와 철거가 중지됩니다."
+            : null;
     }
 
     private void MarkConflict(in WorldInputBindingDescriptor binding, in WorldInputBindingDescriptor other)
@@ -726,7 +737,7 @@ internal sealed class WorldInputSettingsView
                 _draftOverrides[binding.BindingId] = path;
             }
             UpdateBindingPresentation();
-            SetStatus(null);
+            SetStatus(ClickNotice(path));
         }
         RefreshLayers();
         Button button = _bindingButtons[binding.BindingId];
@@ -862,7 +873,7 @@ internal sealed class WorldInputSettingsView
         "<keyboard>/rightshift" => "오른쪽 Shift",
         "<keyboard>/leftctrl" => "왼쪽 Ctrl",
         "<keyboard>/rightctrl" => "오른쪽 Ctrl",
-        "<mouse>/leftbutton" => "마우스 왼쪽",
+        "<mouse>/leftbutton" or "<mouse>/press" => "마우스 왼쪽",
         "<mouse>/rightbutton" => "마우스 오른쪽",
         "<mouse>/middlebutton" => "마우스 가운데",
         "<mouse>/backbutton" => "마우스 뒤로",

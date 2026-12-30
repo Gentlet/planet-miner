@@ -7,6 +7,17 @@ internal static class WorldInputBindingUtility
 {
     private static readonly string[] ActionNames = BuildActionNames();
 
+    internal static bool UsesPrimaryClick(string path) =>
+        string.Equals(path, "<Mouse>/leftButton", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(path, "<Mouse>/press", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool UsesSecondaryClick(string path) =>
+        string.Equals(path, "<Mouse>/rightButton", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool SameButton(string first, string second) =>
+        string.Equals(first, second, StringComparison.OrdinalIgnoreCase) ||
+        (UsesPrimaryClick(first) && UsesPrimaryClick(second));
+
     private static string[] BuildActionNames()
     {
         var names = new string[WorldConstructionInput.ActionNames.Length + 2];
@@ -120,20 +131,29 @@ internal static class WorldInputBindingUtility
 
     private static bool IsButtonPath(string path)
     {
-        if (!path.StartsWith("<Keyboard>/", StringComparison.OrdinalIgnoreCase) &&
-            !path.StartsWith("<Mouse>/", StringComparison.OrdinalIgnoreCase))
+        // 레이아웃만 지정한 경로는 여러 버튼에 매칭된다. 고정 클릭 억제와 같은 이름만 허용한다.
+        if (path.StartsWith("<Mouse>/", StringComparison.OrdinalIgnoreCase))
+        {
+            return UsesPrimaryClick(path) || UsesSecondaryClick(path) ||
+                string.Equals(path, "<Mouse>/middleButton", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(path, "<Mouse>/backButton", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(path, "<Mouse>/forwardButton", StringComparison.OrdinalIgnoreCase);
+        }
+
+        const string keyboard = "<Keyboard>/";
+        if (!path.StartsWith(keyboard, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
-        if (path.IndexOfAny(new[] { '*', '?', '{', '}', '#' }) >= 0)
+        // 장치가 연결되기 전에도 저장 설정을 검증할 수 있도록 실제 키 이름을 레이아웃에서 찾는다.
+        string name = path.Substring(keyboard.Length);
+        foreach (var key in InputSystem.LoadLayout<Keyboard>().controls)
         {
-            return false;
+            if (string.Equals(key.name.ToString(), name, StringComparison.OrdinalIgnoreCase))
+            {
+                return !key.isSynthetic && key.layout == "Key";
+            }
         }
-        string layout = InputControlPath.TryGetControlLayout(path);
-        if (string.IsNullOrEmpty(layout))
-        {
-            return false;
-        }
-        return InputSystem.IsFirstLayoutBasedOnSecond(layout, "Button");
+        return false;
     }
 }

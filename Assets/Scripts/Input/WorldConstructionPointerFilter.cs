@@ -191,6 +191,37 @@ internal sealed class WorldConstructionPointerFilter
         return false;
     }
 
+    // onEvent 시점에는 앞선 키보드 이벤트까지 반영됐지만 같은 Mouse 이벤트의 상태는 아직 적용 전이다.
+    public bool IsModifierAtPress(InputAction modifier, Mouse mouse, InputEventPtr inputEvent)
+    {
+        foreach (var control in modifier.controls)
+        {
+            if (control is not ButtonControl button)
+            {
+                continue;
+            }
+            if (button.device is not Mouse)
+            {
+                if (button.isPressed) return true;
+                continue;
+            }
+            if (button.device != mouse || _awaitingRelease || _cancelledThisFrame)
+            {
+                continue;
+            }
+            if (button == mouse.press) button = mouse.leftButton;
+            if (_suppressed.Contains(button) || _blockedThisFrame.Contains(button))
+            {
+                continue;
+            }
+            if (button.ReadValueFromEvent(inputEvent, out float value) ? value >= 0.5f : button.isPressed)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private bool IsPointerBlocked(ButtonControl control)
     {
         // press는 leftButton과 상태만 공유하므로 이력 조회는 물리 버튼 참조로 맞춘다.

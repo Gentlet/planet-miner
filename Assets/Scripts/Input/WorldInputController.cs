@@ -30,6 +30,8 @@ public sealed class WorldInputController : MonoBehaviour
     private CameraMovementController _movement;
     private WorldPointerGesture _primary;
     private WorldPointerGesture _secondary;
+    private readonly List<(Vector2 Position, WorldPointerButtonStateEnum Primary,
+        WorldPointerButtonStateEnum Secondary, bool Modifier)> _pointerChanges = new();
     private bool _hasFocus;
     private bool _awaitingButtonRelease;
     // 버튼 해제까지의 거부와 다음 LateUpdate까지의 차단 이력은 서로 다른 수명이다.
@@ -50,6 +52,8 @@ public sealed class WorldInputController : MonoBehaviour
     public bool IsReady => _ownedActions != null && isActiveAndEnabled;
     public WorldInputFrame CurrentFrame { get; private set; }
     public uint SettingsRevision { get; private set; }
+    internal bool HasFixedPrimaryClick { get; private set; } = true;
+    internal bool HasFixedSecondaryClick { get; private set; } = true;
     public event Action<WorldInputFrame> FrameReady;
     internal event Action GameplayStartupBlockChanged;
 
@@ -140,6 +144,9 @@ public sealed class WorldInputController : MonoBehaviour
             ReleaseActions(actions);
         }
         _bindingOverrides = replacements;
+        // 사용자가 지정한 기능이 같은 물리 버튼의 선택/배치 또는 철거보다 우선한다.
+        HasFixedPrimaryClick = !Array.Exists(replacements, binding => WorldInputBindingUtility.UsesPrimaryClick(binding.OverridePath));
+        HasFixedSecondaryClick = !Array.Exists(replacements, binding => WorldInputBindingUtility.UsesSecondaryClick(binding.OverridePath));
         SettingsRevision++;
         GetComponent<CameraMovementController>().ApplyValidatedSettings(cameraSettings);
         ReleaseActions(previous);
@@ -312,6 +319,18 @@ public sealed class WorldInputController : MonoBehaviour
 
     private void ProcessFrame(float deltaTime)
     {
+        try
+        {
+            PublishFrame(deltaTime);
+        }
+        finally
+        {
+            _pointerChanges.Clear();
+        }
+    }
+
+    private void PublishFrame(float deltaTime)
+    {
         float pendingScroll = _pendingScrollY;
         bool primaryBlocked = _primaryBlockedThisFrame;
         bool secondaryBlocked = _secondaryBlockedThisFrame;
@@ -402,16 +421,59 @@ public sealed class WorldInputController : MonoBehaviour
             _awaitingButtonRelease = false;
         }
 
-        bool allowed = hasPosition && !_awaitingButtonRelease;
-        var primary = _primary.Advance(allowed && !_primarySuppressed && !primaryBlocked, mouse.leftButton.wasPressedThisFrame,
-            mouse.leftButton.isPressed, mouse.leftButton.wasReleasedThisFrame);
-        var secondary = _secondary.Advance(allowed && !_secondarySuppressed && !secondaryBlocked, mouse.rightButton.wasPressedThisFrame,
-            mouse.rightButton.isPressed, mouse.rightButton.wasReleasedThisFrame);
+        // 해제 후 UI 위로 이동한 경우 끝난 제스처만 전달한다. 누른 채 진입한 이력은 버튼별 차단이 우선한다.
+        bool movedAfterRelease = !hasPosition && !ui.BlocksAllInput && world != null && world.IsCreated &&
+            _pointerChanges.Count > 0 && !_pointerChanges[^1].Position.Equals(pointer);
+        bool allowPrimary = hasPosition || (movedAfterRelease && mouse.leftButton.wasReleasedThisFrame && !mouse.leftButton.isPressed);
+        bool allowSecondary = hasPosition || (movedAfterRelease && mouse.rightButton.wasReleasedThisFrame && !mouse.rightButton.isPressed);
+        var nextPrimary = _primary;
+        var nextSecondary = _secondary;
+        var primary = nextPrimary.Advance(allowPrimary && !_awaitingButtonRelease && HasFixedPrimaryClick && !_primarySuppressed && !primaryBlocked,
+            mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed, mouse.leftButton.wasReleasedThisFrame);
+        var secondary = nextSecondary.Advance(allowSecondary && !_awaitingButtonRelease && HasFixedSecondaryClick && !_secondarySuppressed && !secondaryBlocked,
+            mouse.rightButton.wasPressedThisFrame, mouse.rightButton.isPressed, mouse.rightButton.wasReleasedThisFrame);
         _constructionPointerFilter.BeginFrame(mouse, !hasPosition);
         var construction = WorldConstructionInput.Read(_constructionMap, ui.BlocksAllInput, _constructionPointerFilter);
         _constructionPointerFilter.EndFrame();
-        CurrentFrame = new WorldInputFrame(Time.frameCount, hasPosition, pointer, worldPosition, cell, primary, secondary, construction);
+        if (!TryReadPointerSteps(pointer, construction.SettingsModifier, primary, secondary, out var steps))
+        {
+            PublishCancellation();
+            return;
+        }
+        _primary = nextPrimary;
+        _secondary = nextSecondary;
+        CurrentFrame = new WorldInputFrame(Time.frameCount, hasPosition, pointer, worldPosition, cell, primary, secondary, construction, steps);
         FrameReady?.Invoke(CurrentFrame);
+    }
+
+    private bool TryReadPointerSteps(Vector2 pointer, bool modifier, WorldPointerButtonStateEnum primary,
+        WorldPointerButtonStateEnum secondary, out WorldPointerStep[] steps)
+    {
+        steps = null;
+        // 한 번의 전이는 보통 현재 프레임만으로 표현된다. 이력이 필요할 때만 독립 배열을 만든다.
+        if (_pointerChanges.Count == 0 || (_pointerChanges.Count == 1 &&
+            _pointerChanges[0].Position.Equals(pointer) && _pointerChanges[0].Modifier == modifier))
+        {
+            return true;
+        }
+
+        const WorldPointerButtonStateEnum edges = WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Released;
+        int count = 0;
+        foreach (var change in _pointerChanges)
+        {
+            var left = (change.Primary & primary & edges) != 0 ? change.Primary : WorldPointerButtonStateEnum.None;
+            var right = (change.Secondary & secondary & edges) != 0 ? change.Secondary : WorldPointerButtonStateEnum.None;
+            if (left == 0 && right == 0) continue;
+            if (!WorldPointerUtility.TryGetWorldPosition(_camera, change.Position, out var position) ||
+                !WorldPointerUtility.TryGetGridCell(position, out var cell))
+            {
+                return false;
+            }
+            steps ??= new WorldPointerStep[_pointerChanges.Count];
+            steps[count++] = new WorldPointerStep(position, cell, left, right, change.Modifier);
+        }
+        if (steps != null && count != steps.Length) Array.Resize(ref steps, count);
+        return true;
     }
 
     public void RegisterUiBlocker(WorldInputUiBlocker blocker)
@@ -509,6 +571,13 @@ public sealed class WorldInputController : MonoBehaviour
             blocked = true;
         }
         _constructionPointerFilter.RecordPointer(mouse, inputEvent, blocked);
+        var left = ButtonChange(mouse.leftButton.isPressed, primaryHeld);
+        var right = ButtonChange(mouse.rightButton.isPressed, secondaryHeld);
+        if (!blocked && (left != 0 || right != 0))
+        {
+            bool modifier = _constructionPointerFilter.IsModifierAtPress(_constructionMap.FindAction("SettingsModifier"), mouse, inputEvent);
+            _pointerChanges.Add((position, left, right, modifier));
+        }
         if (blocked)
         {
             if (primaryHeld || mouse.leftButton.isPressed)
@@ -535,8 +604,16 @@ public sealed class WorldInputController : MonoBehaviour
         }
     }
 
+    private static WorldPointerButtonStateEnum ButtonChange(bool before, bool after)
+    {
+        if (before == after) return WorldPointerButtonStateEnum.None;
+        return after ? WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Held
+            : WorldPointerButtonStateEnum.Released;
+    }
+
     private void ClearPointerSuppression()
     {
+        _pointerChanges.Clear();
         _constructionPointerFilter.CancelGestures();
         _primarySuppressed = false;
         _secondarySuppressed = false;

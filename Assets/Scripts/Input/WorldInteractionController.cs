@@ -1,6 +1,6 @@
 using UnityEngine;
 
-/// <summary>입력 원본은 WorldInputController에 두고, 도구가 소비한 프레임을 정보 선택에 중복 전달하지 않는다.</summary>
+/// <summary>건설 도구가 소비하지 않은 마지막 독립 누름만 정보 선택에 전달한다.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(WorldInputController), typeof(WorldConstructionController), typeof(WorldSelectionController))]
 public sealed class WorldInteractionController : MonoBehaviour
@@ -43,20 +43,22 @@ public sealed class WorldInteractionController : MonoBehaviour
 
         if (_waitForRelease)
         {
-            if (frame.Primary.HasFlag(WorldPointerButtonStateEnum.Released))
+            if (frame.Primary.HasFlag(WorldPointerButtonStateEnum.Released) ||
+                frame.Primary.HasFlag(WorldPointerButtonStateEnum.Cancelled))
             {
                 _waitForRelease = false;
             }
             else
             {
-                frame = new WorldInputFrame(frame.FrameNumber, frame.HasWorldPosition, frame.ScreenPosition, frame.WorldPosition, frame.GridCell, WorldPointerButtonStateEnum.None, frame.Secondary, frame.Construction);
+                frame = new WorldInputFrame(frame.FrameNumber, frame.HasWorldPosition, frame.ScreenPosition,
+                    frame.WorldPosition, frame.GridCell, WorldPointerButtonStateEnum.None, frame.Secondary,
+                    frame.Construction, frame.PointerSteps);
             }
         }
 
-        bool consumed = _tools.isActiveAndEnabled && _tools.HandleFrame(frame);
-        if (!consumed && frame.HasWorldPosition && frame.Primary.HasFlag(WorldPointerButtonStateEnum.Pressed))
+        if (_tools.HandleFrame(frame) is WorldPointerStep press)
         {
-            _selection.SelectAt(frame.WorldPosition, frame.GridCell);
+            _selection.SelectAt(press.WorldPosition, press.GridCell);
         }
 
         if (frame.Construction.Has(WorldConstructionCommandEnum.Cancel))

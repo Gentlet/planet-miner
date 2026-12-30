@@ -54,7 +54,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
     private int _previewBuildingId;
     private bool _hasBatchRejections;
     private string _rotateKey;
-    private string _settingsModifierKey;
+    private string _idleHint;
 
     private void OnEnable()
     {
@@ -80,6 +80,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
 
         BuildLayout(root);
         _tools.Changed += RefreshTool;
+        _tools.SelectionPressed += SelectResource;
         _tools.RequestFeedback.Changed += RefreshOperation;
         _input.FrameReady += RefreshPointer;
         if (_powerOverlay != null)
@@ -227,7 +228,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         _settingsRevision = _input.SettingsRevision;
         var bindings = _input.GetRebindableBindings();
         _rotateKey = Key(bindings, "Rotate");
-        _settingsModifierKey = Key(bindings, "SettingsModifier");
+        _idleHint = DescribeIdleControls(Key(bindings, "SettingsModifier", string.Empty));
         _cards.Clear();
         _buttons.Clear();
         _actions.Clear();
@@ -286,6 +287,17 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         return button;
     }
 
+    private string DescribeIdleControls(string modifier)
+    {
+        string hint = _input.HasFixedSecondaryClick ? "우클릭 드래그 철거" : string.Empty;
+        if (modifier.Length > 0)
+        {
+            if (_input.HasFixedSecondaryClick) hint = JoinStatus(hint, $"{modifier}+우클릭 설정 복사");
+            if (_input.HasFixedPrimaryClick) hint = JoinStatus(hint, $"{modifier}+좌클릭 붙여넣기");
+        }
+        return hint;
+    }
+
     private void RefreshMode()
     {
         int buildingId = _tools.SelectedBuildingId;
@@ -325,15 +337,17 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         _cancelTool.SetEnabled(_tools.Mode != BuildingToolModeEnum.None);
         string mode = _tools.Mode switch
         {
+            BuildingToolModeEnum.None => _idleHint,
+            _ when !_input.HasFixedPrimaryClick => "좌클릭이 다른 조작에 지정됨",
             BuildingToolModeEnum.Building when _tools.HasTunnelTool => _tools.IsChoosingTunnelExit ? "② 출구 클릭" : "① 입구 클릭",
             BuildingToolModeEnum.Building => "좌클릭 배치 / 드래그 직선",
             BuildingToolModeEnum.CopyRange => "좌클릭 드래그",
             BuildingToolModeEnum.Blueprint => "좌클릭 배치",
             BuildingToolModeEnum.DemolitionRange => _tools.IsAdjustingRange ? "바꿀 모서리에서 좌클릭 드래그" : "좌클릭 드래그",
-            _ => $"우클릭 드래그 철거 / {_settingsModifierKey}+우클릭 설정 복사 / {_settingsModifierKey}+좌클릭 붙여넣기"
+            _ => string.Empty
         };
 
-        string hint = _tools.Mode != BuildingToolModeEnum.None ? " / 우클릭 해제" : string.Empty;
+        string hint = _tools.Mode != BuildingToolModeEnum.None && _input.HasFixedSecondaryClick ? " / 우클릭 해제" : string.Empty;
         if (_tools.CanSelectPipeFluid)
         {
             hint += $" / {_rotateKey} 유체 선택";
@@ -516,7 +530,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         PlanetMinerUi.Show(label, !string.IsNullOrEmpty(text));
     }
 
-    private static string Key(WorldInputBindingDescriptor[] bindings, string action)
+    private static string Key(WorldInputBindingDescriptor[] bindings, string action, string unbound = "미지정")
     {
         string actionName = "Construction/" + action;
         string modifier = string.Empty;
@@ -548,7 +562,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
                 return part;
             }
         }
-        return "미지정";
+        return unbound;
     }
 
     private void OnDisable()
@@ -556,6 +570,7 @@ public sealed partial class BuildingToolbarView : PeriodicWorldView
         if (_tools != null)
         {
             _tools.Changed -= RefreshTool;
+            _tools.SelectionPressed -= SelectResource;
             _tools.RequestFeedback.Changed -= RefreshOperation;
             _tools.CancelRangeConfirmation();
             _tools.HighlightRejection(null);
