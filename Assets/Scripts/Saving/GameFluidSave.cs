@@ -65,6 +65,7 @@ internal static class GameFluidSave
     internal static SavedFluidWorld Capture(EntityManager manager, Dictionary<Entity, string> ids)
     {
         var saved = new SavedFluidWorld();
+        var networkMembers = new HashSet<string>(StringComparer.Ordinal);
         using var sources = manager.CreateEntityQuery(ComponentType.ReadOnly<FluidSourceElement>());
         if (sources.TryGetSingletonBuffer<FluidSourceElement>(out var cells, true) && !cells.IsEmpty)
         {
@@ -92,6 +93,10 @@ internal static class GameFluidSave
             {
                 continue;
             }
+            if (IsNetworkMember(manager, entity))
+            {
+                networkMembers.Add(entry.Value);
+            }
             var row = new SavedFluidBuilding { Id = entry.Value, Inventory = new List<FluidInventoryElement>() };
             if (manager.HasComponent<FluidPipeState>(entity))
             {
@@ -117,20 +122,119 @@ internal static class GameFluidSave
         using var config = manager.CreateEntityQuery(typeof(FluidConfig));
         if (!config.IsEmptyIgnoreFilter && manager.HasComponent<FluidNetworkWorldState>(config.GetSingletonEntity()))
         {
-            CaptureNetworks(saved, manager.GetComponentObject<FluidNetworkWorldState>(config.GetSingletonEntity()), ids);
+            var state = manager.GetComponentObject<FluidNetworkWorldState>(config.GetSingletonEntity());
+            ValidateNetworkConnectivity(manager, state.Topology.Networks, restoring: false);
+            CaptureNetworks(saved, state, ids);
         }
+        ValidateNetworkMembers(saved, networkMembers);
         return saved.FluidSources.Count > 0 || saved.Buildings.Count > 0 || saved.PipeSites.Count > 0 ? saved : null;
     }
 
     internal static void Restore(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved)
     {
         using var config = manager.CreateEntityQuery(typeof(FluidConfig));
+        using var buildings = manager.CreateEntityQuery(new EntityQueryDesc
+        {
+            All = new[] { ComponentType.ReadOnly<FluidBuilding>() },
+            Options = EntityQueryOptions.IncludeDisabledEntities
+        });
+        if (buildings.CalculateEntityCount() != (saved?.Buildings.Count ?? 0))
+        {
+            throw new InvalidDataException("저장한 유체 설비 기록 수가 복원된 설비 수와 다릅니다.");
+        }
         if (saved != null)
         {
-            RestoreBuildings(manager, ids, saved);
+            var networkMembers = RestoreBuildings(manager, ids, saved);
+            ValidateNetworkMembers(saved, networkMembers);
             RestoreNetworks(manager, config.GetSingletonEntity(), ids, saved);
         }
         FluidNetworkPublication.Publish(manager, config);
+    }
+
+    private static bool IsNetworkMember(EntityManager manager, Entity building)
+    {
+        // FluidNetworkPublication은 비활성 지하 끝의 잔량도 독립 망으로 보존한다.
+        var role = manager.GetComponentData<FluidBuilding>(building).Config.Role;
+        return role is FluidBuildingRole.Pipe or FluidBuildingRole.Tank &&
+            (!manager.HasComponent<Disabled>(building) || manager.HasComponent<UndergroundEndpoint>(building));
+    }
+
+    private static void ValidateNetworkMembers(SavedFluidWorld saved, HashSet<string> expected)
+    {
+        foreach (var network in saved.Networks)
+        {
+            foreach (var member in network.Members)
+            {
+                if (!expected.Remove(member.BuildingId))
+                {
+                    throw new InvalidDataException("배관망 구성원이 중복되거나 저장 설비와 맞지 않습니다.");
+                }
+            }
+        }
+        if (expected.Count != 0)
+        {
+            throw new InvalidDataException("배관망에 저장 설비 기록이 누락되었습니다.");
+        }
+    }
+
+    private static void ValidateNetworkConnectivity(EntityManager manager, List<FluidNetwork> networks, bool restoring)
+    {
+        if (networks.Count == 0)
+        {
+            return;
+        }
+
+        // 다른 망의 구성원은 경로로 쓸 수 없다. 이번 망에 속한 설비만 한 번씩 방문한다.
+        var adjacency = FluidNetworkPublication.ReadStorageAdjacency(manager, allowPreviousMaximumGap: restoring);
+        var pending = new Queue<Entity>();
+        foreach (var network in networks)
+        {
+            if (network.Members.Count == 0)
+            {
+                throw new InvalidDataException("구성원이 없는 배관망입니다.");
+            }
+            var remaining = new HashSet<Entity>();
+            foreach (var member in network.Members)
+            {
+                remaining.Add(member.Building);
+            }
+            foreach (var member in network.Members)
+            {
+                if (manager.HasComponent<UndergroundEndpoint>(member.Building) &&
+                    !remaining.Contains(manager.GetComponentData<UndergroundEndpoint>(member.Building).Partner))
+                {
+                    throw new InvalidDataException("지하파이프의 양 끝이 같은 배관망에 속하지 않습니다.");
+                }
+                if (manager.HasComponent<FluidPipeState>(member.Building) &&
+                    manager.GetComponentData<FluidPipeState>(member.Building).PendingFluidId != 0 &&
+                    (network.Members.Count != 1 || network.Amount != 0))
+                {
+                    throw new InvalidDataException("첫 연결을 기다리는 배관은 빈 독립 망이어야 합니다.");
+                }
+            }
+
+            Entity first = network.Members[0].Building;
+            remaining.Remove(first);
+            pending.Enqueue(first);
+            while (pending.TryDequeue(out Entity current))
+            {
+                if (!adjacency.TryGetValue(current, out var neighbors))
+                {
+                    throw new InvalidDataException("배관망 구성원에 해당하는 저장 설비가 없습니다.");
+                }
+                foreach (var neighbor in neighbors)
+                {
+                    if (remaining.Remove(neighbor.Building))
+                    {
+                        pending.Enqueue(neighbor.Building);
+                    }
+                }
+            }
+            if (remaining.Count != 0)
+            {
+                throw new InvalidDataException("같은 배관망 안에 서로 연결되지 않은 저장 설비가 있습니다.");
+            }
+        }
     }
 
     private static void CaptureNetworks(SavedFluidWorld saved, FluidNetworkWorldState state, Dictionary<Entity, string> ids)
@@ -172,11 +276,6 @@ internal static class GameFluidSave
             foreach (var member in row.Members)
             {
                 Entity building = Resolve(ids, member.BuildingId);
-                if (!manager.HasComponent<FluidBuilding>(building) ||
-                    manager.GetComponentData<FluidBuilding>(building).Config.Role is not (FluidBuildingRole.Pipe or FluidBuildingRole.Tank))
-                {
-                    throw new InvalidDataException("저장한 배관망 구성원이 파이프나 탱크가 아닙니다.");
-                }
                 var position = manager.GetComponentData<GridPosition>(building).Value;
                 var footprint = manager.GetComponentData<BuildingFootprint>(building).Size;
                 // 지하 배관 양 끝의 용량에는 구간 길이가 반영되므로 일반 구성원의 설정 한도를 넘을 수 있다.
@@ -205,6 +304,7 @@ internal static class GameFluidSave
             }
             state.ConnectionOrders.Add((building, storage), connection.Order);
         }
+        ValidateNetworkConnectivity(manager, state.Topology.Networks, restoring: true);
         manager.AddComponentObject(configEntity, state);
     }
 
@@ -237,14 +337,20 @@ internal static class GameFluidSave
             ((at == b.y || bt == a.y) && a.x < br && b.x < ar);
     }
 
-    private static void RestoreBuildings(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved)
+    private static HashSet<string> RestoreBuildings(EntityManager manager, Dictionary<string, Entity> ids, SavedFluidWorld saved)
     {
+        var restored = new HashSet<Entity>();
+        var networkMembers = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in saved.Buildings)
         {
             Entity building = Resolve(ids, row.Id);
-            if (!manager.HasComponent<FluidBuilding>(building))
+            if (!manager.HasComponent<FluidBuilding>(building) || !restored.Add(building))
             {
                 throw new InvalidDataException("저장한 유체 설비가 현재 건물 정의와 맞지 않습니다.");
+            }
+            if (IsNetworkMember(manager, building))
+            {
+                networkMembers.Add(row.Id);
             }
             if (row.InitialPipeFluidId != 0)
             {
@@ -268,6 +374,10 @@ internal static class GameFluidSave
                     {
                         throw new InvalidDataException("저장한 건물의 유체가 현재 설정에 없습니다.");
                     }
+                }
+                if (!manager.HasBuffer<FluidInventoryElement>(building))
+                {
+                    throw new InvalidDataException("유체 재고를 보관할 수 없는 설비입니다.");
                 }
                 var inventory = manager.GetBuffer<FluidInventoryElement>(building);
                 foreach (var amount in row.Inventory)
@@ -305,11 +415,12 @@ internal static class GameFluidSave
                 manager.AddComponentData(site, settings);
             }
         }
+        return networkMembers;
     }
 
     private static Entity Resolve(Dictionary<string, Entity> ids, string id)
     {
-        if (!ids.TryGetValue(id, out var entity) || entity == Entity.Null)
+        if (string.IsNullOrEmpty(id) || !ids.TryGetValue(id, out var entity) || entity == Entity.Null)
         {
             throw new InvalidDataException("유체 기록이 존재하지 않는 건물이나 공사 현장을 참조합니다.");
         }

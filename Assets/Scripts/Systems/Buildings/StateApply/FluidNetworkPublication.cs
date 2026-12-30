@@ -72,8 +72,51 @@ internal static class FluidNetworkPublication
         }
         var state = manager.GetComponentObject<FluidNetworkWorldState>(configEntity);
         var buildings = ReadBuildings(manager);
-        var members = new List<FluidStorageMember>();
-        var faces = new Dictionary<(int2 Cell, DirectionEnum Face), int>();
+        var connections = ReadStorageConnections(manager, buildings, false, out var members, out var faces);
+        var connectedFaces = new byte[members.Count];
+        PublishBuildingConnections(manager, state, buildings, members, faces, connectedFaces);
+        if (!MatchesTopology(state, members, connections, maximumSpan) || HasRecoveredFace(state))
+        {
+            state.Topology = FluidNetworkTopology.Rebuild(members, connections, state.Topology.Networks,
+                segments => ReadSupplyOrders(manager, state, buildings, segments),
+                maximumSpan, ref state.NextConnectionOrder);
+            if (ResolveInitialConnections(state.Topology, members))
+            {
+                PublishBuildingConnections(manager, state, buildings, members, faces, connectedFaces);
+            }
+
+            state.Members = members;
+            state.Connections = connections;
+            state.MaximumSpan = maximumSpan;
+        }
+        state.StorageByFace = faces;
+        PublishPipeFaces(manager, state.Topology, members, connectedFaces);
+    }
+
+    internal static Dictionary<Entity, List<FluidStorageMember>> ReadStorageAdjacency(EntityManager manager,
+        bool allowPreviousMaximumGap)
+    {
+        var connections = ReadStorageConnections(manager, ReadBuildings(manager), allowPreviousMaximumGap, out var members, out _);
+        var adjacency = new Dictionary<Entity, List<FluidStorageMember>>(members.Count);
+        foreach (var member in members)
+        {
+            adjacency.Add(member.Building, new List<FluidStorageMember>());
+        }
+        foreach (var edge in connections)
+        {
+            var first = members[edge.First];
+            var second = members[edge.Second];
+            adjacency[first.Building].Add(second);
+            adjacency[second.Building].Add(first);
+        }
+        return adjacency;
+    }
+
+    private static List<FluidStorageConnection> ReadStorageConnections(EntityManager manager, List<PlacedFluidBuilding> buildings,
+        bool allowPreviousMaximumGap, out List<FluidStorageMember> members, out Dictionary<(int2 Cell, DirectionEnum Face), int> faces)
+    {
+        members = new List<FluidStorageMember>();
+        faces = new Dictionary<(int2 Cell, DirectionEnum Face), int>();
         var undergroundIndices = new Dictionary<Entity, int>();
         foreach (var building in buildings)
         {
@@ -89,8 +132,9 @@ internal static class FluidNetworkPublication
                 var segment = new UndergroundSegment(building.Origin, manager.GetComponentData<GridPosition>(end.Partner).Value);
                 capacity = UndergroundSegment.CapacityPerEndpoint(capacity, segment.Distance);
                 undergroundIndices.Add(building.Entity, members.Count);
-                // 거리 초과 또는 한쪽 비활성은 지상 접속만 닫고, 두 끝이 소유한 유체를 같은 독립 망에 보존한다.
-                if (segment.Distance - 1 <= end.Transport.MaximumGap &&
+                // 저장에는 과거 거리 한도가 없다. 복원 전의 소속 검사에서만 활성 쌍의 바깥면을 인정하고,
+                // 실제 공개 때는 현재 한도를 적용해 거리 초과 터널의 몫을 독립 망으로 분리한다.
+                if ((segment.Distance - 1 <= end.Transport.MaximumGap || allowPreviousMaximumGap) &&
                     !manager.HasComponent<Disabled>(building.Entity) && !manager.HasComponent<Disabled>(end.Partner))
                 {
                     faces.Add((building.Origin, FluidConnectionGeometry.OppositeFace(segment.Direction)), members.Count);
@@ -120,24 +164,7 @@ internal static class FluidNetworkPublication
             var segment = new UndergroundSegment(members[entry.Value].Origin, members[mate].Origin);
             connections.Add(new FluidStorageConnection(entry.Value, mate, segment.Start, segment.Direction));
         }
-        var connectedFaces = new byte[members.Count];
-        PublishBuildingConnections(manager, state, buildings, members, faces, connectedFaces);
-        if (!MatchesTopology(state, members, connections, maximumSpan) || HasRecoveredFace(state))
-        {
-            state.Topology = FluidNetworkTopology.Rebuild(members, connections, state.Topology.Networks,
-                segments => ReadSupplyOrders(manager, state, buildings, segments),
-                maximumSpan, ref state.NextConnectionOrder);
-            if (ResolveInitialConnections(state.Topology, members))
-            {
-                PublishBuildingConnections(manager, state, buildings, members, faces, connectedFaces);
-            }
-
-            state.Members = members;
-            state.Connections = connections;
-            state.MaximumSpan = maximumSpan;
-        }
-        state.StorageByFace = faces;
-        PublishPipeFaces(manager, state.Topology, members, connectedFaces);
+        return connections;
     }
 
     private static bool ResolveInitialConnections(FluidTopologyResult topology, List<FluidStorageMember> members)

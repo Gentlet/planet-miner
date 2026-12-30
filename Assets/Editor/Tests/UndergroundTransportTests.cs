@@ -444,6 +444,231 @@ public sealed class UndergroundTransportTests
     }
 
     [UnityTest]
+    public IEnumerator DisconnectedPipeMembers_AreRejectedBeforeCaptureAndRestoreDistribution()
+    {
+        using var source = CreateWorld("Disconnected pipe members");
+        yield return WaitForPrefabs(source);
+        BeginUndergroundScenario(source);
+        var manager = source.EntityManager;
+        int2 left = new(50, 50), right = new(51, 50), remote = new(60, 50);
+        foreach (var cell in new[] { left, right, remote })
+        {
+            SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
+        }
+        Tick(source);
+        var full = ReadFluidNetwork(manager, At<FluidBuilding>(manager, left));
+        var empty = ReadFluidNetwork(manager, At<FluidBuilding>(manager, remote));
+        full.FluidId = TestWaterId;
+        full.Amount = 1.25;
+        var snapshot = GameWorldCapture.Capture(manager);
+        var pair = snapshot.Fluids.Networks.Find(row => row.Amount > 0).Members;
+        var isolated = snapshot.Fluids.Networks.Find(row => row.Amount == 0).Members;
+        Assert.AreEqual(2, pair.Count);
+        Assert.AreEqual(1, isolated.Count);
+        Assert.AreEqual(pair[1].Capacity, isolated[0].Capacity);
+
+        using (var valid = CreateWorld("Valid pipe members"))
+        {
+            yield return WaitForPrefabs(valid);
+            GameWorldRestore.Apply(valid, snapshot);
+            var em = valid.EntityManager;
+            Assert.AreEqual(1.25, ReadFluidNetwork(em, At<FluidBuilding>(em, left)).Amount);
+            Assert.AreEqual(0, ReadFluidNetwork(em, At<FluidBuilding>(em, remote)).Amount);
+        }
+
+        (pair[1], isolated[0]) = (isolated[0], pair[1]);
+        using var bytes = new System.IO.MemoryStream();
+        GameWorldBinarySnapshot.Write(bytes, snapshot, System.DateTimeOffset.UtcNow);
+        bytes.Position = 0;
+        var read = GameWorldBinarySnapshot.Read(bytes, out _, out var schema);
+        Assert.AreEqual(GameWorldBinarySnapshot.CurrentSchemaVersion, schema);
+        using var candidate = CreateWorld("Disconnected pipe candidate");
+        yield return WaitForPrefabs(candidate);
+        candidate.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+        var error = Assert.Throws<System.IO.InvalidDataException>(() => GameWorldRestore.Apply(candidate, read));
+        StringAssert.Contains("서로 연결되지 않은", error.Message);
+
+        (full.Members[1], empty.Members[0]) = (empty.Members[0], full.Members[1]);
+        error = Assert.Throws<System.IO.InvalidDataException>(() => GameWorldCapture.Capture(manager));
+        StringAssert.Contains("서로 연결되지 않은", error.Message);
+        Assert.AreEqual(1.25, full.Amount);
+        Assert.AreEqual(0, empty.Amount);
+    }
+
+    [Test]
+    public void PipeCapture_OnlyTraversesMembersOfTheSameNetwork()
+    {
+        using var world = new World(nameof(PipeCapture_OnlyTraversesMembersOfTheSameNetwork));
+        var manager = world.EntityManager;
+        var config = manager.CreateEntity(typeof(FluidConfig));
+        manager.SetComponentData(config, new FluidConfig { MaximumNetworkSpan = 64 });
+        using var query = manager.CreateEntityQuery(typeof(FluidConfig));
+        var ids = new Dictionary<Entity, string>();
+        Entity Pipe(int x, int y, int pending = 0)
+        {
+            var pipe = manager.CreateEntity(typeof(FluidBuilding), typeof(GridPosition),
+                typeof(BuildingFootprint), typeof(PlacementStamp), typeof(FluidPipeState));
+            manager.SetComponentData(pipe, new FluidBuilding
+            {
+                Config = new BuildingFluidConfig { Role = FluidBuildingRole.Pipe, NetworkCapacity = 2 }
+            });
+            manager.SetComponentData(pipe, new GridPosition { Value = new int2(x, y) });
+            manager.SetComponentData(pipe, new BuildingFootprint { Size = new int2(1) });
+            manager.SetComponentData(pipe, new FluidPipeState { PendingFluidId = pending });
+            ids.Add(pipe, $"pipe-{ids.Count}");
+            return pipe;
+        }
+
+        var ring = Pipe(0, 0);
+        Pipe(1, 0);
+        Pipe(1, 1);
+        Pipe(0, 1);
+        var waiting = Pipe(-1, 0, TestSteamId);
+        var right = Pipe(3, 0);
+        var bridge = Pipe(8, 0);
+        FluidNetworkPublication.Publish(manager, query);
+        foreach (var pipe in new[] { ring, right, bridge })
+        {
+            var network = ReadFluidNetwork(manager, pipe);
+            network.FluidId = pipe == bridge ? TestSteamId : TestWaterId;
+            network.Amount = 1;
+        }
+        manager.SetComponentData(bridge, new GridPosition { Value = new int2(2, 0) });
+        FluidNetworkPublication.Publish(manager, query);
+        var topology = ReadFluidTopology(manager);
+        var water = topology.NetworkByBuilding[ring];
+        Assert.AreEqual(4, water.Members.Count);
+        Assert.AreEqual(2, topology.BlockedConnections.Count);
+        Assert.AreEqual(4, GameFluidSave.Capture(manager, ids).Networks.Count);
+        Assert.AreEqual(TestSteamId, manager.GetComponentData<FluidPipeState>(waiting).PendingFluidId);
+
+        var unconnected = topology.NetworkByBuilding[waiting];
+        unconnected.FluidId = TestWaterId;
+        unconnected.Amount = 1;
+        var error = Assert.Throws<System.IO.InvalidDataException>(() => GameFluidSave.Capture(manager, ids));
+        StringAssert.Contains("첫 연결", error.Message);
+        unconnected.FluidId = 0;
+        unconnected.Amount = 0;
+
+        var separate = topology.NetworkByBuilding[right];
+        water.Members.AddRange(separate.Members);
+        topology.Networks.Remove(separate);
+        topology.NetworkByBuilding[right] = water;
+        error = Assert.Throws<System.IO.InvalidDataException>(() => GameFluidSave.Capture(manager, ids));
+        StringAssert.Contains("서로 연결되지 않은", error.Message);
+    }
+
+    [UnityTest]
+    public IEnumerator UndergroundRestore_SplitsAtReducedGapAndRejectsSideConnections()
+    {
+        using var source = CreateWorld("Underground range change");
+        yield return WaitForPrefabs(source);
+        BeginUndergroundScenario(source);
+        var manager = source.EntityManager;
+        int2 a = new(20, 20), b = new(25, 20);
+        int2 left = new(19, 20), right = new(26, 20), side = new(20, 21);
+        PlaceTunnel(manager, UndergroundPipeId, a, b);
+        foreach (var cell in new[] { left, right, side })
+        {
+            SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
+        }
+        Tick(source);
+        DeliverTunnelIron(manager, a);
+        DeliverTunnelIron(manager, b);
+        Tick(source);
+        var network = ReadFluidNetwork(manager, At<FluidBuilding>(manager, a));
+        Assert.AreEqual(16, network.Capacity);
+        network.FluidId = TestWaterId;
+        network.Amount = 16;
+        var snapshot = GameWorldCapture.Capture(manager);
+
+        void ReduceRange(EntityManager em)
+        {
+            using var query = em.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+            var definitions = query.GetSingletonBuffer<BuildingConfigElement>();
+            for (int i = 0; i < definitions.Length; i++)
+            {
+                var definition = definitions[i];
+                if (definition.BuildingId != UndergroundPipeId) continue;
+                definition.Underground.MaximumGap = 3;
+                definitions[i] = definition;
+                return;
+            }
+            Assert.Fail("Missing underground pipe configuration.");
+        }
+
+        GameWorldSnapshot split;
+        using (var reduced = CreateWorld("Reduced underground range"))
+        {
+            yield return WaitForPrefabs(reduced);
+            var restored = reduced.EntityManager;
+            ReduceRange(restored);
+            GameWorldRestore.Apply(reduced, snapshot);
+            FluidNetwork Network(int2 cell) => ReadFluidNetwork(restored, At<FluidBuilding>(restored, cell));
+            Assert.AreSame(Network(a), Network(b));
+            Assert.AreEqual(12, Network(a).Amount);
+            Assert.AreEqual(2, Network(left).Amount);
+            Assert.AreEqual(2, Network(right).Amount);
+            Assert.AreEqual(0, Network(side).Amount);
+            split = GameWorldCapture.Capture(restored);
+        }
+        using (var reopened = CreateWorld("Reopened underground range"))
+        {
+            yield return WaitForPrefabs(reopened);
+            GameWorldRestore.Apply(reopened, split);
+            var restored = reopened.EntityManager;
+            Assert.AreEqual(16, ReadFluidNetwork(restored, At<FluidBuilding>(restored, a)).Amount);
+        }
+
+        var ports = snapshot.Fluids.Networks.Find(row => row.Amount == 16).Members;
+        var separate = snapshot.Fluids.Networks.Find(row => row.Amount == 0).Members;
+        string leftId = snapshot.Buildings.Find(row => GameWorldSnapshot.ReadCell(row.Origin).Equals(left)).Id;
+        int index = ports.FindIndex(row => row.BuildingId == leftId);
+        Assert.GreaterOrEqual(index, 0);
+        (ports[index], separate[0]) = (separate[0], ports[index]);
+        using var invalid = CreateWorld("Closed underground side");
+        yield return WaitForPrefabs(invalid);
+        ReduceRange(invalid.EntityManager);
+        var error = Assert.Throws<System.IO.InvalidDataException>(() => GameWorldRestore.Apply(invalid, snapshot));
+        StringAssert.Contains("서로 연결되지 않은", error.Message);
+    }
+
+    [UnityTest]
+    public IEnumerator DisabledUndergroundEndpoint_RemainsANetworkMemberAcrossRestore()
+    {
+        using var source = CreateWorld("Underground volume restore");
+        yield return WaitForPrefabs(source);
+        BeginUndergroundScenario(source);
+        var manager = source.EntityManager;
+        int2 a = new(20, 20), b = new(25, 20);
+        PlaceTunnel(manager, UndergroundPipeId, a, b);
+        Tick(source);
+        DeliverTunnelIron(manager, a);
+        DeliverTunnelIron(manager, b);
+        Tick(source);
+        var entrance = At<FluidBuilding>(manager, a);
+        var network = ReadFluidNetwork(manager, entrance);
+        network.FluidId = TestWaterId;
+        network.Amount = 1.25;
+        manager.AddComponent<Disabled>(entrance);
+        Tick(source);
+        var snapshot = GameWorldCapture.Capture(manager);
+        string mods = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.Guid.NewGuid().ToString("N"));
+        yield return VerifyRestoredWorld(source, snapshot, mods, restored =>
+        {
+            var em = restored.EntityManager;
+            var exit = At<UndergroundEndpoint>(em, b);
+            var partner = em.GetComponentData<UndergroundEndpoint>(exit).Partner;
+            Assert.IsTrue(em.HasComponent<Disabled>(partner));
+            Assert.AreEqual(1.25, ReadFluidNetwork(em, partner).Amount);
+            Assert.AreSame(ReadFluidNetwork(em, partner), ReadFluidNetwork(em, exit));
+            em.RemoveComponent<Disabled>(partner);
+            Tick(restored);
+            Assert.AreEqual(1.25, ReadFluidNetwork(em, exit).Amount);
+        });
+    }
+
+    [UnityTest]
     public IEnumerator UndergroundDisabledPipeKeepsVolumeAndReservesItsRoute()
     {
         using var source = CreateWorld("Underground transport");

@@ -386,6 +386,64 @@ public class ContentSaveCompatibilityTests
     }
 
     [UnityTest]
+    public IEnumerator FluidRestore_RejectsMissingBuildingOrNetworkBeforePublishingEmptyStorage()
+    {
+        string root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string mods = Directory.CreateDirectory(Path.Combine(root, "Mods")).FullName;
+        try
+        {
+            using var source = CreateWorld("Fluid snapshot coverage");
+            yield return WaitForPrefabs(source);
+            StartSimulation(source);
+            var manager = source.EntityManager;
+            var cell = new int2(50, 50);
+            SpawnBuilding(manager, 11000012, cell, DirectionEnum.Up);
+            SpawnBuilding(manager, 11000012, cell + new int2(1, 0), DirectionEnum.Up);
+            SpawnBuilding(manager, 11000012, cell + new int2(10, 0), DirectionEnum.Up);
+            Tick(source);
+            var pipe = At<FluidBuilding>(manager, cell);
+            var network = ReadFluidNetwork(manager, pipe);
+            network.FluidId = 16000001;
+            network.Amount = 1.25;
+            var slot = new GameSaveSlot(root);
+            Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(GameWorldCapture.Capture(manager)).GetAwaiter().GetResult());
+            var valid = slot.ReadWorldAsync().GetAwaiter().GetResult();
+            Assert.AreEqual(GameSaveStatusEnum.Success, valid.Status);
+            Assert.AreEqual(2, valid.Snapshot.Fluids.Networks.Count);
+            yield return VerifyRestoredWorld(source, valid.Snapshot, mods, restored =>
+            {
+                var em = restored.EntityManager;
+                Assert.AreEqual(1.25, ReadFluidNetwork(em, At<FluidBuilding>(em, cell)).Amount);
+                Assert.AreEqual(0, ReadFluidNetwork(em, At<FluidBuilding>(em, cell + new int2(10, 0))).Amount);
+            });
+            var scene = new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
+            foreach (var remove in new Action<GameWorldSnapshot>[]
+            {
+                data => data.Fluids = null,
+                data => data.Fluids.Buildings.RemoveAt(0),
+                data => data.Fluids.Networks.Clear(),
+                data => data.Fluids.Networks.Single(row => row.Amount > 0).Members.RemoveAt(0),
+                data => data.Fluids.Networks.RemoveAll(row => row.Amount == 0),
+                data => data.Fluids.Buildings[1] = data.Fluids.Buildings[0]
+            })
+            {
+                var copy = slot.ReadWorldAsync().GetAwaiter().GetResult().Snapshot;
+                remove(copy);
+                using var candidate = new GameLoadWorldPreparation(scene, mods);
+                yield return Prepare(candidate);
+                Assert.Throws<InvalidDataException>(() => candidate.RestoreSnapshot(copy));
+                Assert.AreEqual(1.25, ReadFluidNetwork(manager, pipe).Amount);
+            }
+            network.Members.RemoveAt(0);
+            Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [UnityTest]
     public IEnumerator InvalidStationSlot_IsRefusedAtCaptureAndBeforeDiagnosticValidation()
     {
         string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;

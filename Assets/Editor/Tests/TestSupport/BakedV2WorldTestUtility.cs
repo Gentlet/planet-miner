@@ -194,11 +194,16 @@ namespace PlanetMiner.Tests
             return count;
         }
 
-        internal static FluidNetwork ReadFluidNetwork(EntityManager manager, Entity member)
+        internal static FluidTopologyResult ReadFluidTopology(EntityManager manager)
         {
             using var config = manager.CreateEntityQuery(typeof(FluidConfig));
             var state = manager.GetComponentObject<FluidNetworkWorldState>(config.GetSingletonEntity());
-            return state.Topology.NetworkByBuilding[member];
+            return state.Topology;
+        }
+
+        internal static FluidNetwork ReadFluidNetwork(EntityManager manager, Entity member)
+        {
+            return ReadFluidTopology(manager).NetworkByBuilding[member];
         }
 
         internal static T ReadSingleton<T>(EntityManager manager) where T : unmanaged, IComponentData
