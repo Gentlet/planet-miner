@@ -336,6 +336,116 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
     }
 
+    [TestCase(-1, true)]
+    [TestCase(int.MinValue, false)]
+    [TestCase(int.MaxValue, true)]
+    public void InvalidRecipePreservesPaidCycleAndAllInputs(int recipeId, bool uiOwned)
+    {
+        var crafter = CreateCrafter(int2.zero);
+        var before = _entityManager.GetComponentData<CrafterState>(crafter);
+        before.IsCraftingActive = true;
+        before.Progress = .5f;
+        before.WorkRemainder = .125d;
+        _entityManager.SetComponentData(crafter, before);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore, 0);
+        var fluid = new FluidInventoryElement { FluidId = 16000001, Mode = FluidInventoryMode.Input, Amount = 3 };
+        _entityManager.AddBuffer<FluidInventoryElement>(crafter).Add(fluid);
+        var filter = _entityManager.GetComponentData<StorageFilter>(crafter);
+        var input = _entityManager.GetBuffer<BuildingInputSlotElement>(crafter)[0];
+        var request = _entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
+        _entityManager.SetComponentData(request, new ChangeCrafterRecipeRequest(crafter, recipeId));
+        if (uiOwned) _entityManager.AddComponent<WorldUiRequestOwner>(request);
+        if (recipeId > 0)
+        {
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                $"[CrafterRecipeCommandSystem] Unknown recipe {recipeId}. Recipe change rejected.");
+        }
+
+        Simulation.UpdateAndComplete(_crafterCommandHandle);
+        _endCommandEcb.Update();
+
+        Assert.AreEqual(uiOwned, _entityManager.Exists(request));
+        if (uiOwned)
+        {
+            Assert.IsFalse(_entityManager.HasComponent<ChangeCrafterRecipeRequest>(request));
+            Assert.AreEqual(0, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(request).AcceptedCount);
+        }
+        Assert.AreEqual(before, _entityManager.GetComponentData<CrafterState>(crafter));
+        Assert.AreEqual(filter, _entityManager.GetComponentData<StorageFilter>(crafter));
+        Assert.AreEqual(input, _entityManager.GetBuffer<BuildingInputSlotElement>(crafter)[0]);
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Ore));
+        Assert.AreEqual(fluid, _entityManager.GetBuffer<FluidInventoryElement>(crafter)[0]);
+        Assert.IsTrue(_entityManager.GetBuffer<ProductSlotElement>(crafter).IsEmpty);
+        Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DemolitionApprovalPrecedesSettingsRegardlessOfRequestOrder(bool demolitionFirst)
+    {
+        var commands = _world.GetOrCreateSystemManaged<CommandGroup>();
+        commands.AddSystemToUpdateList(_crafterCommandHandle);
+        commands.AddSystemToUpdateList(_world.GetOrCreateSystem<StorageFilterCommandSystem>());
+        commands.AddSystemToUpdateList(_world.GetOrCreateSystem<BuildingDemolitionCommandSystem>());
+        commands.AddSystemToUpdateList(_endCommandEcb);
+        commands.SortSystems();
+
+        var crafter = CreateCrafter(int2.zero);
+        var before = _entityManager.GetComponentData<CrafterState>(crafter);
+        before.IsCraftingActive = true;
+        before.Progress = .5f;
+        _entityManager.SetComponentData(crafter, before);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore, 0);
+        var warehouse = Entities.CreateStorage(new int2(2, 0), new int2(1, 1),
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        var protectedCrafter = CreateCrafter(new int2(4, 0));
+        _entityManager.AddComponent<IndestructibleBuilding>(protectedCrafter);
+        var completed = CreateCrafter(new int2(6, 0), 0);
+
+        void RequestDemolition()
+        {
+            DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, crafter);
+            DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, warehouse);
+            DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, protectedCrafter);
+            DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, completed);
+        }
+
+        if (demolitionFirst) RequestDemolition();
+        var selection = new PlannedBuildingSettings { HasRecipe = true, RecipeId = 13000002 };
+        var recipe = BuildingSettingsUtility.Submit(_entityManager, crafter, selection);
+        var other = BuildingSettingsUtility.Submit(_entityManager, protectedCrafter, selection);
+        var filter = BuildingSettingsUtility.Submit(_entityManager, warehouse, new PlannedBuildingSettings
+        {
+            HasStorageFilter = true, Filter = new StorageFilter(StorageFilterMode.Whitelist)
+        });
+        var completion = _entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
+        _entityManager.SetComponentData(completion, new ChangeCrafterRecipeRequest(completed, 13000001,
+            CrafterRecipeRequestSourceEnum.Construction));
+        _entityManager.AddComponent<WorldUiRequestOwner>(recipe);
+        _entityManager.AddComponent<WorldUiRequestOwner>(other);
+        _entityManager.AddComponent<WorldUiRequestOwner>(filter);
+        if (!demolitionFirst) RequestDemolition();
+        commands.Update();
+
+        Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(crafter));
+        Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(warehouse));
+        Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(completed));
+        Assert.IsFalse(_entityManager.Exists(completion));
+        Assert.AreEqual(0, _entityManager.GetComponentData<CrafterState>(completed).SelectedRecipeId);
+        Assert.AreEqual(before, _entityManager.GetComponentData<CrafterState>(crafter));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Ore));
+        Assert.IsTrue(_entityManager.GetBuffer<ProductSlotElement>(crafter).IsEmpty);
+        Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
+        Assert.AreEqual(StorageFilterMode.AllowAll, _entityManager.GetComponentData<StorageFilter>(warehouse).Mode);
+        Assert.IsFalse(_entityManager.HasComponent<ChangeCrafterRecipeRequest>(recipe));
+        Assert.IsFalse(_entityManager.HasComponent<ChangeStorageFilterRequest>(filter));
+        Assert.AreEqual(0, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(recipe).AcceptedCount);
+        Assert.AreEqual(0, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(filter).AcceptedCount);
+        Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(protectedCrafter));
+        Assert.AreEqual(1, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(other).AcceptedCount);
+        Assert.AreEqual(13000002, _entityManager.GetComponentData<CrafterState>(protectedCrafter).SelectedRecipeId);
+    }
+
     [Test]
     public void PendingDemolitionCrafterPreservesCycleAndInventoryOnSettingsRequest()
     {

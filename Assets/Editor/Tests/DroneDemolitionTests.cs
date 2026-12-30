@@ -1314,6 +1314,30 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         if (endSimulation) _end.Update();
     }
     [Test]
+    public void FirstDemolitionCreatesEndCommandAndIdleCommandClearsApprovals()
+    {
+        using var world = new World(nameof(FirstDemolitionCreatesEndCommandAndIdleCommandClearsApprovals));
+        var manager = world.EntityManager;
+        var command = world.GetOrCreateSystem<BuildingDemolitionCommandSystem>();
+        var target = manager.CreateEntity(typeof(BuildingIdentity), typeof(GridPosition), typeof(BuildingFootprint));
+        var request = DroneTaskRequestUtility.SubmitBuildingDemolition(manager, target);
+        Assert.IsNull(world.GetExistingSystemManaged<EndCommandEntityCommandBufferSystem>());
+
+        command.Update(world.Unmanaged);
+        var end = world.GetExistingSystemManaged<EndCommandEntityCommandBufferSystem>();
+        end.Update();
+        Assert.IsTrue(manager.HasComponent<PendingBuildingDemolition>(target));
+        using var approvals = manager.CreateEntityQuery(typeof(ApprovedDemolitionTarget));
+        Assert.AreEqual(target, approvals.GetSingletonBuffer<ApprovedDemolitionTarget>(true)[0].Target);
+
+        // 철거가 끝나 요청과 표식이 모두 사라진 다음 Command의 조기 반환 경로를 검사한다.
+        manager.DestroyEntity(request);
+        manager.DestroyEntity(target);
+        command.Update(world.Unmanaged);
+        Assert.IsTrue(approvals.GetSingletonBuffer<ApprovedDemolitionTarget>(true).IsEmpty);
+    }
+
+    [Test]
     public void CancellingDemolitionPreservesPendingCraftersRecipeProgressAndStock()
     {
         Entity target = Entities.CreateCrafter(new int2(4, 0), 1);
@@ -1330,7 +1354,21 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Entity cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, task);
         Tick();
         Assert.AreEqual(DroneTaskRequestStatusEnum.Cancelled, Result(cancel).Status);
-        Tick();
+        Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(target));
+
+        // 취소가 확정되어도 이번 Command가 끝나기 전에는 기존 철거 표식이 유효하다.
+        var recipes = _world.GetOrCreateSystem<CrafterRecipeCommandSystem>();
+        Entity RequestClear()
+        {
+            var request = _entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest), typeof(WorldUiRequestOwner));
+            _entityManager.SetComponentData(request, new ChangeCrafterRecipeRequest(target, 0));
+            return request;
+        }
+        var blocked = RequestClear();
+        Simulation.Update(_command);
+        Simulation.Update(recipes);
+        _endCommand.Update();
+        Assert.AreEqual(0, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(blocked).AcceptedCount);
         Assert.IsFalse(_entityManager.HasComponent<PendingBuildingDemolition>(target));
         var after = _entityManager.GetComponentData<CrafterState>(target);
         Assert.AreEqual(before.SelectedRecipeId, after.SelectedRecipeId);
@@ -1338,6 +1376,14 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.IsTrue(after.IsCraftingActive);
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, target, ItemIndex.Iron_Ore));
         Assert.IsTrue(_entityManager.GetBuffer<ProductSlotElement>(target).IsEmpty);
+
+        var accepted = RequestClear();
+        Simulation.Update(_command);
+        Simulation.Update(recipes);
+        _endCommand.Update();
+        Assert.AreEqual(1, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(accepted).AcceptedCount);
+        Assert.AreEqual(0, _entityManager.GetComponentData<CrafterState>(target).SelectedRecipeId);
+        Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(target)[0].Quantity);
     }
 
 }

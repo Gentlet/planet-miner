@@ -2,6 +2,10 @@
 
 ## 완공 건물
 
+`BuildingDemolitionCommandSystem`은 Command를 시작할 때마다 `ApprovedDemolitionTarget` 버퍼를 비우고 이번에 승인한 대상과 지하 쌍의 상대편을 기록한다. 뒤따르는 레시피/창고 필터 명령은 EndCommand 재생 전 이 버퍼를 읽는다. 요청 생성 순서와 무관하게 승인된 대상의 설정 변경은 거부하고 소비한다. 철거 요청이 거절된 경우에는 설정 자체의 자격을 검사한다.
+
+기존 `PendingBuildingDemolition` 또는 `PreparingStationDemolition`이 있는 동안에도 설정을 변경할 수 없다. 취소로 표식을 제거하는 Command까지 차단하고 다음 Command부터 다시 허용한다. UI 소유 설정 요청은 EndCommand에 승인 수 0으로 거부를 알린다.
+
 1. `DroneTaskRequestUtility.SubmitBuildingDemolition` → `BuildingDemolitionCommandSystem` 승인. 주 시설, 공사 현장, 프리팹과 금지 대상은 거부한다. EndCommand의 `PendingBuildingDemolition`이 일반 입출고와 생산을 멈춘다. root 연결은 EndSimulation에 공개한다.
 2. 해당 root에 연결된 영역/품목별 반출과 정지한 벨트 회수만 원본 슬롯/실물을 비운다. 회수한 화물은 기존 경로로 납품을 계속한다.
 3. 건설비 전량의 품목별 수납 슬롯과 도달 가능한 드론을 함께 확보한다. 한 기는 한 품목, 건설비가 비어도 한 기가 필요하다. 기존 스택/다른 예약, 창고 필터, 빈 슬롯 공유, 수행자 중복을 확인한다. 전량 불가가 확인되면 집결 및 수요 출고를 막는다. 새 적재품 재배정은 신규 집결을 앞선다.

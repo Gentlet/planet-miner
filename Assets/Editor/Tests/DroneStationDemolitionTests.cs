@@ -1259,6 +1259,30 @@ public partial class DroneStationDemolitionTests : EcsWorldTestFixture
         configs[index] = config;
     }
 
+    [Test]
+    public void EditableStationRejectsFilterOnApprovalAndWhilePreparing()
+    {
+        var station = Station(int2.zero, 2);
+        var filters = _world.GetOrCreateSystem<StorageFilterCommandSystem>();
+        var demolition = DroneTaskRequestUtility.SubmitBuildingDemolition(_entityManager, station);
+        var settings = new PlannedBuildingSettings
+        {
+            HasStorageFilter = true, Filter = new StorageFilter(StorageFilterMode.Whitelist)
+        };
+        for (int tick = 0; tick < 2; tick++)
+        {
+            var request = BuildingSettingsUtility.Submit(_entityManager, station, settings);
+            _entityManager.AddComponent<WorldUiRequestOwner>(request);
+            Simulation.Update(_command);
+            Simulation.Update(filters);
+            _endCommand.Update();
+            Assert.IsTrue(_entityManager.HasComponent<PreparingStationDemolition>(station));
+            Assert.AreEqual(0, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(request).AcceptedCount);
+            Assert.AreEqual(StorageFilterMode.AllowAll, _entityManager.GetComponentData<StorageFilter>(station).Mode);
+            if (tick == 0) _entityManager.DestroyEntity(demolition);
+        }
+    }
+
     private Entity Station(int2 position, int slots, int dedicatedSlots = 1)
     {
         Entity station = Entities.CreateStorage(position, new int2(1, 1), slotCount: slots, filter: new StorageFilter(StorageFilterMode.AllowAll));

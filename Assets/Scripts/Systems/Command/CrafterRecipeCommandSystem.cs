@@ -1,6 +1,5 @@
 using Unity.Collections;
 using Unity.Entities;
-using Unity.Mathematics;
 
 /// <summary>
 /// 역할/목적: Command에서 완공 예정값과 사용자 선택을 검증한다. 실제 변경과 직접 재적용은 기존 제작을 중단한다.
@@ -11,6 +10,7 @@ using Unity.Mathematics;
 /// 가시화: 정상 게임의 구조 변경은 EndCommand에 재생한다. ECB 시스템이 없는 호출 환경은 임시 ECB를 즉시 재생 후 해제한다.
 /// </summary>
 [UpdateInGroup(typeof(CommandGroup))]
+[UpdateAfter(typeof(BuildingDemolitionCommandSystem))]
 public partial struct CrafterRecipeCommandSystem : ISystem
 {
     private EntityQuery _requestQuery;
@@ -51,6 +51,9 @@ public partial struct CrafterRecipeCommandSystem : ISystem
         }
 
         state.Dependency.Complete();
+        var approvals = SystemAPI.TryGetSingletonEntity<ApprovedDemolitionTarget>(out var owner)
+            ? state.EntityManager.GetBuffer<ApprovedDemolitionTarget>(owner, true)
+            : default;
         bool hasRecipeRegistry = SystemAPI.TryGetSingletonEntity<RecipeRegistry>(out var recipeRegistryEntity);
         bool hasItemRegistry = SystemAPI.TryGetSingletonEntity<ItemRegistry>(out var itemRegistryEntity);
 
@@ -100,8 +103,14 @@ public partial struct CrafterRecipeCommandSystem : ISystem
             var req = requests[i];
             var reqEntity = requestEntities[i];
             Entity crafter = req.TargetCrafter;
-            int newRecipeId = math.max(0, req.NewRecipeId);
+            int newRecipeId = req.NewRecipeId;
             bool uiOwned = state.EntityManager.HasComponent<WorldUiRequestOwner>(reqEntity);
+            if (newRecipeId < 0 || ApprovedDemolitionTarget.Contains(approvals, crafter))
+            {
+                Finish(ref ecb, reqEntity, uiOwned, false);
+                continue;
+            }
+
             bool applied = false;
 
             if (BuildingSettingsUtility.IsEditableCrafter(state.EntityManager, crafter))
