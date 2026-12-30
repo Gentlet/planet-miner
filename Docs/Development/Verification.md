@@ -25,7 +25,8 @@ pwsh -File ./Tools/Codex/Verify-Unity.ps1 -TestFilter '<관련 테스트>'
 - 연결된 Editor는 CLI `command`를 사용한다. 없으면 설치된 CLI의 연결 절차를 먼저 확인한다. MCP는 보조 수단이며 같은 Pipeline을 쓰므로 독립 검증으로 중복 계산하지 않는다. CLI/MCP 상태에서 프로젝트 절대 경로가 일치하는지 확인한다.
 - 같은 Editor를 바꾸는 명령은 한 번에 하나다. 완료/오류를 확인하고 다음을 제출한다. 타임아웃/연결 중단에는 기존 작업 ID/상태/로그부터 읽고 실행 중인 작업을 중복 제출하지 않는다. 래퍼 오류로 직접 진단할 때도 `script recompile_status`와 `test status`의 최종 결과를 읽는다.
 - 컴파일 완료 또는 up_to_date, failed=false, 오류 없음, Editor ready/비컴파일/비리로드와 최신 runtime/Editor 어셈블리를 확인한다. 테스트는 탐색 대상 이름/횟수와 접수/완료 결과가 맞아야 한다. 0건, 누락, 생략/불확정, 귀속 불명은 통과로 처리하지 않는다.
-- CLI 접수 작업 ID와 공용 테스트 상태를 구분한다. 공용 상태에는 실행 ID가 없어 외부 CLI가 같은 테스트를 실행하면 결과를 구별할 수 없다. 접수 귀속을 먼저 확인하고 중단 시 결과의 작업/필터/접수 ID/`StatusPath`로 진단한다.
+- 테스트 접수는 CLI의 `jobId`로 확인한다. Pipeline 1.2에서 `job status` 응답의 `data.result.operation.id`는 실제 테스트 실행 ID다. 비동기 컴파일도 `operation`이 있으면 같은 방식으로 확인한다. 상태 명령과 조회 인자가 일치할 때만 `test status --id <실행 ID>` 또는 `script recompile_status --id <실행 ID>`로 조회한다. 응답 ID가 다르거나 없거나 `superseded`이면 `MismatchedReceipt`로 종료한다.
+- 중단 시 결과 JSON의 `operation.jobId`(테스트 접수)와 `operation.operationId`(실행)를 구분한다. 완료된 필터별 ID는 `tests`에 남긴다. 이전 Pipeline의 실행 ID 없는 접수 형식에서는 공용 상태와 테스트 이름/횟수를 확인하므로 외부 CLI가 같은 필터를 실행하면 구별할 수 없다.
 - `-CommandTimeoutSeconds`는 테스트 접수와 그 CLI 작업 완료까지, `-TimeoutSeconds`는 컴파일/준비, `-TestWaitSeconds`는 테스트 완료 대기다. NUnit/Pipeline 자체 실행 제한은 별도다. `NoTests`, `MismatchedReceipt`, `TestExecutionError`를 각각 0건, 접수/결과 불일치, 실행 준비 오류로 구분한다.
 - 래퍼 자체의 변경은 `Tools/Codex/Tests/Verify-Unity.Tests.ps1` 모의 CLI로 우선 확인한다. 결과와 변경 버전이 일치하면 같은 검증을 불필요하게 반복하지 않는다.
 

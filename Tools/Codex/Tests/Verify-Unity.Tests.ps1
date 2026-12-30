@@ -15,6 +15,15 @@ $caseParameters=$case.parameters
 exit $LASTEXITCODE
 '@ | Set-Content -LiteralPath $caseHost -Encoding utf8
 $cases = @(
+    @{name='operation-compile';scenario='OperationCompile';rawPayload=$true;mode=@{CompileOnly=$true};pass=$true;testSubmissions=0},
+    @{name='operation-per-filter';scenario='OperationFilters';rawPayload=$true;mode=@{TestFilter=@('A.Tests','B.Tests')};pass=$true;testSubmissions=2},
+    @{name='operation-wrong-command';scenario='OperationWrongCommand';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='operation-wrong-args';scenario='OperationWrongArgs';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='operation-missing-id';scenario='OperationMissingId';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='SchemaError';testSubmissions=1},
+    @{name='operation-wrong-result';scenario='OperationWrongResult';rawPayload=$true;mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='operation-missing-result-id';scenario='OperationMissingResultId';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='operation-superseded';scenario='OperationReplaced';rawPayload=$true;mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
+    @{name='operation-subset';scenario='OperationSubset';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='MismatchedReceipt';testSubmissions=1},
     @{name='compile-only';scenario='Normal';mode=@{CompileOnly=$true};pass=$true;testSubmissions=0},
     @{name='explicit-all-runs-once';scenario='Normal';mode=@{AllEditModeTests=$true};pass=$true;testSubmissions=1},
     @{name='named-filter';scenario='Normal';mode=@{TestFilter=@('Related.Tests')};pass=$true;testSubmissions=1},
@@ -47,6 +56,8 @@ $cases = @(
     @{name='compile-failure-stops-tests';scenario='CompileFailure';mode=@{TestFilter=@('Related.Tests')};pass=$false;kind='CompileFailure';testSubmissions=0;compileStatus='completed'},
     @{name='existing-test-not-resubmitted';scenario='ExistingTest';mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';testSubmissions=0},
     @{name='existing-compile-not-resubmitted';scenario='ExistingCompile';mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';testSubmissions=0},
+    @{name='existing-trigger-not-resubmitted';scenario='ExistingTrigger';rawPayload=$true;mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';compileSubmissions=0;testSubmissions=0},
+    @{name='existing-reload-not-resubmitted';scenario='ExistingReload';rawPayload=$true;mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';compileSubmissions=0;testSubmissions=0},
     @{name='play-state-preserved';scenario='Playing';mode=@{CompileOnly=$true};pass=$false;kind='EditorBusy';testSubmissions=0},
     @{name='missing-play-mode';scenario='MissingPlayMode';mode=@{CompileOnly=$true};pass=$false;kind='SchemaError';testSubmissions=0},
     @{name='missing-command-fails-before-submit';scenario='MissingCommand';mode=@{CompileOnly=$true};pass=$false;kind='SchemaError';testSubmissions=0},
@@ -127,6 +138,12 @@ $report = foreach ($case in $cases) {
         $testRuns=@($calls | Where-Object { $_ -match '^command test run( |$)' })
         $compiles=@($calls | Where-Object { $_ -match '^command script recompile( |$)' })
         if($testRuns.Count -ne $case.testSubmissions) { throw "test submissions=$($testRuns.Count), expected=$($case.testSubmissions)" }
+        if($case.scenario -eq 'OperationCompile' -and $result.compile.operationId -ne 'compile-id') { throw 'compile ID not saved' }
+        if($case.scenario -eq 'OperationFilters' -and
+            (($result.tests.operationId -join ',') -ne 'test-A.Tests,test-B.Tests' -or
+             $result.operation.jobId -ne 'mock-job' -or $result.operation.operationId -ne 'test-B.Tests')) { throw 'wrong operation evidence' }
+        if($case.scenario -in @('OperationWrongCommand','OperationWrongArgs','OperationMissingId') -and
+            @($calls | Where-Object { $_ -match '^command test status' }).Count -ne 1) { throw 'expected only the preflight status read' }
         if($case.ContainsKey('compileSubmissions') -and $compiles.Count -ne $case.compileSubmissions) { throw "compile submissions=$($compiles.Count), expected=$($case.compileSubmissions)" }
         if($case.mode.ContainsKey('CheckOnly') -and $compiles.Count -ne 0) { throw 'check-only submitted a compile' }
         if($case.scenario -in @('TransientPollError','SocketPollError','PreflightSocketError','NestedPreflightConnection','NestedPollError','LateNestedNetworkError') -and $compiles.Count -ne 1) { throw 'compile was resubmitted after a read error' }

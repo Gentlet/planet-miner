@@ -13,6 +13,9 @@ Add-Content -LiteralPath "$CasePath.calls" -Value ($callArguments | ConvertTo-Js
 $state = if (Test-Path -LiteralPath "$CasePath.state") {
     Get-Content -LiteralPath "$CasePath.state" -Raw | ConvertFrom-Json -AsHashtable
 } else { @{compile=$false; tests=$false; polls=0} }
+function New-Operation([string]$command, [string]$id) {
+    @{id=$id; generation=2; status=@{command=$command; args=@{id=$id}}}
+}
 function Reply($value) {
     $state | ConvertTo-Json -Compress | Set-Content -LiteralPath "$CasePath.state"
     if ($case.rawPayload) { $value | ConvertTo-Json -Depth 12 -Compress; return }
@@ -83,8 +86,14 @@ if ($call -match '^command editor status') {
 }
 if ($call -match '^command script recompile_status') {
     if ($case.scenario -eq 'ExistingCompile') { Reply @{status='compiling'};exit }
+    if ($case.scenario -eq 'ExistingTrigger') { Reply @{status='triggered';id='existing'};exit }
+    if ($case.scenario -eq 'ExistingReload') { Reply @{status='reloading';id='existing'};exit }
     if ($state.compile) {
         $state.polls++
+        if ($case.scenario -eq 'OperationCompile') {
+            if ($call -notmatch ' --id compile-id( |$)') { throw 'missing compile ID' }
+            Reply @{status='completed';id='compile-id';failed=$false;errors=@()};exit
+        }
         if ($case.scenario -eq 'RawCompileErrors') { Reply @{status='completed';failed=$false;errors=@('mock compiler error')};exit }
         if ($case.scenario -eq 'CompileErrorState') { Reply @{status='failed';message='mock terminal compile failure'};exit }
         if ($case.scenario -eq 'NestedPollError' -and $state.polls -eq 1) {
@@ -109,6 +118,9 @@ if ($call -match '^command script recompile_status') {
 }
 if ($call -match '^command script recompile( |$)') {
     $state.compile=$true
+    if ($case.scenario -eq 'OperationCompile') {
+        Reply @{status='compiling';operation=(New-Operation 'script recompile_status' 'compile-id')};exit
+    }
     Reply @{status='queued';operationId='compile-mock'}; exit
 }
 if ($call -match '^command test status') {
@@ -145,7 +157,19 @@ if ($call -match '^command test status') {
             $results[1].StackTrace="one`ntwo`nthree"
         }
     }
-    Reply @{status='completed';summary=$stats;duration=0.1;results=$results}
+    $response=@{status='completed';summary=$stats;duration=0.1;results=$results}
+    if ($state.testId) {
+        $index=[Array]::IndexOf($callArguments,'--id')
+        if ($index -lt 0 -or $callArguments[$index+1] -cne $state.testId) { throw 'wrong test ID' }
+        $response.id=$state.testId
+        switch ($case.scenario) {
+            'OperationReplaced' { Reply @{status='superseded';id=$state.testId};exit }
+            'OperationWrongResult' { $response.id='another-run' }
+            'OperationMissingResultId' { $response.Remove('id') }
+            'OperationSubset' { $response.results=@($results[0]);$stats.total=1;$stats.passed=1 }
+        }
+    }
+    Reply $response
     if ($case.rawPayload -and $stats.total -eq 0) { exit 2 }
     if ($case.rawPayload -and $stats.failed -gt 0) { exit 6 }
     exit
@@ -178,7 +202,17 @@ if ($call -match '^job status mock-job( |$)') {
     }
     $filter=$state.submittedFilter
     if($case.scenario -eq 'WrongReceiptFilter') {$filter='Unrelated.Tests'}
-    $value=if ($case.scenario -eq 'RejectedReceipt') { @{success=$false;result='error';message='request setup failed; old completed status remains'} }
+    $value=if ($case.scenario -like 'Operation*') {
+            $state.testId='test-'+$filter
+            $operation=New-Operation 'test status' $state.testId
+            switch ($case.scenario) {
+                'OperationWrongCommand' { $operation.status.command='script recompile_status' }
+                'OperationWrongArgs' { $operation.status.args.id='another-run' }
+                'OperationMissingId' { $operation.Remove('id') }
+            }
+            @{operation=$operation}
+        }
+        elseif ($case.scenario -eq 'RejectedReceipt') { @{success=$false;result='error';message='request setup failed; old completed status remains'} }
         elseif ($case.scenario -notin @('NullJobResult','OtherJobResults','SubsetResults','DuplicateResults')) { @{success=$true;result='running';Mode='EditMode';FilterApplied=$(if($filter){"testname: $filter"}else{$null});runId='test-mock'} }
     if ($case.scenario -ne 'RejectedReceipt') { $state.tests=$true }
     $state | ConvertTo-Json -Compress | Set-Content -LiteralPath "$CasePath.state"

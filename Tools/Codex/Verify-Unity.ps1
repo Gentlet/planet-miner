@@ -288,6 +288,26 @@ function Save-ValidationProgress {
     [System.IO.File]::Move($temporaryPath, $ResultPath, $true)
 }
 
+# Pipeline이 돌려준 명령을 실행하지 않고, 요청한 작업의 상태 명령과 실행 ID가 일치하는지 확인한다.
+function Get-PipelineOperationId {
+    param($Operation, [string]$StatusCommand)
+    if (-not $Operation -or -not $Operation.PSObject.Properties['id'] -or
+        $Operation.id -isnot [string] -or [string]::IsNullOrWhiteSpace($Operation.id) -or
+        -not $Operation.PSObject.Properties['status'] -or -not $Operation.status) {
+        Stop-Validation 'SchemaError' 'Pipeline 실행 ID 또는 상태 조회 정보가 없습니다.'
+    }
+    $poll = $Operation.status
+    if (-not $poll.PSObject.Properties['command'] -or $poll.command -isnot [string] -or
+        -not $poll.PSObject.Properties['args'] -or -not $poll.args -or
+        -not $poll.args.PSObject.Properties['id'] -or $poll.args.id -isnot [string]) {
+        Stop-Validation 'SchemaError' 'Pipeline 상태 조회 명령 또는 ID가 잘못되었습니다.'
+    }
+    if ($poll.command -cne $StatusCommand -or $poll.args.id -cne $Operation.id) {
+        Stop-Validation 'MismatchedReceipt' "접수된 작업의 상태 조회 명령 또는 ID가 다릅니다: $StatusCommand"
+    }
+    return $Operation.id
+}
+
 function Submit-EditorOperation {
     param([string]$Name, [string[]]$Arguments = @(), [string]$Filter = '')
     Assert-EditorValidationState
@@ -345,6 +365,14 @@ function Submit-EditorOperation {
             $reason = if ($receipt.PSObject.Properties['message']) { [string]$receipt.message } else { '내부 접수 실패' }
             Stop-Validation 'CommandRejected' "$reason. 이전 완료 결과를 이번 실행에 사용하지 않습니다."
         }
+    }
+    if ($receipt.PSObject.Properties['operation']) {
+        $statusCommand = if ($Name -eq 'TestRun') { 'test status' } else { 'script recompile_status' }
+        $id = Get-PipelineOperationId -Operation $receipt.operation -StatusCommand $statusCommand
+        $validationResult.operation['operationId'] = $id
+        $validationResult.operation.status = 'submitted'
+        Save-ValidationProgress
+        return $id
     }
     if ($Name -eq 'TestRun') {
         if (-not $receipt.PSObject.Properties['success'] -or -not $receipt.PSObject.Properties['result'] -or -not $receipt.PSObject.Properties['Mode']) {
@@ -423,6 +451,7 @@ function Wait-UnityOperation {
     param(
         [Parameter(Mandatory)][ValidateSet('RecompileStatus', 'TestStatus')][string]$StatusCommand,
         [Parameter(Mandatory)][string[]]$CompletedStatuses,
+        [string]$OperationId,
         [int]$WaitSeconds = $TimeoutSeconds
     )
 
@@ -430,16 +459,15 @@ function Wait-UnityOperation {
     $pollSeconds = $InitialPollSeconds
     $lastStatus = $null
     $connectionFailures = 0
+    $readArguments = @()
+    if ($StatusCommand -eq 'TestStatus') { $readArguments += @('--detail', 'full') }
+    if ($OperationId) { $readArguments += @('--id', $OperationId) }
 
     while ([DateTime]::UtcNow -lt $deadline) {
         $remainingSeconds = ($deadline - [DateTime]::UtcNow).TotalSeconds
         if ($remainingSeconds -le 0) { break }
         $requestLimit = [int][Math]::Ceiling([Math]::Min($CommandTimeoutSeconds, $remainingSeconds))
         try {
-            $readArguments = @()
-            if ($StatusCommand -eq 'TestStatus') {
-                $readArguments = @('--detail', 'full')
-            }
             $response = Invoke-EditorCommand -Name $StatusCommand -Arguments $readArguments -RequestTimeoutSeconds $requestLimit
         }
         catch {
@@ -453,6 +481,13 @@ function Wait-UnityOperation {
         $connectionFailures = 0
         $result = Get-UnityCommandResult -Response $response
         $status = [string]$result.status
+        if ($status -eq 'superseded') {
+            Stop-Validation 'MismatchedReceipt' "$StatusCommand 실행이 다른 작업으로 대체되었습니다: $OperationId"
+        }
+        if ($OperationId -and (-not $result.PSObject.Properties['id'] -or
+            $result.id -isnot [string] -or $result.id -cne $OperationId)) {
+            Stop-Validation 'MismatchedReceipt' "$StatusCommand 응답에서 요청한 실행 ID를 확인할 수 없습니다: $OperationId"
+        }
         if ($StatusCommand -eq 'RecompileStatus') {
             $validationResult.compile.status = $status
         }
@@ -728,7 +763,7 @@ try {
     $existingCompile = Get-UnityCommandResult -Response (Invoke-EditorRead -Name RecompileStatus)
     $existingTests = Get-UnityCommandResult -Response (Invoke-EditorRead -Name TestStatus)
     Assert-EditorValidationState
-    if ([string]$existingCompile.status -in @('queued', 'pending', 'compiling', 'running', 'in_progress') -or
+    if ([string]$existingCompile.status -in @('queued', 'pending', 'triggered', 'compiling', 'reloading', 'running', 'in_progress') -or
         [string]$existingTests.status -in @('queued', 'pending', 'running', 'executing', 'in_progress')) {
         Stop-Validation 'EditorBusy' '기존 컴파일/테스트가 진행 중입니다. 이전 작업 상태를 확인하고 새 작업은 제출하지 않습니다.'
     }
@@ -757,8 +792,9 @@ try {
             Wait-EditorReady
         }
 
-        Submit-EditorOperation -Name Recompile -Arguments @('--focus', 'false')
-        $compileResult = Wait-UnityOperation -StatusCommand RecompileStatus -CompletedStatuses @('completed', 'up_to_date')
+        $compileId = Submit-EditorOperation -Name Recompile -Arguments @('--focus', 'false')
+        if ($compileId) { $validationResult.compile['operationId'] = $compileId }
+        $compileResult = Wait-UnityOperation -StatusCommand RecompileStatus -OperationId $compileId -CompletedStatuses @('completed', 'up_to_date')
         if (-not $compileResult.PSObject.Properties['failed'] -or -not $compileResult.PSObject.Properties['errors']) {
             Stop-Validation 'SchemaError' '컴파일 완료 응답에서 failed/errors를 확인할 수 없습니다.'
         }
@@ -803,8 +839,8 @@ try {
                     $testArguments += @('--filter', $filter)
                 }
 
-                Submit-EditorOperation -Name TestRun -Arguments $testArguments -Filter $filter
-                $testResult = Wait-UnityOperation -StatusCommand TestStatus -CompletedStatuses @('completed') -WaitSeconds $TestWaitSeconds
+                $testId = Submit-EditorOperation -Name TestRun -Arguments $testArguments -Filter $filter
+                $testResult = Wait-UnityOperation -StatusCommand TestStatus -OperationId $testId -CompletedStatuses @('completed') -WaitSeconds $TestWaitSeconds
                 if (-not $testResult.PSObject.Properties['summary'] -or $null -eq $testResult.summary) {
                     Stop-Validation 'SchemaError' '완료된 테스트 응답에 summary가 없습니다.'
                 }
@@ -819,6 +855,8 @@ try {
                 $failures = Get-FailedTestDetails -TestResult $testResult
                 $testSummary = [ordered]@{
                     filter = if ($AllEditModeTests) { '<all EditMode tests>' } else { $filter }
+                    jobId = $validationResult.operation.jobId
+                    operationId = $testId
                     total = [int]$summary.total
                     passed = [int]$summary.passed
                     failed = [int]$summary.failed
