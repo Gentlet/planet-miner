@@ -226,6 +226,123 @@ public class ContentSaveCompatibilityTests
     }
 
     [UnityTest]
+    public IEnumerator StoredDepartures_RequireSourceStockUntilSuccessfulActivation()
+    {
+        using var source = CreateWorld("Stored departures");
+        yield return WaitForPrefabs(source);
+        StartSimulation(source);
+        var manager = source.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(35, 0);
+        DroneStationWorldTests.StartRelocation(source, cell, false);
+        TickUntil(source, () => manager.GetBuffer<DroneStationReservedSlotElement>(main).Length == 2);
+        var snapshot = GameWorldCapture.Capture(manager);
+        var row = snapshot.DroneLogistics.Entities.Single(r => r.Has<List<DroneStationRelocationMemberElement>>());
+        Assert.IsTrue(row.TryGet(out List<DroneStationRelocationMemberElement> members));
+        var member = members[0];
+        Assert.AreEqual(Entity.Null, member.Request);
+        Assert.AreNotEqual(member.SourceSlotIndex, members[1].SourceSlotIndex);
+        member.SourceSlotIndex = members[1].SourceSlotIndex;
+        members[0] = member;
+        using (var invalid = CreateWorld("Two departures for a single drone"))
+        {
+            yield return WaitForPrefabs(invalid);
+            invalid.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+            var copy = RoundTrip(snapshot);
+            var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(invalid, copy));
+            StringAssert.Contains("전용 슬롯 재고", error.Message);
+        }
+
+        Tick(source);
+        var activated = GameWorldCapture.Capture(manager);
+        Assert.AreEqual(2, activated.DroneLogistics.Entities.Count(r => r.TryGet<DroneStationResult>(out var result) &&
+            result.Operation == DroneStationOperation.ActivateStored && result.Status == DroneStationRequestStatus.Applied));
+        using var valid = CreateWorld("Stock already withdrawn");
+        yield return WaitForPrefabs(valid);
+        GameWorldRestore.Apply(valid, RoundTrip(activated));
+        GameDroneSaveValidation.Validate(valid.EntityManager);
+        AssertWorldIsValid(source);
+    }
+
+    [UnityTest]
+    public IEnumerator DockReceipt_MustMatchThePublishedDockBeforeTheNextDecision()
+    {
+        using var source = CreateWorld("Pending relocation dock result");
+        yield return WaitForPrefabs(source);
+        StartSimulation(source);
+        var manager = source.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(12, 0);
+        var task = DroneStationWorldTests.StartRelocation(source, cell, false);
+        TickUntil(source, () =>
+        {
+            var roster = manager.GetBuffer<DroneStationRelocationMemberElement>(task, true);
+            return !roster.IsEmpty && manager.HasComponent<DroneStationResult>(roster[0].Request) &&
+                manager.GetComponentData<DroneStationResult>(roster[0].Request).Operation == DroneStationOperation.Dock;
+        });
+        var snapshot = GameWorldCapture.Capture(manager);
+        var receipt = snapshot.DroneLogistics.Entities.First(r => r.Has<DroneStationRelocationRequest>() &&
+            r.TryGet<DroneStationResult>(out var result) && result.Operation == DroneStationOperation.Dock);
+        Assert.IsTrue(receipt.TryGet(out DroneStationResult dock));
+        Assert.AreEqual(DroneStationRequestStatus.Applied, dock.Status);
+        dock.Status = DroneStationRequestStatus.Rejected;
+        receipt.Fields[typeof(DroneStationResult)] = dock;
+        var copy = RoundTrip(snapshot);
+        using var invalid = CreateWorld("Rejected dock with actual occupancy");
+        yield return WaitForPrefabs(invalid);
+        invalid.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+        var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(invalid, copy));
+        StringAssert.Contains("이관 요청", error.Message);
+        AssertWorldIsValid(source);
+    }
+
+    [UnityTest]
+    public IEnumerator StoreReceipts_RequireEnoughStockAndALiveWorkerForRejectedRequests()
+    {
+        using var source = CreateWorld("Stored relocation receipts");
+        yield return WaitForPrefabs(source);
+        StartSimulation(source);
+        var manager = source.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(35, 0);
+        DroneStationWorldTests.StartRelocation(source, cell, true);
+        TickUntil(source, () => CountCargoTypeInStorage(manager, main, ItemIndex.Drone) > 0);
+        var snapshot = GameWorldCapture.Capture(manager);
+        var receipts = snapshot.DroneLogistics.Entities.Where(row => row.Has<DroneStationRelocationRequest>() &&
+            row.TryGet<DroneStationResult>(out var result) && result.Operation == DroneStationOperation.Store &&
+            result.Status == DroneStationRequestStatus.Applied).ToArray();
+        Assert.AreEqual(2, receipts.Length);
+        Assert.IsTrue(receipts[0].TryGet(out DroneStationResult first));
+        Assert.IsTrue(receipts[1].TryGet(out DroneStationResult second));
+        Assert.AreEqual(first.Station, second.Station);
+        Assert.AreEqual(first.SlotIndex, second.SlotIndex);
+        var slot = snapshot.Buildings.Single(row => row.Id == snapshot.World.MainFacilityId)
+            .Storage.Slots.Single(row => row.Slot == first.SlotIndex);
+        Assert.AreEqual(2, slot.Quantity);
+
+        using (var valid = CreateWorld("Two stores in one slot"))
+        {
+            yield return WaitForPrefabs(valid);
+            GameWorldRestore.Apply(valid, RoundTrip(snapshot));
+            GameDroneSaveValidation.Validate(valid.EntityManager);
+        }
+        foreach (bool changeStatus in new[] { false, true })
+        {
+            slot.Quantity = changeStatus ? 2 : 1;
+            first.Status = changeStatus ? DroneStationRequestStatus.Rejected : DroneStationRequestStatus.Applied;
+            receipts[0].Fields[typeof(DroneStationResult)] = first;
+            var copy = RoundTrip(snapshot);
+            using var invalid = CreateWorld("Inconsistent store receipts");
+            yield return WaitForPrefabs(invalid);
+            invalid.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+            var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(invalid, copy));
+            StringAssert.Contains(changeStatus ? "이관 요청" : "전용 슬롯 재고", error.Message);
+        }
+        Assert.AreEqual(2, CountCargoTypeInStorage(manager, main, ItemIndex.Drone));
+        AssertWorldIsValid(source);
+    }
+
+    [UnityTest]
     public IEnumerator CompletionWithUnownedFluid_IsRejectedBeforeFirstRecipeCommand()
     {
         using var source = CreateWorld("Recipe without published fluid inputs");
@@ -266,6 +383,50 @@ public class ContentSaveCompatibilityTests
         GameWorldBinarySnapshot.Write(bytes, data, DateTimeOffset.UtcNow);
         bytes.Position = 0;
         return GameWorldBinarySnapshot.Read(bytes, out _, out _);
+    }
+
+    [UnityTest]
+    public IEnumerator InvalidStationSlot_IsRefusedAtCaptureAndBeforeDiagnosticValidation()
+    {
+        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            using var source = CreateWorld("Station claim source");
+            yield return WaitForPrefabs(source);
+            StartSimulation(source);
+            var manager = source.EntityManager;
+            var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+            var valid = GameWorldCapture.Capture(manager);
+            var invalid = new DroneStationReservedSlotElement { SlotIndex = int.MaxValue, MemberIndex = 0 };
+            manager.GetBuffer<DroneStationReservedSlotElement>(main).Add(invalid);
+            Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager));
+            manager.GetBuffer<DroneStationReservedSlotElement>(main).Clear();
+
+            var building = valid.DroneLogistics.Entities.Single(row => row.Id == valid.World.MainFacilityId);
+            Assert.IsTrue(building.TryGet(out List<DroneStationReservedSlotElement> reservations));
+            reservations.Add(invalid);
+            var slot = new GameSaveSlot(root);
+            Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(valid).GetAwaiter().GetResult());
+            var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+            Assert.AreEqual(GameSaveStatusEnum.Success, read.Status);
+            foreach (bool enabled in new[] { false, true })
+            {
+                using var candidate = CreateWorld("Station claim candidate");
+                yield return WaitForPrefabs(candidate);
+                var diagnostics = candidate.GetExistingSystemManaged<WorldInvariantValidationSystem>();
+                diagnostics.SetLogDirectory(root);
+                diagnostics.Enabled = enabled;
+                var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(candidate, read.Snapshot));
+                StringAssert.Contains("슬롯 예약", error.Message);
+                Assert.AreEqual(0, diagnostics.TotalViolationCount);
+            }
+            Assert.IsTrue(manager.GetBuffer<DroneStationReservedSlotElement>(main).IsEmpty);
+            Assert.IsNotNull(GameWorldCapture.Capture(manager));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [UnityTest]
@@ -356,6 +517,192 @@ public class ContentSaveCompatibilityTests
         {
             Directory.Delete(root, true);
         }
+    }
+
+    [UnityTest]
+    public IEnumerator StationPreparation_CannotRestartOrCountUnconsumedStores([Values(false, true)] bool restart)
+    {
+        using var world = CreateWorld("Station preparation before result consumption");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(35, 0);
+        var task = DroneStationWorldTests.StartRelocation(world, cell, true);
+        TickUntil(world, () => CountCargoTypeInStorage(manager, main, ItemIndex.Drone) == 2);
+        var source = At<DroneStation>(manager, cell);
+        var original = manager.GetComponentData<PreparingStationDemolition>(source);
+        Assert.AreEqual(task, original.Task);
+        Assert.IsTrue(original.Started);
+        Assert.AreEqual(2, original.TotalCount);
+        Assert.AreEqual(0, original.CompletedCount);
+        var snapshot = GameWorldCapture.Capture(manager);
+        var row = snapshot.DroneLogistics.Entities.Single(r => r.Has<PreparingStationDemolition>());
+        Assert.IsTrue(row.TryGet(out PreparingStationDemolition saved));
+
+        var changed = original;
+        if (restart) changed.Started = saved.Started = false;
+        else changed.CompletedCount = saved.CompletedCount = 1;
+        manager.SetComponentData(source, changed);
+        var captureError = Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager));
+        StringAssert.Contains("이관 명부", captureError.Message);
+        manager.SetComponentData(source, original);
+
+        row.Fields[typeof(PreparingStationDemolition)] = saved;
+        var copy = RoundTrip(snapshot);
+        using var candidate = CreateWorld("Inconsistent preparation");
+        yield return WaitForPrefabs(candidate);
+        candidate.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+        var restoreError = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(candidate, copy));
+        StringAssert.Contains("이관 명부", restoreError.Message);
+        Tick(world);
+        Assert.AreEqual(2, manager.GetComponentData<PreparingStationDemolition>(source).CompletedCount);
+        AssertWorldIsValid(world);
+    }
+
+    [UnityTest]
+    public IEnumerator StationPreparation_RequiresEveryStoredDroneInTheFixedRoster()
+    {
+        using var world = CreateWorld("Origin with unlisted stock");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(35, 0);
+        var task = DroneStationWorldTests.StartRelocation(world, cell, false);
+        TickUntil(world, () => manager.GetBuffer<DroneStationReservedSlotElement>(main).Length == 2);
+        int index = manager.GetBuffer<DroneStationRelocationMemberElement>(task, true)[0].SourceSlotIndex;
+        var snapshot = GameWorldCapture.Capture(manager);
+        string source = snapshot.DroneLogistics.Entities.Single(row => row.Has<PreparingStationDemolition>()).Id;
+        var slot = snapshot.Buildings.Single(row => row.Id == source).Storage.Slots.Single(row => row.Slot == index);
+        Assert.AreEqual(1, slot.Quantity);
+        slot.Quantity++;
+        var copy = RoundTrip(snapshot);
+        using var candidate = CreateWorld("Extra stock on a departing station");
+        yield return WaitForPrefabs(candidate);
+        candidate.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+        var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(candidate, copy));
+        StringAssert.Contains("출고 대기 수량", error.Message);
+        Assert.AreEqual(2, CountCargoTypeInStorage(manager, At<DroneStation>(manager, cell), ItemIndex.Drone));
+        AssertWorldIsValid(world);
+    }
+
+    [UnityTest]
+    public IEnumerator CancelledStationPreparation_FinishedMembersDoNotCountAsStored()
+    {
+        using var world = CreateWorld("Cancelled awaiting departure");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(35, 0);
+        var task = DroneStationWorldTests.StartRelocation(world, cell, false);
+        TickUntil(world, () => manager.GetBuffer<DroneStationReservedSlotElement>(main).Length == 2);
+        DroneTaskRequestUtility.SubmitCancel(manager, task);
+        Tick(world);
+        Assert.AreEqual(DroneLogisticsTaskStateEnum.Cancelled, manager.GetComponentData<DroneLogisticsTask>(task).State);
+        var source = At<DroneStation>(manager, cell);
+        Assert.AreEqual(0, manager.GetComponentData<PreparingStationDemolition>(source).CompletedCount);
+        var members = manager.GetBuffer<DroneStationRelocationMemberElement>(task, true);
+        Assert.AreEqual(2, members.Length);
+        Assert.IsTrue(members[0].Finished && members[1].Finished);
+        var copy = RoundTrip(GameWorldCapture.Capture(manager));
+        using var candidate = CreateWorld("Cancelled relocation");
+        yield return WaitForPrefabs(candidate);
+        GameWorldRestore.Apply(candidate, copy);
+        var restored = candidate.EntityManager;
+        Assert.AreEqual(2, CountCargoTypeInStorage(restored, At<DroneStation>(restored, cell), ItemIndex.Drone));
+        Assert.AreEqual(0, restored.GetBuffer<DroneStationReservedSlotElement>(
+            ReadSingleton<GameBootstrapState>(restored).MainFacility).Length);
+        AssertWorldIsValid(world);
+    }
+
+    [UnityTest]
+    public IEnumerator OrdinaryWithdrawal_CannotCreateAnUnownedRelocation()
+    {
+        using var world = CreateWorld("Ordinary withdrawal");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        int slot = manager.GetComponentData<Storage>(main).SlotCount - 1;
+        InventoryTestUtility.Add(manager, main, ItemIndex.Drone, slot);
+        var request = DroneStationRequestUtility.Submit(manager, Entity.Null, main, DroneStationOperation.ActivateStored, slot);
+        var snapshot = GameWorldCapture.Capture(manager);
+        var row = snapshot.DroneLogistics.Entities.Single(r => r.Has<DroneStationRequest>());
+        Assert.IsTrue(row.TryGet(out DroneStationRequest saved));
+        saved.RelocationTask = saved.Station;
+        row.Fields[typeof(DroneStationRequest)] = saved;
+        var copy = RoundTrip(snapshot);
+        using var candidate = CreateWorld("Withdrawal with an unrelated task");
+        yield return WaitForPrefabs(candidate);
+        candidate.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+        var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(candidate, copy));
+        StringAssert.Contains("이관 작업", error.Message);
+        Assert.AreEqual(1, CountCargoTypeInStorage(manager, main, ItemIndex.Drone));
+        Tick(world);
+        Assert.IsTrue(DroneStationRequestUtility.TryConsumeResult(manager, request, out var result));
+        Assert.AreEqual(DroneStationRequestStatus.Applied, result.Status);
+        Assert.IsFalse(manager.HasComponent<DroneStationRelocation>(result.Drone));
+        GameWorldCapture.Capture(manager);
+    }
+
+    [UnityTest]
+    public IEnumerator StationDemolition_CannotRemainWithoutAnOwner([Values(false, true)] bool final)
+    {
+        using var world = CreateWorld("Station without a demolition task");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(12, 0);
+        SpawnBuilding(manager, TestBuildingIds.DroneStation, cell, DirectionEnum.Up);
+        Tick(world);
+        var station = At<DroneStation>(manager, cell);
+        GameWorldCapture.Capture(manager);
+        if (final) manager.AddComponent<PendingBuildingDemolition>(station);
+        else manager.AddComponent<PreparingStationDemolition>(station);
+        var error = Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager));
+        StringAssert.Contains("철거", error.Message);
+    }
+
+    [UnityTest]
+    public IEnumerator RelocationReceipt_HasOneOwnerAndAnEmptyWorker([Values("automatic", "origin", "cargo")] string change)
+    {
+        using var world = CreateWorld("Relocation receipt");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(12, 0);
+        DroneStationWorldTests.StartRelocation(world, cell, false);
+        TickUntil(world, () => manager.GetBuffer<DroneStationReservedSlotElement>(main).Length == 2);
+        Tick(world);
+        var snapshot = GameWorldCapture.Capture(manager);
+        var receipt = snapshot.DroneLogistics.Entities.First(r => r.Has<DroneStationRelocationRequest>() &&
+            r.TryGet<DroneStationResult>(out var result) && result.Operation == DroneStationOperation.ActivateStored &&
+            result.Status == DroneStationRequestStatus.Applied);
+        if (change == "automatic")
+        {
+            receipt.Fields.Add(typeof(DroneAutomaticStationRequest), new DroneAutomaticStationRequest());
+        }
+        else
+        {
+            var worker = snapshot.DroneLogistics.Entities.First(r => r.Has<DroneStationRelocation>());
+            worker.Fields[typeof(DroneCargoState)] = new DroneCargoState
+            {
+                Origin = DroneCargoOriginEnum.Supply,
+                ItemType = change == "cargo" ? ItemIndex.Iron : ItemIndex.None,
+                Quantity = change == "cargo" ? 1 : 0
+            };
+        }
+        var copy = RoundTrip(snapshot);
+        using var candidate = CreateWorld("Conflicting relocation");
+        yield return WaitForPrefabs(candidate);
+        candidate.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+        var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(candidate, copy));
+        StringAssert.Contains("이관", error.Message);
+        AssertWorldIsValid(world);
     }
 
     private static IEnumerator Prepare(GameLoadWorldPreparation candidate)

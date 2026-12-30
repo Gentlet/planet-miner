@@ -31,6 +31,125 @@ internal static class DroneDemolitionStorageUtility
     internal static int ReservedQuantity(in DroneStationReservedSlotElement slot) =>
         slot.TransportWorker == Entity.Null ? 1 : slot.Quantity;
 
+    /// <summary>최종 공개된 슬롯을 기준으로 이관과 철거 화물의 예약 소유자, 품목, 누적 수량을 검사한다.</summary>
+    internal static bool HasValidReservations(EntityManager manager, Entity owner, DynamicBuffer<ItemConfigElement> items)
+    {
+        var rows = manager.GetBuffer<DroneStationReservedSlotElement>(owner, true);
+        if (rows.IsEmpty)
+        {
+            return true;
+        }
+        if (!manager.HasComponent<Storage>(owner) || !manager.HasBuffer<StorageSlotElement>(owner))
+        {
+            return false;
+        }
+        var slots = manager.GetBuffer<StorageSlotElement>(owner, true);
+        int total = StationStorageUtility.NonFuelSlotCount(manager, owner, slots.Length);
+        int dedicated = StationStorageUtility.ReadDedicatedCount(manager, owner);
+        if (slots.Length != manager.GetComponentData<Storage>(owner).SlotCount || slots.Length > GameConstants.MaxStorageSlots ||
+            total <= 0 || total > slots.Length || dedicated < 0 || dedicated > total)
+        {
+            return false;
+        }
+
+        using var owners = new NativeHashSet<int4>(rows.Length, Allocator.Temp);
+        using var workerTotals = new NativeHashMap<Entity, int>(rows.Length, Allocator.Temp);
+        using var slotTotals = new NativeArray<StorageSlotElement>(total, Allocator.Temp);
+        var assigned = workerTotals;
+        var reserved = slotTotals;
+        foreach (var row in rows)
+        {
+            if ((uint)row.SlotIndex >= (uint)total || !manager.HasComponent<DroneLogisticsTask>(row.Task))
+            {
+                return false;
+            }
+            Entity worker = row.TransportWorker;
+            if (worker == Entity.Null)
+            {
+                // 수납 실적을 다음 틱에 읽는 동안에는 미완료 멤버에 예약이 이미 없을 수 있다.
+                if (!StationStorageUtility.IsDroneStorageSlot(row.SlotIndex, total, dedicated) ||
+                    !owners.Add(new int4(0, row.Task.Index, row.Task.Version, row.MemberIndex)) ||
+                    !MatchesRelocation(manager, owner, row))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if (row.SlotIndex >= total - dedicated || !StationStorageUtility.IsItemSlotAllowed(row.SlotIndex, total, dedicated, row.ItemType) ||
+                    row.MemberIndex != -1 || row.Quantity <= 0 ||
+                    row.ItemType == ItemIndex.None || !owners.Add(new int4(1, worker.Index, worker.Version, row.SlotIndex)) ||
+                    !MatchesTransport(manager, owner, row, out int quantity))
+                {
+                    return false;
+                }
+                assigned.TryGetValue(worker, out int previous);
+                if (quantity < previous || row.Quantity > quantity - previous)
+                {
+                    return false;
+                }
+                assigned[worker] = previous + row.Quantity;
+            }
+            var type = ReservedType(row);
+            int amount = ReservedQuantity(row);
+            int max = items.IsCreated ? ItemRegistry.GetMaxStack(items, type) : int.MaxValue;
+            int free = InventorySlotUtility.FreeQuantity(slots[row.SlotIndex], type, max);
+            var used = reserved[row.SlotIndex];
+            if ((used.Quantity > 0 && used.ItemType != type) || amount > free - used.Quantity)
+            {
+                return false;
+            }
+            reserved[row.SlotIndex] = new StorageSlotElement(type, used.Quantity + amount);
+        }
+        return true;
+    }
+
+    private static bool MatchesRelocation(EntityManager manager, Entity station, in DroneStationReservedSlotElement row)
+    {
+        if (!manager.HasComponent<DroneStation>(station) || row.ItemType != ItemIndex.None || row.Quantity != 0 ||
+            !manager.HasBuffer<DroneStationRelocationMemberElement>(row.Task))
+        {
+            return false;
+        }
+        var roster = manager.GetBuffer<DroneStationRelocationMemberElement>(row.Task, true);
+        if ((uint)row.MemberIndex >= (uint)roster.Length)
+        {
+            return false;
+        }
+        var member = roster[row.MemberIndex];
+        var task = manager.GetComponentData<DroneLogisticsTask>(row.Task);
+        return task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition && member.Source == task.Target &&
+            !member.Finished && member.Task == row.Task && member.Destination == station && member.SlotIndex == row.SlotIndex;
+    }
+
+    private static bool MatchesTransport(EntityManager manager, Entity destination,
+        in DroneStationReservedSlotElement row, out int quantity)
+    {
+        quantity = 0;
+        if (!manager.HasComponent<GeneralItemStorage>(destination) || !manager.HasComponent<DroneWorkerAssignment>(row.TransportWorker))
+        {
+            return false;
+        }
+        Entity link = manager.GetComponentData<DroneWorkerAssignment>(row.TransportWorker).Assignment;
+        if (!manager.HasComponent<DroneTaskAssignment>(link))
+        {
+            return false;
+        }
+        var assignment = manager.GetComponentData<DroneTaskAssignment>(link);
+        quantity = assignment.AssignedQuantity;
+        if (manager.HasComponent<DroneTransportReservation>(link))
+        {
+            var delivery = manager.GetComponentData<DroneTransportReservation>(link);
+            if (delivery.Task != row.Task)
+            {
+                return false;
+            }
+            quantity = math.min(quantity, delivery.RemainingQuantity);
+        }
+        return assignment.Worker == row.TransportWorker && assignment.Destination == destination &&
+            assignment.Task == row.Task && assignment.ItemType == row.ItemType && !DroneSchedulingUtility.IsTerminal(assignment.State);
+    }
+
     private struct RefundNeed
     {
         public ItemIndex Type;

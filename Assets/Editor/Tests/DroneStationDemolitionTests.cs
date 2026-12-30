@@ -112,6 +112,85 @@ public partial class DroneStationDemolitionTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void MixedReservations_CheckOwnerSlotCapacityAndWorkerTotals()
+    {
+        SetDroneMaximumStack(2);
+        Entity source = Station(int2.zero, 1);
+        Entity destination = Station(new int2(10, 0), 3);
+        AddStationDrone(source);
+        Entity root = Demolish(source);
+        Tick();
+        Entity worker = Worker(new float3(1, 0, 0), 80f);
+        var link = _entityManager.CreateEntity(typeof(DroneTaskAssignment), typeof(DroneTransportReservation));
+        _entityManager.SetComponentData(link, new DroneTransportReservation { Task = root, RemainingQuantity = 5 });
+        _entityManager.SetComponentData(worker, new DroneWorkerAssignment { Assignment = link });
+        _entityManager.SetComponentData(link, new DroneTaskAssignment
+        {
+            Worker = worker, Task = root, Destination = destination, ItemType = ItemIndex.Iron, AssignedQuantity = 5,
+            State = DroneTaskAssignmentStateEnum.MovingToDestination
+        });
+        using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
+        var items = _entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true);
+        var rows = _entityManager.GetBuffer<DroneStationReservedSlotElement>(destination);
+        var slots = _entityManager.GetBuffer<StorageSlotElement>(destination);
+        bool Valid() => DroneDemolitionStorageUtility.HasValidReservations(_entityManager, destination, items);
+        Assert.IsTrue(Valid());
+        Assert.AreEqual(1, rows.Length);
+        var relocation = rows[0];
+        rows.Add(relocation);
+        Assert.IsFalse(Valid());
+        rows.RemoveAt(1);
+        var mismatch = relocation;
+        mismatch.MemberIndex++;
+        rows[0] = mismatch;
+        Assert.IsFalse(Valid());
+        rows[0] = relocation;
+        slots[2] = new StorageSlotElement(ItemIndex.Drone, 2);
+        Assert.IsFalse(Valid());
+        slots[2] = default;
+
+        var cargo = new DroneStationReservedSlotElement
+        {
+            Task = root, TransportWorker = worker, ItemType = ItemIndex.Iron, MemberIndex = -1, SlotIndex = 0, Quantity = 3
+        };
+        rows.Add(cargo);
+        Assert.IsTrue(Valid());
+        cargo.Quantity = 2;
+        rows.Add(cargo);
+        Assert.IsFalse(Valid(), "한 수행자의 같은 슬롯 중복 예약");
+        cargo.SlotIndex = 1;
+        rows[2] = cargo;
+        Assert.IsTrue(Valid());
+        slots[1] = new StorageSlotElement(ItemIndex.Iron, ItemRegistry.GetMaxStack(items, ItemIndex.Iron) - 1);
+        Assert.IsFalse(Valid());
+        slots[1] = default;
+        cargo.Quantity = int.MaxValue;
+        rows[2] = cargo;
+        Assert.IsFalse(Valid());
+        cargo.Quantity = 1;
+        rows[2] = cargo;
+        Assert.IsTrue(Valid(), "부분 납품 후 배정 수량보다 적은 잔여 예약");
+        _entityManager.SetComponentData(link, new DroneTransportReservation { Task = root, RemainingQuantity = 3 });
+        Assert.IsFalse(Valid(), "부분 납품 뒤 운송 잔량을 초과한 슬롯 예약");
+        _entityManager.SetComponentData(link, new DroneTransportReservation { Task = root, RemainingQuantity = 4 });
+        Assert.IsTrue(Valid());
+        var assignment = _entityManager.GetComponentData<DroneTaskAssignment>(link);
+        assignment.ItemType = ItemIndex.Drone;
+        _entityManager.SetComponentData(link, assignment);
+        rows.RemoveAt(1);
+        cargo.ItemType = ItemIndex.Drone;
+        rows[1] = cargo;
+        Assert.IsFalse(Valid(), "정거장 일반 슬롯에 드론 품목 운송 예약");
+        rows.RemoveAt(1);
+        Assert.IsTrue(Valid());
+        var members = _entityManager.GetBuffer<DroneStationRelocationMemberElement>(root);
+        var member = members[0];
+        member.Finished = true;
+        members[0] = member;
+        Assert.IsFalse(Valid());
+    }
+
+    [Test]
     public void StoredDrones_ShareOccupiedDestinationSlot_AndDemolishOnlyAfterStorage()
     {
         SetDroneMaximumStack(3);

@@ -539,6 +539,113 @@ public sealed class DroneStationWorldTests
     }
 
     [UnityTest]
+    public IEnumerator RelocationReceiptsCannotBeSharedOrReplacedByATask()
+    {
+        using var world = CreateWorld("Station receipts");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = manager.GetComponentData<GridPosition>(main).Value + new int2(12, 0);
+        Entity task = StartRelocation(world, cell, false);
+        TickUntil(world, () =>
+        {
+            var members = manager.GetBuffer<DroneStationRelocationMemberElement>(task, true);
+            return members.Length == 2 && manager.HasComponent<DroneStationResult>(members[0].Request) &&
+                manager.HasComponent<DroneStationResult>(members[1].Request);
+        });
+        foreach (string invalidLink in new[] { "shared", "task", "swapped", "missing" })
+        {
+            var snapshot = GameWorldCapture.Capture(manager);
+            var row = snapshot.DroneLogistics.Entities.Single(entry => entry.Has<List<DroneStationRelocationMemberElement>>());
+            Assert.IsTrue(row.TryGet(out List<DroneStationRelocationMemberElement> roster));
+            var second = roster[1];
+            Assert.AreNotEqual(roster[0].Request, second.Request);
+            var original = roster[0];
+            if (invalidLink == "swapped")
+            {
+                var firstMember = original;
+                firstMember.Request = second.Request;
+                roster[0] = firstMember;
+            }
+            second.Request = invalidLink switch
+            {
+                "task" => second.Task,
+                "missing" => Entity.Null,
+                _ => original.Request
+            };
+            roster[1] = second;
+            using var candidate = CreateWorld("Invalid station receipt");
+            yield return WaitForPrefabs(candidate);
+            candidate.GetExistingSystemManaged<WorldInvariantValidationSystem>().Enabled = false;
+            var error = Assert.Throws<InvalidDataException>(() => GameWorldRestore.Apply(candidate, snapshot));
+            StringAssert.Contains("이관 요청", error.Message);
+        }
+        var live = manager.GetBuffer<DroneStationRelocationMemberElement>(task);
+        var originalMember = live[1];
+        var invalid = originalMember;
+        invalid.Request = task;
+        live[1] = invalid;
+        Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager));
+
+        // 기체와 결과의 연결을 보존해 소유자 검사를 통과한 뒤 요청 표식 누락만 검증한다.
+        live = manager.GetBuffer<DroneStationRelocationMemberElement>(task);
+        live[1] = originalMember;
+        manager.RemoveComponent<DroneStationRelocationRequest>(originalMember.Request);
+        var captureError = Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager));
+        StringAssert.Contains("이관 요청 표식이 없습니다", captureError.Message);
+        StringAssert.Contains("멤버 1", captureError.Message);
+
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var previous = World.DefaultGameObjectInjectionWorld;
+        var owner = new UnityEngine.GameObject("Rejected capture");
+        owner.SetActive(false);
+        try
+        {
+            World.DefaultGameObjectInjectionWorld = world;
+            var view = owner.AddComponent<GameSessionStartView>();
+            var type = typeof(GameSessionStartView);
+            type.GetField("_world", hidden).SetValue(view, world);
+            LogAssert.Expect(UnityEngine.LogType.Exception, new System.Text.RegularExpressions.Regex("InvalidDataException: .*이관 요청 표식이 없습니다"));
+            type.GetMethod("CaptureAndWrite", hidden).Invoke(view, new object[] { manager });
+            StringAssert.Contains("게임 상태 검사", (string)type.GetField("_lastSaveResult", hidden).GetValue(view));
+            Assert.IsNull(type.GetField("_writeTask", hidden).GetValue(view));
+        }
+        finally
+        {
+            World.DefaultGameObjectInjectionWorld = previous;
+            UnityEngine.Object.DestroyImmediate(owner);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator SuccessfulDockCannotMasqueradeAsFinalStorage()
+    {
+        using var world = CreateWorld("Station dock result");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var task = StartRelocation(world, manager.GetComponentData<GridPosition>(main).Value + new int2(12, 0), false);
+        Entity receipt = Entity.Null;
+        TickUntil(world, () =>
+        {
+            var members = manager.GetBuffer<DroneStationRelocationMemberElement>(task, true);
+            if (members.IsEmpty) return false;
+            receipt = members[0].Request;
+            return manager.HasComponent<DroneStationResult>(receipt) &&
+                manager.GetComponentData<DroneStationResult>(receipt).Operation == DroneStationOperation.Dock;
+        });
+        var result = manager.GetComponentData<DroneStationResult>(receipt);
+        Assert.AreEqual(DroneStationRequestStatus.Applied, result.Status);
+        Assert.IsNotNull(GameWorldCapture.Capture(manager));
+        result.Operation = DroneStationOperation.Store;
+        manager.SetComponentData(receipt, result);
+        var error = Assert.Throws<InvalidDataException>(() => GameWorldCapture.Capture(manager));
+        StringAssert.Contains("충전 단계가 아닌 멤버", error.Message);
+    }
+
+    [UnityTest]
     public IEnumerator OverlappingRanges_DrainAndRefundOnce() => CheckEvacuation(34, false);
 
     [UnityTest]
