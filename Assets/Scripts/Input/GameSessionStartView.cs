@@ -1026,7 +1026,9 @@ public sealed class GameSessionStartView : MonoBehaviour
         catch (Exception error)
         {
             Debug.LogException(error, this);
-            ReportSaveFailure("현재 진행을 기록할 수 없습니다. 기존 슬롯을 유지했습니다.");
+            ReportSaveFailure(error is InvalidDataException or InvalidOperationException
+                ? "게임 상태 검사에 실패해 저장하지 못했습니다. 기존 슬롯을 유지했습니다."
+                : "현재 진행을 기록할 수 없습니다. 기존 슬롯을 유지했습니다.");
         }
     }
 
