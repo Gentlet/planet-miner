@@ -61,6 +61,7 @@ internal static class GameWorldCapture
             }
         }
 
+        CaptureCompletionRecipes(manager, snapshot, savedIds, configs);
         using var worldItems = RuntimeQuery<ItemIdentity>(manager);
         using var worldItemEntities = worldItems.ToEntityArray(Allocator.Temp);
         foreach (Entity entity in worldItemEntities)
@@ -355,6 +356,33 @@ internal static class GameWorldCapture
         return PowerFrameUtility.RoundEnergyDown(value, float.MaxValue);
     }
 
+    private static void CaptureCompletionRecipes(EntityManager manager, GameWorldSnapshot snapshot,
+        Dictionary<Entity, string> savedIds, DynamicBuffer<BuildingConfigElement> configs)
+    {
+        using var query = manager.CreateEntityQuery(typeof(ChangeCrafterRecipeRequest));
+        if (query.IsEmptyIgnoreFilter)
+        {
+            return;
+        }
+        using var requests = query.ToComponentDataArray<ChangeCrafterRecipeRequest>(Allocator.Temp);
+        var targets = new HashSet<Entity>();
+        var read = new BuildingSettingsUtility.SettingsReadContext(manager);
+        foreach (var request in requests)
+        {
+            if (request.Source != CrafterRecipeRequestSourceEnum.Construction)
+            {
+                throw new InvalidOperationException("설정 변경이 적용된 뒤 저장할 수 있습니다.");
+            }
+            Entity target = request.TargetCrafter;
+            if (!savedIds.TryGetValue(target, out string id) || !targets.Add(target) ||
+                !GameConstructionSave.IsCompletionRecipe(manager, target, request.NewRecipeId, configs, ref read))
+            {
+                throw new InvalidOperationException("완공 레시피 요청과 제작기 상태가 일치하지 않습니다.");
+            }
+            snapshot.CompletionRecipes.Add(new SavedCompletionRecipe { BuildingId = id, RecipeId = request.NewRecipeId });
+        }
+    }
+
     private static void ValidateSupportedState(EntityManager manager)
     {
         if (SimulationFailureUtility.HasFatalError(manager))
@@ -366,13 +394,12 @@ internal static class GameWorldCapture
 
         using var pendingSettings = manager.CreateEntityQuery(new EntityQueryDesc
         {
-            Any = new ComponentType[] { typeof(ChangeCrafterRecipeRequest), typeof(ChangeStorageFilterRequest), typeof(ResearchSelectionRequest) }
+            Any = new ComponentType[] { typeof(ChangeStorageFilterRequest), typeof(ResearchSelectionRequest) }
         });
         if (!pendingSettings.IsEmptyIgnoreFilter)
         {
             throw new InvalidOperationException("설정 변경이 적용된 뒤 저장할 수 있습니다.");
         }
-
     }
 
     private static void RejectNonemptyBuffer<T>(EntityManager manager) where T : unmanaged, IBufferElementData

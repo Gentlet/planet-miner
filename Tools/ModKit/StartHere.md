@@ -29,7 +29,7 @@ python -B -X utf8 ModKit/SlotList.py copy.sav --against second.sav
 
 `SlotList.py`는 목록 생성 또는 기록상 일치에 0, 읽기/출력 오류에 1, 잘못된 인수에 2, 확정 차이에 3, 판정 보류에 4를 반환한다. 차이와 보류가 함께 있으면 3이다. `--json`을 지정하면 3과 4일 때도 차이 보고서를 얻는다. 출력을 `Mods`, `Saves` 아래에 두거나 `controls.json`, `disabled-mods.json`, `manifest.json`으로 지정할 수 없다. 검사 도중 파일을 교체하지 않는다.
 
-지원 범위는 PMGZ 1/2, PMSV 15~18, 콘텐츠 `v2-dev-1`, 생성기 1, 압축 본문 520 MiB 이하다. 단일 파일을 순차적으로 읽어 압축 바이트의 SHA-256, GZip 무결성, 헤더, 팩 목록과 정의 키, 섹션 순서와 길이를 확인한다. 월드 섹션의 내용은 해석하지 않는다. PMGZ 1에 파일별 지문이 없으면 대조 가능한 팩 지문과 키만 비교한다. `SlotList.json`은 출력 목록이다. 대조 입력에는 ModKit 검사에서 얻은 `Profile.json`을 사용한다.
+지원 범위는 PMGZ 1/2, PMSV 15~19, 콘텐츠 `v2-dev-1`, 생성기 1, 압축 본문 520 MiB 이하다. 단일 파일을 순차적으로 읽어 압축 바이트의 SHA-256, GZip 무결성, 헤더, 팩 목록과 정의 키, 섹션 순서와 길이를 확인한다. 월드 섹션의 내용은 해석하지 않는다. PMGZ 1에 파일별 지문이 없으면 대조 가능한 팩 지문과 키만 비교한다. `SlotList.json`은 출력 목록이다. 대조 입력에는 ModKit 검사에서 얻은 `Profile.json`을 사용한다.
 
 ## 연결 타일 만들기
 

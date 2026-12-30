@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -50,6 +51,53 @@ internal static class GameConstructionSave
             });
         }
         return site;
+    }
+
+    internal static bool IsCompletionRecipe(EntityManager manager, Entity target, int recipeId,
+        DynamicBuffer<BuildingConfigElement> configs, ref BuildingSettingsUtility.SettingsReadContext read)
+    {
+        if (!BuildingSettingsUtility.IsEditableCrafter(manager, target))
+        {
+            return false;
+        }
+        // 완공 직후에는 아직 유체를 받을 레시피가 없다. 첫 Command의 초기화로 재고가 사라지지 않게 한다.
+        if (manager.HasBuffer<FluidInventoryElement>(target) && !manager.GetBuffer<FluidInventoryElement>(target, true).IsEmpty)
+        {
+            return false;
+        }
+        var state = manager.GetComponentData<CrafterState>(target);
+        int buildingId = manager.GetComponentData<BuildingIdentity>(target).BuildingId;
+        var settings = new PlannedBuildingSettings { HasRecipe = true, RecipeId = recipeId };
+        return state.SelectedRecipeId == 0 && !state.IsCraftingActive &&
+            BuildingConfigLookupUtility.TryGetConfig(configs, buildingId, out var config) &&
+            config.IsUnlocked && !config.Placement.BootstrapOnly &&
+            BuildingSettingsUtility.IsAllowed(config, settings, ref read);
+    }
+
+    internal static void RestoreCompletionRecipes(EntityManager manager,
+        List<SavedCompletionRecipe> recipes, IReadOnlyDictionary<string, Entity> restoredTargets)
+    {
+        if (recipes.Count == 0)
+        {
+            return;
+        }
+        using var query = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        var configs = manager.GetBuffer<BuildingConfigElement>(query.GetSingletonEntity(), true);
+        var read = new BuildingSettingsUtility.SettingsReadContext(manager);
+        var targets = new HashSet<Entity>();
+        using var ecb = new EntityCommandBuffer(Allocator.Temp);
+        foreach (var recipe in recipes)
+        {
+            if (string.IsNullOrEmpty(recipe.BuildingId) || !restoredTargets.TryGetValue(recipe.BuildingId, out var target) ||
+                !targets.Add(target) || !IsCompletionRecipe(manager, target, recipe.RecipeId, configs, ref read))
+            {
+                throw new InvalidDataException("완공 레시피 요청과 제작기 상태가 일치하지 않습니다.");
+            }
+            // 원본과 같이 복원 후 첫 Command에서 입력 슬롯과 입고 보류를 함께 적용한다.
+            ecb.AddComponent(ecb.CreateEntity(), new ChangeCrafterRecipeRequest(target, recipe.RecipeId,
+                CrafterRecipeRequestSourceEnum.Construction));
+        }
+        ecb.Playback(manager);
     }
 
     public static void Record(ref EntityCommandBuffer ecb, EntityManager manager, List<SavedConstructionSite> sites,

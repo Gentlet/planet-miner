@@ -511,6 +511,19 @@ public sealed class PackGoalTests
         Assert.AreEqual(GameSaveStatusEnum.HeaderOnly, summary.Status);
         Assert.AreEqual(18, summary.SchemaVersion);
         Assert.IsNull(ContentPackSet.Incompatibility(saved.Packs, summary.Packs));
+
+        // 대기 중인 완공 레시피가 있어도 팩과 목표 섹션, 목록의 팩 요약은 같은 내용으로 읽혀야 한다.
+        captured.CompletionRecipes.Add(new SavedCompletionRecipe { BuildingId = captured.World.MainFacilityId, RecipeId = 13000001 });
+        var pendingSlot = new GameSaveSlot(_root, 1);
+        Assert.AreEqual(GameSaveStatusEnum.Success, pendingSlot.WriteAsync(captured).GetAwaiter().GetResult());
+        var pending = pendingSlot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(19, pending.SchemaVersion);
+        Assert.AreEqual(1, pending.Snapshot.Goals[First].Delivered["foundry:item/zinc_ore"]);
+        Assert.AreEqual(13000001, pending.Snapshot.CompletionRecipes.Single().RecipeId);
+        var pendingSummary = pendingSlot.ReadSummaryAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(19, pendingSummary.SchemaVersion);
+        Assert.IsNull(ContentPackSet.Incompatibility(saved.Packs, pendingSummary.Packs));
+
         yield return VerifyRestoredWorld(world, saved.Snapshot, _mods, restored =>
         {
             var current = restored.EntityManager;

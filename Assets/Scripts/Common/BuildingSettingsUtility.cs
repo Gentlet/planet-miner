@@ -158,7 +158,8 @@ public static class BuildingSettingsUtility
         if (settings.HasRecipe)
         {
             Entity request = manager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
-            manager.SetComponentData(request, new ChangeCrafterRecipeRequest(target, settings.RecipeId));
+            manager.SetComponentData(request, new ChangeCrafterRecipeRequest(target, settings.RecipeId,
+                CrafterRecipeRequestSourceEnum.BuildingSettings));
             return request;
         }
         using var query = manager.CreateEntityQuery(typeof(StorageFilterRequestSequence));

@@ -287,7 +287,8 @@ public partial struct ConstructionCompletionApplyJob : IJobChunk
             {
                 // 새 제작기는 다음 Command에서 기존 레시피 검증/입력 구성 경로를 사용한다.
                 Entity request = ECB.CreateEntity();
-                ECB.AddComponent(request, new ChangeCrafterRecipeRequest(building, settings.RecipeId));
+                ECB.AddComponent(request, new ChangeCrafterRecipeRequest(building, settings.RecipeId,
+                    CrafterRecipeRequestSourceEnum.Construction));
             }
         }
 

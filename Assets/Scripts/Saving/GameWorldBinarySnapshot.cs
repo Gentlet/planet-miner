@@ -8,12 +8,14 @@ using Unity.Entities;
 internal static class GameWorldBinarySnapshot
 {
     private const uint Magic = 0x56534d50; // PMSV
-    // 팩이 없는 슬롯은 기본 형식, 품목/건물/연구/레시피 팩은 기존 팩 형식을 유지한다.
+    // 추가 보존할 작업이 없으면 팩 유무와 키 종류에 맞는 기존 형식을 유지한다.
     internal const ushort CurrentSchemaVersion = 15;
     internal const ushort PackSchemaVersion = 16;
     // 외부 유체나 바이옴 키가 있으면 이전 Reader가 본문을 손상으로 오인하지 않도록 버전으로 구분한다.
     internal const ushort WorldPackSchemaVersion = 17;
     internal const ushort GoalSchemaVersion = 18;
+    // 완공 레시피의 첫 Command는 이전 Reader가 해석할 수 없다. 팩과 목표 유무는 본문에서 따로 판정한다.
+    internal const ushort PendingWorkSchemaVersion = 19;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte
@@ -25,7 +27,8 @@ internal static class GameWorldBinarySnapshot
         Fluids = 5,
         Underground = 6,
         Packs = 7,
-        Goals = 8
+        Goals = 8,
+        CompletionRecipes = 9
     }
 
     private static ushort SchemaFor(ContentPackSet packs) => packs == null ? CurrentSchemaVersion :
@@ -36,10 +39,17 @@ internal static class GameWorldBinarySnapshot
         ValidateSnapshot(snapshot);
         using var writer = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
-        writer.Write(SchemaFor(snapshot.Packs));
+        bool hasPendingWork = HasPendingWork(snapshot);
+        bool hasPacks = snapshot.Packs != null;
+        writer.Write(hasPendingWork ? PendingWorkSchemaVersion : SchemaFor(snapshot.Packs));
         writer.Write(savedAt.UtcDateTime.Ticks);
-        TransferHeaderVersions(new GameSnapshotArchive(writer), snapshot);
-        if (snapshot.Packs != null)
+        var archive = new GameSnapshotArchive(writer);
+        TransferHeaderVersions(archive, snapshot);
+        if (hasPendingWork)
+        {
+            archive.Value(ref hasPacks);
+        }
+        if (hasPacks)
         {
             WriteSection(writer, Section.Packs, snapshot, PackFields);
         }
@@ -52,6 +62,10 @@ internal static class GameWorldBinarySnapshot
         if (snapshot.Packs?.HasGoals == true)
         {
             WriteSection(writer, Section.Goals, snapshot, GameModGoalSave.Transfer);
+        }
+        if (hasPendingWork)
+        {
+            WriteSection(writer, Section.CompletionRecipes, snapshot, GameWorldBinaryLayout.CompletionRecipes);
         }
     }
 
@@ -67,15 +81,24 @@ internal static class GameWorldBinarySnapshot
         ReadSection(reader, Section.Drones, snapshot, DroneFields);
         ReadSection(reader, Section.Fluids, snapshot, GameFluidSave.Transfer);
         ReadSection(reader, Section.Underground, snapshot, GameUndergroundSave.Transfer);
-        if (schemaVersion == GoalSchemaVersion)
+        if (snapshot.Packs?.HasGoals == true)
         {
             ReadSection(reader, Section.Goals, snapshot, GameModGoalSave.Transfer);
+        }
+        bool hasPendingWork = schemaVersion == PendingWorkSchemaVersion;
+        if (hasPendingWork)
+        {
+            ReadSection(reader, Section.CompletionRecipes, snapshot, GameWorldBinaryLayout.CompletionRecipes);
         }
         if (source.ReadByte() != -1)
         {
             throw new InvalidDataException("저장 섹션 뒤에 사용하지 않는 데이터가 있습니다.");
         }
         ValidateSnapshot(snapshot);
+        if (hasPendingWork != HasPendingWork(snapshot))
+        {
+            throw new InvalidDataException("저장 형식과 완공 작업이 일치하지 않습니다.");
+        }
         return snapshot;
     }
 
@@ -96,8 +119,9 @@ internal static class GameWorldBinarySnapshot
         {
             throw new RetiredSaveSchemaException();
         }
+        bool hasPendingWork = version == PendingWorkSchemaVersion;
         if (version != CurrentSchemaVersion && version != PackSchemaVersion &&
-            version != WorldPackSchemaVersion && version != GoalSchemaVersion)
+            version != WorldPackSchemaVersion && version != GoalSchemaVersion && !hasPendingWork)
         {
             throw new NotSupportedException("지원하지 않는 바이너리 저장 버전입니다.");
         }
@@ -110,17 +134,26 @@ internal static class GameWorldBinarySnapshot
         // 뒤의 콘텐츠 버전이나 본문이 거부되어도 검증한 헤더 정보는 슬롯 화면에 남긴다.
         schemaVersion = version;
         var snapshot = new GameWorldSnapshot();
-        TransferHeaderVersions(new GameSnapshotArchive(reader), snapshot);
-        if (version != CurrentSchemaVersion)
+        var archive = new GameSnapshotArchive(reader);
+        TransferHeaderVersions(archive, snapshot);
+        bool hasPacks = version != CurrentSchemaVersion;
+        if (hasPendingWork)
+        {
+            archive.Value(ref hasPacks);
+        }
+        if (hasPacks)
         {
             ReadSection(reader, Section.Packs, snapshot, PackFields);
-            if (SchemaFor(snapshot.Packs) != version)
+            if (!hasPendingWork && SchemaFor(snapshot.Packs) != version)
             {
                 throw new NotSupportedException("저장 형식과 팩 콘텐츠 종류가 일치하지 않습니다.");
             }
         }
         return snapshot;
     }
+
+    private static bool HasPendingWork(GameWorldSnapshot snapshot) =>
+        snapshot.CompletionRecipes.Count != 0;
 
     private static void PackFields(GameSnapshotArchive archive, ref GameWorldSnapshot snapshot)
     {

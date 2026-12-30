@@ -59,11 +59,15 @@ def save(value=None, *, files=True, schema=None, extra_key=None, transform=None,
     records += pack("<i", len(keys)) + b"".join(text(k) for k in keys)
     version = schema or (value["saveSchema"] if rows else 15)
     source = pack("<4sHq", b"PMSV", version, 123) + text("v2-dev-1") + pack("<i", 1)
+    if version == 19:
+        source += pack("<B", bool(rows))
     if rows:
         source += section(7, records)
     source += b"".join(section(i, b"unparsed world") for i in range(1, 7))
-    if version == 18:
+    if version == 18 or version == 19 and any(":goal/" in k for k in keys):
         source += section(8, b"unparsed goals")
+    if version == 19:
+        source += section(9, b"unparsed completions")
     if files and rows:
         source = bytes(indices) + source
     if transform:
@@ -154,8 +158,9 @@ class SlotInventoryTests(unittest.TestCase):
         self.assertEqual(1, self.cli("--against", self.root / "absent.json"))
 
     def test_unsupported_schema_keys_version_and_tables_rejected(self):
-        for args in ({"schema": 14}, {"schema": 19}, {"schema": 15}, {"schema": 17},
+        for args in ({"schema": 14}, {"schema": 20}, {"schema": 15}, {"schema": 17},
                      {"schema": 18, "files": False, "extra_key": "line:goal/finish"},
+                     {"schema": 19, "files": False, "extra_key": "line:goal/finish"},
                      {"outer": 3}, {"extra_key": "line:building/Bad"},
                      {"extra_key": "line:item/wire"}, {"extra_key": "missing:item/a"}):
             with self.subTest(args=args):
@@ -165,6 +170,22 @@ class SlotInventoryTests(unittest.TestCase):
         for schema, key in ((17, "line:biome/dune"), (18, "line:goal/finish")):
             self.other.write_bytes(save(self.record, schema=schema, extra_key=key))
             self.assertEqual(schema, inspect(self.other)["saveSchema"])
+
+    def test_pending_completion_schema_keeps_the_same_pack_requirements(self):
+        self.other.write_bytes(save(schema=19))
+        empty = inspect(self.other)
+        self.assertEqual(19, empty["saveSchema"])
+        self.assertFalse(empty["packs"])
+        self.other.write_bytes(save(self.record, schema=19))
+        self.assertEqual("same", inspect(self.other, self.slot)["comparison"]["status"])
+        self.assertEqual("same", inspect(self.slot, self.other)["comparison"]["status"])
+        self.slot.write_bytes(save(self.record, schema=18, extra_key="line:goal/finish"))
+        self.other.write_bytes(save(self.record, schema=19, extra_key="line:goal/finish"))
+        self.assertEqual("same", inspect(self.other, self.slot)["comparison"]["status"])
+        broken = save(schema=19, transform=lambda b: b.replace(pack("<i", 1) + b"\x00", pack("<i", 1) + b"\x02", 1))
+        self.other.write_bytes(broken)
+        with self.assertRaises(ValueError):
+            inspect(self.other)
 
     def test_oversize_length_mismatch_duplicate_and_trailing_data_rejected(self):
         rows = [lambda b: b[:-1], lambda b: b + b"x",

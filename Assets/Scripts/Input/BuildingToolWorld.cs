@@ -224,7 +224,28 @@ public static class BuildingToolWorld
             candidate = default;
             return false;
         }
-        return TryCapture(manager, entity, definitions, out candidate, out _);
+        return TryCapture(manager, entity, definitions, out candidate, out _,
+            completionRecipes: ReadCompletionRecipes(manager));
+    }
+
+    // 완공과 첫 Command 사이의 복사에는 현장의 예정값을 유지한다. 실제 선택값과 사용자 요청은 건드리지 않는다.
+    private static Dictionary<Entity, int> ReadCompletionRecipes(EntityManager manager)
+    {
+        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ChangeCrafterRecipeRequest>());
+        if (query.IsEmptyIgnoreFilter)
+        {
+            return null;
+        }
+        using var requests = query.ToComponentDataArray<ChangeCrafterRecipeRequest>(Allocator.Temp);
+        var recipes = new Dictionary<Entity, int>();
+        foreach (var request in requests)
+        {
+            if (request.Source == CrafterRecipeRequestSourceEnum.Construction)
+            {
+                recipes[request.TargetCrafter] = request.NewRecipeId;
+            }
+        }
+        return recipes;
     }
 
     private static bool TryReadDefinitions(EntityManager manager, out DynamicBuffer<BuildingConfigElement> definitions)
@@ -240,7 +261,8 @@ public static class BuildingToolWorld
     }
 
     private static bool TryCapture(EntityManager manager, Entity entity, in DynamicBuffer<BuildingConfigElement> definitions,
-        out PlacementRequestCandidateElement candidate, out BuildingConfigElement definition, bool forRemoval = false)
+        out PlacementRequestCandidateElement candidate, out BuildingConfigElement definition, bool forRemoval = false,
+        Dictionary<Entity, int> completionRecipes = null)
     {
         candidate = default;
         definition = default;
@@ -288,6 +310,10 @@ public static class BuildingToolWorld
             {
                 settings.HasRecipe = true;
                 settings.RecipeId = manager.GetComponentData<CrafterState>(entity).SelectedRecipeId;
+                if (settings.RecipeId == 0 && completionRecipes != null && completionRecipes.TryGetValue(entity, out int recipe))
+                {
+                    settings.RecipeId = recipe;
+                }
             }
             if (manager.HasComponent<EditableStorageFilter>(entity) && manager.HasComponent<StorageFilter>(entity))
             {
@@ -378,9 +404,11 @@ public static class BuildingToolWorld
         int2 pivot = math.min(first, last);
         var selected = Select(manager, first, last, definitions);
         var copied = new List<Entity>();
+        var completionRecipes = ReadCompletionRecipes(manager);
         foreach (Entity entity in selected)
         {
-            if (!TryCapture(manager, entity, definitions, out var candidate, out var definition))
+            if (!TryCapture(manager, entity, definitions, out var candidate, out var definition,
+                completionRecipes: completionRecipes))
             {
                 continue;
             }

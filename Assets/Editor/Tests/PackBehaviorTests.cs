@@ -467,6 +467,40 @@ public sealed class PackBehaviorTests
         }
     }
 
+    [UnityTest]
+    public IEnumerator CompletionRecipe_UsesPermanentPackKeyAndResumesAfterRestore()
+    {
+        using var source = CreateWorld("Pack recipe before first command");
+        var packs = Initialize(source);
+        yield return WaitForPrefabs(source);
+        StartSimulation(source);
+        UnlockAndPlacePress(source, packs, new int2(12, 12));
+        var cell = new int2(50, 50);
+        var manager = source.EntityManager;
+        SpawnBuilding(manager, packs.Resolve(Press, ContentKindEnum.Building), cell, DirectionEnum.Up);
+        Tick(source);
+        int recipe = packs.Resolve("automation:recipe/rod", ContentKindEnum.Recipe);
+        var target = At<CrafterState>(manager, cell);
+        manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)),
+            new ChangeCrafterRecipeRequest(target, recipe, CrafterRecipeRequestSourceEnum.Construction));
+        var slot = new GameSaveSlot(_root);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(GameWorldCapture.Capture(manager)).GetAwaiter().GetResult());
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, read.Status);
+        Assert.AreEqual(19, read.SchemaVersion);
+        Assert.AreEqual(read.Packs.Resolve("automation:recipe/rod", ContentKindEnum.Recipe),
+            read.Snapshot.CompletionRecipes.Single().RecipeId);
+        yield return VerifyRestoredWorld(source, read.Snapshot, _mods, restored =>
+        {
+            var em = restored.EntityManager;
+            var press = At<CrafterState>(em, cell);
+            Assert.AreEqual(0, em.GetComponentData<CrafterState>(press).SelectedRecipeId);
+            Tick(restored);
+            Assert.AreEqual(recipe, em.GetComponentData<CrafterState>(press).SelectedRecipeId);
+            Assert.IsTrue(em.HasComponent<CrafterRecipeInputHold>(press));
+        });
+    }
+
     private static Entity UnlockAndPlacePress(World world, ContentPackSet packs, int2 machineCell)
     {
         var manager = world.EntityManager;

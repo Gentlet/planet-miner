@@ -117,6 +117,39 @@ public class ConstructionToolTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void CopyBeforeFirstCommand_ReadsOnlyTheMatchingCompletionAndPreservesAnExplicitClear()
+    {
+        var candidate = Candidate(TestBuildingIds.Crafter, int2.zero);
+        candidate.Settings = new PlannedBuildingSettings { HasRecipe = true, RecipeId = 13000001 };
+        Submit(PlacementFlags.StrictAllOrNothing, candidate);
+        Place();
+        using (var sites = Sites()) _entityManager.GetBuffer<ConstructionMaterialRequirementElement>(sites[0]).Clear();
+        Run<ConstructionLifecycleApplySystem>();
+        Simulation.Playback(_endBuilding);
+        Entity completed = At(int2.zero);
+        Entity adjacent = Spawn(TestBuildingIds.Crafter, new int2(5, 0));
+        _entityManager.SetComponentData(_entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest)),
+            new ChangeCrafterRecipeRequest(completed, 0, CrafterRecipeRequestSourceEnum.Direct));
+        _entityManager.SetComponentData(_entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest)),
+            new ChangeCrafterRecipeRequest(adjacent, 13000001, CrafterRecipeRequestSourceEnum.Direct));
+
+        Assert.IsTrue(BuildingToolWorld.TryCapture(_entityManager, completed, out var direct));
+        Assert.AreEqual(13000001, direct.Settings.RecipeId);
+        var range = BuildingToolWorld.Copy(_entityManager, int2.zero, new int2(5, 0));
+        Assert.AreEqual(2, range.Count);
+        Assert.AreEqual(13000001, range[0].Candidate.Settings.RecipeId);
+        Assert.AreEqual(0, range[1].Candidate.Settings.RecipeId);
+        Assert.AreEqual(0, _entityManager.GetComponentData<CrafterState>(completed).SelectedRecipeId);
+
+        Run<CrafterRecipeCommandSystem>();
+        Simulation.Playback(_endCommand);
+        Assert.IsTrue(BuildingToolWorld.TryCapture(_entityManager, completed, out var cleared));
+        Assert.IsTrue(cleared.Settings.HasRecipe);
+        Assert.AreEqual(0, cleared.Settings.RecipeId);
+        Assert.AreEqual(13000001, _entityManager.GetComponentData<CrafterState>(adjacent).SelectedRecipeId);
+    }
+
+    [Test]
     public void Copy_UsesPartialFootprint_AndCapturesActiveSiteSettingsWithoutItems()
     {
         Entity crafter = Spawn(TestBuildingIds.Crafter, new int2(5, 5));

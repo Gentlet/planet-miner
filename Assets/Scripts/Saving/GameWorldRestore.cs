@@ -92,6 +92,8 @@ internal static class GameWorldRestore
         RestoreChunkProgress(manager, generatedChunks, pendingChunks);
         RestoreSequences(manager, savedWorld);
         GameFluidSave.Restore(manager, restoredTargets, snapshot.Fluids);
+        // 철거 표식과 유체 재고가 모두 복원된 제작기만 첫 레시피 명령의 대상으로 검증한다.
+        GameConstructionSave.RestoreCompletionRecipes(manager, snapshot.CompletionRecipes, restoredTargets);
         GameDroneSaveValidation.Validate(manager);
         world.GetExistingSystemManaged<SynchronizationGroup>().Update();
         manager.CompleteAllTrackedJobs();

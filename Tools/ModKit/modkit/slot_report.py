@@ -19,7 +19,8 @@ HEADER = struct.Struct("<4sHq32s")
 FILE_LIMIT = HEADER.size + 520 * 1024**2
 DIGEST = r"[0-9a-f]{64}"
 KEY = r"([a-z][a-z0-9_]*):(item|building|fluid|recipe|research|biome|goal)/[a-z][a-z0-9_]*"
-SCHEMAS = (15, 16, 17, 18)
+PENDING_SCHEMA = 19
+SCHEMAS = (15, 16, 17, 18, PENDING_SCHEMA)
 
 
 def require(value, reason):
@@ -92,11 +93,21 @@ def _file_index(reader):
     return files
 
 
+def _pack_schema(packs):
+    """Schema the game chooses from pack definitions alone, when no completion work is pending."""
+    kinds = {re.fullmatch(KEY, key).group(2) for row in packs.values() for key in row["keys"]}
+    return 15 if not packs else 18 if "goal" in kinds else 17 if {"fluid", "biome"} & kinds else 16
+
+
 def _packs(reader, files, schema):
-    if schema == 15:
+    present = schema != 15
+    if schema == PENDING_SCHEMA:
+        flag = reader.byte()
+        require(flag in (0, 1), "팩 유무 표시가 잘못되었습니다.")
+        present = flag == 1
+    if not present:
         require(files is None, "기본 게임에 외부 파일 지문 표가 있습니다.")
         return {}
-    require(schema != 18 or files is not None, "목표 저장에 필수인 파일별 지문이 없습니다.")
     rows = Reader(BytesIO(reader.take(reader.section(7))))
     count = rows.number()
     require(1 <= count <= 64, "외부 팩 수가 잘못되었습니다.")
@@ -114,19 +125,18 @@ def _packs(reader, files, schema):
     length = rows.number()
     require(1 <= length <= 512, "정의 수가 잘못되었습니다.")
     keys = set()
-    kinds = set()
     for row in packs.values():
         row["keys"] = []
     for _ in range(length):
         key = rows.string(160, KEY, "정의 키")
-        owner, kind = re.fullmatch(KEY, key).groups()
+        owner = re.fullmatch(KEY, key).group(1)
         require(key not in keys and owner in packs, "중복 키이거나 팩이 없는 정의입니다.")
         keys.add(key)
-        kinds.add(kind)
         packs[owner]["keys"].append(key)
     require(not rows.stream.read(1), "팩 섹션에 사용하지 않는 데이터가 있습니다.")
-    expected = 18 if "goal" in kinds else 17 if {"fluid", "biome"} & kinds else 16
-    require(schema == expected, "PMSV 버전과 정의 종류가 다릅니다.")
+    expected = _pack_schema(packs)
+    require(schema in (expected, PENDING_SCHEMA), "PMSV 버전과 정의 종류가 다릅니다.")
+    require(expected != 18 or files is not None, "목표 저장에 필수인 파일별 지문이 없습니다.")
     for row in packs.values():
         row["keys"].sort()
     return packs
@@ -144,7 +154,8 @@ def _payload(stream, version):
     require(generator == 1, "지원하지 않는 월드 생성 버전입니다.")
     packs = _packs(reader, files, schema)
     # Validate framing and gzip CRC without interpreting or retaining any world section.
-    for index in ([1, 2, 3, 4, 5, 6, 8] if schema == 18 else [1, 2, 3, 4, 5, 6]):
+    sections = [1, 2, 3, 4, 5, 6] + [8] * (_pack_schema(packs) == 18) + [9] * (schema == PENDING_SCHEMA)
+    for index in sections:
         remaining = reader.section(index)
         while remaining:
             size = min(remaining, 65536)
@@ -211,8 +222,11 @@ def compare_to(saved, path):
     def change(code, pack, field, left, right):
         changes.append({"code": code, "pack": pack, "field": field, "saved": left, "candidate": right})
 
-    if saved["saveSchema"] != candidate["saveSchema"]:
-        change("SCHEMA", "", "PMSV", saved["saveSchema"], candidate["saveSchema"])
+    # Pending completion work is transient. It does not change which packs the save requires.
+    schemas = [_pack_schema(row["packs"]) if row["saveSchema"] == PENDING_SCHEMA else row["saveSchema"]
+               for row in (saved, candidate)]
+    if schemas[0] != schemas[1]:
+        change("SCHEMA", "", "PMSV", *schemas)
     for name in sorted(old.keys() | new.keys()):
         if name not in new:
             change("MISSING", name, "팩", old[name]["version"], None)

@@ -39,6 +39,15 @@ internal static class GameWorldBinaryLayout
         archive.Value(ref value.RemainingAmount);
     }
 
+    internal static void CompletionRecipes(GameSnapshotArchive archive, ref GameWorldSnapshot value)
+    {
+        archive.List(ref value.CompletionRecipes, (GameSnapshotArchive item, ref SavedCompletionRecipe entry) =>
+        {
+            item.Value(ref entry.BuildingId);
+            item.ContentId(ref entry.RecipeId, ContentKindEnum.Recipe);
+        });
+    }
+
     internal static void Fields(GameSnapshotArchive archive, ref SavedBuilding value)
     {
         archive.Value(ref value.Id);

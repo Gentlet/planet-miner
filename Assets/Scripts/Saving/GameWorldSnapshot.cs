@@ -13,6 +13,7 @@ internal sealed class GameWorldSnapshot
     public List<SavedWorldItem> WorldItems = new();
     public SavedResearch Research;
     public List<SavedConstructionSite> ConstructionSites = new();
+    public List<SavedCompletionRecipe> CompletionRecipes = new();
     public SavedDroneWorld DroneLogistics;
     public SavedFluidWorld Fluids;
     public List<SavedUndergroundPair> Underground = new();
@@ -167,6 +168,12 @@ internal sealed class SavedBuilding
     public SavedStorage Storage;
     public SavedRouting Routing;
     public SavedProduction Production;
+}
+
+internal struct SavedCompletionRecipe
+{
+    public string BuildingId;
+    public int RecipeId;
 }
 
 internal sealed class SavedPlacementStamp

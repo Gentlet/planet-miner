@@ -135,6 +135,73 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
             "Residual output must still block belt input after the recipe hold expires.");
     }
 
+    [Test]
+    public void PastingCurrentRecipePreservesPaidCycleAndWaitingInputs()
+    {
+        CreateGameplayPrefabDatabases();
+        var crafter = CreateCrafter(int2.zero);
+        Entities.PrepareIsolatedPowerSupply(crafter);
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore, 0);
+        Simulation.Update(_world.GetOrCreateSystem<CrafterWorkPreparationSystem>());
+        Simulation.Update(_crafterDecisionHandle);
+        Simulation.Update(_world.GetOrCreateSystem<CrafterExecutionSystem>(), 0.25f);
+        _endStateApplyEcb.Update();
+        Simulation.UpdateAndComplete(_crafterStateApplyHandle);
+        _endStateApplyEcb.Update();
+        var paid = _entityManager.GetComponentData<CrafterState>(crafter);
+        Assert.IsTrue(paid.IsCraftingActive);
+        Assert.Greater(paid.Progress, 0);
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, crafter));
+
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore, 0);
+        Assert.IsTrue(BuildingToolWorld.TryCapture(_entityManager, crafter, out var copy));
+        var request = BuildingSettingsUtility.Submit(_entityManager, crafter, copy.Settings);
+        _entityManager.AddComponent<WorldUiRequestOwner>(request);
+        Simulation.UpdateAndComplete(_crafterCommandHandle);
+        _endCommandEcb.Update();
+
+        Assert.IsFalse(_entityManager.HasComponent<ChangeCrafterRecipeRequest>(request));
+        Assert.AreEqual(1, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(request).AcceptedCount);
+        Assert.AreEqual(paid, _entityManager.GetComponentData<CrafterState>(crafter));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Ore));
+        Assert.IsTrue(_entityManager.GetBuffer<ProductSlotElement>(crafter).IsEmpty);
+        Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
+    }
+
+    [TestCase(false, 13000002)]
+    [TestCase(true, 13000002)]
+    [TestCase(true, 0)]
+    [TestCase(true, 13000001)]
+    public void CompletionRecipePrecedesThePlayersChoiceRegardlessOfArchetypeOrder(bool uiArchetypeFirst, int chosen)
+    {
+        var crafter = CreateCrafter(int2.zero, 0);
+        if (uiArchetypeFirst)
+        {
+            _entityManager.CreateArchetype(typeof(ChangeCrafterRecipeRequest), typeof(WorldUiRequestOwner));
+        }
+        var completion = _entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest));
+        _entityManager.SetComponentData(completion, new ChangeCrafterRecipeRequest(crafter, 13000001,
+            CrafterRecipeRequestSourceEnum.Construction));
+        var request = BuildingSettingsUtility.Submit(_entityManager, crafter,
+            new PlannedBuildingSettings { HasRecipe = true, RecipeId = chosen });
+        Assert.AreNotEqual(Entity.Null, request);
+        _entityManager.AddComponent<WorldUiRequestOwner>(request);
+
+        Simulation.UpdateAndComplete(_crafterCommandHandle);
+        Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
+        _endCommandEcb.Update();
+
+        Assert.IsFalse(_entityManager.Exists(completion));
+        Assert.IsFalse(_entityManager.HasComponent<ChangeCrafterRecipeRequest>(request));
+        Assert.AreEqual(1, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(request).AcceptedCount);
+        Assert.AreEqual(chosen, _entityManager.GetComponentData<CrafterState>(crafter).SelectedRecipeId);
+        Assert.AreEqual(chosen == 0 ? 0 : 1, _entityManager.GetBuffer<BuildingInputSlotElement>(crafter).Length);
+        Assert.IsTrue(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
+        Simulation.UpdateAndComplete(_crafterCommandHandle);
+        _endCommandEcb.Update();
+        Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));
+    }
+
     [TestCase(13000001, BuiltInItemEnum.Iron_Ore)]
     [TestCase(13000002, BuiltInItemEnum.Copper_Ore)]
     public void RecipeApplyWithEmptyInventoryHoldsBeltInputUntilNextCommand(int recipeId, BuiltInItemEnum ingredient)

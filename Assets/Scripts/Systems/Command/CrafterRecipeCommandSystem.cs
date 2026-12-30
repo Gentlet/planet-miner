@@ -3,9 +3,9 @@ using Unity.Entities;
 using Unity.Mathematics;
 
 /// <summary>
-/// 역할·목적: Command에서 제작 레시피 변경/해제 요청을 검증하고 기존 제작을 중단한다.
+/// 역할/목적: Command에서 완공 예정값과 사용자 선택을 검증한다. 실제 변경과 직접 재적용은 기존 제작을 중단한다.
 /// 입력·생성자: 외부 ChangeCrafterRecipeRequest, RecipeRegistry/ItemRegistry와 제작기의 입력 구성·재료/생산 버퍼.
-/// 출력·소유권: 상태/진행도·선택 레시피·입력 슬롯/필터/용량을 즉시 갱신하고 잔여 재료를 같은 Owner의 생산 버퍼로 옮긴다. 실물을 재생성하지 않는다.
+/// 출력/소유권: 같은 설정은 성공만 알린다. 입력 재구성 시 상태/진행도/선택/슬롯/필터/용량을 갱신하고 잔여 재료를 같은 제작기의 생산 버퍼로 옮긴다.
 /// 이용·정리: 이번 틱 입력을 재구성한 제작기는 EndCommand에 입고 보류를 게시한다. 다음 틱 Command가 이전 보류를 해제한다.
 /// 설정 미게시의 선택 요청은 대기하고 검증 실패/처리 요청 삭제는 EndCommand에 기록한다.
 /// 가시화: 정상 게임의 구조 변경은 EndCommand에 재생한다. ECB 시스템이 없는 호출 환경은 임시 ECB를 즉시 재생 후 해제한다.
@@ -92,10 +92,10 @@ public partial struct CrafterRecipeCommandSystem : ISystem
         DynamicBuffer<RecipeIngredientElement> ingredients = default;
         DynamicBuffer<ItemConfigElement> itemConfigs = default;
 
-        var requestEntities = _requestQuery.ToEntityArray(Allocator.Temp);
-        var requests = _requestQuery.ToComponentDataArray<ChangeCrafterRecipeRequest>(Allocator.Temp);
-
-        for (int i = 0; i < requests.Length; i++)
+        using var requestEntities = _requestQuery.ToEntityArray(Allocator.Temp);
+        using var requests = _requestQuery.ToComponentDataArray<ChangeCrafterRecipeRequest>(Allocator.Temp);
+        using var order = RequestOrder(requests);
+        foreach (int i in order)
         {
             var req = requests[i];
             var reqEntity = requestEntities[i];
@@ -164,12 +164,18 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                     }
                 }
 
+                // 설정은 앞선 명령까지 적용된 값과 비교한다. 동일한 설정은 선소비한 주기와 입력을 그대로 둔다.
+                if (req.Source == CrafterRecipeRequestSourceEnum.BuildingSettings && crafterState.SelectedRecipeId == newRecipeId)
+                {
+                    Finish(ref ecb, reqEntity, uiOwned, true);
+                    continue;
+                }
+
                 if (crafterState.SelectedRecipeId != newRecipeId && state.EntityManager.HasBuffer<FluidInventoryElement>(crafter))
                 {
                     state.EntityManager.GetBuffer<FluidInventoryElement>(crafter).Clear();
                 }
 
-                // 1. 제작 진행도 리셋
                 crafterState.Progress = 0.0f;
                 crafterState.WorkRemainder = 0d;
                 crafterState.IsCraftingActive = false;
@@ -185,7 +191,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                 storedItems.Clear();
                 storedItems.Resize(slots.Length, NativeArrayOptions.ClearMemory);
 
-                // 5. 상태 전환: ProductSlotElement에 아이템이 남아있으면 WaitingForByproductOutput
+                // 부산물이 남아 있으면 배출 후에만 다음 제작을 시작한다.
                 if (productItems.Length > 0)
                 {
                     crafterState.Status = CrafterStatusEnum.WaitingForByproductOutput;
@@ -195,7 +201,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                     crafterState.Status = newRecipeId > 0 ? CrafterStatusEnum.Idle : CrafterStatusEnum.NoRecipe;
                 }
 
-                // 3. 입력 용량/품목별 슬롯/필터를 동일 Command 경계에서 갱신.
+                // 입력 용량/품목별 슬롯/필터를 같은 Command 경계에서 갱신한다.
                 inputSlots.Clear();
                 var filter = new StorageFilter(StorageFilterMode.Whitelist);
                 for (int slot = 0; slot < slots.Length; slot++)
@@ -206,7 +212,6 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                 _storageLookup[crafter] = new Storage(slots.Length);
                 _filterLookup[crafter] = filter;
 
-                // 4. 레시피 ID 갱신
                 crafterState.SelectedRecipeId = newRecipeId;
                 crafterState.ActiveRecipeId = newRecipeId;
                 _crafterStateLookup[crafter] = crafterState;
@@ -218,14 +223,26 @@ public partial struct CrafterRecipeCommandSystem : ISystem
             Finish(ref ecb, reqEntity, uiOwned, applied);
         }
 
-        requestEntities.Dispose();
-        requests.Dispose();
-
         if (fallbackPlayback)
         {
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
         }
+    }
+
+    private static NativeList<int> RequestOrder(NativeArray<ChangeCrafterRecipeRequest> requests)
+    {
+        // 직전 완공의 예정값부터 적용한다. UI 소유자 유무에 따른 청크 순서가 이후 선택을 덮어쓰지 않게 한다.
+        var order = new NativeList<int>(requests.Length, Allocator.Temp);
+        for (int i = 0; i < requests.Length; i++)
+        {
+            if (requests[i].Source == CrafterRecipeRequestSourceEnum.Construction) order.Add(i);
+        }
+        for (int i = 0; i < requests.Length; i++)
+        {
+            if (requests[i].Source != CrafterRecipeRequestSourceEnum.Construction) order.Add(i);
+        }
+        return order;
     }
 
     private static void Finish(ref EntityCommandBuffer ecb, Entity request, bool uiOwned, bool applied)
