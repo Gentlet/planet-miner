@@ -1088,6 +1088,7 @@ public sealed class GameSessionStartView : MonoBehaviour
             {
                 GameSaveStatusEnum.ConfirmOverwrite => "덮어쓰기를 확인하기 전에 게임이 중단되어 기존 슬롯을 유지했습니다.",
                 GameSaveStatusEnum.Incompatible => _slot?.PackMismatch ?? "지원하지 않는 버전의 저장 파일을 보존했습니다.",
+                GameSaveStatusEnum.RecoveryRequired => RecoveryNotice,
                 GameSaveStatusEnum.IoError => $"{_slotName}을 읽거나 쓸 수 없습니다. 파일 접근을 확인한 뒤 다시 시도하세요.",
                 _ => $"{_slotName}에 저장하지 못했습니다. 기존 진행을 유지했습니다."
             });
@@ -1328,7 +1329,8 @@ public sealed class GameSessionStartView : MonoBehaviour
         bool checkingSlot = _slotCheck != null;
         _slotBadge.text = checkingSlot ? "확인 중" : SlotBadgeText;
         _slotBadge.EnableInClassList("pm-session-slot-badge--warning", !checkingSlot &&
-            _slotStatus is GameSaveStatusEnum.Corrupt or GameSaveStatusEnum.Incompatible or GameSaveStatusEnum.IoError);
+            _slotStatus is GameSaveStatusEnum.Corrupt or GameSaveStatusEnum.Incompatible or
+                GameSaveStatusEnum.IoError or GameSaveStatusEnum.RecoveryRequired);
         _slotBadge.EnableInClassList("pm-session-slot-badge--ready", !checkingSlot && _slotStatus == GameSaveStatusEnum.Success);
         _slotDetails.text = checkingSlot ? "저장 파일을 확인하고 있습니다." : _slotTitleText;
         _slotFileDetails.text = checkingSlot ? "파일을 확인하고 있습니다." : _slotFileDetailsText;
@@ -1346,7 +1348,8 @@ public sealed class GameSessionStartView : MonoBehaviour
         _loadButton.SetEnabled(canStart && canContinue);
         _loadButton.EnableInClassList("pm-button--accent", canContinue);
         _newGameButton.EnableInClassList("pm-button--accent", CanSaveNewGame && !canContinue);
-        _refreshSlotButton.text = _slotStatus == GameSaveStatusEnum.IoError ? "다시 확인" : "슬롯 새로고침";
+        _refreshSlotButton.text = _slotStatus is GameSaveStatusEnum.IoError or GameSaveStatusEnum.RecoveryRequired
+            ? "다시 확인" : "슬롯 새로고침";
         _refreshSlotButton.SetEnabled(canStart && !checkingSlot);
         bool titleIdle = !configuring && _startClickFrame < 0 && _readTask == null && !preparing &&
             (_startGate != Entity.Null || !CurrentWorldAvailable);
@@ -1454,16 +1457,21 @@ public sealed class GameSessionStartView : MonoBehaviour
         }
     }
 
+    // 슬롯 목록도 같은 문구를 쓴다. 어느 슬롯인지는 표시하는 쪽이 이미 보여 준다.
+    private const string RecoveryNotice = "저장 파일을 자동 복구하지 못했습니다. Saves 폴더에서 이 슬롯 번호의 .previous 파일을 확인하세요.";
+
     internal static string TitleSlotText(in GameWorldReadResult slot)
     {
         string reason = slot.Status switch
         {
             GameSaveStatusEnum.Success or GameSaveStatusEnum.HeaderOnly => string.Empty,
             GameSaveStatusEnum.Missing => "저장된 게임이 없습니다.",
+            GameSaveStatusEnum.RecoveryRequired => RecoveryNotice,
             GameSaveStatusEnum.Corrupt => "파일이 손상되어 이어할 수 없습니다.",
             GameSaveStatusEnum.Incompatible => "이 게임 버전에서 열 수 없어 이어할 수 없습니다.",
             _ => "파일을 읽을 수 없어 이어할 수 없습니다. 파일 접근을 확인하고 다시 시도하세요."
         };
+        if (slot.IsPreviousFile) reason = $"{reason} {RecoveryNotice}";
         string metadata = DescribeSlotMetadata(slot);
         if (string.IsNullOrEmpty(reason))
         {
@@ -1475,9 +1483,11 @@ public sealed class GameSessionStartView : MonoBehaviour
     private string DescribeSlot(in GameWorldReadResult slot)
     {
         string metadata = DescribeSlotMetadata(slot);
+        string status = SlotStatusText(slot.Status);
+        if (slot.IsPreviousFile || slot.Status == GameSaveStatusEnum.RecoveryRequired) status += $"\n{RecoveryNotice}";
         return string.IsNullOrEmpty(metadata)
-            ? $"{_slotName} / {SlotStatusText(slot.Status)}"
-            : $"{_slotName} / {SlotStatusText(slot.Status)}\n{metadata}";
+            ? $"{_slotName} / {status}"
+            : $"{_slotName} / {status}\n{metadata}";
     }
 
     private static string DescribeSlotMetadata(in GameWorldReadResult slot)
@@ -1508,6 +1518,7 @@ public sealed class GameSessionStartView : MonoBehaviour
         GameSaveStatusEnum.Missing => "빈 슬롯",
         GameSaveStatusEnum.Corrupt => "손상됨",
         GameSaveStatusEnum.Incompatible => "비호환",
+        GameSaveStatusEnum.RecoveryRequired => "복구 필요",
         _ => "읽기 실패"
     };
 

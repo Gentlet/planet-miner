@@ -250,7 +250,8 @@ internal sealed class GameSaveSlotPicker
         {
             GameWorldReadResult result = _read.GetAwaiter().GetResult();
             _details[_row].text = GameSessionStartView.TitleSlotText(result);
-            _deletable[_row] = result.Status is GameSaveStatusEnum.HeaderOnly or
+            // 본 파일 없이 남은 임시 원본은 삭제 대상이 아니다.
+            _deletable[_row] = !result.IsPreviousFile && result.Status is GameSaveStatusEnum.HeaderOnly or
                 GameSaveStatusEnum.Corrupt or GameSaveStatusEnum.Incompatible;
             if (result.Packs != null)
             {

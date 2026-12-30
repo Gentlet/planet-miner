@@ -13,6 +13,509 @@ using UnityEngine.UIElements;
 
 public sealed class GameSessionStartViewTests
 {
+    private static GameWorldSnapshot CreateSlotSnapshot()
+    {
+        using var world = new World("Slot replacement");
+        var manager = world.EntityManager;
+        manager.CreateEntity(typeof(DroneBatteryConfig), typeof(DroneCapacityState));
+        WorldSequenceUtility.GetOrCreate(manager, new DroneTaskSequence { NextValue = 1 });
+        DroneSchedulingUtility.GetOrCreateCandidates(manager);
+        return new GameWorldSnapshot
+        {
+            Research = new SavedResearch(),
+            DroneLogistics = GameDroneSave.Capture(manager, new Dictionary<Entity, string>())
+        };
+    }
+
+    private sealed class RecoveryFiles : System.IDisposable
+    {
+        public readonly string Root = Path.GetFullPath(Path.Combine(Application.dataPath, "../TestResults/SlotRecovery",
+            System.Guid.NewGuid().ToString("N")));
+        public readonly GameWorldSnapshot Snapshot = CreateSlotSnapshot();
+        public readonly string Primary;
+        public readonly byte[] Original;
+
+        public RecoveryFiles()
+        {
+            string saves = Directory.CreateDirectory(Path.Combine(Root, GameSaveSlot.DirectoryName)).FullName;
+            Primary = Path.Combine(saves, GameSaveSlot.PrimaryName);
+            using var stream = new MemoryStream();
+            GameSaveContainer.Write(stream, Snapshot, System.DateTimeOffset.UtcNow);
+            Original = stream.ToArray();
+        }
+
+        public string AddPrevious(byte[] data)
+        {
+            string path = Primary + "." + System.Guid.NewGuid().ToString("N") + ".previous";
+            File.WriteAllBytes(path, data);
+            return path;
+        }
+
+        public void Dispose() => Directory.Delete(Root, true);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RecoveryRestoresIdenticalOriginalsWithoutTrustingThem(bool writeFirst)
+    {
+        using var files = new RecoveryFiles();
+        string first = files.AddPrevious(files.Original);
+        string second = writeFirst ? files.AddPrevious(files.Original) : null;
+        var slot = new GameSaveSlot(files.Root);
+        if (writeFirst)
+            Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, read.Status);
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(files.Primary));
+        Assert.IsFalse(File.Exists(first));
+        if (second != null) Assert.IsFalse(File.Exists(second));
+        Assert.IsNull(slot.LastPublishedSave.Identity);
+        Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreEqual(read.Identity, slot.PendingOverwriteDetails.Identity);
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(files.Primary));
+        if (!writeFirst) slot.ConfirmRestored(read);
+        var write = writeFirst ? slot.WriteConfirmedAsync(files.Snapshot) : slot.WriteAsync(files.Snapshot);
+        Assert.AreEqual(GameSaveStatusEnum.Success, write.GetAwaiter().GetResult());
+        Assert.AreEqual(slot.LastPublishedSave.Identity, slot.ReadWorldAsync().GetAwaiter().GetResult().Identity);
+    }
+
+    [TestCase("different")]
+    [TestCase("invalid")]
+    [TestCase("locked")]
+    [TestCase("move")]
+    [TestCase("race")]
+    public void RecoveryPreservesCandidatesAndReportsWhereToLook(string condition)
+    {
+        using var files = new RecoveryFiles();
+        string first = files.AddPrevious(files.Original);
+        byte[] other = { 2, 8, 5 };
+        string second = null;
+        if (condition == "different")
+        {
+            using var stream = new MemoryStream();
+            GameSaveContainer.Write(stream, files.Snapshot, System.DateTimeOffset.UtcNow.AddDays(-1));
+            other = stream.ToArray();
+        }
+        if (condition is "invalid" or "different") second = files.AddPrevious(other);
+        int moves = 0;
+        void Restore(string source, string destination)
+        {
+            moves++;
+            if (condition == "move") throw new IOException("Recovery move failed");
+            if (condition == "race") File.WriteAllBytes(destination, other);
+            File.Move(source, destination);
+        }
+        using var held = condition == "locked"
+            ? File.Open(files.Primary + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null;
+        var slot = new GameSaveSlot(files.Root, 1, File.Replace, Restore);
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        var expected = condition == "locked" ? GameSaveStatusEnum.IoError : GameSaveStatusEnum.RecoveryRequired;
+        Assert.AreEqual(expected, read.Status);
+        if (condition != "race")
+        {
+            Assert.AreEqual(expected, slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+            Assert.IsFalse(File.Exists(files.Primary));
+        }
+        else CollectionAssert.AreEqual(other, File.ReadAllBytes(files.Primary));
+        Assert.AreEqual(condition == "move" ? 2 : condition == "race" ? 1 : 0, moves);
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(first));
+        if (second != null) CollectionAssert.AreEqual(other, File.ReadAllBytes(second));
+        AssertSlotNotice(read, slot, expected);
+    }
+
+    private static void AssertSlotNotice(GameWorldReadResult read, GameSaveSlot slot, GameSaveStatusEnum writeStatus)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var owner = new GameObject("Slot recovery notice");
+        owner.SetActive(false);
+        try
+        {
+            var view = owner.AddComponent<GameSessionStartView>();
+            var type = typeof(GameSessionStartView);
+            type.GetField("_slot", hidden).SetValue(view, slot);
+            type.GetMethod("SetSlotDetails", hidden).Invoke(view, new object[] { read });
+            type.GetField("_writeTask", hidden).SetValue(view, Task.FromResult(writeStatus));
+            type.GetMethod("CompleteWrite", hidden).Invoke(view, null);
+            string title = (string)type.GetField("_slotTitleText", hidden).GetValue(view);
+            string notice = (string)type.GetField(writeStatus == GameSaveStatusEnum.ConfirmOverwrite
+                ? "_overwriteSlotSummary" : "_lastSaveResult", hidden).GetValue(view);
+            foreach (string text in new[] { title, notice })
+            {
+                if (writeStatus == GameSaveStatusEnum.IoError)
+                {
+                    StringAssert.Contains("파일 접근", text);
+                    StringAssert.DoesNotContain(".previous", text);
+                }
+                else if (writeStatus == GameSaveStatusEnum.Incompatible)
+                {
+                    StringAssert.Contains("버전", text);
+                    StringAssert.DoesNotContain("손상", text);
+                }
+                else
+                {
+                    StringAssert.Contains("복구", text);
+                    StringAssert.Contains("Saves", text);
+                    StringAssert.Contains(".previous", text);
+                }
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(owner);
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RecoveryRefusesChangedCandidatesOrBlockedExternalWrites(bool changeDuplicate)
+    {
+        using var files = new RecoveryFiles();
+        string first = files.AddPrevious(files.Original);
+        string second = files.AddPrevious(files.Original);
+        using var stream = new MemoryStream();
+        GameSaveContainer.Write(stream, files.Snapshot, System.DateTimeOffset.UtcNow.AddDays(-1));
+        byte[] changed = stream.ToArray();
+        string modified = null;
+        bool blocked = false;
+        void Copy(FileStream source, FileStream copy)
+        {
+            source.CopyTo(copy);
+            string duplicate = source.Name == first ? second : first;
+            modified = changeDuplicate ? duplicate : source.Name;
+            // 한 경우에는 외부 동기화가 읽기 잠금을 무시하고 원본을 교체하는 상황을 재현한다.
+            if (!changeDuplicate) source.Dispose();
+            try
+            {
+                File.WriteAllBytes(modified, changed);
+            }
+            catch (IOException) when (changeDuplicate)
+            {
+                blocked = true;
+                throw;
+            }
+        }
+        var slot = new GameSaveSlot(files.Root, 1, File.Replace, copyRecovery: Copy);
+        Assert.AreEqual(GameSaveStatusEnum.RecoveryRequired, slot.ReadWorldAsync().GetAwaiter().GetResult().Status);
+        Assert.IsNotNull(modified);
+        Assert.IsFalse(File.Exists(files.Primary));
+        if (blocked)
+        {
+            CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(first));
+            CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(second));
+            Assert.AreEqual(GameSaveStatusEnum.Success, slot.CreateSession().ReadWorldAsync().GetAwaiter().GetResult().Status);
+            return;
+        }
+        Assert.AreEqual(GameSaveStatusEnum.RecoveryRequired, slot.CreateSession().ReadWorldAsync().GetAwaiter().GetResult().Status);
+        CollectionAssert.AreEqual(modified == first ? changed : files.Original, File.ReadAllBytes(first));
+        CollectionAssert.AreEqual(modified == second ? changed : files.Original, File.ReadAllBytes(second));
+    }
+
+    [TestCase("space")]
+    [TestCase("corruptCopy")]
+    [TestCase("changedPrimary")]
+    public void RecoveryCopyFailureKeepsOriginalsAndUnrelatedTemporaryFiles(string failure)
+    {
+        using var files = new RecoveryFiles();
+        string first = files.AddPrevious(files.Original);
+        string second = files.AddPrevious(files.Original);
+        string pending = files.Primary + ".tmp";
+        string abandoned = files.Primary + "." + System.Guid.NewGuid().ToString("N") + ".recovery.tmp";
+        byte[] other = { 3, 2, 1 };
+        File.WriteAllBytes(pending, other);
+        File.WriteAllBytes(abandoned, other);
+        string created = null;
+        void Copy(FileStream source, FileStream copy)
+        {
+            created = copy.Name;
+            if (failure == "changedPrimary") source.CopyTo(copy);
+            else copy.WriteByte(1);
+            if (failure == "space") throw new IOException("Disk full", unchecked((int)0x80070070));
+        }
+        void Move(string source, string destination)
+        {
+            File.Move(source, destination);
+            File.WriteAllBytes(destination, other);
+        }
+        var slot = new GameSaveSlot(files.Root, 1, File.Replace, Move, Copy);
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.RecoveryRequired, read.Status);
+        AssertSlotNotice(read, slot, read.Status);
+        Assert.IsNotNull(created);
+        Assert.IsFalse(File.Exists(created));
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(first));
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(second));
+        CollectionAssert.AreEqual(other, File.ReadAllBytes(pending));
+        CollectionAssert.AreEqual(other, File.ReadAllBytes(abandoned));
+        if (failure == "changedPrimary")
+        {
+            CollectionAssert.AreEqual(other, File.ReadAllBytes(files.Primary));
+            return;
+        }
+        Assert.IsFalse(File.Exists(files.Primary));
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.CreateSession().ReadWorldAsync().GetAwaiter().GetResult().Status);
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(files.Primary));
+        CollectionAssert.AreEqual(other, File.ReadAllBytes(pending));
+        CollectionAssert.AreEqual(other, File.ReadAllBytes(abandoned));
+    }
+
+#if UNITY_EDITOR_WIN
+    [Test]
+    public void ReadOnlyPreviousDoesNotFailReadOrWriteAndIsCleanedOnNextRead()
+    {
+        using var files = new RecoveryFiles();
+        File.WriteAllBytes(files.Primary, files.Original);
+        string previous = files.AddPrevious(files.Original);
+        File.SetAttributes(previous, FileAttributes.ReadOnly);
+        var slot = new GameSaveSlot(files.Root);
+        try
+        {
+            var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+            Assert.AreEqual(GameSaveStatusEnum.Success, read.Status);
+            slot.ConfirmRestored(read);
+            Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+            CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(previous));
+        }
+        finally
+        {
+            if (File.Exists(previous)) File.SetAttributes(previous, FileAttributes.Normal);
+        }
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.CreateSession().ReadWorldAsync().GetAwaiter().GetResult().Status);
+        Assert.IsFalse(File.Exists(previous));
+    }
+#endif
+
+    [Test]
+    public void CorruptPreviousNeedsConsentForTheSameBytesBeforePublishing()
+    {
+        using var files = new RecoveryFiles();
+        byte[] first = { 1, 2, 3 };
+        byte[] other = { 4, 5, 6 };
+        string previous = files.AddPrevious(first);
+        var slot = new GameSaveSlot(files.Root);
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Corrupt, read.Status);
+        Assert.IsTrue(read.IsPreviousFile);
+        Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+        AssertSlotNotice(read, slot, GameSaveStatusEnum.ConfirmOverwrite);
+        Assert.IsFalse(File.Exists(files.Primary));
+        CollectionAssert.AreEqual(first, File.ReadAllBytes(previous));
+        File.WriteAllBytes(previous, other);
+        Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreNotEqual(read.Identity, slot.PendingOverwriteDetails.Identity);
+        Assert.IsFalse(File.Exists(files.Primary));
+        CollectionAssert.AreEqual(other, File.ReadAllBytes(previous));
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.ReadWorldAsync().GetAwaiter().GetResult().Status);
+        Assert.IsFalse(File.Exists(previous));
+    }
+
+    private static byte[] BuildContainer(System.Action<BinaryWriter> writeBody, ushort containerVersion = 1)
+    {
+        // 버전 확인 전에 압축과 컨테이너 해시를 실제 Reader가 먼저 검증한다.
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(0x5a474d50u);
+        writer.Write(containerVersion);
+        long lengthPosition = stream.Position;
+        writer.Write(0L);
+        long hashPosition = stream.Position;
+        writer.Write(new byte[32]);
+        long payload = stream.Position;
+        using (var gzip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionMode.Compress, true))
+        using (var body = new BinaryWriter(gzip))
+        {
+            writeBody(body);
+        }
+        stream.Position = lengthPosition;
+        writer.Write(stream.Length - payload);
+        var hash = typeof(GameSaveContainer).GetMethod("HashContent", BindingFlags.Static | BindingFlags.NonPublic);
+        byte[] digest = (byte[])hash.Invoke(null, new object[] { stream });
+        stream.Position = hashPosition;
+        writer.Write(digest);
+        return stream.ToArray();
+    }
+
+    [TestCase(14)]
+    [TestCase(20)]
+    public void OnlyRetiredSchemaWithVerifiedIdentityAllowsPreviousOverwrite(int schema)
+    {
+        using var files = new RecoveryFiles();
+        byte[] original = BuildContainer(body =>
+        {
+            body.Write(0x56534d50u);
+            body.Write((ushort)schema);
+        });
+        string previous = files.AddPrevious(original);
+        var slot = new GameSaveSlot(files.Root);
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        bool retired = schema == 14;
+        Assert.AreEqual(retired ? GameSaveStatusEnum.Incompatible : GameSaveStatusEnum.RecoveryRequired, read.Status);
+        Assert.AreEqual(retired, read.IsPreviousFile);
+        Assert.AreEqual(retired ? GameSaveStatusEnum.ConfirmOverwrite : GameSaveStatusEnum.RecoveryRequired,
+            slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.IsFalse(File.Exists(files.Primary));
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(previous));
+        Assert.AreEqual(retired ? GameSaveStatusEnum.Success : GameSaveStatusEnum.RecoveryRequired,
+            slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreEqual(retired, File.Exists(files.Primary));
+        Assert.AreEqual(!retired, File.Exists(previous));
+        if (!retired) CollectionAssert.AreEqual(original, File.ReadAllBytes(previous));
+    }
+
+    [Test]
+    public void CleanupRequiresAValidPrimaryAndOnlyTouchesExactPreviousNames()
+    {
+        using var files = new RecoveryFiles();
+        var slot = new GameSaveSlot(files.Root);
+        string previous = files.AddPrevious(files.Original);
+        string guid = "0123456789abcdef0123456789abcdef";
+        string[] others =
+        {
+            files.Primary + ".bak", files.Primary + ".invalid.previous", files.Primary + "." + guid.ToUpperInvariant() + ".previous",
+            files.Primary + "." + guid + ".previous.bak", files.Primary + "." + new string('a', 32) + ".PREVIOUS",
+            files.Primary + "." + guid + "0.previous", files.Primary + "." + guid.Replace('a', 'x') + ".previous"
+        };
+        foreach (string path in others) File.WriteAllBytes(path, files.Original);
+        File.WriteAllBytes(files.Primary, new byte[] { 3, 2, 1 });
+        Assert.AreEqual(GameSaveStatusEnum.Corrupt, slot.ReadWorldAsync().GetAwaiter().GetResult().Status);
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(previous));
+        File.WriteAllBytes(files.Primary, files.Original);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.ReadWorldAsync().GetAwaiter().GetResult().Status);
+        Assert.IsFalse(File.Exists(previous));
+        File.Delete(files.Primary);
+        Assert.AreEqual(GameSaveStatusEnum.Missing, slot.ReadWorldAsync().GetAwaiter().GetResult().Status);
+        foreach (string path in others) CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(path));
+    }
+
+    [Test]
+    public void SummaryRecoversOnlyItsOwnSlotAndDeletionDoesNotReviveAnOldSave()
+    {
+        using var files = new RecoveryFiles();
+        string second = Path.Combine(Path.GetDirectoryName(files.Primary), "slot-02.sav");
+        string other = files.AddPrevious(files.Original);
+        string previous = second + "." + System.Guid.NewGuid().ToString("N") + ".previous";
+        File.WriteAllBytes(previous, files.Original);
+        var slot = new GameSaveSlot(files.Root, 2);
+        Assert.AreEqual(GameSaveStatusEnum.HeaderOnly, slot.ReadSummaryAsync().GetAwaiter().GetResult().Status);
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(second));
+        Assert.IsFalse(File.Exists(previous));
+        Assert.IsFalse(File.Exists(files.Primary));
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(other));
+
+        File.WriteAllBytes(previous, files.Original);
+        string fingerprint = slot.ReadDeletionPreviewAsync().GetAwaiter().GetResult().Fingerprint;
+        using (File.Open(previous, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.AreEqual(GameSaveStatusEnum.IoError, slot.DeleteConfirmedAsync(fingerprint).GetAwaiter().GetResult());
+            CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(second));
+        }
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.DeleteConfirmedAsync(fingerprint).GetAwaiter().GetResult());
+        Assert.IsFalse(File.Exists(previous));
+        Assert.AreEqual(GameSaveStatusEnum.Missing, slot.ReadWorldAsync().GetAwaiter().GetResult().Status);
+
+        // 손상된 본 파일을 지울 때는 아직 복구할 수 있는 원본을 함께 지우지 않는다.
+        File.WriteAllBytes(second, new byte[] { 1, 2, 3 });
+        File.WriteAllBytes(previous, files.Original);
+        fingerprint = slot.ReadDeletionPreviewAsync().GetAwaiter().GetResult().Fingerprint;
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.DeleteConfirmedAsync(fingerprint).GetAwaiter().GetResult());
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(previous));
+        Assert.AreEqual(GameSaveStatusEnum.HeaderOnly, slot.ReadSummaryAsync().GetAwaiter().GetResult().Status);
+        CollectionAssert.AreEqual(files.Original, File.ReadAllBytes(second));
+    }
+
+    [TestCase("transient", 3, true)]
+    [TestCase("exhausted", 3, false)]
+    [TestCase("diskFull", 1, false)]
+    [TestCase("access", 1, false)]
+    [TestCase("sharing", 1, false)]
+    [TestCase("changedOriginal", 1, false)]
+    [TestCase("changedTemporary", 1, false)]
+    [TestCase("missingTemporary", 1, false)]
+    [TestCase("interrupted", 1, false)]
+    [TestCase("lockedOriginal", 1, false)]
+    [TestCase("published", 1, true)]
+    public void ReplacementRetriesOnlyWithBothVerifiedFiles(string failure, int expectedCalls, bool success)
+    {
+        var snapshot = CreateSlotSnapshot();
+        string directory = Path.Combine(Application.dataPath, "../TestResults/Post15Slot", System.Guid.NewGuid().ToString("N"));
+        string saves = Directory.CreateDirectory(Path.Combine(directory, GameSaveSlot.DirectoryName)).FullName;
+        string path = Path.Combine(saves, GameSaveSlot.PrimaryName);
+        byte[] original = { 1, 2, 3 };
+        byte[] changed = { 4, 5, 6 };
+        int calls = 0;
+        int mainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
+        int worker = mainThread;
+        FileStream lockedOriginal = null;
+        void Replace(string temporary, string primary, string previous)
+        {
+            calls++;
+            worker = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            switch (failure)
+            {
+                case "diskFull": throw new IOException("full", unchecked((int)0x80070070));
+                case "access": throw new System.UnauthorizedAccessException();
+                case "sharing": throw new IOException("locked", unchecked((int)0x80070020));
+                case "changedOriginal": File.WriteAllBytes(primary, changed); break;
+                case "changedTemporary": File.WriteAllBytes(temporary, changed); break;
+                case "missingTemporary": File.Delete(temporary); break;
+                case "interrupted": File.Move(primary, previous); break;
+                case "lockedOriginal":
+                    File.Move(primary, previous);
+                    lockedOriginal = File.Open(previous, FileMode.Open, FileAccess.Read, FileShare.None);
+                    break;
+                case "published": File.Replace(temporary, primary, previous); break;
+                case "transient" when calls == 3:
+                    File.Replace(temporary, primary, previous);
+                    return;
+            }
+            throw new IOException("replace", unchecked((int)0x80070497));
+        }
+        try
+        {
+            File.WriteAllBytes(path, original);
+            var slot = new GameSaveSlot(directory, 1, Replace);
+            Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
+            Assert.AreEqual(0, calls);
+            var result = slot.WriteConfirmedAsync(snapshot).GetAwaiter().GetResult();
+            var failedStatus = failure == "lockedOriginal" ? GameSaveStatusEnum.RecoveryRequired : GameSaveStatusEnum.IoError;
+            Assert.AreEqual(success ? GameSaveStatusEnum.Success : failedStatus, result);
+            Assert.AreEqual(expectedCalls, calls);
+            Assert.AreNotEqual(mainThread, worker);
+            if (failure == "lockedOriginal")
+            {
+                lockedOriginal.Dispose();
+                var nextSession = slot.CreateSession();
+                Assert.IsNull(slot.LastPublishedSave.Identity);
+                var remaining = nextSession.ReadWorldAsync().GetAwaiter().GetResult();
+                Assert.AreEqual(GameSaveStatusEnum.Corrupt, remaining.Status);
+                Assert.IsTrue(remaining.IsPreviousFile);
+                Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, nextSession.WriteAsync(snapshot).GetAwaiter().GetResult());
+                Assert.AreEqual(remaining.Identity, nextSession.PendingOverwriteDetails.Identity);
+                Assert.IsFalse(File.Exists(path));
+                CollectionAssert.AreEqual(original, File.ReadAllBytes(Directory.GetFiles(saves, "*.previous").Single()));
+                return;
+            }
+            Assert.IsEmpty(Directory.GetFiles(saves, "*.previous"));
+            if (success)
+            {
+                var published = slot.ReadWorldAsync().GetAwaiter().GetResult();
+                Assert.AreEqual(GameSaveStatusEnum.Success, published.Status);
+                Assert.AreEqual(published.Identity, slot.LastPublishedSave.Identity);
+            }
+            else
+            {
+                Assert.IsNull(slot.LastPublishedSave.Identity);
+                CollectionAssert.AreEqual(failure == "changedOriginal" ? changed : original, File.ReadAllBytes(path));
+                Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
+            }
+        }
+        finally
+        {
+            lockedOriginal?.Dispose();
+            Directory.Delete(directory, true);
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void MissingUiReferenceKeepsStartupBlocked(bool hasPanel)
