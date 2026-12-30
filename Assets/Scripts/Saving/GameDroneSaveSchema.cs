@@ -154,10 +154,26 @@ internal static class GameDroneSaveSchema
                 throw new InvalidDataException("드론의 미반영 이동 구간이 유효하지 않습니다.");
             }
         }
+        if (row.TryGet<DroneRecoveryPending>(out var pending) &&
+            (pending.Reason == DroneRecoveryReasonEnum.StationDemolition || pending.Reason >= DroneRecoveryReasonEnum.Count))
+        {
+            throw new InvalidDataException("바닥 아이템의 회수 사유가 유효하지 않습니다.");
+        }
         if (row.TryGet<DroneLogisticsTask>(out var task))
         {
-            // 철거 Writer는 환급이 아직 0이어도 버퍼를 생성하고, EndBuilding은 그 버퍼를 교체한다.
+            if (task.RecoveryReason >= DroneRecoveryReasonEnum.Count)
+            {
+                throw new InvalidDataException("드론 작업의 회수 사유가 유효하지 않습니다.");
+            }
             bool isDemolition = task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition;
+            if (task.RecoveryReason == DroneRecoveryReasonEnum.StationDemolition &&
+                (task.Target == Entity.Null || (isDemolition ? task.DemolitionRoot != Entity.Null :
+                    task.Kind != DroneLogisticsTaskKindEnum.StorageExport ||
+                    task.Purpose != DroneTransportPurposeEnum.DemolitionRecovery || task.DemolitionRoot == Entity.Null)))
+            {
+                throw new InvalidDataException("정거장 재고의 출처가 철거 반출 작업과 일치하지 않습니다.");
+            }
+            // 철거 Writer는 환급이 아직 0이어도 버퍼를 생성하고, EndBuilding은 그 버퍼를 교체한다.
             if (row.Has<DroneDemolitionProgress>() != isDemolition || row.Has<List<DroneDemolitionRefundElement>>() != isDemolition)
             {
                 throw new InvalidDataException("철거 작업에는 진행 기록과 환급 버퍼가 함께 있어야 합니다.");

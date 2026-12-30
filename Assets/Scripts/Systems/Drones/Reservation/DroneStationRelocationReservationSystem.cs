@@ -17,9 +17,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
     public void OnCreate(ref SystemState state)
     {
         _candidates = DroneSchedulingUtility.GetOrCreateCandidates(state.EntityManager);
-        _stations = state.GetEntityQuery(typeof(DroneStation), typeof(DroneStationStorage), typeof(Storage),
-            typeof(GridPosition), typeof(DroneStationNetworkDecision), typeof(StorageSlotElement), typeof(DockedDroneElement),
-            typeof(DroneStationReservedSlotElement), typeof(BuildingFootprint));
+        _stations = DroneStationRelocationUtility.ChargingStations(ref state);
         state.RequireForUpdate<DroneBatteryConfig>();
         state.RequireForUpdate<DroneMovementConfig>();
         state.RequireForUpdate<ItemRegistry>();
@@ -33,6 +31,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
         var handle = new ReserveRelocationsJob
         {
             CandidateOwner = _candidates, Stations = stations,
+            ChargingStation = _stations.GetEntityQueryMask(),
             Candidates = SystemAPI.GetBufferLookup<DroneStationRelocationCandidateElement>(true),
             TransitionIntents = SystemAPI.GetBufferLookup<DroneStationRelocationIntentElement>(true),
             Preparations = SystemAPI.GetComponentLookup<PreparingStationDemolition>(),
@@ -83,6 +82,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             public int Quantity;
         }
         [ReadOnly] public NativeArray<Entity> Stations;
+        [ReadOnly] public EntityQueryMask ChargingStation;
         [ReadOnly] public BufferLookup<DroneStationRelocationCandidateElement> Candidates;
         [ReadOnly] public BufferLookup<DroneStationRelocationIntentElement> TransitionIntents;
         public ComponentLookup<PreparingStationDemolition> Preparations;
@@ -142,17 +142,19 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
                 bool matched = TryBuildCompleteActorSlotPlan(members, flights, plans, 0);
                 if (!matched && replan)
                 {
-                    // 기존 멤버 예약을 그대로 둔 배치가 실패했을 때만 같은 코호트의 이동 중인 멤버를 교환한다.
+                    // 재계획 대상 모두에게 도달 가능한 슬롯을 배정할 수 없을 때만 같은 명부의 대기/이동 기체와 교환한다.
                     using var fallback = new NativeList<DroneStationRelocationCandidateElement>(Allocator.Temp);
                     for (int index = 0; index < roster.Length; index++)
                     {
                         var member = roster[index];
                         if (member.Finished || member.Request != Entity.Null ||
-                            member.Stage != DroneStationRelocationStageEnum.Travelling ||
-                            Preparations.HasComponent(member.Destination) || Pending.HasComponent(member.Destination) ||
-                            !Movements.TryGetComponent(member.Drone, out var movement) ||
-                            movement.Purpose != DroneFlightPurposeEnum.StationRelocation ||
-                            movement.RelocationDestination == Entity.Null)
+                            Preparations.HasComponent(member.Destination) || Pending.HasComponent(member.Destination))
+                            continue;
+                        if (member.Stage != DroneStationRelocationStageEnum.WaitingForActivation &&
+                            (member.Stage != DroneStationRelocationStageEnum.Travelling ||
+                             !Movements.TryGetComponent(member.Drone, out var movement) ||
+                             movement.Purpose != DroneFlightPurposeEnum.StationRelocation ||
+                             movement.RelocationDestination == Entity.Null))
                             continue;
                         bool changing = false;
                         foreach (var candidate in members)
@@ -178,8 +180,20 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
                 if (!matched)
                 {
                     foreach (var previous in previousReservations)
+                    {
+                        // 경로 경합으로 풀었던 유효 예약만 되돌린다. 수납할 수 없는 목적지는 다시 점유하지 않는다.
+                        if (!ChargingStation.MatchesIgnoreFilter(previous.Destination))
+                        {
+                            int index = previous.Member.MemberIndex;
+                            var member = roster[index];
+                            member.Destination = Entity.Null;
+                            member.SlotIndex = -1;
+                            roster[index] = member;
+                            continue;
+                        }
                         Reserved[previous.Destination].Add(new DroneStationReservedSlotElement
                             { Task = seed.Task, MemberIndex = previous.Member.MemberIndex, SlotIndex = previous.Slot });
+                    }
                     continue;
                 }
                 if (!replan) roster.Resize(plans.Length, NativeArrayOptions.ClearMemory);
@@ -239,7 +253,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
             foreach (var actor in actors)
             {
                 origins.Add(Workers.HasComponent(actor.Drone)
-                    ? new ActorRouteOrigin { Position = Transforms[actor.Drone].Position.xy, Charge = Batteries[actor.Drone].CurrentCharge }
+                    ? new ActorRouteOrigin { Position = Transforms[actor.Drone].Position.xy, Charge = Batteries[actor.Drone].AvailableFlightCharge }
                     : new ActorRouteOrigin { Position = Positions[actor.Source].Value, Charge = Maximum });
             }
             using var geometry = new NativeHashMap<Entity, StationGeometryRead>(Stations.Length, Allocator.Temp);
@@ -415,7 +429,7 @@ public partial struct DroneStationRelocationReservationSystem : ISystem
 
         private struct ActorRouteOrigin
         {
-            public float Charge;
+            public double Charge;
             public float2 Position;
         }
 

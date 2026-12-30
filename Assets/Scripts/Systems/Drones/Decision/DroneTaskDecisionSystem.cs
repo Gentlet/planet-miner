@@ -406,7 +406,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
         }
 
         // Reservation에서 철거 인원 전원의 슬롯을 함께 확보하도록 도달 가능한 창고와 품목 조합을 모두 남긴다.
-        foreach (Entity store in search.GetStorages(idle.Network))
+        foreach (Entity store in search.GetTaskStorages(idle.Network, task, out _))
         {
             if (store == task.Target) continue;
             foreach (var cost in costs)
@@ -462,7 +462,10 @@ public partial struct DroneTaskDecisionSystem : ISystem
             };
             if (transport)
             {
-                search.TransportPlans.Add(new DroneTransportPlanDecisionElement { Candidate = candidate });
+                search.TransportPlans.Add(new DroneTransportPlanDecisionElement
+                {
+                    Candidate = candidate, OutsideWorkerNetwork = option.OutsideWorkerNetwork
+                });
             }
             else
             {
@@ -481,9 +484,12 @@ public partial struct DroneTaskDecisionSystem : ISystem
         float bestDistance = float.MaxValue;
         // 공급은 재고가 있는 공급원을, 회수는 보관 가능한 목적지를 비교한다.
         // 빈 드론의 ViaSource 결과는 드론→공급원/월드 실물→목적지의 전체 실제 이동거리다.
-        var networkStorages = search.GetStorages(idle.Network);
+        var networkStorages = search.GetTaskStorages(idle.Network, task, out int localCount);
+        bool hasLocalWarehouse = false;
         for (int s = 0; s < networkStorages.Length; s++)
         {
+            // 현지 일반 창고는 정거장 전용 경로 재검사가 없다. 이미 갈 수 있으면 다른 망의 평가는 생략한다.
+            if (s == localCount && hasLocalWarehouse) break;
             Entity storage = networkStorages[s];
             if (storage == task.Target)
             {
@@ -516,7 +522,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
             var key = new RouteRequestKey(idle.Worker, source, destination, demolitionRoot: task.DemolitionRoot);
             Entity route = FindOrRequestRoute(search, key, idle.Observation);
             // 기존 경로의 자격과 revision은 인덱스 생성 때 확인했다.
-            // 이번에 생성 요청만 기록한 경로와 아직 평가되지 않은 경로는 모두 기다린다.
+            // 이번에 생성 요청만 기록한 경로와 아직 평가되지 않은 경로는 후보로 쓰지 않는다.
             if (route == Entity.Null || !manager.HasComponent<DroneRouteEvaluationResult>(route))
             {
                 waitingForRoutes = true;
@@ -530,11 +536,12 @@ public partial struct DroneTaskDecisionSystem : ISystem
             }
             if (routeResult.Status != DroneRouteEvaluationStatusEnum.Reachable) continue;
             float distance = routeResult.TotalDistance;
-            var option = new PickupDestination { Storage = storage, Route = route };
+            var option = new PickupDestination { Storage = storage, Route = route, OutsideWorkerNetwork = s >= localCount };
             if (task.DemolitionRoot != Entity.Null)
             {
-                // 철거 반출은 실제 슬롯을 확보하면 충전 경유지가 사라질 수 있다. Reservation이 대안을 함께 비교한다.
+                // 정거장 목적지는 Reservation에서 임시 슬롯 확보와 경로 재검사를 거치므로 대안도 남긴다.
                 destinations.Add(option);
+                if (s < localCount && !manager.HasComponent<DroneStation>(storage)) hasLocalWarehouse = true;
             }
             else if (nearest.Storage == Entity.Null || distance < bestDistance ||
                 (distance == bestDistance && DroneSchedulingUtility.ComparePlacement(manager, storage, nearest.Storage) < 0))
@@ -544,8 +551,9 @@ public partial struct DroneTaskDecisionSystem : ISystem
             }
         }
 
-        // 일부만 평가된 경우에도 모든 창고에 대한 요청을 기록한 후 후보 게시를 보류한다.
-        if (waitingForRoutes) return false;
+        // 정거장 반출은 새 경로를 기다리는 동안에도 이미 도달 가능한 곳을 사용한다.
+        if (waitingForRoutes && (destinations.IsEmpty || !DroneStationRelocationUtility.IsStationRecovery(manager, task)))
+            return false;
         if (nearest.Storage != Entity.Null) destinations.Add(nearest);
         return !destinations.IsEmpty;
     }
@@ -573,6 +581,9 @@ public partial struct DroneTaskDecisionSystem : ISystem
         public readonly NativeArray<Entity> GetStorages(Entity network) =>
             Storages.GetStorages(network, NetworkBounds.AsReadOnly());
 
+        public readonly NativeArray<Entity> GetTaskStorages(Entity network, in DroneLogisticsTask task, out int localCount) =>
+            Storages.GetTaskStorages(network, task, Networks, NetworkBounds.AsReadOnly(), out localCount);
+
         public readonly void CollectEligibleTasks(NativeArray<Entity> tasks, NativeArray<TaskReadSnapshot> taskReads,
             ref DroneTaskRequestDecisionUtility.CancellationReadContext cancellations, in TaskCandidatesByNetwork<int> tasksByNetwork)
         {
@@ -591,6 +602,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
 
     private struct PickupDestination
     {
+        public bool OutsideWorkerNetwork;
         public Entity Storage;
         public Entity Route;
     }
@@ -816,11 +828,15 @@ public partial struct DroneTaskDecisionSystem : ISystem
             if (cancellations.IsPlanned(assignment.Task)) continue;
             var observation = manager.GetComponentData<DroneWorkerObservation>(assignment.Worker);
             Entity network = DroneTaskNetworkUtility.FindWorkerNetwork(search.Networks, observation.Position);
-            if (network == Entity.Null)
+            var origin = manager.GetComponentData<DroneCargoState>(assignment.Worker).Origin;
+            var recovery = origin == DroneCargoOriginEnum.DemolitionRecovery && manager.HasComponent<DroneLogisticsTask>(assignment.Task)
+                ? manager.GetComponentData<DroneLogisticsTask>(assignment.Task) : default;
+            bool stationRecovery = DroneStationRelocationUtility.IsStationRecovery(manager, recovery) ||
+                DroneStationRelocationUtility.IsStationDemolition(manager, recovery);
+            if (network == Entity.Null && !stationRecovery)
             {
                 continue;
             }
-            var origin = manager.GetComponentData<DroneCargoState>(assignment.Worker).Origin;
             var selection = CargoDestinationSelectionEnum.NoDestination;
             Entity destination = Entity.Null;
             Entity route = Entity.Null;
@@ -832,7 +848,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
             if (origin == DroneCargoOriginEnum.Supply)
             {
                 selection = FindCargoDestination(search, network, entity, assignment, observation, search.Sites,
-                    supply: true, out destination, out route);
+                    supply: true, stationRecovery: false, out destination, out route);
                 if (selection == CargoDestinationSelectionEnum.Waiting) continue;
                 if (selection == CargoDestinationSelectionEnum.Selected)
                 {
@@ -848,7 +864,15 @@ public partial struct DroneTaskDecisionSystem : ISystem
                 DroneTaskNetworkUtility.CollectNetworkBoundsIfNeeded(search.Networks, search.NetworkBounds);
                 var networkStorages = search.GetStorages(network);
                 selection = FindCargoDestination(search, network, entity, assignment, observation, networkStorages,
-                    supply: false, out destination, out route);
+                    supply: false, stationRecovery, out destination, out route);
+                // 정거장 철거 화물은 현지에 확정된 경로가 없으면 다른 망에서 이미 평가한 경로도 비교한다.
+                if (stationRecovery && selection != CargoDestinationSelectionEnum.Selected)
+                {
+                    var alternatives = search.Storages.GetNetworkUnion(search.Networks, search.NetworkBounds.AsReadOnly());
+                    // 취소로 다시 열린 원본도 수납 가능하다. 철거 중인 원본은 AvailableTransportSpace에서 계속 막는다.
+                    selection = FindCargoDestination(search, network, entity, assignment, observation, alternatives,
+                        supply: false, stationRecovery, out destination, out route);
+                }
                 if (selection == CargoDestinationSelectionEnum.Waiting) continue;
                 if (selection == CargoDestinationSelectionEnum.Selected) action = DroneActionKindEnum.StoreCargo;
             }
@@ -902,10 +926,10 @@ public partial struct DroneTaskDecisionSystem : ISystem
         return true;
     }
 
-    // 창고 후보는 호출자가 해당 망으로 좁힌 목록을 전달한다.
+    // 창고 후보는 호출자가 작업 자격에 맞는 망의 목록을 전달한다.
     private CargoDestinationSelectionEnum FindCargoDestination(in CandidateSearch search, Entity network, Entity entity,
         in DroneTaskAssignment assignment, in DroneWorkerObservation observation, NativeArray<Entity> destinations,
-        bool supply, out Entity bestDestination, out Entity bestRoute)
+        bool supply, bool stationRecovery, out Entity bestDestination, out Entity bestRoute)
     {
         var manager = search.Manager;
         bestDestination = Entity.Null;
@@ -914,10 +938,10 @@ public partial struct DroneTaskDecisionSystem : ISystem
         bool bestNeedsDockAtOrigin = false;
         bool demolitionCargo = !supply && manager.GetComponentData<DroneCargoState>(assignment.Worker).Origin ==
             DroneCargoOriginEnum.DemolitionRecovery;
-        bool waiting = false;
-        bool waitingForEnergy = false;
+        bool evaluationPending = false;
+        var selection = CargoDestinationSelectionEnum.NoDestination;
         // 적재품은 공급원을 다시 거치지 않는 Direct 경로를 비교한다.
-        // 경로 평가가 남으면 보관/방출로 우회하지 않고 기다리며, 완료 결과의 거리 동률은 PlacementStamp로 푼다.
+        // 일반 운송은 모든 평가를 기다린다. 정거장 철거는 창고 필터가 계속 바뀌어도 완료된 경로로 납품한다.
         for (int i = 0; i < destinations.Length; i++)
         {
             Entity destination = destinations[i];
@@ -949,12 +973,13 @@ public partial struct DroneTaskDecisionSystem : ISystem
             if (route == Entity.Null ||
                 !DroneSchedulingUtility.TryReadRoute(manager, route, search.CarryingCapacity, out var routeResult, out bool needsDockAtOrigin))
             {
-                waiting = true;
+                evaluationPending = true;
                 continue;
             }
             if (routeResult.Status != DroneRouteEvaluationStatusEnum.Reachable)
             {
-                waitingForEnergy |= routeResult.Status == DroneRouteEvaluationStatusEnum.WaitingForEnergy;
+                if (bestDestination == Entity.Null && routeResult.Status == DroneRouteEvaluationStatusEnum.WaitingForEnergy)
+                    selection = CargoDestinationSelectionEnum.Waiting;
                 continue;
             }
             float distance = routeResult.TotalDistance;
@@ -971,14 +996,11 @@ public partial struct DroneTaskDecisionSystem : ISystem
                 bestDestination = destination;
                 bestRoute = route;
                 bestDistance = distance;
+                selection = CargoDestinationSelectionEnum.Selected;
             }
         }
-        if (waiting) return CargoDestinationSelectionEnum.Waiting;
-        if (bestDestination == Entity.Null && waitingForEnergy)
-        {
-            return CargoDestinationSelectionEnum.Waiting;
-        }
-        return bestDestination == Entity.Null ? CargoDestinationSelectionEnum.NoDestination : CargoDestinationSelectionEnum.Selected;
+        if (evaluationPending && (!stationRecovery || bestDestination == Entity.Null)) return CargoDestinationSelectionEnum.Waiting;
+        return selection;
     }
 
     // 같은 Decision 호출의 작업 원본만 재사용하고 취소 후보는 각 이용 시점에 확인한다.
@@ -1085,7 +1107,8 @@ public partial struct DroneTaskDecisionSystem : ISystem
             }
             else if (!progress.AwaitingRelocation)
             {
-                using var destinations = DroneTaskNetworkUtility.ReadDemolitionDestinations(manager, task, networks, storages, networkBounds, false);
+                using var destinations = DroneTaskNetworkUtility.ReadDemolitionDestinations(manager, task, networks, storages, networkBounds,
+                    DroneStationRelocationUtility.IsStationDemolition(manager, task));
                 foreach (Entity entity in tasks)
                 {
                     var child = manager.GetComponentData<DroneLogisticsTask>(entity);
@@ -1135,7 +1158,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
                     using var quantities = new NativeHashMap<int, int>(8, Allocator.Temp);
                     foreach (var slot in manager.GetBuffer<ProductSlotElement>(building, true))
                         AddDemolitionQuantity(quantities, slot.ItemType, slot.Quantity);
-                    AppendDemolitionExports(tasks, decisions, root, building, DroneTransportAreaEnum.Product, quantities);
+                    AppendDemolitionExports(manager, tasks, decisions, root, building, DroneTransportAreaEnum.Product, quantities);
                 }
 
                 if (!manager.HasComponent<BeltComponent>(building))
@@ -1176,7 +1199,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
         using var quantities = new NativeHashMap<int, int>(8, Allocator.Temp);
         for (int i = start; i < end; i++)
             AddDemolitionQuantity(quantities, slots[i].ItemType, slots[i].Quantity);
-        AppendDemolitionExports(tasks, decisions, root, building, area, quantities);
+        AppendDemolitionExports(manager, tasks, decisions, root, building, area, quantities);
     }
 
     private static void AddDemolitionQuantity(NativeHashMap<int, int> quantities, ItemIndex type, int amount)
@@ -1187,10 +1210,13 @@ public partial struct DroneTaskDecisionSystem : ISystem
         quantities[(int)type] = (int)math.min(int.MaxValue, (long)previous + amount);
     }
 
-    private static void AppendDemolitionExports(NativeArray<DroneLogisticsTask> tasks,
+    private static void AppendDemolitionExports(EntityManager manager, NativeArray<DroneLogisticsTask> tasks,
         DynamicBuffer<DroneTaskCreationDecisionElement> decisions, Entity root, Entity building,
         DroneTransportAreaEnum area, NativeHashMap<int, int> quantities)
     {
+        // 원본 건물과 철거 작업이 적재품 납품보다 먼저 사라질 수 있다.
+        var reason = manager.HasComponent<PreparingStationDemolition>(building)
+            ? DroneRecoveryReasonEnum.StationDemolition : DroneRecoveryReasonEnum.None;
         using var items = quantities.GetKeyArray(Allocator.Temp);
         foreach (var item in items)
         {
@@ -1203,7 +1229,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
                 {
                     Kind = DroneLogisticsTaskKindEnum.StorageExport, Target = building, ItemType = (ItemIndex)item,
                     Area = area, Purpose = DroneTransportPurposeEnum.DemolitionRecovery,
-                    DemolitionRoot = root, Quantity = quantities[item]
+                    DemolitionRoot = root, Quantity = quantities[item], RecoveryReason = reason
                 });
         }
     }

@@ -35,9 +35,10 @@ public enum DroneLogisticsTaskStateEnum : byte
 }
 
 /// <summary>
-/// 현장 정리, 드론 방출, 건물 철거, 사용자 요청, 건설 취소에 따른 월드 아이템 회수 사유를 구분한다.
+/// 월드 아이템의 회수 사유와 원본 정거장 삭제 후에도 유지할 철거 재고의 출처를 구분한다.
 /// 부착 엔티티: 열거형 자체는 부착하지 않으며 DroneLogisticsTask.RecoveryReason·생성 의도에 포함한다.
-/// 생성/이용: Task Decision이 현장/반환 표시 또는 명시 요청으로 선택한다. 사용자 선택은 일반 바닥 자격을, 기존 자동 회수는 각 사유의 현재성을 검사한다.
+/// Task Decision은 바닥 아이템의 현장/반환 표시 또는 명시 요청을 검사하고, 정거장 재고 반출에는 StationDemolition을 지정한다.
+/// DroneTaskCreationUtility는 정거장 철거 작업에 같은 출처를 기록한다. GameWorldRestore는 이전 저장에 근거가 남은 경우에만 복원한다.
 /// 제거: 값을 담은 컴포넌트·판단·결과의 갱신/삭제 수명을 따른다. 별도 엔티티 수명을 갖지 않는다.
 /// </summary>
 public enum DroneRecoveryReasonEnum : byte
@@ -48,6 +49,7 @@ public enum DroneRecoveryReasonEnum : byte
     BuildingDemolition,
     UserRequested,
     ConstructionCancellation,
+    StationDemolition,
     Count
 }
 
@@ -80,7 +82,8 @@ public enum DroneTaskAssignmentStateEnum : byte
 /// 이용: 다음 틱부터 Decision의 DroneTaskDecisionSystem이 후보를 판단하고 Reservation의 DroneTaskReservationSystem이 생성 순서·PlacementStamp에 따른 선두를 선택한다.
 /// StateApply의 AssignmentPublish는 배정에 작업을 연결하고 TaskLifecycle은 일반 종료 Closed/명시 취소 Cancelled를, 철거 확인은 EndSimulation의 ExecutionConfirmed를 기록한다. 건물 결과가 있어야 확인된 root를 닫는다.
 /// 제거: Lifecycle이 Closed/Cancelled 작업의 연결 배정과 미정산 확보량이 없음을 확인한 뒤 EndSimulation에 삭제를 기록한다.
-/// CreationSequence는 PlacementStamp와 별개인 양수 작업 생성 순번이며 RecoveryReason은 회수 필요의 근거다.
+/// CreationSequence는 PlacementStamp와 별개인 양수 작업 생성 순번이다.
+/// RecoveryReason은 바닥 아이템 회수 근거 또는 적재 후에도 남길 정거장 철거 출처다. 새 수집은 현재 철거 자격을 따로 확인한다.
 /// </summary>
 public struct DroneLogisticsTask : IComponentData
 {

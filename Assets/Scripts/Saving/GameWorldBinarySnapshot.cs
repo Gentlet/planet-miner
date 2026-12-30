@@ -14,7 +14,7 @@ internal static class GameWorldBinarySnapshot
     // 외부 유체나 바이옴 키가 있으면 이전 Reader가 본문을 손상으로 오인하지 않도록 버전으로 구분한다.
     internal const ushort WorldPackSchemaVersion = 17;
     internal const ushort GoalSchemaVersion = 18;
-    // 완공 레시피의 첫 Command는 이전 Reader가 해석할 수 없다. 팩과 목표 유무는 본문에서 따로 판정한다.
+    // 완공 레시피의 첫 Command와 정거장 반출의 새 회수 사유는 이전 Reader가 해석할 수 없다. 팩과 목표 유무는 본문에서 따로 판정한다.
     internal const ushort PendingWorkSchemaVersion = 19;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
@@ -97,7 +97,7 @@ internal static class GameWorldBinarySnapshot
         ValidateSnapshot(snapshot);
         if (hasPendingWork != HasPendingWork(snapshot))
         {
-            throw new InvalidDataException("저장 형식과 완공 작업이 일치하지 않습니다.");
+            throw new InvalidDataException("저장 형식과 완공/정거장 반출 작업이 일치하지 않습니다.");
         }
         return snapshot;
     }
@@ -153,7 +153,9 @@ internal static class GameWorldBinarySnapshot
     }
 
     private static bool HasPendingWork(GameWorldSnapshot snapshot) =>
-        snapshot.CompletionRecipes.Count != 0;
+        snapshot.CompletionRecipes.Count != 0 || snapshot.DroneLogistics.Entities.Exists(row =>
+            row.Kind == SavedDroneKindEnum.Task && row.TryGet<DroneLogisticsTask>(out var task) &&
+            task.RecoveryReason == DroneRecoveryReasonEnum.StationDemolition);
 
     private static void PackFields(GameSnapshotArchive archive, ref GameWorldSnapshot snapshot)
     {

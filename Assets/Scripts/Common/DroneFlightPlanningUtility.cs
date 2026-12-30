@@ -315,7 +315,7 @@ internal static partial class DroneFlightPlanningUtility
     }
 
     internal static int PlanChargingReturn(float2 origin, NativeList<DroneFlightStation> stations,
-        float charge, float maximum, float energyPerDistance, out DroneFlightPlan plan) =>
+        double charge, float maximum, float energyPerDistance, out DroneFlightPlan plan) =>
         SelectReturnStation(origin, stations, true, false, Entity.Null, charge, maximum, energyPerDistance, out plan);
 
     public static int PlanReturn(float2 origin, NativeList<DroneFlightStation> stations,

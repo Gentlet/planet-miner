@@ -127,6 +127,7 @@ public partial struct DroneTaskReservationSystem : ISystem
             }
         }
         var transportPlans = manager.GetBuffer<DroneTransportPlanDecisionElement>(_candidates, true);
+        int transportStart = candidates.Length;
         for (int i = 0; i < transportPlans.Length; i++)
         {
             candidates.Add(transportPlans[i].Candidate);
@@ -146,6 +147,8 @@ public partial struct DroneTaskReservationSystem : ISystem
             Registry = registry,
             Capacity = carryingCapacity,
             Candidates = candidates,
+            TransportStart = transportStart,
+            TransportPlans = transportPlans,
             UsedWorkers = usedWorkers,
             ClaimedTargets = claimedTargets,
             RejectedCrews = rejectedCrews,
@@ -263,6 +266,8 @@ public partial struct DroneTaskReservationSystem : ISystem
         public Entity Registry;
         public int Capacity;
         public NativeList<DroneTaskCandidateDecisionElement> Candidates;
+        public int TransportStart;
+        public DynamicBuffer<DroneTransportPlanDecisionElement> TransportPlans;
         public NativeHashSet<Entity> UsedWorkers;
         public NativeHashSet<Entity> ClaimedTargets;
         public NativeHashSet<Entity> RejectedCrews;
@@ -330,7 +335,7 @@ public partial struct DroneTaskReservationSystem : ISystem
                         supplyQuantity = quantity;
                     }
                 }
-                else if (otherHead < 0 || PreferNonSupplyCandidate(task, candidate, Candidates[otherHead]))
+                else if (otherHead < 0 || PreferNonSupplyCandidate(task, c, otherHead))
                 {
                     if (!DroneDemolitionStorageUtility.CheckPickupRouteWithTemporarySlotClaim(
                             Manager, Registry, task, candidate, quantity, ref FlightReads)) continue;
@@ -364,12 +369,18 @@ public partial struct DroneTaskReservationSystem : ISystem
                 : DroneSchedulingUtility.CandidateQuantity(Manager, candidate, Registry, Capacity);
         }
 
-        private bool PreferNonSupplyCandidate(in DroneLogisticsTask task,
-            in DroneTaskCandidateDecisionElement candidate, in DroneTaskCandidateDecisionElement previous)
+        private bool PreferNonSupplyCandidate(in DroneLogisticsTask task, int index, int previousIndex)
         {
+            var candidate = Candidates[index];
+            var previous = Candidates[previousIndex];
             if (candidate.Task != previous.Task)
                 return DroneSchedulingUtility.EarlierTask(Manager, candidate.Task, previous.Task);
             if (task.DemolitionRoot == Entity.Null) return false;
+            if (index >= TransportStart && previousIndex >= TransportStart)
+            {
+                bool outside = TransportPlans[index - TransportStart].OutsideWorkerNetwork;
+                if (outside != TransportPlans[previousIndex - TransportStart].OutsideWorkerNetwork) return !outside;
+            }
             float distance = DroneSchedulingUtility.ReadCurrentRouteResult(Manager, candidate.RouteRequest).TotalDistance;
             float previousDistance = DroneSchedulingUtility.ReadCurrentRouteResult(Manager, previous.RouteRequest).TotalDistance;
             return distance < previousDistance || (distance == previousDistance &&

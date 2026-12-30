@@ -15,6 +15,7 @@ public partial struct DroneStationNetworkDecisionSystem : ISystem
 {
     private EntityQuery _allStations;
     private EntityQuery _activeStations;
+    private EntityQueryMask _chargingEquipment;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
@@ -24,6 +25,8 @@ public partial struct DroneStationNetworkDecisionSystem : ISystem
         _activeStations = SystemAPI.QueryBuilder().WithAll<DroneStation, BuildingIdentity, GridPosition, BuildingFootprint>()
             .WithAll<DroneStationNetworkDecision>().WithNone<PendingBuildingDemolition>()
             .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState).Build();
+        _chargingEquipment = SystemAPI.QueryBuilder().WithAll<DroneChargingPreparationElement, PowerSupplyResult>()
+            .Build().GetEntityQueryMask();
         state.RequireForUpdate<BuildingConfig>();
     }
 
@@ -37,6 +40,7 @@ public partial struct DroneStationNetworkDecisionSystem : ISystem
         var handle = new DecideDroneStationNetworkJob
         {
             Stations = stations.AsDeferredJobArray(), Bounds = bounds, Parents = parents,
+            ChargingEquipment = _chargingEquipment,
             Config = SystemAPI.GetSingletonEntity<BuildingConfig>(),
             ConfigLookup = SystemAPI.GetBufferLookup<BuildingConfigElement>(true),
             TypeLookup = SystemAPI.GetComponentLookup<BuildingIdentity>(true),
@@ -67,6 +71,7 @@ internal partial struct ResetDroneStationNetworkDecisionJob : IJobEntity
 internal struct DecideDroneStationNetworkJob : IJob
 {
     [ReadOnly] public NativeArray<Entity> Stations;
+    [ReadOnly] public EntityQueryMask ChargingEquipment;
     public NativeList<DroneStationActivityBounds> Bounds;
     public NativeList<int> Parents;
     public Entity Config;
@@ -126,7 +131,8 @@ internal struct DecideDroneStationNetworkJob : IJob
             DecisionLookup[station] = new DroneStationNetworkDecision
             {
                 RepresentativeStation = Stations[NetworkUnionUtility.FindRoot(Parents.AsArray(), i)],
-                ActivityBounds = Bounds[i]
+                ActivityBounds = Bounds[i],
+                ChargingUnavailable = !ChargingEquipment.MatchesIgnoreFilter(station)
             };
             DecisionLookup.SetComponentEnabled(station, true);
         }

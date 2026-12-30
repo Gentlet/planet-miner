@@ -11,16 +11,16 @@ using Unity.Transforms;
 [UpdateBefore(typeof(DroneStationLifecycleDecisionSystem))]
 public partial struct DroneStationRelocationDecisionSystem : ISystem
 {
-    private EntityQuery _sources, _stations, _rosters, _results, _assignments;
+    private EntityQuery _sources, _stations, _rosters, _assignments;
+    private EntityQueryMask _chargingStation;
     private Entity _candidates;
 
     public void OnCreate(ref SystemState state)
     {
         _candidates = DroneSchedulingUtility.GetOrCreateCandidates(state.EntityManager);
         _sources = state.GetEntityQuery(typeof(PreparingStationDemolition), typeof(StorageSlotElement), typeof(DockedDroneElement));
-        _stations = state.GetEntityQuery(typeof(DroneStation), typeof(DroneStationStorage), typeof(Storage),
-            typeof(DroneStationNetworkDecision), typeof(GridPosition), typeof(StorageSlotElement), typeof(DockedDroneElement),
-            typeof(DroneStationReservedSlotElement));
+        _stations = DroneStationRelocationUtility.ChargingStations(ref state);
+        _chargingStation = _stations.GetEntityQueryMask();
         _rosters = state.GetEntityQuery(new EntityQueryDesc
         {
             All = new[] { ComponentType.ReadOnly<DroneStationRelocationMemberElement>() },
@@ -77,14 +77,21 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
                     });
             }
             bool ready = true;
+            bool sourceCharges = IsChargingStation(manager, source);
             foreach (var row in manager.GetBuffer<DockedDroneElement>(source, true))
             {
                 Entity drone = row.Drone;
                 if (!DroneSchedulingUtility.IsActiveEntity(manager, drone) || manager.HasComponent<DroneStationRelocation>(drone) ||
                     manager.GetComponentData<DroneWorkerAssignment>(drone).Assignment != Entity.Null ||
                     manager.GetComponentData<DroneCargoState>(drone).Quantity != 0 ||
-                    manager.GetComponentData<DroneCargoState>(drone).Origin != DroneCargoOriginEnum.None ||
-                    manager.GetComponentData<DroneBatteryState>(drone).CurrentCharge != maximum)
+                    manager.GetComponentData<DroneCargoState>(drone).Origin != DroneCargoOriginEnum.None)
+                {
+                    ready = false;
+                    break;
+                }
+                // 충전할 수 없는 원본에서는 예약 단계가 현재 잔량으로 전원 도달 가능한지 판단한다.
+                var battery = manager.GetComponentData<DroneBatteryState>(drone);
+                if (sourceCharges ? battery.CurrentCharge != maximum : battery.AvailableFlightCharge <= 0d)
                 {
                     ready = false;
                     break;
@@ -103,18 +110,22 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
         using var tasks = _rosters.ToEntityArray(Allocator.Temp);
         foreach (Entity task in tasks)
         {
-            // 요청 접수·결과 소비가 구조를 바꾸므로 조회한 버퍼를 반복 중에 보관하지 않는다.
+            // 요청 접수와 결과 소비가 구조를 바꾸므로 조회한 버퍼를 반복 중에 보관하지 않는다.
             using var roster = manager.GetBuffer<DroneStationRelocationMemberElement>(task, true).ToNativeArray(Allocator.Temp);
+            bool canLaunchTogether = true;
+            StoredDepartureRoute lastStoredRoute = default;
             for (int index = 0; index < roster.Length; index++)
             {
                 var relocation = roster[index];
                 if (relocation.Finished) continue;
                 bool stopUnstarted = DroneStationRelocationUtility.ShouldStopUnstartedRelocation(manager, relocation, _candidates);
-                bool destinationValid = DroneSchedulingUtility.IsStorage(manager, relocation.Destination) &&
+                bool destinationValid = relocation.SlotIndex >= 0 && IsChargingStation(manager, relocation.Destination) &&
                     DroneStationRelocationUtility.ReservedSlot(manager, relocation.Destination, task, index) == relocation.SlotIndex;
                 bool settledResult = relocation.Request != Entity.Null && manager.HasComponent<DroneStationResult>(relocation.Request);
                 PrepareActor(manager, index, relocation, stopUnstarted, destinationValid, maximum, config, flights, intents,
-                    out bool routeDisconnected);
+                    ref lastStoredRoute, out bool routeDisconnected, out bool readyToLaunch);
+                if (relocation.Stage == DroneStationRelocationStageEnum.WaitingForActivation)
+                    canLaunchTogether &= readyToLaunch;
                 if ((!destinationValid || routeDisconnected) && !settledResult && !(stopUnstarted && !relocation.DepartureCommitted))
                     proposals.Add(new DroneStationRelocationCandidateElement
                     {
@@ -122,6 +133,8 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
                         MemberIndex = index, SourceSlotIndex = relocation.SourceSlotIndex
                     });
             }
+            // 모든 출고 대기 기체의 경로가 유효해야 한다. 이번 Reservation에서 바꾼 목적지는 다음 Decision에서 확인한다.
+            if (canLaunchTogether) SubmitDepartures(manager, roster, intents);
         }
         var proposalValues = proposals.AsArray();
         for (int i = 0; i < proposalValues.Length; i++)
@@ -163,12 +176,40 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
         }
     }
 
-    private static void PrepareActor(EntityManager manager, int memberIndex, in DroneStationRelocationMemberElement relocation,
+    private bool IsChargingStation(EntityManager manager, Entity station) =>
+        manager.Exists(station) && _chargingStation.MatchesIgnoreFilter(station);
+
+    private static void SubmitDepartures(EntityManager manager, NativeArray<DroneStationRelocationMemberElement> roster,
+        NativeList<DroneStationRelocationIntentElement> intents)
+    {
+        for (int index = 0; index < roster.Length; index++)
+        {
+            var member = roster[index];
+            if (member.Finished || member.Stage != DroneStationRelocationStageEnum.WaitingForActivation) continue;
+            var intent = new DroneStationRelocationIntentElement
+            {
+                Task = member.Task, MemberIndex = index, Drone = member.Drone, Stage = member.Stage
+            };
+            var operation = member.Drone == Entity.Null ? DroneStationOperation.ActivateStored : DroneStationOperation.Activate;
+            Submit(manager, member.Drone, member.Source, operation, ref intent, intents, member.SourceSlotIndex);
+        }
+    }
+
+    // 한 명부의 보관 기체만 원점과 완충량이 같다. 같은 Decision 안에서 마지막으로 확인한 구간만 재사용한다.
+    private struct StoredDepartureRoute
+    {
+        public Entity Source;
+        public Entity Destination;
+        public bool Reachable;
+    }
+
+    private void PrepareActor(EntityManager manager, int memberIndex, in DroneStationRelocationMemberElement relocation,
         bool stopUnstarted, bool destinationValid, float maximum, in DroneMovementConfig config,
         NativeList<DroneFlightStation> allFlights, NativeList<DroneStationRelocationIntentElement> intents,
-        out bool routeDisconnected)
+        ref StoredDepartureRoute lastStoredRoute, out bool routeDisconnected, out bool readyToLaunch)
     {
         routeDisconnected = false;
+        readyToLaunch = false;
         Entity drone = relocation.Drone;
         bool hasDocked = manager.HasComponent<DroneDocked>(drone);
         Entity dockedStation = hasDocked ? manager.GetComponentData<DroneDocked>(drone).Station : Entity.Null;
@@ -214,49 +255,57 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
             intents.Add(intent);
             return;
         }
-        if (relocation.Stage == DroneStationRelocationStageEnum.WaitingForActivation && !destinationValid)
+        bool waiting = relocation.Stage == DroneStationRelocationStageEnum.WaitingForActivation;
+        if (waiting && (!destinationValid || !DroneSchedulingUtility.IsActiveEntity(manager, relocation.Source))) return;
+        float2 position;
+        double charge;
+        bool storedDeparture = waiting && drone == Entity.Null;
+        if (storedDeparture)
         {
-            return;
-        }
-        if (relocation.Stage == DroneStationRelocationStageEnum.WaitingForActivation && drone == Entity.Null)
-        {
-            Entity request = DroneStationRequestUtility.Submit(manager, Entity.Null, relocation.Source,
-                DroneStationOperation.ActivateStored, relocation.SourceSlotIndex, relocation.Task, memberIndex);
-            manager.AddComponent<DroneStationRelocationRequest>(request);
-            intent.Request = request;
-            intents.Add(intent);
-            return;
-        }
-        if (!DroneSchedulingUtility.IsActiveEntity(manager, drone)) return;
-        if (relocation.Stage == DroneStationRelocationStageEnum.WaitingForActivation)
-        {
-            Submit(manager, drone, relocation.Source, DroneStationOperation.Activate, ref intent, intents);
-            return;
-        }
-        if (!manager.HasComponent<DroneWorker>(drone)) return;
-        float charge = manager.GetComponentData<DroneBatteryState>(drone).CurrentCharge;
-        if (relocation.Stage == DroneStationRelocationStageEnum.Charging)
-        {
-            // 소실된 정박은 Station Lifecycle이 EndSimulation에 해제한 뒤 비행 판단을 재개한다.
-            if (!hasDocked)
+            if (lastStoredRoute.Source == relocation.Source && lastStoredRoute.Destination == relocation.Destination)
             {
-                intent.Stage = DroneStationRelocationStageEnum.Travelling;
-                intents.Add(intent);
+                readyToLaunch = lastStoredRoute.Reachable;
+                routeDisconnected = !readyToLaunch;
                 return;
             }
-            if (charge < maximum) return;
-            Submit(manager, drone, dockedStation, destinationValid && dockedStation == relocation.Destination ? DroneStationOperation.Store : DroneStationOperation.Activate,
-                ref intent, intents);
-            return;
+            // 보관 기체는 Lifecycle이 건물의 기준 칸 원점에서 완충 상태로 생성한다.
+            position = manager.GetComponentData<GridPosition>(relocation.Source).Value;
+            charge = maximum;
         }
-        float2 position = manager.GetComponentData<LocalTransform>(drone).Position.xy;
-        Entity arrived = manager.GetComponentData<DroneMovementState>(drone).ChargingStation;
-        if (arrived != Entity.Null && DroneTargetPointUtility.TryGetTargetPoint(manager, arrived, out var arrivedPoint) &&
-            math.all(position == arrivedPoint) && (arrived == relocation.Destination || charge < maximum))
+        else
         {
-            Hold(manager, drone, arrived);
-            Submit(manager, drone, arrived, DroneStationOperation.Dock, ref intent, intents);
-            return;
+            if (!DroneSchedulingUtility.IsActiveEntity(manager, drone) || !manager.HasComponent<DroneWorker>(drone)) return;
+            var battery = manager.GetComponentData<DroneBatteryState>(drone);
+            charge = battery.AvailableFlightCharge;
+            if (waiting || relocation.Stage == DroneStationRelocationStageEnum.Charging)
+            {
+                // 소실된 정박은 Station Lifecycle이 EndSimulation에 해제한 뒤 비행 판단을 재개한다.
+                if (!hasDocked)
+                {
+                    intent.Stage = DroneStationRelocationStageEnum.Travelling;
+                    intents.Add(intent);
+                    return;
+                }
+                if (!destinationValid || charge <= 0d) return;
+                if (IsChargingStation(manager, dockedStation))
+                {
+                    if (battery.CurrentCharge < maximum) return;
+                    if (dockedStation == relocation.Destination)
+                    {
+                        Submit(manager, drone, dockedStation, DroneStationOperation.Store, ref intent, intents);
+                        return;
+                    }
+                }
+            }
+            position = manager.GetComponentData<LocalTransform>(drone).Position.xy;
+            Entity arrived = manager.GetComponentData<DroneMovementState>(drone).ChargingStation;
+            if (!hasDocked && IsChargingStation(manager, arrived) && DroneTargetPointUtility.TryGetTargetPoint(manager, arrived, out var arrivedPoint) &&
+                math.all(position == arrivedPoint) && (arrived == relocation.Destination || charge < maximum))
+            {
+                Hold(manager, drone, arrived);
+                Submit(manager, drone, arrived, DroneStationOperation.Dock, ref intent, intents);
+                return;
+            }
         }
 
         using var flights = new NativeList<DroneFlightStation>(Allocator.Temp);
@@ -274,8 +323,27 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
         if (destinationValid && DroneTargetPointUtility.TryGetTargetPoint(manager, relocation.Destination, out var goal))
         {
             var plan = DroneFlightPlanningUtility.Plan(position, goal, charge, maximum, config.EnergyPerDistance, flights);
+            if (storedDeparture)
+            {
+                lastStoredRoute = new StoredDepartureRoute
+                {
+                    Source = relocation.Source,
+                    Destination = relocation.Destination,
+                    Reachable = plan.Status == DroneRouteEvaluationStatusEnum.Reachable
+                };
+            }
             if (plan.Status == DroneRouteEvaluationStatusEnum.Reachable)
             {
+                if (waiting)
+                {
+                    readyToLaunch = true;
+                    return;
+                }
+                if (hasDocked)
+                {
+                    Submit(manager, drone, dockedStation, DroneStationOperation.Activate, ref intent, intents);
+                    return;
+                }
                 manager.SetComponentData(drone, new DroneMovementDecision
                 {
                     Ready = true, ClearFailure = true, Purpose = DroneFlightPurposeEnum.StationRelocation,
@@ -285,10 +353,11 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
                 return;
             }
             // 현재 잔량만 모자라면 기존 충전 경유를 유지한다. 완충해도 닿지 않는 목적지만 재계획한다.
-            routeDisconnected = charge >= maximum ||
+            routeDisconnected = hasDocked || charge >= maximum ||
                 DroneFlightPlanningUtility.Plan(position, goal, maximum, maximum, config.EnergyPerDistance, flights).Status !=
                 DroneRouteEvaluationStatusEnum.Reachable;
         }
+        if (waiting || hasDocked) return;
         // 목적지 예약이 없는 재계획 중에도 방전된 수행자는 비상 귀환해 충전할 수 있다.
         if (charge > 0f)
         {
@@ -320,10 +389,11 @@ public partial struct DroneStationRelocationDecisionSystem : ISystem
     }
 
     private static void Submit(EntityManager manager, Entity drone, Entity station, DroneStationOperation operation,
-        ref DroneStationRelocationIntentElement intent, NativeList<DroneStationRelocationIntentElement> intents)
+        ref DroneStationRelocationIntentElement intent, NativeList<DroneStationRelocationIntentElement> intents,
+        int sourceSlotIndex = -1)
     {
         Entity request = DroneStationRequestUtility.Submit(manager, drone, station, operation,
-            relocationTask: intent.Task, relocationMemberIndex: intent.MemberIndex);
+            sourceSlotIndex, intent.Task, intent.MemberIndex);
         manager.AddComponent<DroneStationRelocationRequest>(request);
         intent.Request = request;
         intents.Add(intent);

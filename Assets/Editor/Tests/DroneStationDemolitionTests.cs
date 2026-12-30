@@ -677,6 +677,397 @@ public partial class DroneStationDemolitionTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(destination).IsEmpty);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void StationRecoveryWithoutLocalSpace_UsesTheSourceNetworkOnlyAfterTheFilterOpens(bool activeWorker)
+    {
+        Entity source = Station(int2.zero, 2);
+        Entity receiver = Station(new int2(20, 0), 1);
+        Entity warehouse = Entities.CreateStorage(new int2(2, 0), new int2(1), slotCount: 4,
+            filter: new StorageFilter(StorageFilterMode.Whitelist));
+        Entity outside = Entities.CreateStorage(new int2(8, 0), new int2(1), slotCount: 4,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        AddStationDrone(source);
+        Entities.CreateStoredItem(source, ItemIndex.Iron, 0);
+        if (activeWorker) Worker(new float3(21.5f, 0.5f, 0), 100f);
+        Entity root = Demolish(source);
+        for (int i = 0; i < 80; i++) Tick(10f);
+        Assert.IsTrue(_entityManager.Exists(source));
+        Assert.IsTrue(_entityManager.GetComponentData<DroneDemolitionProgress>(root).AwaitingSpace);
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, source, ItemIndex.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, outside));
+        _entityManager.SetComponentData(warehouse, new StorageFilter(StorageFilterMode.AllowAll));
+        for (int i = 0; i < 150 && _entityManager.Exists(source); i++)
+        {
+            Tick(10f);
+            Assert.AreEqual(activeWorker ? 2 : 1, TotalDroneUnits());
+        }
+        Assert.IsFalse(_entityManager.Exists(source));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, warehouse, ItemIndex.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, outside));
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(receiver).IsEmpty);
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(warehouse).IsEmpty);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void StationRecoveryAfterRelocation_UsesOnlyStorageInTheRespondingNetwork(bool activeWorker)
+    {
+        Entity source = Station(int2.zero, 2);
+        Entity destination = Station(new int2(20, 0), 1);
+        Entity warehouse = Entities.CreateStorage(new int2(21, 0), new int2(1), slotCount: 4,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        Entity outside = Entities.CreateStorage(new int2(8, 0), new int2(1), slotCount: 4,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        AddStationDrone(source);
+        Entities.CreateStoredItem(source, ItemIndex.Iron, 0);
+        if (activeWorker)
+        {
+            Worker(new float3(21.5f, 0.5f, 0), 100f);
+        }
+        Entity root = Demolish(source);
+        bool sawRecovery = false;
+        for (int tick = 0; tick < 150 && _entityManager.Exists(source); tick++)
+        {
+            Tick(10f);
+            Assert.AreEqual(activeWorker ? 2 : 1, TotalDroneUnits());
+            if (!_entityManager.HasComponent<DroneDemolitionProgress>(root)) continue;
+            var progress = _entityManager.GetComponentData<DroneDemolitionProgress>(root);
+            if (progress.AwaitingRelocation || progress.RemainingStock == 0) continue;
+            sawRecovery = true;
+            Assert.IsFalse(progress.AwaitingSpace);
+        }
+        Assert.IsTrue(sawRecovery);
+        Assert.IsFalse(_entityManager.Exists(source));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, warehouse, ItemIndex.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, outside));
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(destination).IsEmpty);
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(warehouse).IsEmpty);
+    }
+
+    [TestCase(false, false, false)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, false)]
+    [TestCase(true, true, true)]
+    public void StationRecoveryWithOnlyLocalCharging_RetargetsLostWarehouseInTheRespondingNetwork(
+        bool forceLocalReturn, bool cancel, bool sourceRejectsIron)
+    {
+        SetDroneMaximumStack(1);
+        Entity source = Station(int2.zero, 2);
+        Entity remote = Station(new int2(20, 0), 1);
+        if (forceLocalReturn)
+        {
+            _entityManager.RemoveComponent<DroneChargingPreparationElement>(remote);
+            // 이 fixture는 망 범위와 설비 자격을 직접 제공한다.
+            var network = _entityManager.GetComponentData<DroneStationNetworkDecision>(remote);
+            network.ChargingUnavailable = true;
+            _entityManager.SetComponentData(remote, network);
+        }
+        Entity first = Entities.CreateStorage(new int2(21, 0), new int2(1), slotCount: 3,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        Entities.CreateStoredItem(source, ItemIndex.Iron, 0);
+        if (sourceRejectsIron) _entityManager.SetComponentData(source, new StorageFilter(StorageFilterMode.Whitelist));
+        Entity worker = Worker(new float3(21.5f, 0.5f, 0), 100f);
+        Entity root = Demolish(source);
+        for (int tick = 0; tick < 100 && _entityManager.GetComponentData<DroneCargoState>(worker).Quantity == 0; tick++)
+            Tick(0.5f);
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneCargoState>(worker).Quantity);
+        var link = _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
+        Assert.AreEqual(first, _entityManager.GetComponentData<DroneTaskAssignment>(link).Destination);
+        Entity alternate = Entities.CreateStorage(new int2(22, 0), new int2(1), slotCount: 3,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        // 출발지의 충전소로 귀환해도 철은 수납할 수 없다.
+        Entity local = Station(new int2(-3, 0), 1);
+        if (!forceLocalReturn)
+        {
+            AddStationDrone(local);
+            AddStationDrone(remote);
+        }
+        _entityManager.AddComponent<Disabled>(first);
+        var cancellation = cancel ? DroneTaskRequestUtility.SubmitCancel(_entityManager, root) : Entity.Null;
+        Tick();
+        if (cancel)
+        {
+            Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(
+                _entityManager, cancellation, out var result));
+            Assert.AreEqual(DroneTaskRequestStatusEnum.Cancelled, result.Status);
+        }
+        Assert.AreEqual(DroneTaskAssignmentStateEnum.Retargeting, _entityManager.GetComponentData<DroneTaskAssignment>(link).State);
+        for (int tick = 0; tick < 160; tick++)
+        {
+            Tick(0.5f);
+            int sourceIron = _entityManager.Exists(source) ? InventoryTestUtility.Count(_entityManager, source, ItemIndex.Iron) : 0;
+            int alternativeIron = InventoryTestUtility.Count(_entityManager, alternate, ItemIndex.Iron);
+            var cargo = _entityManager.Exists(worker) ? _entityManager.GetComponentData<DroneCargoState>(worker) : default;
+            Assert.AreEqual(1, sourceIron + alternativeIron + (cargo.ItemType == ItemIndex.Iron ? cargo.Quantity : 0));
+        }
+        // 취소하면 원점의 입고가 다시 열릴 수 있다. 필터가 거부하면 다른 망의 대체 창고까지 운반한다.
+        bool returned = cancel && !sourceRejectsIron;
+        Assert.AreEqual(returned ? 0 : 1, InventoryTestUtility.Count(_entityManager, alternate, ItemIndex.Iron));
+        if (cancel)
+        {
+            Assert.AreEqual(returned ? 1 : 0, InventoryTestUtility.Count(_entityManager, source, ItemIndex.Iron));
+            Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(source).IsEmpty);
+        }
+        Assert.IsFalse(_entityManager.Exists(link));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, first, ItemIndex.Iron));
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(first).IsEmpty);
+        if (!returned || _entityManager.HasBuffer<DroneStationReservedSlotElement>(alternate))
+        {
+            Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(alternate).IsEmpty);
+        }
+        Assert.AreEqual(cancel, _entityManager.Exists(source));
+        Assert.AreEqual(forceLocalReturn ? 1 : 3, TotalDroneUnits());
+    }
+
+    [Test]
+    public void CancelWhileArrivingInRemoteNetworkCanReturnIronToReopenedStation()
+    {
+        Entity source = Station(int2.zero, 2);
+        Station(new int2(20, 0), 1);
+        var first = Entities.CreateStorage(new int2(21, 0), new int2(1), slotCount: 2,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        Entities.CreateStoredItem(source, ItemIndex.Iron, 0);
+        var worker = Worker(new float3(21.5f, .5f, 0), 100f);
+        var root = Demolish(source);
+        for (int tick = 0; tick < 200; tick++)
+        {
+            Tick(0.1f);
+            if (_entityManager.GetComponentData<DroneCargoState>(worker).Quantity == 1 &&
+                _entityManager.GetComponentData<LocalTransform>(worker).Position.x >= 18.5f) break;
+        }
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneCargoState>(worker).Quantity);
+        Assert.That(_entityManager.GetComponentData<LocalTransform>(worker).Position.x, Is.InRange(18.5f, 20f));
+        var link = _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
+        Assert.AreEqual(first, _entityManager.GetComponentData<DroneTaskAssignment>(link).Destination);
+        _entityManager.AddComponent<Disabled>(first);
+        var cancellation = DroneTaskRequestUtility.SubmitCancel(_entityManager, root);
+        Tick();
+        Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(
+            _entityManager, cancellation, out var result));
+        Assert.AreEqual(DroneTaskRequestStatusEnum.Cancelled, result.Status);
+        for (int tick = 0; tick < 160; tick++)
+        {
+            Tick(.5f);
+            var cargo = _entityManager.Exists(worker) ? _entityManager.GetComponentData<DroneCargoState>(worker) : default;
+            Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, source, ItemIndex.Iron) +
+                (cargo.ItemType == ItemIndex.Iron ? cargo.Quantity : 0));
+        }
+        Assert.IsFalse(_entityManager.HasComponent<PreparingStationDemolition>(source));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, source, ItemIndex.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, first, ItemIndex.Iron));
+        Assert.IsFalse(_entityManager.Exists(link));
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(first).IsEmpty);
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(source).IsEmpty);
+        Assert.AreEqual(1, TotalDroneUnits());
+    }
+
+    [Test]
+    public void TwoStationExportsRetargetTogetherAndKeepTheirOwnFiltersAndClaims()
+    {
+        Entity source = Station(int2.zero, 3);
+        Entity remote = Station(new int2(20, 0), 1);
+        _entityManager.RemoveComponent<DroneChargingPreparationElement>(remote);
+        var network = _entityManager.GetComponentData<DroneStationNetworkDecision>(remote);
+        network.ChargingUnavailable = true;
+        _entityManager.SetComponentData(remote, network);
+        var first = Entities.CreateStorage(new int2(21, 0), new int2(1), slotCount: 2,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        Entities.CreateStoredItem(source, ItemIndex.Iron, 0);
+        Entities.CreateStoredItem(source, ItemIndex.Copper, 1);
+        var workers = new[] { Worker(new float3(21.5f, .5f, 0), 100f), Worker(new float3(21.5f, .5f, 0), 100f) };
+        Demolish(source);
+        for (int tick = 0; tick < 200; tick++)
+        {
+            Tick(0.1f);
+            if (_entityManager.GetComponentData<DroneCargoState>(workers[0]).Quantity == 1 &&
+                _entityManager.GetComponentData<DroneCargoState>(workers[1]).Quantity == 1) break;
+        }
+        var links = new Entity[2];
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.AreEqual(1, _entityManager.GetComponentData<DroneCargoState>(workers[i]).Quantity);
+            links[i] = _entityManager.GetComponentData<DroneWorkerAssignment>(workers[i]).Assignment;
+            Assert.AreEqual(first, _entityManager.GetComponentData<DroneTaskAssignment>(links[i]).Destination);
+        }
+        var ironFilter = new StorageFilter(StorageFilterMode.Whitelist);
+        ironFilter.Mask.Set((int)ItemIndex.Iron, true);
+        var copperFilter = new StorageFilter(StorageFilterMode.Whitelist);
+        copperFilter.Mask.Set((int)ItemIndex.Copper, true);
+        var iron = Entities.CreateStorage(new int2(19, 0), new int2(1), slotCount: 1, filter: ironFilter);
+        var copper = Entities.CreateStorage(new int2(22, 0), new int2(1), slotCount: 1, filter: copperFilter);
+        var outside = Entities.CreateStorage(new int2(9, 0), new int2(1), slotCount: 2,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        Station(new int2(-2, 0), 1);
+        _entityManager.AddComponent<Disabled>(first);
+        Tick();
+        foreach (var link in links)
+            Assert.AreEqual(DroneTaskAssignmentStateEnum.Retargeting, _entityManager.GetComponentData<DroneTaskAssignment>(link).State);
+        for (int i = 0; i < 160; i++) Tick(0.5f);
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, iron, ItemIndex.Iron));
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, copper, ItemIndex.Copper));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, outside) + InventoryTestUtility.Count(_entityManager, first));
+        foreach (var link in links) Assert.IsFalse(_entityManager.Exists(link));
+        foreach (var store in new[] { first, iron, copper })
+            Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(store).IsEmpty);
+        Assert.AreEqual(2, TotalDroneUnits());
+    }
+
+    [Test]
+    public void StationExportUsesReachableRemoteStoreWhenLocalRouteHasNoChargingStop()
+    {
+        Entity source = Station(int2.zero, 2);
+        Entity remote = Station(new int2(6, 0), 1);
+        foreach (var station in new[] { source, remote })
+        {
+            _entityManager.RemoveComponent<DroneChargingPreparationElement>(station);
+            var network = _entityManager.GetComponentData<DroneStationNetworkDecision>(station);
+            network.ChargingUnavailable = true;
+            if (station == source) network.ActivityBounds.MinX = -20;
+            _entityManager.SetComponentData(station, network);
+        }
+        Entity first = Entities.CreateStorage(new int2(7, 0), new int2(1), slotCount: 2,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        Entities.CreateStoredItem(source, ItemIndex.Iron, 0);
+        var worker = Worker(new float3(7.5f, .5f, 0), 15f);
+        Demolish(source);
+        for (int i = 0; i < 120 && _entityManager.GetComponentData<DroneCargoState>(worker).Quantity == 0; i++)
+            Tick(0.1f);
+        var link = _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
+        Assert.AreEqual(first, _entityManager.GetComponentData<DroneTaskAssignment>(link).Destination);
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneCargoState>(worker).Quantity);
+        Assert.AreEqual(8, _entityManager.GetComponentData<DroneBatteryState>(worker).CurrentCharge, .01f);
+        var far = Entities.CreateStorage(new int2(-18, 0), new int2(1), slotCount: 2,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        var near = Entities.CreateStorage(new int2(5, 0), new int2(1), slotCount: 2,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        _entityManager.AddComponent<Disabled>(first);
+        Tick();
+        Assert.AreEqual(DroneTaskAssignmentStateEnum.Retargeting, _entityManager.GetComponentData<DroneTaskAssignment>(link).State);
+        for (int i = 0; i < 160; i++) Tick(0.2f);
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, near, ItemIndex.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, first) + InventoryTestUtility.Count(_entityManager, far));
+        Assert.IsFalse(_entityManager.Exists(link));
+        Assert.AreEqual(1, TotalDroneUnits());
+    }
+
+    [Test]
+    public void StationRefundRetargetsWhenTheReservedWarehouseIsLostAfterDemolition()
+    {
+        using var registry = _entityManager.CreateEntityQuery(typeof(BuildingConstructionMaterialElement));
+        var costs = _entityManager.GetBuffer<BuildingConstructionMaterialElement>(registry.GetSingletonEntity());
+        costs.Add(new BuildingConstructionMaterialElement(TestBuildingIds.DroneStation, ItemIndex.Iron, 1));
+        Entity source = Station(int2.zero, 1);
+        Entity remote = Station(new int2(35, 0), 1);
+        _entityManager.RemoveComponent<DroneChargingPreparationElement>(remote);
+        var network = _entityManager.GetComponentData<DroneStationNetworkDecision>(remote);
+        network.ChargingUnavailable = true;
+        _entityManager.SetComponentData(remote, network);
+        Entity first = Entities.CreateStorage(new int2(36, 0), new int2(1), slotCount: 3,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        var worker = Worker(new float3(36.5f, .5f, 0), 100f);
+        var root = Demolish(source);
+        for (int i = 0; i < 150 && _entityManager.Exists(source); i++) Tick(0.5f);
+        Assert.IsFalse(_entityManager.Exists(source));
+        var link = _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
+        Assert.AreEqual(root, _entityManager.GetComponentData<DroneTaskAssignment>(link).Task);
+        Assert.AreEqual(first, _entityManager.GetComponentData<DroneTaskAssignment>(link).Destination);
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneCargoState>(worker).Quantity);
+        Station(new int2(-2, 0), 1);
+        Entity alternate = Entities.CreateStorage(new int2(37, 0), new int2(1), slotCount: 3,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        _entityManager.AddComponent<Disabled>(first);
+        Tick();
+        Assert.AreEqual(DroneTaskAssignmentStateEnum.Retargeting, _entityManager.GetComponentData<DroneTaskAssignment>(link).State);
+        for (int i = 0; i < 160; i++) Tick(0.5f);
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, alternate, ItemIndex.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, first, ItemIndex.Iron));
+        Assert.IsFalse(_entityManager.Exists(root));
+        Assert.IsFalse(_entityManager.Exists(link));
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(first).IsEmpty);
+        Assert.AreEqual(1, TotalDroneUnits());
+    }
+
+    [Test]
+    public void StationRecoveryOutlivesTheBuildingWhenAnotherWorkerFinishesDemolition()
+    {
+        Entity source = Station(int2.zero, 2);
+        Entity remote = Station(new int2(35, 0), 1);
+        _entityManager.RemoveComponent<DroneChargingPreparationElement>(remote);
+        var network = _entityManager.GetComponentData<DroneStationNetworkDecision>(remote);
+        network.ChargingUnavailable = true;
+        _entityManager.SetComponentData(remote, network);
+        var first = Entities.CreateStorage(new int2(36, 0), new int2(1), slotCount: 3,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        Entities.CreateStoredItem(source, ItemIndex.Iron, 0);
+        Entity worker = Worker(new float3(36.5f, .5f, 0), 100f);
+        var root = Demolish(source);
+        for (int i = 0; i < 150 && _entityManager.GetComponentData<DroneCargoState>(worker).Quantity == 0; i++)
+            Tick(0.5f);
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneCargoState>(worker).Quantity);
+        var link = _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
+        var recovery = _entityManager.GetComponentData<DroneTaskAssignment>(link).Task;
+        Assert.AreEqual(root, _entityManager.GetComponentData<DroneLogisticsTask>(recovery).DemolitionRoot);
+        Assert.AreEqual(first, _entityManager.GetComponentData<DroneTaskAssignment>(link).Destination);
+        Station(new int2(-3, 0), 1);
+        Worker(new float3(.5f, .5f, 0), 100f);
+        for (int i = 0; i < 100 && _entityManager.Exists(source); i++) Tick(0.02f);
+        Assert.IsFalse(_entityManager.Exists(source));
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneCargoState>(worker).Quantity);
+        var alternate = Entities.CreateStorage(new int2(37, 0), new int2(1), slotCount: 3,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        _entityManager.AddComponent<Disabled>(first);
+        Tick();
+        Assert.AreEqual(DroneTaskAssignmentStateEnum.Retargeting, _entityManager.GetComponentData<DroneTaskAssignment>(link).State);
+        for (int i = 0; i < 160; i++) Tick(0.5f);
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, alternate, ItemIndex.Iron));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, first, ItemIndex.Iron));
+        Assert.IsFalse(_entityManager.Exists(recovery));
+        Assert.IsFalse(_entityManager.Exists(link));
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(first).IsEmpty);
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(alternate).IsEmpty);
+        Assert.AreEqual(2, TotalDroneUnits());
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CancelStationRecoveryAcrossNetworks_SettlesOnlyCollectedCargo(bool collected)
+    {
+        Entity source = Station(int2.zero, 2);
+        Entity destination = Station(new int2(20, 0), 1);
+        Entity warehouse = Entities.CreateStorage(new int2(21, 0), new int2(1), slotCount: 4,
+            filter: new StorageFilter(StorageFilterMode.AllowAll));
+        Entities.CreateStoredItem(source, ItemIndex.Iron, 0);
+        Entity worker = Worker(new float3(21.5f, 0.5f, 0), 100f);
+        Entity root = Demolish(source);
+        bool reached = false;
+        for (int tick = 0; tick < 150 && !reached; tick++)
+        {
+            Tick(1f);
+            var link = _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
+            if (link == Entity.Null) continue;
+            var assignment = _entityManager.GetComponentData<DroneTaskAssignment>(link);
+            var task = _entityManager.GetComponentData<DroneLogisticsTask>(assignment.Task);
+            if (task.DemolitionRoot != root) continue;
+            Assert.AreEqual(DroneTransportPurposeEnum.DemolitionRecovery, task.Purpose);
+            Assert.AreEqual(warehouse, assignment.Destination);
+            reached = (_entityManager.GetComponentData<DroneCargoState>(worker).Quantity > 0) == collected;
+        }
+        Assert.IsTrue(reached);
+        var cancel = DroneTaskRequestUtility.SubmitCancel(_entityManager, root);
+        Tick();
+        Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(_entityManager, cancel, out var result));
+        Assert.AreEqual(DroneTaskRequestStatusEnum.Cancelled, result.Status);
+        for (int tick = 0; tick < 60; tick++) Tick(1f);
+        Assert.IsTrue(_entityManager.Exists(source));
+        Assert.IsFalse(_entityManager.HasComponent<PreparingStationDemolition>(source));
+        Assert.AreEqual(collected ? 0 : 1, InventoryTestUtility.Count(_entityManager, source, ItemIndex.Iron));
+        Assert.AreEqual(collected ? 1 : 0, InventoryTestUtility.Count(_entityManager, warehouse, ItemIndex.Iron));
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(warehouse).IsEmpty);
+        Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(destination).IsEmpty);
+        Assert.AreEqual(1, TotalDroneUnits());
+    }
+
     [Test]
     public void StationDemolitionCrossNetworkAccess_DoesNotExpandOrdinaryTransportEligibility()
     {

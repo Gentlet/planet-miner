@@ -180,7 +180,8 @@ public partial struct DroneFlightDecisionSystem : ISystem
                     var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, entity);
                     position += (float2)footprint.GetEffectiveSize(direction) * 0.5f;
                 }
-                bool canDock = Docks.HasBuffer(entity) && !Preparing.HasComponent(entity);
+                var network = Networks[entity];
+                bool canDock = !network.ChargingUnavailable && Docks.HasBuffer(entity) && !Preparing.HasComponent(entity);
                 bool canStore = false;
                 if (canDock && MaximumStack > 0 && Dedicated.TryGetComponent(entity, out var dedicated) &&
                     Items.TryGetBuffer(entity, out var items))
@@ -189,7 +190,6 @@ public partial struct DroneFlightDecisionSystem : ISystem
                     Reserved.TryGetBuffer(entity, out var reservations);
                     canStore = StationStorageUtility.CanStoreDrone(items, reservations, total, dedicated.DedicatedSlotCount, MaximumStack);
                 }
-                var network = Networks[entity];
                 bool hasStamp = Stamps.TryGetComponent(entity, out var stamp);
                 Stations.Add(new DroneFlightStation
                 {

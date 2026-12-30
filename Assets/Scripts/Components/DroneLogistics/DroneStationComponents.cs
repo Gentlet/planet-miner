@@ -14,6 +14,8 @@ public struct DroneStationNetworkDecision : IComponentData, IEnableableComponent
 {
     public Entity RepresentativeStation;
     public DroneStationActivityBounds ActivityBounds;
+    // 충전 설비가 없어도 활동 영역에 참여한다. 일시적인 공급 부족은 경로 자격에서 제외하지 않는다.
+    public bool ChargingUnavailable;
 }
 
 /// <summary>

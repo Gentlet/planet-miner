@@ -25,11 +25,11 @@ public static class DroneTaskCreationUtility
                     purpose: creation.Purpose, demolitionRoot: creation.DemolitionRoot);
             default:
                 Entity task = CreateTask(ecb, creation.Target, creation.ItemType, creation.Kind,
-                    DroneRecoveryReasonEnum.None, ref sequence, area: creation.Area, purpose: creation.Purpose,
+                    creation.RecoveryReason, ref sequence, area: creation.Area, purpose: creation.Purpose,
                     demolitionRoot: creation.DemolitionRoot);
                 ecb.AddComponent(task, new DroneTransportRequirement { Quantity = creation.Quantity });
                 ecb.AddComponent(task, new DroneTransportProgress());
-        return task;
+                return task;
         }
     }
 
@@ -37,7 +37,7 @@ public static class DroneTaskCreationUtility
         bool stationDemolition = false)
     {
         Entity task = CreateTask(ecb, target, ItemIndex.None, DroneLogisticsTaskKindEnum.BuildingDemolition,
-            DroneRecoveryReasonEnum.None, ref sequence);
+            stationDemolition ? DroneRecoveryReasonEnum.StationDemolition : DroneRecoveryReasonEnum.None, ref sequence);
         ecb.AddComponent(task, new DroneDemolitionProgress());
         ecb.AddBuffer<DroneDemolitionRefundElement>(task);
         // deferred root는 생성과 같은 ECB에서만 건물 연결에 기록한다.

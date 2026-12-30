@@ -74,6 +74,7 @@ internal static class GameWorldRestore
         using var droneCommands = new EntityCommandBuffer(Allocator.Temp);
         GameDroneSave.Record(manager, droneCommands, snapshot.DroneLogistics, restoredTargets);
         droneCommands.Playback(manager);
+        RestoreStationDemolitionOrigins(manager);
 
         // 프리팹을 읽은 SubScene 수명에서 실물을 분리한 뒤 첫 틱이 읽을 인덱스를 만든다.
         using var pendingDetach = manager.CreateEntityQuery(new EntityQueryDesc
@@ -97,6 +98,37 @@ internal static class GameWorldRestore
         GameDroneSaveValidation.Validate(manager);
         world.GetExistingSystemManaged<SynchronizationGroup>().Update();
         manager.CompleteAllTrackedJobs();
+    }
+
+    // 이전 형식은 살아 있는 정거장 또는 같은 삭제 참조를 보존한 이관 명부로만 출처를 복원한다.
+    private static void RestoreStationDemolitionOrigins(EntityManager manager)
+    {
+        using var query = manager.CreateEntityQuery(new EntityQueryDesc
+        {
+            All = new[] { ComponentType.ReadWrite<DroneLogisticsTask>() },
+            Options = EntityQueryOptions.IncludeDisabledEntities
+        });
+        using var entities = query.ToEntityArray(Allocator.Temp);
+        foreach (var entity in entities)
+        {
+            var task = manager.GetComponentData<DroneLogisticsTask>(entity);
+            if (task.RecoveryReason != DroneRecoveryReasonEnum.None) continue;
+            bool demolition = task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition;
+            if (!demolition && (task.Kind != DroneLogisticsTaskKindEnum.StorageExport ||
+                task.Purpose != DroneTransportPurposeEnum.DemolitionRecovery || task.DemolitionRoot == Entity.Null)) continue;
+            if (!manager.HasComponent<DroneStation>(task.Target))
+            {
+                Entity root = demolition ? entity : task.DemolitionRoot;
+                if (task.Target == Entity.Null || (task.Target != root && manager.Exists(task.Target)) ||
+                    !manager.HasBuffer<DroneStationRelocationMemberElement>(root)) continue;
+                // 환급을 마치지 못한 철거 작업은 자신을 가리킨다. 이때 삭제된 원본은 이관 명부에만 남는다.
+                var members = manager.GetBuffer<DroneStationRelocationMemberElement>(root, true);
+                if (members.IsEmpty || members[0].Task != root || members[0].Source == Entity.Null ||
+                    (task.Target == root ? manager.Exists(members[0].Source) : members[0].Source != task.Target)) continue;
+            }
+            task.RecoveryReason = DroneRecoveryReasonEnum.StationDemolition;
+            manager.SetComponentData(entity, task);
+        }
     }
 
     // 첫 재생 뒤 실제 컴포넌트로 드론 참조를 검사할 수 있도록 복원 중에만 순번을 부착한다.

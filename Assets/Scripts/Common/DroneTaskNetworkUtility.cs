@@ -28,7 +28,7 @@ public static class DroneTaskNetworkUtility
         CollectNetworkBoundsIfNeeded(networks, networkBounds);
         var result = new NativeHashMap<Entity, ItemMask>(8, Allocator.Temp);
         using var visited = new NativeHashSet<Entity>(4, Allocator.Temp);
-        var targetBounds = DroneTaskNetworkUtility.ReadTargetBounds(manager, task.Target);
+        var targetBounds = crossNetwork ? default : ReadTargetBounds(manager, task.Target);
         var allItems = ItemMask.All();
         foreach (var station in networks)
         {
@@ -128,10 +128,11 @@ internal readonly struct TaskCandidatesByNetwork<T> : IDisposable where T : unma
     // 첫 GetTasks에서 일치하는 작업이 없어도 빈 범위를 기록하므로 입력은 한 번만 수집한다.
     public bool HasSearchedNetwork => !_ranges.IsEmpty;
 
-    // 최초 망 조회 전에만 추가한다. 재배치 정거장의 마무리 철거는 현재 망 밖에서도 접근할 수 있다.
+    // 두 호출자는 IsTaskValid에서 이관 완료와 반출 원본을 검사한 뒤 첫 망 조회 전에만 추가한다.
     public void Add(EntityManager manager, in DroneLogisticsTask task, T value)
     {
-        bool crossNetwork = DroneStationRelocationUtility.IsStationDemolition(manager, task);
+        // 수납처로 떠난 기체가 원래 망에 남지 않아도 동일 철거에 귀속된 재고를 마저 회수할 수 있다.
+        bool crossNetwork = DroneStationRelocationUtility.CanUseOtherNetworks(manager, task);
         _eligible.Add(new Entry
         {
             Value = value,
@@ -178,8 +179,15 @@ internal readonly struct TaskCandidatesByNetwork<T> : IDisposable where T : unma
 }
 
 // 이번 호출에서 읽은 망과 창고의 회전 범위만 사용한다. 창고는 겹치는 각 망의 목록에 독립적으로 들어간다.
+// 구조체를 복사해도 후보 목록과 정렬 상태는 공유한다. 처음 생성한 호출자만 해제한다.
 internal readonly struct StorageCandidatesByNetwork : IDisposable
 {
+    private struct DestinationOrder
+    {
+        public bool UnionReady;
+        public Entity PreferredNetwork;
+    }
+
     private readonly EntityManager _manager;
     private readonly bool _requireStorageRole;
     private readonly NativeArray<Entity> _storages;
@@ -187,6 +195,9 @@ internal readonly struct StorageCandidatesByNetwork : IDisposable
     private readonly NativeList<int> _matchingIndexes;
     private readonly NativeList<Entity> _candidates;
     private readonly NativeHashMap<Entity, int2> _ranges;
+    private readonly NativeList<Entity> _networkUnion;
+    private readonly NativeList<Entity> _stationDestinations;
+    private readonly NativeReference<DestinationOrder> _destinationOrder;
 
     public StorageCandidatesByNetwork(EntityManager manager, NativeArray<Entity> storages, bool requireStorageRole = false)
     {
@@ -197,6 +208,9 @@ internal readonly struct StorageCandidatesByNetwork : IDisposable
         _matchingIndexes = new NativeList<int>(Allocator.Temp);
         _candidates = new NativeList<Entity>(Allocator.Temp);
         _ranges = new NativeHashMap<Entity, int2>(1, Allocator.Temp);
+        _networkUnion = new NativeList<Entity>(Allocator.Temp);
+        _stationDestinations = new NativeList<Entity>(Allocator.Temp);
+        _destinationOrder = new NativeReference<DestinationOrder>(Allocator.Temp);
     }
 
     // 반환한 목록은 다른 망의 후보를 추가하기 전에 순회한다.
@@ -211,6 +225,64 @@ internal readonly struct StorageCandidatesByNetwork : IDisposable
             _ranges.Add(network, range);
         }
         return _candidates.AsArray().GetSubArray(range.x, range.y);
+    }
+
+    // 여러 망과 겹치는 창고도 한 번만 반환한다. 품목/수량/경로 검사는 각 배정의 수납처 선택이 맡는다.
+    public NativeArray<Entity> GetNetworkUnion(NativeArray<DroneStationNetworkDecision> networks,
+        NativeParallelMultiHashMap<Entity, DroneStationActivityBounds>.ReadOnly networkBounds)
+    {
+        // 망에 닿는 창고가 하나도 없는 경우도 이번 Decision 동안 같은 결과를 재사용한다.
+        var order = _destinationOrder;
+        if (order.Value.UnionReady) return _networkUnion.AsArray();
+        foreach (var station in networks)
+        {
+            GetStorages(station.RepresentativeStation, networkBounds);
+        }
+        using var seen = new NativeHashSet<Entity>(_candidates.Length, Allocator.Temp);
+        foreach (var storage in _candidates)
+        {
+            if (seen.Add(storage)) _networkUnion.Add(storage);
+        }
+        order.Value = new DestinationOrder { UnionReady = true };
+        return _networkUnion.AsArray();
+    }
+
+    // 정거장 철거와 해당 철거에 속한 재고 회수는 수행자 망의 창고 뒤에 다른 망의 대안을 붙인다.
+    // 반환 배열은 다음 망 조회 전에 순회한다.
+    public NativeArray<Entity> GetTaskStorages(Entity network, in DroneLogisticsTask task,
+        NativeArray<DroneStationNetworkDecision> networks,
+        NativeParallelMultiHashMap<Entity, DroneStationActivityBounds>.ReadOnly networkBounds, out int localCount)
+    {
+        if (!DroneStationRelocationUtility.CanUseOtherNetworks(_manager, task))
+        {
+            var local = GetStorages(network, networkBounds);
+            localCount = local.Length;
+            return local;
+        }
+
+        var all = GetNetworkUnion(networks, networkBounds);
+        var preferred = GetStorages(network, networkBounds);
+        localCount = preferred.Length;
+        if (localCount == 0) return all;
+        if (localCount == all.Length) return preferred;
+        var order = _destinationOrder;
+        if (order.Value.PreferredNetwork != network)
+        {
+            // 합집합 전체를 망 수만큼 보관하지 않고 직전 망의 순서만 재사용한다.
+            _stationDestinations.Clear();
+            using var included = new NativeHashSet<Entity>(preferred.Length, Allocator.Temp);
+            foreach (var storage in preferred)
+            {
+                _stationDestinations.Add(storage);
+                included.Add(storage);
+            }
+            foreach (var storage in all)
+            {
+                if (!included.Contains(storage)) _stationDestinations.Add(storage);
+            }
+            order.Value = new DestinationOrder { UnionReady = true, PreferredNetwork = network };
+        }
+        return _stationDestinations.AsArray();
     }
 
     private void AppendCandidates(Entity network,
@@ -307,6 +379,9 @@ internal readonly struct StorageCandidatesByNetwork : IDisposable
 
     public void Dispose()
     {
+        _destinationOrder.Dispose();
+        _stationDestinations.Dispose();
+        _networkUnion.Dispose();
         _ranges.Dispose();
         _candidates.Dispose();
         _matchingIndexes.Dispose();

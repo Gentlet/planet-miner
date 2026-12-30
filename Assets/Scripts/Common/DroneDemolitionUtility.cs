@@ -334,7 +334,8 @@ public static class DroneDemolitionUtility
             {
                 var flight = stations[i];
                 if (flight.Entity != station) continue;
-                flight.CanDock = DroneStationAutomationUtility.CanDockAtStation(manager, station);
+                flight.CanDock = DroneStationAutomationUtility.CanDockAtStation(manager, station,
+                    manager.GetComponentData<DroneStationNetworkDecision>(station));
                 stations[i] = flight;
                 return;
             }

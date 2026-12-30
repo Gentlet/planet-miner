@@ -44,7 +44,20 @@ internal partial struct DroneStationLifecycleDecisionJob : IJobEntity
     {
         bool relocationRequest = RelocationRequests.HasComponent(entity);
         bool automaticRequest = Automatic.HasComponent(entity);
-        var status = Eligibility.Validate(request, MaximumCharge, automaticRequest || relocationRequest, relocationRequest);
+        var status = automaticRequest && relocationRequest
+            ? DroneStationRequestStatus.Rejected
+            : Eligibility.Validate(request, MaximumCharge, automaticRequest || relocationRequest, relocationRequest);
+        if (relocationRequest && status == DroneStationRequestStatus.Applied &&
+            request.Operation is DroneStationOperation.ActivateStored or DroneStationOperation.Activate)
+        {
+            // 자격 검사를 통과한 이관 요청은 유효한 멤버가 있다. 새 요청은 이후 Relocation Apply에서 명부에 기록한다.
+            // 명부에 있던 요청은 최초 출발 기체들의 경로 또는 경유지 충전을 다시 확인하도록 결과를 돌려준다.
+            var member = Eligibility.Members[request.RelocationTask][request.RelocationMemberIndex];
+            if (member.Request == entity)
+            {
+                status = DroneStationRequestStatus.Busy;
+            }
+        }
         decision = new DroneStationDecision
         {
             Eligible = status == DroneStationRequestStatus.Applied, Status = status, SlotIndex = -1,

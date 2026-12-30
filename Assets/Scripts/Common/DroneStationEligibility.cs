@@ -119,6 +119,8 @@ internal struct DroneStationEligibility
     public DroneStationRequestStatus Validate(in DroneStationRequest request, float maximum, bool automatic = false,
         bool relocationRequest = false)
     {
+        // 예약 조회와 최종 출고는 작업 참조를 쓴다. 이관 표식 없는 요청에 다른 멤버의 권한을 주지 않는다.
+        if (relocationRequest != (request.RelocationTask != Entity.Null)) return DroneStationRequestStatus.Rejected;
         Entity drone = request.Drone;
         Entity station = request.Station;
         if (!Entities.Exists(station) || !StationMask.MatchesIgnoreFilter(station) ||

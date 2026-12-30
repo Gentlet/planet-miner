@@ -67,4 +67,6 @@ public struct DroneTransportPendingReservationElement : IBufferElementData
 public struct DroneTransportPlanDecisionElement : IBufferElementData
 {
     public DroneTaskCandidateDecisionElement Candidate;
+    // 정거장 반출의 타망 후보는 같은 수행자의 현지 슬롯을 확보할 수 없을 때만 선택한다.
+    public bool OutsideWorkerNetwork;
 }

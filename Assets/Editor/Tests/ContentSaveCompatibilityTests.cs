@@ -13,6 +13,30 @@ using static PlanetMiner.Tests.BakedV2WorldTestUtility;
 
 public class ContentSaveCompatibilityTests
 {
+    [TestCase(false, DroneRecoveryReasonEnum.StationDemolition)]
+    [TestCase(true, DroneRecoveryReasonEnum.StationDemolition)]
+    [TestCase(false, DroneRecoveryReasonEnum.Count)]
+    [TestCase(true, DroneRecoveryReasonEnum.Count)]
+    public void FloorRecoveryCannotUseStationOriginsOrTheEnumLimit(bool item, DroneRecoveryReasonEnum invalid)
+    {
+        var row = new SavedDroneEntity { Kind = item ? SavedDroneKindEnum.Item : SavedDroneKindEnum.Task };
+        void SetReason(DroneRecoveryReasonEnum reason)
+        {
+            if (item)
+                row.Fields[typeof(DroneRecoveryPending)] = new DroneRecoveryPending { Reason = reason };
+            else
+                row.Fields[typeof(DroneLogisticsTask)] = new DroneLogisticsTask
+                {
+                    Kind = DroneLogisticsTaskKindEnum.WorldItemRecovery,
+                    Target = new Entity { Index = 1 }, RecoveryReason = reason
+                };
+        }
+        SetReason(DroneRecoveryReasonEnum.DroneDrop);
+        Assert.DoesNotThrow(() => GameDroneSaveSchema.ValidateState(row));
+        SetReason(invalid);
+        Assert.Throws<InvalidDataException>(() => GameDroneSaveSchema.ValidateState(row));
+    }
+
     [UnityTest]
     public IEnumerator RestoredInactiveBuildingStillPreventsASecondPlacementAndCanBeSavedAgain()
     {

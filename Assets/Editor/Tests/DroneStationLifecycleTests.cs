@@ -195,6 +195,34 @@ public class DroneStationLifecycleTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void UnmarkedStores_CannotUseAnotherMembersReservedSpace()
+    {
+        for (int i = 0; i < 49; i++) Entities.CreateStoredItem(_station, ItemIndex.Drone, 2);
+        var task = _entityManager.CreateEntity(typeof(DroneLogisticsTask));
+        _entityManager.AddBuffer<DroneStationReservedSlotElement>(_station).Add(
+            new DroneStationReservedSlotElement { Task = task, MemberIndex = 0, SlotIndex = 2 });
+        var first = CreateWorker();
+        var second = CreateWorker();
+        Entity a = DroneStationRequestUtility.Submit(_entityManager, first, _station, DroneStationOperation.Store, -1, task, 0);
+        Entity b = DroneStationRequestUtility.Submit(_entityManager, second, _station, DroneStationOperation.Store, -1, task, 0);
+
+        RunStages(false);
+        Assert.IsFalse(_entityManager.GetComponentData<DroneStationDecision>(a).Eligible);
+        Assert.IsFalse(_entityManager.GetComponentData<DroneStationDecision>(b).Eligible);
+        _end.Update();
+        Assert.AreEqual(DroneStationRequestStatus.Rejected, Result(a));
+        Assert.AreEqual(DroneStationRequestStatus.Rejected, Result(b));
+        Assert.IsTrue(_entityManager.HasComponent<DroneWorker>(first));
+        Assert.IsTrue(_entityManager.HasComponent<DroneWorker>(second));
+        Assert.AreEqual(49, InventoryTestUtility.Count(_entityManager, _station, ItemIndex.Drone));
+        var remaining = _entityManager.GetBuffer<DroneStationReservedSlotElement>(_station);
+        Assert.AreEqual(1, remaining.Length);
+        Assert.AreEqual(task, remaining[0].Task);
+        Assert.AreEqual(0, remaining[0].MemberIndex);
+        Assert.AreEqual(2, remaining[0].SlotIndex);
+    }
+
+    [Test]
     public void BatchedStores_UseSubmissionOrderAcrossChunks_AndPublishOnlyAtEndSimulation()
     {
         const int requestCount = 180;

@@ -4,6 +4,17 @@ using Unity.Entities;
 /// <summary>정거장 이주의 자격/예약 조회와 지정 드론의 슬롯 반환을 공유한다. 반환 시점과 완료 정산은 각 호출자가 소유한다.</summary>
 public static class DroneStationRelocationUtility
 {
+    // 비행으로 소모한 전력을 충전한 뒤에만 수납할 수 있다. 현재 공급량과 일반 창고 유무는 자격과 무관하다.
+    internal static EntityQuery ChargingStations(ref SystemState state)
+    {
+        using var query = new EntityQueryBuilder(Allocator.Temp)
+            .WithAll<DroneStation, DroneStationStorage, Storage, GridPosition, BuildingFootprint>()
+            .WithAll<DroneStationNetworkDecision, StorageSlotElement, DockedDroneElement, DroneStationReservedSlotElement>()
+            .WithAll<DroneChargingPreparationElement, PowerSupplyResult>()
+            .WithNone<Disabled, Prefab, PendingBuildingDemolition>();
+        return query.Build(ref state);
+    }
+
     /// <summary>재계획 또는 종료 소유자가 지정한 드론의 예약 행을 모두 제거한다.</summary>
     internal static void ReleaseSlots(DynamicBuffer<DroneStationReservedSlotElement> reservations, Entity task, int memberIndex)
     {
@@ -102,7 +113,20 @@ public static class DroneStationRelocationUtility
 
     public static bool IsStationDemolition(EntityManager manager, in DroneLogisticsTask task) =>
         task.Kind == DroneLogisticsTaskKindEnum.BuildingDemolition &&
-        manager.HasComponent<PreparingStationDemolition>(task.Target);
+        (task.RecoveryReason == DroneRecoveryReasonEnum.StationDemolition ||
+         manager.HasComponent<PreparingStationDemolition>(task.Target));
+
+    // 취소/원본 삭제 후에도 실은 재고의 반출 작업은 남는다. 새 수집은 추가로 현 철거의 소유권을 검사한다.
+    internal static bool IsStationRecovery(EntityManager manager, in DroneLogisticsTask task) =>
+        task.Kind == DroneLogisticsTaskKindEnum.StorageExport &&
+        task.Purpose == DroneTransportPurposeEnum.DemolitionRecovery && task.DemolitionRoot != Entity.Null &&
+        (manager.HasComponent<DroneStation>(task.Target) ||
+         (task.RecoveryReason == DroneRecoveryReasonEnum.StationDemolition && !manager.Exists(task.Target)));
+
+    internal static bool CanUseOtherNetworks(EntityManager manager, in DroneLogisticsTask task) =>
+        IsStationDemolition(manager, task) ||
+        (IsStationRecovery(manager, task) && manager.HasComponent<PreparingStationDemolition>(task.Target) &&
+         manager.GetComponentData<PreparingStationDemolition>(task.Target).Task == task.DemolitionRoot);
 
     public static bool ShouldStopUnstartedRelocation(EntityManager manager, in DroneStationRelocationMemberElement relocation, Entity candidates)
     {

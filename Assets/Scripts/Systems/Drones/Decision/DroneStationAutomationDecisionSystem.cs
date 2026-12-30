@@ -309,17 +309,6 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
     {
         liveAssignment = Entity.Null;
         var manager = planning.Manager;
-        if (!docked && manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge == planning.MaximumCharge &&
-            manager.HasComponent<DroneMovementDecision>(worker))
-        {
-            // 만석에서 정박 해제한 기체의 출발을 원점의 새 Dock 요청으로 다시 막지 않는다.
-            var departure = manager.GetComponentData<DroneMovementDecision>(worker);
-            if (departure.Ready && departure.Purpose == DroneFlightPurposeEnum.NormalReturn && departure.Station != station)
-            {
-                return false;
-            }
-        }
-
         Entity referencedAssignment = manager.GetComponentData<DroneWorkerAssignment>(worker).Assignment;
         if (referencedAssignment != Entity.Null && manager.Exists(referencedAssignment)) liveAssignment = referencedAssignment;
         if (!invalidations.IsCreated)
@@ -346,7 +335,8 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         NativeList<DroneStationAutomationIntent> intents, NativeList<DroneStationAutomationIntent> storageDiversions)
     {
         var request = new DroneStationRequest { Drone = worker, Station = station, Operation = DroneStationOperation.Store };
-        if (_eligibility.Validate(request, planning.MaximumCharge, true) == DroneStationRequestStatus.Applied)
+        bool canStore = _eligibility.Validate(request, planning.MaximumCharge, true) == DroneStationRequestStatus.Applied;
+        if (canStore)
         {
             // 자동 결정은 이 기체가 수납 가능한지만 검사한다. 여러 요청의 경합은 Reservation이 맡는다.
             slotRanges.Clear();
@@ -356,26 +346,41 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
                 intents.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = request.Operation });
                 return;
             }
-
-            if (docked)
-            {
-                planning.PrepareFlightStations();
-                var origin = planning.Manager.GetComponentData<LocalTransform>(worker).Position.xy;
-                var departure = new DroneStationRequest
-                {
-                    Drone = worker, Station = station, Operation = DroneStationOperation.Activate
-                };
-                int target = DroneFlightPlanningUtility.PlanReturn(origin, planning.Flights, planning.MaximumCharge, planning.MaximumCharge,
-                    planning.EnergyPerDistance, out _, allowChargingOnlyFallback: false, excludedDestination: station);
-                if (target >= 0 && planning.Flights[target].Entity != station &&
-                    _eligibility.Validate(departure, planning.MaximumCharge, true) == DroneStationRequestStatus.Applied)
-                {
-                    storageDiversions.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = departure.Operation });
-                }
-            }
         }
 
-        if (docked) return;
+        var manager = planning.Manager;
+        bool noCharger = manager.HasComponent<DroneStationNetworkDecision>(station) &&
+            manager.GetComponentData<DroneStationNetworkDecision>(station).ChargingUnavailable;
+        if (docked)
+        {
+            // 기존 정박은 만석이거나 충전할 수 없을 때만 다른 목적지를 찾는다. 빈 배터리는 정박을 유지한다.
+            if (!canStore && !noCharger) return;
+            double charge = manager.GetComponentData<DroneBatteryState>(worker).AvailableFlightCharge;
+            if (charge <= 0d) return;
+            planning.PrepareFlightStations();
+            var origin = manager.GetComponentData<LocalTransform>(worker).Position.xy;
+            var departure = new DroneStationRequest
+            {
+                Drone = worker, Station = station, Operation = DroneStationOperation.Activate
+            };
+            int target = DroneFlightPlanningUtility.PlanReturn(origin, planning.Flights, charge, planning.MaximumCharge,
+                planning.EnergyPerDistance, out _, allowChargingOnlyFallback: !canStore, excludedDestination: station);
+            if (target >= 0 && _eligibility.Validate(departure, planning.MaximumCharge, true) == DroneStationRequestStatus.Applied)
+            {
+                storageDiversions.Add(new DroneStationAutomationIntent { Drone = worker, Station = station, Operation = departure.Operation });
+            }
+            return;
+        }
+
+        if (noCharger) return;
+        // 현지 수납에는 충전 설비가 필요 없다. 만석에서 다른 정거장으로 떠나는 기체만 재정박을 막는다.
+        if (manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge == planning.MaximumCharge &&
+            manager.HasComponent<DroneMovementDecision>(worker))
+        {
+            var departure = manager.GetComponentData<DroneMovementDecision>(worker);
+            if (departure.Ready && departure.Purpose == DroneFlightPurposeEnum.NormalReturn && departure.Station != station)
+                return;
+        }
         request.Operation = DroneStationOperation.Dock;
         if (_eligibility.Validate(request, planning.MaximumCharge, true) == DroneStationRequestStatus.Applied)
         {

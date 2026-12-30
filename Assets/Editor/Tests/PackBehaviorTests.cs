@@ -46,6 +46,234 @@ public sealed class PackBehaviorTests
         return catalog.Packs;
     }
 
+    private void InstallStationRoles()
+    {
+        Change(pack =>
+        {
+            var stations = new JArray();
+            foreach (bool charging in new[] { false, true })
+            {
+                var station = (JObject)pack["buildings"][0].DeepClone();
+                station.Remove("behavior");
+                station["id"] = charging ? "automation:building/charger" : "automation:building/depot";
+                var features = new JObject
+                {
+                    ["droneStation"] = new JObject { ["droneSlots"] = 1, ["rangeInChunks"] = 1 }
+                };
+                if (charging) features["droneCharging"] = new JObject();
+                else features["itemStorage"] = new JObject { ["slots"] = 1, ["filterEditable"] = false };
+                station["features"] = features;
+                stations.Add(station);
+            }
+            pack["buildings"] = stations;
+            pack["recipes"] = new JArray();
+            pack["researches"] = new JArray();
+        });
+    }
+
+    [UnityTest]
+    public IEnumerator EvacuationUsesDedicatedChargerInsteadOfCloserNonChargingDepot()
+    {
+        InstallStationRoles();
+        using var world = CreateWorld("Independent station roles");
+        var packs = Initialize(world);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        int depot = packs.Resolve("automation:building/depot", ContentKindEnum.Building);
+        int chargerId = packs.Resolve("automation:building/charger", ContentKindEnum.Building);
+        var cell = new int2(14, 0);
+        SpawnBuilding(manager, 11000005, new int2(4, 0), DirectionEnum.Up);
+        SpawnBuilding(manager, chargerId, new int2(6, 0), DirectionEnum.Up);
+        SpawnBuilding(manager, depot, new int2(10, 0), DirectionEnum.Up);
+        SpawnBuilding(manager, depot, cell, DirectionEnum.Up);
+        Tick(world);
+        var source = At<DroneStation>(manager, cell);
+        var charger = At<DroneStation>(manager, new int2(6, 0));
+        var closer = At<DroneStation>(manager, new int2(10, 0));
+        Assert.IsFalse(manager.HasComponent<GeneralItemStorage>(charger));
+        Assert.IsFalse(manager.HasBuffer<DroneChargingPreparationElement>(closer));
+        InventoryTestUtility.Add(manager, source, ItemIndex.Drone, 1);
+        BuildingToolWorld.RequestBuildingRemoval(manager, cell, cell);
+        TickUntil(world, () => manager.GetBuffer<DroneStationReservedSlotElement>(charger).Length == 1);
+        Assert.IsTrue(manager.GetBuffer<DroneStationReservedSlotElement>(closer).IsEmpty);
+        TickUntil(world, () => CountCargoTypeInStorage(manager, charger, ItemIndex.Drone) == 1);
+        Assert.IsTrue(manager.GetBuffer<DroneStationReservedSlotElement>(charger).IsEmpty);
+        TickUntil(world, () => !manager.Exists(source));
+        AssertWorldIsValid(world);
+    }
+
+    [UnityTest]
+    public IEnumerator DemolishingOnlyRelayBeforeLaunch_RestoresUnlaunchedStockAndDockAfterCancellation()
+    {
+        InstallStationRoles();
+        using var world = CreateWorld("Relay demolition before departure");
+        var packs = Initialize(world);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        Entity main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var origin = manager.GetComponentData<GridPosition>(main).Value;
+        var depotCell = origin + new int2(105, 0);
+        var relayCell = origin + new int2(94, 0);
+        for (int x = 7; x <= 94; x += 7)
+            SpawnBuilding(manager, TestBuildingIds.PowerPole, origin + new int2(x, 1), DirectionEnum.Up);
+        SpawnBuilding(manager, packs.Resolve("automation:building/depot", ContentKindEnum.Building), depotCell, DirectionEnum.Up);
+        SpawnBuilding(manager, packs.Resolve("automation:building/charger", ContentKindEnum.Building), relayCell, DirectionEnum.Up);
+        Tick(world);
+        Entity depot = At<DroneStation>(manager, depotCell);
+        Entity relay = At<DroneStation>(manager, relayCell);
+        using var registry = manager.CreateEntityQuery(typeof(ItemRegistry));
+        int capacity = ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemIndex.Drone);
+        InventoryTestUtility.Add(manager, relay, ItemIndex.Drone, 0, capacity);
+        InventoryTestUtility.Add(manager, depot, ItemIndex.Drone, 1);
+        CreateWorker(world, new float3(depotCell.x + .5f, depotCell.y + .5f, 0));
+        using var workers = manager.CreateEntityQuery(typeof(DroneWorker));
+        Entity worker = workers.GetSingletonEntity();
+        manager.SetComponentData(worker, new DroneBatteryState { CurrentCharge = 15f });
+        Entity dock = DroneStationRequestUtility.Submit(manager, worker, depot, DroneStationOperation.Dock);
+        Tick(world);
+        Assert.IsTrue(DroneStationRequestUtility.TryConsumeResult(manager, dock, out var dockResult));
+        Assert.AreEqual(DroneStationRequestStatus.Applied, dockResult.Status);
+
+        Entity DemolishStation(Entity station)
+        {
+            Entity request = DroneTaskRequestUtility.SubmitCreate(manager, DroneLogisticsTaskKindEnum.BuildingDemolition,
+                station, ItemIndex.None);
+            Tick(world);
+            Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(
+                manager, request, out var result));
+            Assert.AreEqual(DroneTaskRequestStatusEnum.Created, result.Status);
+            return result.Task;
+        }
+
+        Entity task = DemolishStation(depot);
+        TickUntil(world, () => manager.GetBuffer<DroneStationReservedSlotElement>(main).Length == 2);
+        Assert.AreEqual(depot, manager.GetComponentData<DroneDocked>(worker).Station);
+        Assert.AreEqual(1, CountCargoTypeInStorage(manager, depot, ItemIndex.Drone));
+        DemolishStation(relay);
+        for (int tick = 0; tick < 4; tick++) Tick(world, .2f);
+        Assert.AreEqual(1, CountCargoTypeInStorage(manager, depot, ItemIndex.Drone));
+        Assert.AreEqual(depot, manager.GetComponentData<DroneDocked>(worker).Station);
+        Entity cancel = DroneTaskRequestUtility.SubmitCancel(manager, task);
+        Tick(world);
+        Assert.IsTrue(RequestResultUtility.TryConsumeResult<DroneTaskRequest, DroneTaskRequestResult>(
+            manager, cancel, out var cancelled));
+        Assert.AreEqual(DroneTaskRequestStatusEnum.Cancelled, cancelled.Status);
+        Tick(world);
+        Assert.IsFalse(manager.HasComponent<PreparingStationDemolition>(depot));
+        AssertWorldIsValid(world);
+
+        var slot = new GameSaveSlot(_root);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(GameWorldCapture.Capture(manager)).GetAwaiter().GetResult());
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, read.Status);
+        yield return VerifyRestoredWorld(world, read.Snapshot, _mods, restored =>
+        {
+            var current = restored.EntityManager;
+            Entity source = At<DroneStation>(current, depotCell);
+            Entity destination = ReadSingleton<GameBootstrapState>(current).MainFacility;
+            for (int tick = 0; tick < 4; tick++) Tick(restored, .2f);
+            Assert.AreEqual(1, CountCargoTypeInStorage(current, source, ItemIndex.Drone));
+            var docked = current.GetBuffer<DockedDroneElement>(source, true);
+            Assert.AreEqual(1, docked.Length);
+            Assert.AreEqual(15f, current.GetComponentData<DroneBatteryState>(docked[0].Drone).CurrentCharge);
+            foreach (var claim in current.GetBuffer<DroneStationReservedSlotElement>(destination, true))
+            {
+                if (claim.TransportWorker != Entity.Null) continue;
+                var member = current.GetBuffer<DroneStationRelocationMemberElement>(claim.Task, true)[claim.MemberIndex];
+                Assert.AreNotEqual(source, member.Source);
+            }
+        });
+    }
+
+    [UnityTest]
+    public IEnumerator FullWorkerLaunchedAtNonChargingDepot_StoresLocallyBeforeReturning() =>
+        CheckFullWorkerAtDepot(false);
+
+    [UnityTest]
+    public IEnumerator FullWorkerLaunchedAtNonChargingDepot_ReturnsToMainWhenRestocked() =>
+        CheckFullWorkerAtDepot(true);
+
+    private IEnumerator CheckFullWorkerAtDepot(bool restock)
+    {
+        InstallStationRoles();
+        using var world = CreateWorld("Full worker at depot");
+        var packs = Initialize(world);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        Entity main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = new int2(10, 0);
+        SpawnBuilding(manager, packs.Resolve("automation:building/depot", ContentKindEnum.Building), cell, DirectionEnum.Up);
+        Tick(world);
+        Entity depot = At<DroneStation>(manager, cell);
+        Assert.IsFalse(manager.HasBuffer<DroneChargingPreparationElement>(depot));
+        int slot = manager.GetComponentData<Storage>(depot).SlotCount - 1;
+        InventoryTestUtility.Add(manager, depot, ItemIndex.Drone, slot);
+        Entity request = DroneStationRequestUtility.Submit(manager, Entity.Null, depot, DroneStationOperation.ActivateStored, slot);
+        Tick(world);
+        Assert.IsTrue(DroneStationRequestUtility.TryConsumeResult(manager, request, out var receipt));
+        Assert.AreEqual(DroneStationRequestStatus.Applied, receipt.Status);
+        Assert.AreEqual(0, CountCargoTypeInStorage(manager, depot, ItemIndex.Drone));
+        Entity worker = receipt.Drone;
+        float maximum = ReadSingleton<DroneBatteryConfig>(manager).MaximumCharge;
+        Assert.AreEqual(maximum, manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge);
+
+        using var registry = manager.CreateEntityQuery(typeof(ItemRegistry));
+        int capacity = ItemRegistry.GetMaxStack(manager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true), ItemIndex.Drone);
+        if (restock) InventoryTestUtility.Add(manager, depot, ItemIndex.Drone, slot, capacity);
+        Tick(world, .5f);
+        if (restock)
+        {
+            Assert.IsTrue(manager.Exists(worker));
+            Assert.Less(manager.GetComponentData<DroneBatteryState>(worker).CurrentCharge, maximum);
+            TickUntil(world, () => !manager.Exists(worker));
+        }
+        Assert.IsFalse(manager.Exists(worker));
+        Assert.AreEqual(restock ? capacity : 1, CountCargoTypeInStorage(manager, depot, ItemIndex.Drone));
+        Assert.AreEqual(restock ? 1 : 0, CountCargoTypeInStorage(manager, main, ItemIndex.Drone));
+        Assert.IsTrue(manager.GetBuffer<DockedDroneElement>(depot).IsEmpty);
+        AssertWorldIsValid(world);
+    }
+
+    [UnityTest]
+    public IEnumerator IdleWorkerAvoidsDockingAtAStationThatCannotRechargeIt() => CheckDepotReturn(false);
+
+    [UnityTest]
+    public IEnumerator AlreadyDockedWorkerResumesFromAStationThatCannotRechargeIt() => CheckDepotReturn(true);
+
+    private IEnumerator CheckDepotReturn(bool docked)
+    {
+        InstallStationRoles();
+        using var world = CreateWorld("Automatic return and charging");
+        var packs = Initialize(world);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var main = ReadSingleton<GameBootstrapState>(manager).MainFacility;
+        var cell = new int2(10, 0);
+        SpawnBuilding(manager, packs.Resolve("automation:building/depot", ContentKindEnum.Building), cell, DirectionEnum.Up);
+        Tick(world);
+        var depot = At<DroneStation>(manager, cell);
+        Assert.IsFalse(manager.HasBuffer<DroneChargingPreparationElement>(depot));
+        CreateWorker(world, new float3(10.5f, 0.5f, 0));
+        using var workers = manager.CreateEntityQuery(typeof(DroneWorker));
+        var drone = workers.GetSingletonEntity();
+        manager.SetComponentData(drone, new DroneBatteryState { CurrentCharge = 40 });
+        if (docked)
+        {
+            manager.AddComponentData(drone, new DroneDocked { Station = depot, SlotIndex = -1 });
+            manager.GetBuffer<DockedDroneElement>(depot).Add(new DockedDroneElement { Drone = drone, SlotIndex = -1 });
+        }
+        for (int tick = 0; tick < 100 && manager.Exists(drone); tick++) Tick(world, 0.2f);
+        Assert.IsTrue(manager.GetBuffer<DockedDroneElement>(depot).IsEmpty);
+        Assert.AreEqual(0, CountCargoTypeInStorage(manager, depot, ItemIndex.Drone));
+        Assert.AreEqual(1, CountCargoTypeInStorage(manager, main, ItemIndex.Drone));
+        Assert.IsFalse(manager.Exists(drone));
+        AssertWorldIsValid(world);
+    }
+
     [TestCase("actions[0].radius", 0)]
     [TestCase("actions[0].radius", 17)]
     [TestCase("actions[0].order", "random")]

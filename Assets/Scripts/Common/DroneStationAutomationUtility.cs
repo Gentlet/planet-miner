@@ -174,7 +174,7 @@ internal static class DroneStationAutomationUtility
 
                     plan.ViaSource = true;
                     plan.Source = point;
-                    foreach (Entity storage in _storagesByNetwork.GetStorages(network, _bounds.AsReadOnly()))
+                    foreach (Entity storage in _storagesByNetwork.GetTaskStorages(network, task, _networks, _bounds.AsReadOnly(), out _))
                     {
                         if (storage == task.Target || !_endpoints.TryGetPoint(storage, out plan.Destination)) continue;
                         bool canReceive = false;
@@ -192,7 +192,7 @@ internal static class DroneStationAutomationUtility
                 bool sourceStorage = supply || task.Kind == DroneLogisticsTaskKindEnum.StorageImport;
                 plan.ViaSource = true;
                 plan.RequiresReturnCharge = supply;
-                foreach (Entity storage in _storagesByNetwork.GetStorages(network, _bounds.AsReadOnly()))
+                foreach (Entity storage in _storagesByNetwork.GetTaskStorages(network, task, _networks, _bounds.AsReadOnly(), out _))
                 {
                     if (storage == task.Target) continue;
                     Entity source = sourceStorage ? storage : task.Target;
@@ -259,7 +259,7 @@ internal static class DroneStationAutomationUtility
             if (!DroneTargetPointUtility.TryGetTargetPoint(manager, station, out float2 point, out int2 anchor)) continue;
             var network = manager.GetComponentData<DroneStationNetworkDecision>(station);
             bool hasStamp = manager.HasComponent<PlacementStamp>(station);
-            bool canDock = CanDockAtStation(manager, station);
+            bool canDock = CanDockAtStation(manager, station, network);
             flights.Add(new DroneFlightStation { Entity = station, Position = point, Network = network.RepresentativeStation,
                 Bounds = network.ActivityBounds, Anchor = anchor,
                 CanDock = canDock, CanStore = canDock && maximumStack > 0 && CanStoreAtStation(manager, station, maximumStack),
@@ -268,8 +268,8 @@ internal static class DroneStationAutomationUtility
         }
     }
 
-    internal static bool CanDockAtStation(EntityManager manager, Entity station) =>
-        manager.HasBuffer<DockedDroneElement>(station) && !manager.HasComponent<PreparingStationDemolition>(station) &&
+    internal static bool CanDockAtStation(EntityManager manager, Entity station, in DroneStationNetworkDecision network) =>
+        !network.ChargingUnavailable && manager.HasBuffer<DockedDroneElement>(station) && !manager.HasComponent<PreparingStationDemolition>(station) &&
         !manager.HasComponent<PendingBuildingDemolition>(station);
 
     private static bool CanStoreAtStation(EntityManager manager, Entity station, int maximumStack)
