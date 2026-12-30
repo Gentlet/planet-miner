@@ -33,6 +33,7 @@ internal readonly struct GameWorldReadResult
     public readonly ushort SchemaVersion;
     public readonly bool IsPreviousFile;
     public bool HasVerifiedHeader => SchemaVersion != 0;
+    public bool IsGameVersionMismatch => Status == GameSaveStatusEnum.Incompatible && HasVerifiedHeader && Identity != null;
     internal readonly ContentPackSet Packs;
 
     public GameWorldReadResult(GameSaveStatusEnum status, GameWorldSnapshot snapshot = null,
@@ -324,7 +325,7 @@ public sealed class GameSaveSlot
                 var candidate = ReadFileContents(file, identifyCorruptFile: true);
                 if (candidate.Status != GameSaveStatusEnum.Success)
                 {
-                    // 단일 손상 파일과 식별 가능한 이전 스키마 파일은 자동 복구하지 않고 기존 덮어쓰기 동의를 받는다.
+                    // 단일 손상 파일과 식별 가능한 이전 스키마/게임 버전 불일치 파일은 자동 복구하지 않고 기존 덮어쓰기 동의를 받는다.
                     if (paths.Count == 1 && candidate.Identity != null &&
                         candidate.Status is GameSaveStatusEnum.Corrupt or GameSaveStatusEnum.Incompatible)
                     {
@@ -670,6 +671,12 @@ public sealed class GameSaveSlot
         {
             GameWorldSnapshot snapshot = GameSaveContainer.Read(file, out savedAt, out identity, out schemaVersion);
             return new GameWorldReadResult(GameSaveStatusEnum.Success, snapshot, savedAt, identity, schemaVersion);
+        }
+        catch (GameSaveVersionMismatchException)
+        {
+            // 해시와 지원 스키마의 시각까지 검증했다. 팩을 읽기 전 거절된 이 파일에만 덮어쓰기 동의를 받는다.
+            return new GameWorldReadResult(GameSaveStatusEnum.Incompatible, savedAt: savedAt,
+                identity: identity, schemaVersion: schemaVersion);
         }
         catch (RetiredSaveSchemaException)
         {

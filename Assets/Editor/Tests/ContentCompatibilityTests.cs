@@ -192,7 +192,7 @@ public class ContentCompatibilityTests : EcsWorldTestFixture
         using var writer = new BinaryWriter(bytes, Encoding.UTF8, leaveOpen: true);
         writer.Write(version);
         bytes.Position = 0;
-        Assert.Throws<NotSupportedException>(() => GameWorldBinarySnapshot.Read(bytes, out _));
+        Assert.Throws<GameSaveVersionMismatchException>(() => GameWorldBinarySnapshot.Read(bytes, out _));
     }
 
     private T ReadSingle<T>() where T : unmanaged, IComponentData

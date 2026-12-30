@@ -335,6 +335,174 @@ public sealed class GameSessionStartViewTests
         return stream.ToArray();
     }
 
+    private static byte[] DifferentGameVersion(GameWorldSnapshot snapshot, System.DateTimeOffset savedAt, bool changeGenerator)
+    {
+        return BuildContainer(body =>
+        {
+            // 제품 Writer의 본문에서 버전 하나만 바꾸고 나머지를 그대로 복사한다.
+            using var source = new MemoryStream();
+            GameWorldBinarySnapshot.Write(source, snapshot, savedAt);
+            source.Position = 0;
+            using var reader = new BinaryReader(source);
+            body.Write(reader.ReadUInt32());
+            body.Write(reader.ReadUInt16());
+            body.Write(reader.ReadInt64());
+            string version = null;
+            new GameSnapshotArchive(reader).Value(ref version);
+            int generator = reader.ReadInt32();
+            Assert.AreEqual(GameSaveSlot.ContentVersion, version);
+            // 이전 생성 버전도 계속 지원하므로 아직 없는 다음 버전으로 바꾼다.
+            if (changeGenerator) generator = GameSaveSlot.WorldGeneratorVersion + 1;
+            else version += "-other";
+            new GameSnapshotArchive(body).Value(ref version);
+            body.Write(generator);
+            source.CopyTo(body.BaseStream);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DifferentGameVersionBlocksContinueAndRequiresConsentForTheExactFile(bool changeGenerator)
+    {
+        using var files = new RecoveryFiles();
+        var savedAt = System.DateTimeOffset.UtcNow.AddDays(-1);
+        byte[] original = DifferentGameVersion(files.Snapshot, savedAt, changeGenerator);
+        File.WriteAllBytes(files.Primary, original);
+        var slot = new GameSaveSlot(files.Root);
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Incompatible, read.Status);
+        Assert.AreEqual(GameWorldBinarySnapshot.CurrentSchemaVersion, read.SchemaVersion);
+        Assert.AreEqual(savedAt, read.SavedAtUtc);
+        Assert.IsNotNull(read.Identity);
+        Assert.IsNull(read.Snapshot);
+        Assert.IsTrue(read.IsGameVersionMismatch);
+        Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreEqual(read.Identity, slot.PendingOverwriteDetails.Identity);
+        Assert.AreEqual(savedAt, slot.PendingOverwriteDetails.SavedAtUtc);
+        Assert.IsTrue(slot.PendingOverwriteDetails.IsGameVersionMismatch);
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(files.Primary));
+
+        byte[] changed = DifferentGameVersion(files.Snapshot, savedAt.AddHours(1), changeGenerator);
+        File.WriteAllBytes(files.Primary, changed);
+        Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreNotEqual(read.Identity, slot.PendingOverwriteDetails.Identity);
+        Assert.AreEqual(savedAt.AddHours(1), slot.PendingOverwriteDetails.SavedAtUtc);
+        CollectionAssert.AreEqual(changed, File.ReadAllBytes(files.Primary));
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        var published = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, published.Status);
+        Assert.IsNotNull(published.Snapshot);
+        Assert.AreEqual(slot.LastPublishedSave.Identity, published.Identity);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DifferentGameVersionPreservesBytesOnFailedReplacementAndRequiresAnIntactHash(bool changeGenerator)
+    {
+        using var files = new RecoveryFiles();
+        byte[] original = DifferentGameVersion(files.Snapshot, System.DateTimeOffset.UtcNow, changeGenerator);
+        File.WriteAllBytes(files.Primary, original);
+        int attempts = 0;
+        void FailReplacement(string temporary, string primary, string previous)
+        {
+            attempts++;
+            throw new IOException("Replacement failed", unchecked((int)0x80070497));
+        }
+        var slot = new GameSaveSlot(files.Root, 1, FailReplacement);
+        Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreEqual(GameSaveStatusEnum.IoError, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreEqual(3, attempts);
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(files.Primary));
+
+        original[sizeof(uint) + sizeof(ushort) + sizeof(long)] ^= 1;
+        File.WriteAllBytes(files.Primary, original);
+        var damaged = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Corrupt, damaged.Status);
+        Assert.IsFalse(damaged.IsGameVersionMismatch);
+        Assert.IsFalse(damaged.HasVerifiedHeader);
+        Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.AreEqual(GameSaveStatusEnum.Corrupt, slot.PendingOverwriteDetails.Status);
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(files.Primary));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DifferentGameVersionInPreviousRequiresOneCandidateAndConsent(bool multiple)
+    {
+        using var files = new RecoveryFiles();
+        byte[] original = DifferentGameVersion(files.Snapshot, System.DateTimeOffset.UtcNow, false);
+        string first = files.AddPrevious(original);
+        string second = multiple ? files.AddPrevious(original) : null;
+        var slot = new GameSaveSlot(files.Root);
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(multiple ? GameSaveStatusEnum.RecoveryRequired : GameSaveStatusEnum.Incompatible, read.Status);
+        Assert.AreEqual(!multiple, read.IsPreviousFile);
+        Assert.AreEqual(!multiple, read.IsGameVersionMismatch);
+        Assert.AreEqual(multiple ? GameSaveStatusEnum.RecoveryRequired : GameSaveStatusEnum.ConfirmOverwrite,
+            slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.IsFalse(File.Exists(files.Primary));
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(first));
+        if (multiple)
+        {
+            Assert.AreEqual(GameSaveStatusEnum.RecoveryRequired, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+            Assert.IsFalse(File.Exists(files.Primary));
+            CollectionAssert.AreEqual(original, File.ReadAllBytes(first));
+            CollectionAssert.AreEqual(original, File.ReadAllBytes(second));
+            return;
+        }
+        Assert.AreEqual(read.Identity, slot.PendingOverwriteDetails.Identity);
+        AssertSlotNotice(read, slot, GameSaveStatusEnum.ConfirmOverwrite);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        Assert.IsFalse(File.Exists(first));
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.ReadWorldAsync().GetAwaiter().GetResult().Status);
+    }
+
+    [TestCase("futureSchema")]
+    [TestCase("container")]
+    [TestCase("packKind")]
+    public void UnsupportedFormatsNeverAuthorizeOverwrite(string kind)
+    {
+        using var files = new RecoveryFiles();
+        byte[] original = BuildContainer(body =>
+        {
+            if (kind == "container")
+            {
+                GameWorldBinarySnapshot.Write(body.BaseStream, files.Snapshot, System.DateTimeOffset.UtcNow);
+                return;
+            }
+            if (kind == "futureSchema")
+            {
+                body.Write(0x56534d50u);
+                body.Write((ushort)20);
+                return;
+            }
+            // 검증된 헤더 뒤에서 발생한 팩 종류 불일치도 덮어쓰기 대상에 포함하지 않는다.
+            var pack = LocalContentLoader.LoadSelected(ContentCatalogLoader.ReadResource,
+                ModSource.Local("Examples/Mods").Where(row => row.Label is "foundry" or "ironworks"));
+            var snapshot = CreateSlotSnapshot();
+            snapshot.Packs = pack.Packs;
+            using var source = new MemoryStream();
+            GameWorldBinarySnapshot.Write(source, snapshot, System.DateTimeOffset.UtcNow);
+            source.Position = 0;
+            using var reader = new BinaryReader(source);
+            body.Write(reader.ReadUInt32());
+            Assert.AreEqual(GameWorldBinarySnapshot.PackSchemaVersion, reader.ReadUInt16());
+            body.Write(GameWorldBinarySnapshot.WorldPackSchemaVersion);
+            source.CopyTo(body.BaseStream);
+        }, containerVersion: kind == "container" ? (ushort)3 : (ushort)1);
+        File.WriteAllBytes(files.Primary, original);
+        var slot = new GameSaveSlot(files.Root);
+        var read = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Incompatible, read.Status);
+        Assert.AreEqual(kind == "packKind", read.HasVerifiedHeader);
+        Assert.IsNull(read.Identity);
+        Assert.IsFalse(read.IsGameVersionMismatch);
+        Assert.AreEqual(GameSaveStatusEnum.Incompatible, slot.WriteAsync(files.Snapshot).GetAwaiter().GetResult());
+        AssertSlotNotice(read, slot, GameSaveStatusEnum.Incompatible);
+        Assert.AreEqual(GameSaveStatusEnum.Incompatible, slot.WriteConfirmedAsync(files.Snapshot).GetAwaiter().GetResult());
+        CollectionAssert.AreEqual(original, File.ReadAllBytes(files.Primary));
+    }
+
     [TestCase(14)]
     [TestCase(20)]
     public void OnlyRetiredSchemaWithVerifiedIdentityAllowsPreviousOverwrite(int schema)
@@ -646,6 +814,30 @@ public sealed class GameSessionStartViewTests
             Assert.That(root.Q<Label>("slot-details").text, Does.Contain("ironworks 1.0.0"));
             Assert.That(root.Q<Label>("slot-details").text, Does.Contain("foundry 1.0.0"));
             Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("저장 형식 16"));
+
+            // 다른 게임 버전은 팩 비교보다 먼저 판정한다. 기존 파일을 유지한 채 확인창을 취소할 수 있다.
+            byte[] otherVersion = DifferentGameVersion(published.Snapshot, published.SavedAtUtc, true);
+            File.WriteAllBytes(slotPath, otherVersion);
+            Submit(refresh);
+            menu.FinishSlotCheck();
+            menu.Update();
+            Assert.IsFalse(continueButton.enabledSelf);
+            Assert.That(root.Q<Label>("slot-details").text, Does.Contain("다른 게임 버전").And.Contain("이어할 수 없습니다"));
+            Assert.That(root.Q<Label>("slot-file-metadata").text, Does.Contain("저장 형식 16"));
+            Assert.That(root.Q<Label>("slot-policy").text, Does.Contain("처음 저장할 때 덮어쓰기를 확인"));
+            var pending = slot.WriteAsync(CreateSlotSnapshot());
+            Assert.AreEqual(GameSaveStatusEnum.ConfirmOverwrite, pending.GetAwaiter().GetResult());
+            viewType.GetField("_writeTask", members).SetValue(view, pending);
+            menu.Update();
+            var overwrite = root.Q("overwrite-screen");
+            Assert.AreSame(overwrite, viewType.GetField("_frontScreen", members).GetValue(view));
+            Assert.That(overwrite.Q<Label>("overwrite-slot-details").text, Does.Contain("다른 게임 버전").And.Contain("마지막 저장"));
+            Assert.IsTrue(overwrite.Query<Label>().ToList().Any(label => label.text.Contains("복구할 수 없습니다")));
+            var cancel = overwrite.Q<Button>("cancel-overwrite");
+            Assert.AreSame(cancel, overwrite.Q("overwrite-actions").ElementAt(0));
+            Submit(cancel);
+            Assert.IsFalse((bool)viewType.GetField("_awaitingOverwrite", members).GetValue(view));
+            CollectionAssert.AreEqual(otherVersion, File.ReadAllBytes(slotPath));
 
             // 팩 본문을 읽기 전 끊긴 파일도 확인한 스키마를 잃지 않는다.
             using (var truncated = new MemoryStream())

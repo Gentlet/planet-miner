@@ -1468,6 +1468,7 @@ public sealed class GameSessionStartView : MonoBehaviour
             GameSaveStatusEnum.Missing => "저장된 게임이 없습니다.",
             GameSaveStatusEnum.RecoveryRequired => RecoveryNotice,
             GameSaveStatusEnum.Corrupt => "파일이 손상되어 이어할 수 없습니다.",
+            GameSaveStatusEnum.Incompatible when slot.IsGameVersionMismatch => "다른 게임 버전의 저장이라 이어할 수 없습니다.",
             GameSaveStatusEnum.Incompatible => "이 게임 버전에서 열 수 없어 이어할 수 없습니다.",
             _ => "파일을 읽을 수 없어 이어할 수 없습니다. 파일 접근을 확인하고 다시 시도하세요."
         };
@@ -1483,7 +1484,7 @@ public sealed class GameSessionStartView : MonoBehaviour
     private string DescribeSlot(in GameWorldReadResult slot)
     {
         string metadata = DescribeSlotMetadata(slot);
-        string status = SlotStatusText(slot.Status);
+        string status = slot.IsGameVersionMismatch ? "다른 게임 버전의 저장" : SlotStatusText(slot.Status);
         if (slot.IsPreviousFile || slot.Status == GameSaveStatusEnum.RecoveryRequired) status += $"\n{RecoveryNotice}";
         return string.IsNullOrEmpty(metadata)
             ? $"{_slotName} / {status}"

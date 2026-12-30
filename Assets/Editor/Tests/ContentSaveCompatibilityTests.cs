@@ -13,6 +13,49 @@ using static PlanetMiner.Tests.BakedV2WorldTestUtility;
 
 public class ContentSaveCompatibilityTests
 {
+    [UnityTest]
+    public IEnumerator DefaultBuildingFluidRolesMatchTheSaveContentVersion()
+    {
+        const string version = "v2-dev-1";
+        Assert.AreEqual(version, GameSaveSlot.ContentVersion, "현재 콘텐츠 버전에 맞춰 기본 건물 유체 역할 기준표를 갱신하세요.");
+        var expected = new Dictionary<int, FluidBuildingRole>
+        {
+            [11000001] = FluidBuildingRole.None,
+            [11000002] = FluidBuildingRole.None,
+            [11000003] = FluidBuildingRole.Crafter,
+            [11000004] = FluidBuildingRole.None,
+            [11000005] = FluidBuildingRole.None,
+            [11000006] = FluidBuildingRole.None,
+            [11000007] = FluidBuildingRole.None,
+            [11000008] = FluidBuildingRole.None,
+            [11000009] = FluidBuildingRole.None,
+            [11000010] = FluidBuildingRole.None,
+            [11000011] = FluidBuildingRole.None,
+            [11000012] = FluidBuildingRole.Pipe,
+            [11000013] = FluidBuildingRole.Pump,
+            [11000014] = FluidBuildingRole.Tank,
+            [11000015] = FluidBuildingRole.WaterIntake,
+            [11000016] = FluidBuildingRole.None,
+            [11000017] = FluidBuildingRole.Pipe
+        };
+        using var world = CreateWorld("Default building fluid roles");
+        yield return WaitForPrefabs(world);
+        var manager = world.EntityManager;
+        using var query = manager.CreateEntityQuery(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        var published = new Dictionary<int, FluidBuildingRole>();
+        foreach (var building in manager.GetBuffer<BuildingConfigElement>(query.GetSingletonEntity(), true))
+            published.Add(building.BuildingId, building.Fluid.Role);
+
+        foreach (var entry in expected)
+        {
+            string instruction = $"기본 건물 {entry.Key}가 사라지거나 유체 역할이 바뀌면 GameSaveSlot.ContentVersion을 올리고 기준표를 갱신하세요.";
+            Assert.IsTrue(published.TryGetValue(entry.Key, out var role), instruction);
+            Assert.AreEqual(entry.Value, role, instruction);
+        }
+        foreach (var entry in published)
+            Assert.IsTrue(expected.ContainsKey(entry.Key), $"새 건물 {entry.Key}의 유체 역할 {entry.Value}을 기준표에 추가하세요.");
+    }
+
     [TestCase(false, DroneRecoveryReasonEnum.StationDemolition)]
     [TestCase(true, DroneRecoveryReasonEnum.StationDemolition)]
     [TestCase(false, DroneRecoveryReasonEnum.Count)]

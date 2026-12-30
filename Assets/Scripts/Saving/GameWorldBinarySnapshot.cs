@@ -205,7 +205,7 @@ internal static class GameWorldBinarySnapshot
         var version = (WorldGeneratorVersionEnum)generator;
         if (content != GameSaveSlot.ContentVersion || !WorldGeneratorVersions.IsSupported(version))
         {
-            throw new NotSupportedException("지원하지 않는 콘텐츠 또는 월드 생성 버전입니다.");
+            throw new GameSaveVersionMismatchException();
         }
         if (archive.Reading)
         {
@@ -400,6 +400,11 @@ internal static class GameWorldBinarySnapshot
             throw new InvalidDataException("월드 저장 ID가 중복됩니다.");
         }
     }
+}
+
+internal sealed class GameSaveVersionMismatchException : NotSupportedException
+{
+    public GameSaveVersionMismatchException() : base("지원하지 않는 콘텐츠 또는 월드 생성 버전입니다.") { }
 }
 
 internal sealed class RetiredSaveSchemaException : NotSupportedException
