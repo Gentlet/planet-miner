@@ -698,6 +698,34 @@ public sealed class WorldConstructionController : MonoBehaviour
         return false;
     }
 
+    // 제외 안내는 최신 목록에서 표시하되, 실제 요청과 함께 제거될 짝 및 위험만 재확인한다.
+    private bool RangeRequestsUnchanged()
+    {
+        int confirmedIndex = 0;
+        foreach (var current in _rangeTargets)
+        {
+            if (current.Kind == BuildingToolRangeRequestKind.Excluded) continue;
+            while (confirmedIndex < _confirmedRange.Count && _confirmedRange[confirmedIndex].Kind == BuildingToolRangeRequestKind.Excluded)
+            {
+                confirmedIndex++;
+            }
+            if (confirmedIndex == _confirmedRange.Count) return false;
+            var confirmed = _confirmedRange[confirmedIndex++];
+            if (current.Target != confirmed.Target || current.Kind != confirmed.Kind ||
+                !current.Position.Equals(confirmed.Position) || !current.Size.Equals(confirmed.Size) ||
+                current.HasStock != confirmed.HasStock || current.HasNetworkFluid != confirmed.HasNetworkFluid ||
+                current.IsPartner != confirmed.IsPartner)
+            {
+                return false;
+            }
+        }
+        for (; confirmedIndex < _confirmedRange.Count; confirmedIndex++)
+        {
+            if (_confirmedRange[confirmedIndex].Kind != BuildingToolRangeRequestKind.Excluded) return false;
+        }
+        return true;
+    }
+
     internal void ConfirmRange()
     {
         if (!HasRangeConfirmation || !RefreshWorld() || !HasRangeConfirmation)
@@ -705,18 +733,7 @@ public sealed class WorldConstructionController : MonoBehaviour
             return;
         }
         BuildingToolWorld.ReadRangeTargets(_world.EntityManager, _start, _rangeEnd, _rangeTargets);
-        bool same = _rangeTargets.Count == _confirmedRange.Count;
-        for (int i = 0; same && i < _rangeTargets.Count; i++)
-        {
-            var current = _rangeTargets[i];
-            var confirmed = _confirmedRange[i];
-            same = current.Target == confirmed.Target && current.Kind == confirmed.Kind &&
-                current.Position.Equals(confirmed.Position) && current.Size.Equals(confirmed.Size) &&
-                current.HasStock == confirmed.HasStock && current.HasNetworkFluid == confirmed.HasNetworkFluid &&
-                current.IsPartner == confirmed.IsPartner &&
-                current.Exclusion == confirmed.Exclusion;
-        }
-        if (same)
+        if (RangeRequestsUnchanged())
         {
             SubmitRange();
             ClearRangeSelection(clearReview: false);

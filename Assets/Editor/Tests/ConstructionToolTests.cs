@@ -318,6 +318,47 @@ public class ConstructionToolTests : EcsWorldTestFixture
 
     [TestCase(false)]
     [TestCase(true)]
+    public void RangeConfirmationIgnoresExcludedBeltMotionButRechecksRecoverableItems(bool becomesRecoverable)
+    {
+        int2 first = int2.zero;
+        int2 second = new int2(1, 0);
+        int2 last = new int2(2, 0);
+        Spawn(TestBuildingIds.Belt, first);
+        Spawn(TestBuildingIds.Belt, second);
+        Entities.CreateBeltItem(first, DirectionEnum.Right, 0.1f);
+        Entity moving = Entities.CreateBeltItem(first, DirectionEnum.Right, 0.9f);
+        Entities.CreateBeltItem(second, DirectionEnum.Right, 0.5f);
+        var previous = World.DefaultGameObjectInjectionWorld;
+        World.DefaultGameObjectInjectionWorld = _world;
+        var camera = CreateController(out var tools);
+        try
+        {
+            tools.BeginDemolitionRange();
+            Frame(tools, first, WorldPointerButtonStateEnum.Pressed | WorldPointerButtonStateEnum.Held);
+            Frame(tools, last, WorldPointerButtonStateEnum.Released);
+            Assert.IsTrue(tools.HasRangeConfirmation);
+            _entityManager.SetComponentData(moving, new GridPosition(becomesRecoverable ? last : second));
+            if (becomesRecoverable) _entityManager.SetComponentEnabled<BeltMovementState>(moving, false);
+            tools.ConfirmRange();
+            using var tasks = _entityManager.CreateEntityQuery(typeof(DroneTaskRequest), typeof(WorldUiRequestOwner));
+            Assert.AreEqual(becomesRecoverable, tools.HasRangeConfirmation);
+            Assert.AreEqual(becomesRecoverable ? 0 : 2, tasks.CalculateEntityCount());
+            if (becomesRecoverable)
+            {
+                tools.ConfirmRange();
+                Assert.AreEqual(3, tasks.CalculateEntityCount());
+            }
+        }
+        finally
+        {
+            Invoke(tools, "OnDisable");
+            UnityEngine.Object.DestroyImmediate(camera);
+            World.DefaultGameObjectInjectionWorld = previous;
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
     public void Controller_RangeDragDoesNotResumeAfterRightClickOrPointerCancellation(bool useToolbar)
     {
         Spawn(TestBuildingIds.Storage, int2.zero);
