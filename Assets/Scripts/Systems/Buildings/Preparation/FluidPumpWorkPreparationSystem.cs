@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
 
@@ -34,5 +35,17 @@ public partial class FluidPumpWorkPreparationSystem : SystemBase
                 source.Amount > 0 && target.Amount < target.Capacity && (target.Amount == 0 || target.FluidId == source.FluidId);
             EntityManager.SetComponentData(pump, new FluidPumpWorkPreparation { CanTransfer = canTransfer });
         }
+
+        // 관리 객체인 유체망의 판정은 위에서 끝내고, 다른 작업의 전력 쓰기와는 Job 의존성으로 연결한다.
+        Dependency = new PreparePumpWorkPowerJob().ScheduleParallel(Dependency);
+    }
+}
+
+[BurstCompile, WithAll(typeof(FluidBuilding))]
+internal partial struct PreparePumpWorkPowerJob : IJobEntity
+{
+    private void Execute(in FluidPumpWorkPreparation pump, ref WorkPowerPreparation power)
+    {
+        power = WorkPowerPreparation.FromEligibility(prepared: true, canWork: pump.CanTransfer);
     }
 }

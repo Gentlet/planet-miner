@@ -357,6 +357,10 @@ public static class BuildingLifecycleUtility
         {
             AttachPowerGeneratorComponents(ref ecb, building, fuelConfig.IsPresent);
         }
+        if (config.Power.Work.IsPresent)
+        {
+            ecb.AddComponent<WorkPowerPreparation>(building);
+        }
         if (config.Power.Work.IsPresent || config.DroneCharging)
         {
             AttachPowerConsumerComponents(ref ecb, building);

@@ -4,14 +4,21 @@
 
 | 단계 / Writer | 다음 단계에 전달하는 값 |
 | --- | --- |
-| Preparation / `PowerSupplyResetPreparationSystem` | 공급 결과와 검증 scratch 초기화 |
-| Preparation / `BuildingPowerDemandPreparationSystem` | 작업 가능하면 작업 정격 × 틱 시간, 그 외에는 정박 충전 요청 합 |
+| Preparation / `PowerSupplyResetPreparationSystem` | 공급 결과, 작업 전력 자격과 검증 scratch 초기화 |
+| Preparation / 각 작업의 준비 시스템 | 전력 외 자격으로 이번 틱의 `WorkPowerPreparation` 기록 |
+| Preparation / `BuildingPowerDemandPreparationSystem` | 작업 요청은 정격 × 상한을 적용한 틱 시간, 충전 전용은 정박 충전 요청 합 |
 | Decision / `PowerGridConnectionDecisionSystem`, `PowerSupplyDecisionSystem` | 이번 틱 전신주, 가용 발전 에너지 |
 | Reservation / `PowerGridTopologyReservationSystem`, `PowerBudgetReservationSystem` | 연결 집합/유지권/대표, 배정, 연료 슬롯별 계획 |
 | Execution / `PowerSupplyExecutionSystem` | 전체 계획 검증 뒤 연료 차감/잔량/확정 공급 |
 | StateApply / `PowerGridTopologyApplySystem` 및 EndPower | 망 생성/병합/분리 및 연결과 공급 공개 |
 
 `PowerConsumer` 활성은 양수 요청이다. `PowerDemand`, `PowerGeneratorSupplyPlan`, `PowerSupplyReservation` 활성은 각 단계의 준비 완료이며 정상적인 에너지 0도 포함한다.
+
+공통 생성과 복원은 작업 전력이 있는 건물에만 `WorkPowerPreparation`을 붙인다. 이 값은 저장하지 않는다. 틱 시작에는 비활성 건물까지 `Unprepared`로 지운다. 채굴 가능, 제작 또는 [연구](Research.md)의 시작/진행 가능, 펌프 이송 가능, 바닥 수집 후보 존재 여부를 각 작업이 자체 준비 결과에서 판정한다. 새 작업도 수요 집계 전에 이 값을 작성한다.
+
+- 신호가 없거나 `Unprepared`이면 작업 건물의 `PowerDemand`는 비활성이다. 대상 소비자 중 하나라도 미준비이면 그 틱의 전력 배정이 중단된다.
+- 정상 대기인 `Idle`은 준비 완료된 0 수요다. `Requested`는 정격으로 요청량을 계산한다. 비활성 건물과 철거 승인 대상은 수요 집계에서 제외한다.
+- 충전 전용 건물에는 작업 신호가 필요 없다. 각 드론의 충전 준비에서 이미 계산한 `DroneChargingPreparationElement.RequestedEnergy`를 `double`로 합산한 뒤 `PowerFrameUtility.RoundEnergyUp`으로 올림한다. 작업 정격은 0으로 둔다.
 
 수집기 후보와 조건부 제작기의 재고 조건은 Preparation에서 수요 계산 전에 확인한다. [모드 전력 조건](../LocalMods.md#건물-행동-정의)은 EndPower 이후 Building 판단에만 쓰며, 수집 경합이나 착수 거절로 전력 배정을 되돌리지 않는다.
 

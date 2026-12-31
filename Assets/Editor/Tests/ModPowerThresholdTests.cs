@@ -237,6 +237,10 @@ public sealed class ModPowerThresholdTests
         float first = manager.GetComponentData<PowerDemand>(press).RequestedEnergy;
         float second = manager.GetComponentData<PowerDemand>(collector).RequestedEnergy;
         Assert.AreEqual(work * scale * duration, first);
+        Assert.IsTrue(manager.IsComponentEnabled<PowerDemand>(press));
+        Assert.IsTrue(manager.IsComponentEnabled<PowerConsumer>(press));
+        Assert.IsTrue(manager.IsComponentEnabled<PowerDemand>(collector));
+        Assert.IsTrue(manager.IsComponentEnabled<PowerConsumer>(collector));
         Assert.AreEqual(collection * scale * duration, second);
         var plan = manager.GetComponentData<PowerGeneratorSupplyPlan>(generator);
         float capacity = math.min(generation * scale * duration, fuel);

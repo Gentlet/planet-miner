@@ -5,12 +5,8 @@ using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
 
-/// <summary>소비 전력 수요를 초기화하고 채굴/제작/연구의 전력 외 작업 자격과 드론 충전 부족분으로 작성한다. 공급 여부로 작업 자격을 지우지 않는다.</summary>
+/// <summary>작업 전력 자격과 정박 충전 계획으로 수요와 소비 의사를 작성한다. 공급 결과는 사용하지 않는다.</summary>
 [UpdateInGroup(typeof(SimulationPreparationGroup))]
-[UpdateAfter(typeof(MinerWorkPreparationSystem))]
-[UpdateAfter(typeof(GroundCollectionPreparationSystem))]
-[UpdateAfter(typeof(CrafterWorkPreparationSystem))]
-[UpdateAfter(typeof(ResearchWorkPreparationSystem))]
 public partial struct BuildingPowerDemandPreparationSystem : ISystem
 {
     private EntityQuery _consumerQuery;
@@ -37,11 +33,7 @@ public partial struct BuildingPowerDemandPreparationSystem : ISystem
             IdentityHandle = SystemAPI.GetComponentTypeHandle<BuildingIdentity>(true),
             Validation = validationOwner.Validation, ConfigEntity = configEntity,
             ConfigLookup = SystemAPI.GetBufferLookup<BuildingConfigElement>(true),
-            GroundCandidates = SystemAPI.GetBufferLookup<GroundCollectionCandidate>(true),
-            MinerLookup = SystemAPI.GetComponentLookup<MinerWorkPreparation>(true),
-            CrafterLookup = SystemAPI.GetComponentLookup<CrafterWorkPreparation>(true),
-            ResearchLookup = SystemAPI.GetComponentLookup<ResearchWorkPreparation>(true),
-            PumpLookup = SystemAPI.GetComponentLookup<FluidPumpWorkPreparation>(true),
+            WorkLookup = SystemAPI.GetComponentLookup<WorkPowerPreparation>(true),
             ChargingLookup = SystemAPI.GetBufferLookup<DroneChargingPreparationElement>(true),
             DeltaTime = math.min(SystemAPI.Time.DeltaTime, GameConstants.MaxSimulationDeltaTime)
         }.ScheduleParallel(_consumerQuery, dependency);
@@ -88,11 +80,7 @@ internal partial struct PrepareBuildingPowerDemandJob : IJobChunk
     [ReadOnly] public NativeReference<PowerValidationResult> Validation;
     public Entity ConfigEntity;
     [ReadOnly] public BufferLookup<BuildingConfigElement> ConfigLookup;
-    [ReadOnly] public BufferLookup<GroundCollectionCandidate> GroundCandidates;
-    [ReadOnly] public ComponentLookup<MinerWorkPreparation> MinerLookup;
-    [ReadOnly] public ComponentLookup<CrafterWorkPreparation> CrafterLookup;
-    [ReadOnly] public ComponentLookup<ResearchWorkPreparation> ResearchLookup;
-    [ReadOnly] public ComponentLookup<FluidPumpWorkPreparation> PumpLookup;
+    [ReadOnly] public ComponentLookup<WorkPowerPreparation> WorkLookup;
     [ReadOnly] public BufferLookup<DroneChargingPreparationElement> ChargingLookup;
     public float DeltaTime;
 
@@ -108,45 +96,28 @@ internal partial struct PrepareBuildingPowerDemandJob : IJobChunk
         {
             return;
         }
-        bool canWork = false;
-        float requestedEnergy = 0f;
-        if (MinerLookup.HasComponent(entity))
+        // 작업과 충전은 설정에서 상호 배타적이다. 작업 미준비는 정상적인 0 수요와 구별한다.
+        if (config.Power.Work.IsPresent)
         {
-            if (!MinerLookup.IsComponentEnabled(entity))
+            if (!WorkLookup.TryGetComponent(entity, out var work) || work.State == WorkPowerPreparationStateEnum.Unprepared)
+            {
                 return;
-            canWork = MinerLookup[entity].CanMine;
+            }
+            if (work.State == WorkPowerPreparationStateEnum.Requested)
+            {
+                demand.RequestedWorkPower = config.Power.Work.MaximumConsumption;
+                demand.RequestedEnergy = demand.RequestedWorkPower * DeltaTime;
+            }
         }
-        else if (CrafterLookup.HasComponent(entity))
-        {
-            if (!CrafterLookup.IsComponentEnabled(entity))
-                return;
-            var preparation = CrafterLookup[entity];
-            canWork = preparation.CanStartCraft || preparation.CanAdvance;
-        }
-        else if (ResearchLookup.HasComponent(entity))
-        {
-            if (!ResearchLookup.IsComponentEnabled(entity))
-                return;
-            var preparation = ResearchLookup[entity];
-            canWork = preparation.CanStartCycle || preparation.CanAdvance;
-        }
-        else if (PumpLookup.TryGetComponent(entity, out var pumpPreparation))
-        {
-            canWork = pumpPreparation.CanTransfer;
-        }
-        else if (GroundCandidates.TryGetBuffer(entity, out var candidates))
-        {
-            canWork = !candidates.IsEmpty;
-        }
-        if (ChargingLookup.TryGetBuffer(entity, out var chargingPlan))
+        else if (ChargingLookup.TryGetBuffer(entity, out var chargingPlan))
         {
             double chargingEnergy = 0d;
             foreach (var charging in chargingPlan)
+            {
                 chargingEnergy += charging.RequestedEnergy;
-            requestedEnergy = PowerFrameUtility.RoundEnergyUp(chargingEnergy);
+            }
+            demand.RequestedEnergy = PowerFrameUtility.RoundEnergyUp(chargingEnergy);
         }
-        demand.RequestedWorkPower = canWork ? config.Power.Work.MaximumConsumption : 0f;
-        demand.RequestedEnergy = canWork ? demand.RequestedWorkPower * DeltaTime : requestedEnergy;
         intent.ValueRW = demand.RequestedEnergy > 0f;
         prepared.ValueRW = true;
     }

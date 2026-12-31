@@ -668,6 +668,10 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.GetComponentData<MinerWorkPreparation>(miner).CanMine);
         Assert.IsTrue(_entityManager.GetComponentData<CrafterWorkPreparation>(crafter).CanAdvance);
         Assert.AreEqual(1f, Demand(miner));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerDemand>(miner));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerConsumer>(miner));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerDemand>(crafter));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerConsumer>(crafter));
         Assert.AreEqual(2f, Demand(crafter));
         ReservePower();
         Assert.AreEqual(Entity.Null, Connection(main).Grid, "새 망의 공개 Entity 없이 이번 틱 대표로 배분한다.");
@@ -694,6 +698,8 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Simulation.UpdateAndComplete(_supplyExecution);
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<CrafterDecisionSystem>());
         Assert.IsTrue(_entityManager.GetComponentData<CrafterDecision>(crafter).CanProduceOutput);
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerDemand>(crafter));
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerConsumer>(crafter));
         Assert.AreEqual(0f, Demand(crafter));
         Assert.AreEqual(0f, Supply(crafter).AllocatedEnergy);
         Assert.AreEqual(1f, Generation(main).AllocatedEnergy);
@@ -1199,6 +1205,42 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void WorkDemandRequiresCurrentPreparationEvenWhenLastTickCouldMine()
+    {
+        EnablePowerSystems();
+        var cell = new int2(2, 0);
+        Entities.CreateResourceNode(cell, ItemIndex.Iron_Ore, 50);
+        SubmitPole(int2.zero, 1);
+        SubmitParticipant(TestBuildingIds.Miner, cell);
+        _simulation.Update();
+        Entity miner = ParticipantAt(cell);
+        PreparePowerInputs();
+        Assert.AreEqual(1f, Demand(miner));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerConsumer>(miner));
+
+        // 이번 틱에 채굴 준비가 건너뛰어져도 이전 채굴 자격을 다시 읽지 않는다.
+        Simulation.UpdateAndComplete(_frameReset);
+        Simulation.UpdateAndComplete(_demand);
+        Assert.IsTrue(_entityManager.GetComponentData<MinerWorkPreparation>(miner).CanMine);
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerDemand>(miner));
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerConsumer>(miner));
+        Assert.AreEqual(0f, Demand(miner));
+
+        PreparePowerInputs();
+        Assert.AreEqual(1f, Demand(miner));
+        _entityManager.AddComponent<PendingBuildingDemolition>(miner);
+        Simulation.UpdateAndComplete(_demand);
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerDemand>(miner));
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerConsumer>(miner));
+        _entityManager.RemoveComponent<PendingBuildingDemolition>(miner);
+
+        _entityManager.RemoveComponent<WorkPowerPreparation>(miner);
+        PreparePowerInputs();
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerDemand>(miner));
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerConsumer>(miner));
+    }
+
+    [Test]
     public void PowerPreparation_ResetClearsPreviousSupplyAndDemand()
     {
         EnablePowerSystems();
@@ -1219,6 +1261,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.AreEqual(0f, Supply(consumer).AllocatedEnergy);
         Assert.AreEqual(0f, Demand(consumer));
         Assert.IsTrue(_entityManager.IsComponentEnabled<PowerDemand>(consumer));
+        Assert.IsFalse(_entityManager.HasComponent<WorkPowerPreparation>(consumer));
         Simulation.Playback(_endPower);
         Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
     }
@@ -1243,6 +1286,8 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         _simulation.Update();
         Assert.AreEqual(0f, Demand(consumer));
         Assert.AreEqual(0f, Supply(consumer).AllocatedEnergy);
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerDemand>(consumer));
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerConsumer>(consumer));
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerGeneratorSupplyPlan>(generator));
         Assert.AreEqual(9f, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy,

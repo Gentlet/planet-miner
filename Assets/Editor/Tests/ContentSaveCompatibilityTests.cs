@@ -81,6 +81,48 @@ public class ContentSaveCompatibilityTests
     }
 
     [UnityTest]
+    public IEnumerator ResearchRestoreKeepsConfiguredStockAndDefersNewSlotsUntilPreparation()
+    {
+        using var source = CreateWorld("Research input restoration");
+        yield return WaitForPrefabs(source);
+        StartSimulation(source);
+        Tick(source);
+        var manager = source.EntityManager;
+        var first = new int2(6, 3);
+        var second = new int2(6, -4);
+        SpawnBuilding(manager, TestBuildingIds.ResearchBuilding, first, DirectionEnum.Up);
+        Tick(source);
+        SpawnBuilding(manager, TestBuildingIds.ResearchBuilding, second, DirectionEnum.Up);
+        Tick(source);
+        Entity ready = At<ResearchCycleState>(manager, first);
+        var layout = manager.GetBuffer<BuildingInputSlotElement>(ready, true);
+        int count = layout.Length;
+        Assert.Greater(count, 0);
+        var type = layout[0].ItemType;
+        InventoryTestUtility.Add(manager, ready, type);
+        var snapshot = RoundTrip(GameWorldCapture.Capture(manager));
+
+        yield return VerifyRestoredWorld(source, snapshot, null, restored =>
+        {
+            var current = restored.EntityManager;
+            Entity configured = At<ResearchCycleState>(current, first);
+            Entity pending = At<ResearchCycleState>(current, second);
+            Assert.IsTrue(current.IsComponentEnabled<ResearchInputConfigured>(configured));
+            Assert.IsFalse(current.IsComponentEnabled<ResearchInputConfigured>(pending));
+            Assert.AreEqual(0, current.GetBuffer<StorageSlotElement>(pending).Length);
+            Assert.AreEqual(1, InventoryTestUtility.Count(current, configured, type));
+            Tick(restored);
+            Assert.IsTrue(current.IsComponentEnabled<ResearchInputConfigured>(pending));
+            Assert.AreEqual(count, current.GetBuffer<StorageSlotElement>(pending).Length);
+            Assert.IsTrue(current.GetComponentData<StorageFilter>(pending).IsItemAllowed(type));
+            InventoryTestUtility.Add(current, pending, type);
+            Tick(restored);
+            Assert.AreEqual(1, InventoryTestUtility.Count(current, pending, type));
+            Assert.AreEqual(1, InventoryTestUtility.Count(current, configured, type));
+        });
+    }
+
+    [UnityTest]
     public IEnumerator RestoredInactiveBuildingStillPreventsASecondPlacementAndCanBeSavedAgain()
     {
         var cell = new int2(6, 3);

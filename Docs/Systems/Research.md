@@ -11,7 +11,8 @@
 - `ResearchConfigLoader.ValidateUnlocksAndBonuses`는 팩 후보 조립 시점과 실제 설정 게시 시점에 초기 공정, 연구 보상과 건물의 필요 연구를 서로 대조하고 양수 보너스의 최대 합을 검사한다. 먼저 등록한 건물에 대응하는 해금 보상이 없으면 후보 목표 보드를 만들기 전에 거부한다.
 - `ResearchConfigInitializationSystem`이 연구 정의/선행/재료/보상과 빈 전역 상태를 한 번 게시한다. 건물 초기 해금/필요 연구는 건물 정의가, 제작 레시피 해금은 레시피 게시값과 연구 완료가 소유한다. 한 World의 활성 연구 ID 0은 선택 없음이다.
 - `ResearchSelectionRequestUtility`로 접수한 요청을 `ResearchSelectionCommandSystem`이 접수 순대로 검증한다. 등록된 미완료 연구이며 모든 선행 연구를 완료했어야 승인한다. 거부 시 기존 선택을 보존한다. 같은 ID 재선택은 무변경이며 A → B → A의 실제 변경을 기록한다. 최종 활성 ID, Disabled 건물까지 포함한 로컬 주기 초기화, 개별 결과를 EndCommand에 공개한다. 선택 처리로 전역 진척도를 지우거나 재료를 소비하지 않는다.
-- `ResearchWorkPreparationSystem`은 고정 품목 슬롯과 전력 외 자격을 준비하고 낮은 슬롯부터 현재 연구의 2주기분을 남긴다. 초과/불필요한 재료는 슬롯별 `ResearchRecoveryElement`로 표시하며 회수 중 새 입고/주기는 멈춘다.
+- 연구 시설은 완공된 EndBuilding에 입력 0칸, 빈 허용 목록, `ResearchInputConfigured` 비활성으로 공개된다. 이때 드론은 입고할 수 없다. 연구를 선택하지 않아도 첫 `ResearchWorkPreparationSystem` 실행에서 `ConfigureInputSlotsIfNeeded`가 고정 슬롯, 저장 크기와 허용 목록을 구성하고 완료를 표시한다. [저장 복원](SaveLoad.md) 시 미구성 시설은 첫 준비를 기다리고, 구성된 시설은 복원된 슬롯과 재고를 유지한다.
+- 매 틱 기존 슬롯에서 입고 한도와 회수량을 갱신하고 낮은 슬롯부터 현재 연구의 2주기분을 남긴다. 초과/불필요한 재료는 슬롯별 `ResearchRecoveryElement`로 표시하며 회수 중 새 입고/주기는 멈춘다. 새 주기를 시작하거나 기존 주기를 진행할 수 있으면 [작업 전력](Power.md)을 요청한다.
 - 드론이 실제 회수한 양을 슬롯과 회수 가능량에서 함께 차감한다. 운송 중 화물이 남으면 root를 유지하고, 다음 연구에 필요한 미인계 재료는 한도 내에서 다시 사용한다. 자동 회수와 명시 영역 운반은 목적이 다른 작업이다.
 
 ## 실행과 보상

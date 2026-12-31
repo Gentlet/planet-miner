@@ -27,6 +27,7 @@ public partial struct ResearchWorkPreparationSystem : ISystem
             IdentityHandle = SystemAPI.GetComponentTypeHandle<BuildingIdentity>(true),
             ResearchCycleStateHandle = SystemAPI.GetComponentTypeHandle<ResearchCycleState>(true),
             ResearchWorkPreparationHandle = SystemAPI.GetComponentTypeHandle<ResearchWorkPreparation>(false),
+            WorkPowerHandle = SystemAPI.GetComponentTypeHandle<WorkPowerPreparation>(false),
             ResearchInputConfiguredHandle = SystemAPI.GetComponentTypeHandle<ResearchInputConfigured>(false),
             StorageHandle = SystemAPI.GetComponentTypeHandle<Storage>(false),
             StorageFilterHandle = SystemAPI.GetComponentTypeHandle<StorageFilter>(false),
@@ -50,7 +51,7 @@ public partial struct ResearchWorkPreparationSystem : ISystem
     }
 }
 
-/// <summary>실물 소유권/수량은 변경하지 않고 입력 허용/회수 분류와 전력 외 자격만 준비한다.</summary>
+/// <summary>첫 준비에 입력 슬롯을 구성하고 매 틱 기존 재고로 입고 한도, 회수량과 전력 외 자격을 계산한다.</summary>
 [BurstCompile]
 internal partial struct PrepareResearchWorkJob : IJobChunk
 {
@@ -58,6 +59,7 @@ internal partial struct PrepareResearchWorkJob : IJobChunk
     [ReadOnly] public ComponentTypeHandle<BuildingIdentity> IdentityHandle;
     [ReadOnly] public ComponentTypeHandle<ResearchCycleState> ResearchCycleStateHandle;
     public ComponentTypeHandle<ResearchWorkPreparation> ResearchWorkPreparationHandle;
+    internal ComponentTypeHandle<WorkPowerPreparation> WorkPowerHandle;
     public ComponentTypeHandle<ResearchInputConfigured> ResearchInputConfiguredHandle;
     public ComponentTypeHandle<Storage> StorageHandle;
     public ComponentTypeHandle<StorageFilter> StorageFilterHandle;
@@ -83,6 +85,7 @@ internal partial struct PrepareResearchWorkJob : IJobChunk
         var researchCycleStateValues = chunk.GetNativeArray(ref ResearchCycleStateHandle);
         var researchWorkPreparationValues = chunk.GetNativeArray(ref ResearchWorkPreparationHandle);
         var researchWorkPreparationEnabled = chunk.GetEnabledMask(ref ResearchWorkPreparationHandle);
+        var workPower = chunk.GetNativeArray(ref WorkPowerHandle);
         var researchInputConfiguredEnabled = chunk.GetEnabledMask(ref ResearchInputConfiguredHandle);
         var storageValues = chunk.GetNativeArray(ref StorageHandle);
         var storageFilterValues = chunk.GetNativeArray(ref StorageFilterHandle);
@@ -105,19 +108,25 @@ internal partial struct PrepareResearchWorkJob : IJobChunk
             var recoveryValue = researchRecoveryElementValues[index];
             var storedValue = storedItemElementValues[index];
             var resultsValue = researchContributionElementValues[index];
+            var ingredients = registryRead.Ingredients.Read(Ingredients, Registry);
+            ConfigureInputSlotsIfNeeded(researchInputConfiguredEnabled.GetEnabledRefRW<ResearchInputConfigured>(index),
+                ref storageRef.ValueRW, ref filterRef.ValueRW, slotsValue, storedValue, ingredients, ref registryRead);
+            var prepared = researchWorkPreparationEnabled.GetEnabledRefRW<ResearchWorkPreparation>(index);
             ExecuteEntity(entities[index],
                 in typeValue,
                 in cycleValue,
                 ref preparationRef.ValueRW,
-                researchWorkPreparationEnabled.GetEnabledRefRW<ResearchWorkPreparation>(index),
-                researchInputConfiguredEnabled.GetEnabledRefRW<ResearchInputConfigured>(index),
-                ref storageRef.ValueRW,
-                ref filterRef.ValueRW,
-                ref slotsValue,
+                prepared,
+                ingredients,
                 ref limitsValue,
                 ref recoveryValue,
                 storedValue,
                 in resultsValue, ref registryRead);
+            if (workPower.Length > 0)
+            {
+                var work = preparationRef.ValueRO;
+                workPower[index] = WorkPowerPreparation.FromEligibility(prepared.ValueRO, work.CanStartCycle || work.CanAdvance);
+            }
         }
     }
 
@@ -133,29 +142,37 @@ internal partial struct PrepareResearchWorkJob : IJobChunk
     [ReadOnly] public BufferLookup<BuildingConfigElement> BuildingConfigs;
     [ReadOnly] public ComponentLookup<PendingBuildingDemolition> Demolition;
 
+    // 완공 틱에는 입고할 칸이 없다. 재료가 없는 구성도 완료로 표시해 복원된 슬롯과 재고를 다시 만들지 않는다.
+    private void ConfigureInputSlotsIfNeeded(EnabledRefRW<ResearchInputConfigured> configured,
+        ref Storage storage, ref StorageFilter filter, DynamicBuffer<BuildingInputSlotElement> slots,
+        DynamicBuffer<StorageSlotElement> stored, DynamicBuffer<ResearchIngredientElement> ingredients,
+        ref RegistryReadContext registryRead)
+    {
+        if (configured.ValueRO)
+        {
+            return;
+        }
+
+        ResearchMaterialUtility.ConfigureInputSlots(ingredients, registryRead.ItemConfigs.Read(ItemConfigs, Items), slots);
+        storage = new Storage(slots.Length);
+        stored.Resize(slots.Length, NativeArrayOptions.ClearMemory);
+        filter = new StorageFilter(StorageFilterMode.Whitelist);
+        foreach (var slot in slots)
+        {
+            filter.Mask.Set((int)slot.ItemType, true);
+        }
+        configured.ValueRW = true;
+    }
+
     private void ExecuteEntity(Entity entity, in BuildingIdentity type, in ResearchCycleState cycle,
         ref ResearchWorkPreparation preparation, EnabledRefRW<ResearchWorkPreparation> prepared,
-        EnabledRefRW<ResearchInputConfigured> configured, ref Storage storage, ref StorageFilter filter,
-        ref DynamicBuffer<BuildingInputSlotElement> slots, ref DynamicBuffer<ResearchInputLimitElement> limits,
+        DynamicBuffer<ResearchIngredientElement> ingredients, ref DynamicBuffer<ResearchInputLimitElement> limits,
         ref DynamicBuffer<ResearchRecoveryElement> recovery, DynamicBuffer<StorageSlotElement> stored,
         in DynamicBuffer<ResearchContributionElement> results, ref RegistryReadContext registryRead)
     {
         preparation = new ResearchWorkPreparation { DefinitionIndex = -1 };
         prepared.ValueRW = true;
         limits.Clear();
-        var ingredients = registryRead.Ingredients.Read(Ingredients, Registry);
-        if (!configured.ValueRO)
-        {
-            ResearchMaterialUtility.ConfigureInputSlots(ingredients, registryRead.ItemConfigs.Read(ItemConfigs, Items), slots);
-            storage = new Storage(slots.Length);
-            stored.Resize(slots.Length, NativeArrayOptions.ClearMemory);
-            filter = new StorageFilter(StorageFilterMode.Whitelist);
-            foreach (var slot in slots)
-            {
-                filter.Mask.Set((int)slot.ItemType, true);
-            }
-            configured.ValueRW = true;
-        }
 
         var active = State[Registry].ActiveResearchId;
         var definitions = registryRead.Definitions.Read(Definitions, Registry);

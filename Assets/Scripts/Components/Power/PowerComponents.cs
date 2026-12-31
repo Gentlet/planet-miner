@@ -33,6 +33,31 @@ public struct FuelEnergyState : IComponentData
     public float ActiveFuelCapacity;
 }
 
+internal enum WorkPowerPreparationStateEnum : byte
+{
+    Unprepared,
+    Idle,
+    Requested
+}
+
+/// <summary>작업 건물의 이번 틱 전력 외 자격이다. 틱 시작에 지우고 각 작업의 준비 결과만 기록한다.</summary>
+internal struct WorkPowerPreparation : IComponentData
+{
+    public WorkPowerPreparationStateEnum State;
+
+    public static WorkPowerPreparation FromEligibility(bool prepared, bool canWork)
+    {
+        if (!prepared)
+        {
+            return default;
+        }
+        return new WorkPowerPreparation
+        {
+            State = canWork ? WorkPowerPreparationStateEnum.Requested : WorkPowerPreparationStateEnum.Idle
+        };
+    }
+}
+
 /// <summary>Preparation이 초기화/작성한다. 활성은 수요 준비 완료이며 수요 0도 준비 완료다.</summary>
 public struct PowerDemand : IComponentData, IEnableableComponent
 {

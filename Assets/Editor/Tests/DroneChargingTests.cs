@@ -110,6 +110,9 @@ public class DroneChargingTests : EcsWorldTestFixture
         Entity second = Park(station, 0f);
         Tick(0.1f);
         Assert.AreEqual(1f, Demand(station), 0.000001f);
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerDemand>(station));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerConsumer>(station));
+        Assert.AreEqual(0f, _entityManager.GetComponentData<PowerDemand>(station).RequestedWorkPower);
         Assert.AreEqual(expectedCharge, Charge(first), 0.00001f);
         Assert.AreEqual(expectedCharge, Charge(second), 0.00001f);
         Assert.LessOrEqual((double)Charge(first) * 0.5 + Charge(second) * 0.5,

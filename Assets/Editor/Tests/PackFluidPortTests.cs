@@ -249,6 +249,8 @@ public sealed class PackFluidPortTests
         Fill(source, Resolve(world, Water, ContentKindEnum.Fluid), 3);
         Tick(world, 1f / 16f);
         Assert.IsFalse(manager.GetComponentData<FluidPumpWorkPreparation>(pump).CanTransfer);
+        Assert.IsTrue(manager.IsComponentEnabled<PowerDemand>(pump));
+        Assert.IsFalse(manager.IsComponentEnabled<PowerConsumer>(pump));
         Assert.AreEqual(0f, manager.GetComponentData<PowerDemand>(pump).RequestedEnergy);
         Assert.AreEqual(3d, source.Amount);
         Assert.AreEqual(0d, target.Amount);
@@ -256,7 +258,9 @@ public sealed class PackFluidPortTests
         Fill(source, brine, 3);
         Tick(world, 1f / 16f);
         Assert.IsTrue(manager.GetComponentData<FluidPumpWorkPreparation>(pump).CanTransfer);
-        Assert.Greater(manager.GetComponentData<PowerDemand>(pump).RequestedEnergy, 0f);
+        Assert.IsTrue(manager.IsComponentEnabled<PowerDemand>(pump));
+        Assert.IsTrue(manager.IsComponentEnabled<PowerConsumer>(pump));
+        Assert.AreEqual(10f / 16f, manager.GetComponentData<PowerDemand>(pump).RequestedEnergy);
         Assert.AreEqual(1.5d, source.Amount);
         Assert.AreEqual(1.5d, target.Amount);
         Assert.AreEqual(brine, target.FluidId);

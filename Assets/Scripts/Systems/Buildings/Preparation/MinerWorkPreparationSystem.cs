@@ -7,11 +7,12 @@ using Unity.Mathematics;
 /// <summary>
 /// 역할·목적: Preparation에서 채굴 대상과 생산 버퍼 여유를 검사한다.
 /// 입력·생성자: Synchronization의 자원 인덱스, ResourceNode, 기존 생산품/미소비 결과와 ItemRegistry의 스택 한도.
-/// 출력·소유권: 채굴기의 MinerWorkPreparation과 enable 상태만 쓴다. 회전 footprint에서 처음 유효한 자원을 선택한다.
+/// 채굴 자격과 이번 틱의 작업 전력 요청 여부를 함께 기록한다. 회전 footprint에서 처음 유효한 자원을 선택한다.
 /// 이용: MinerExecutionSystem이 진행도·자원량·ProductResult를 반영하고 ItemLifecycleApplySystem이 실물을 생성한다.
 /// 정리·가시화: 결정은 다음 Preparation에서 갱신한다. 철거 승인/미소비 생산 결과/품목 불일치는 새 생산을 차단하며 ECB 기록은 없다.
 /// </summary>
 [UpdateInGroup(typeof(SimulationPreparationGroup))]
+[UpdateBefore(typeof(BuildingPowerDemandPreparationSystem))]
 [BurstCompile]
 public partial struct MinerWorkPreparationSystem : ISystem
 {
@@ -61,6 +62,7 @@ public partial struct MinerWorkPreparationSystem : ISystem
         {
             EntityHandle = SystemAPI.GetEntityTypeHandle(),
             MinerWorkPreparationHandle = SystemAPI.GetComponentTypeHandle<MinerWorkPreparation>(false),
+            WorkPowerHandle = SystemAPI.GetComponentTypeHandle<WorkPowerPreparation>(false),
             ProductSlotElementHandle = SystemAPI.GetBufferTypeHandle<ProductSlotElement>(true),
             ProductResultHandle = SystemAPI.GetBufferTypeHandle<ProductResult>(true),
             DirectionHandle = SystemAPI.GetComponentTypeHandle<Direction>(true),
@@ -90,6 +92,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
 {
     [ReadOnly] public EntityTypeHandle EntityHandle;
     public ComponentTypeHandle<MinerWorkPreparation> MinerWorkPreparationHandle;
+    internal ComponentTypeHandle<WorkPowerPreparation> WorkPowerHandle;
     [ReadOnly] public BufferTypeHandle<ProductSlotElement> ProductSlotElementHandle;
     [ReadOnly] public BufferTypeHandle<ProductResult> ProductResultHandle;
     [ReadOnly] public ComponentTypeHandle<Direction> DirectionHandle;
@@ -106,6 +109,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
         var entities = chunk.GetNativeArray(EntityHandle);
         var minerWorkPreparationValues = chunk.GetNativeArray(ref MinerWorkPreparationHandle);
         var minerWorkPreparationEnabled = chunk.GetEnabledMask(ref MinerWorkPreparationHandle);
+        var workPower = chunk.GetNativeArray(ref WorkPowerHandle);
         var productItemElementValues = chunk.GetBufferAccessorRO(ref ProductSlotElementHandle);
         var productResultValues = chunk.GetBufferAccessorRO(ref ProductResultHandle);
         var directions = chunk.GetNativeArray(ref DirectionHandle);
@@ -121,13 +125,19 @@ public partial struct MinerWorkPreparationJob : IJobChunk
             var direction = directions.Length == 0 ? DirectionEnum.Up : directions[index].dir;
             var footprintValue = buildingFootprintValues[index];
             var gridPosValue = gridPositionValues[index];
+            var prepared = minerWorkPreparationEnabled.GetEnabledRefRW<MinerWorkPreparation>(index);
             ExecuteEntity(entities[index],
                 ref preparationRef.ValueRW,
-                minerWorkPreparationEnabled.GetEnabledRefRW<MinerWorkPreparation>(index),
+                prepared,
                 in productItemsValue,
                 in productResultsValue,
                 footprintValue.GetEffectiveSize(direction),
                 in gridPosValue, ref registryRead);
+            if (workPower.Length > 0)
+            {
+                var work = preparationRef.ValueRO;
+                workPower[index] = WorkPowerPreparation.FromEligibility(prepared.ValueRO, work.CanMine);
+            }
         }
     }
 

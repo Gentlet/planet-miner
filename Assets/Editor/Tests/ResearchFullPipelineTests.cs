@@ -33,11 +33,24 @@ public class ResearchFullPipelineTests : EcsWorldTestFixture
         _rig.Generators.Add(generator);
         Entities.CreateStoredItem(generator, ItemIndex.Coal, 0);
         Entity building = _rig.Spawn(TestBuildingIds.ResearchBuilding, new int2(8, 4));
+        Assert.IsFalse(_entityManager.IsComponentEnabled<ResearchInputConfigured>(building));
+        Assert.AreEqual(0, _entityManager.GetBuffer<StorageSlotElement>(building).Length);
         _rig.Tick();
+        Assert.IsTrue(_entityManager.IsComponentEnabled<ResearchInputConfigured>(building));
+        Assert.AreEqual(2, _entityManager.GetBuffer<StorageSlotElement>(building).Length);
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerDemand>(building));
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerConsumer>(building));
+        Assert.AreEqual(0f, _entityManager.GetComponentData<PowerDemand>(building).RequestedEnergy);
         Store(building, ItemIndex.Iron, 2);
+        _rig.Tick();
+        Assert.AreEqual(2, _rig.StoredQuantity(building, ItemIndex.Iron));
         double energyBefore = _rig.AvailableFuelEnergy();
         ResearchSelectionRequestUtility.Submit(_entityManager, 14000001);
-        for (int i = 0; i < 12 && !Progress(0).IsCompleted; i++)
+        _rig.Tick();
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerDemand>(building));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerConsumer>(building));
+        Assert.AreEqual(2f, _entityManager.GetComponentData<PowerDemand>(building).RequestedEnergy);
+        for (int i = 1; i < 12 && !Progress(0).IsCompleted; i++)
         {
             _rig.Tick();
         }

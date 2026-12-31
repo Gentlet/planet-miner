@@ -362,7 +362,57 @@ public class ResearchProductionTests : EcsWorldTestFixture
         Assert.AreEqual(0, _entityManager.GetBuffer<ResearchRecoveryElement>(building).Length);
     }
 
+    [Test]
+    public void ResearchInputOpensAtFirstPreparationAndKeepsStockOnLaterTicks()
+    {
+        Select(14000001);
+        Entity building = SpawnBeforePreparation(int2.zero);
+        using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
+        var delivery = new DroneLogisticsTask
+        {
+            Kind = DroneLogisticsTaskKindEnum.StorageImport,
+            Area = DroneTransportAreaEnum.Input,
+            ItemType = ItemIndex.Iron
+        };
+
+        void CheckInput(int slotCount, int quantity, int space)
+        {
+            Assert.AreEqual(slotCount > 0, _entityManager.IsComponentEnabled<ResearchInputConfigured>(building));
+            Assert.AreEqual(slotCount, _entityManager.GetComponentData<Storage>(building).SlotCount);
+            Assert.AreEqual(slotCount, _entityManager.GetBuffer<StorageSlotElement>(building).Length);
+            var slots = _entityManager.GetBuffer<BuildingInputSlotElement>(building);
+            Assert.AreEqual(slotCount, slots.Length);
+            var filter = _entityManager.GetComponentData<StorageFilter>(building);
+            Assert.AreEqual(StorageFilterMode.Whitelist, filter.Mode);
+            Assert.AreEqual(slotCount > 0, filter.IsItemAllowed(ItemIndex.Iron));
+            Assert.IsFalse(filter.IsItemAllowed(ItemIndex.Iron_Ore));
+            foreach (var slot in slots)
+            {
+                Assert.IsTrue(filter.IsItemAllowed(slot.ItemType));
+            }
+            Assert.AreEqual(quantity, InventoryTestUtility.Count(_entityManager, building, ItemIndex.Iron));
+            Assert.AreEqual(space, DroneTransportEndpointUtility.DestinationSpace(
+                _entityManager, delivery, building, registry.GetSingletonEntity(), 10));
+        }
+
+        CheckInput(0, 0, 0);
+        Prepare();
+        int count = _entityManager.GetBuffer<BuildingInputSlotElement>(building).Length;
+        Assert.Greater(count, 0);
+        CheckInput(count, 0, 4);
+        Store(building, ItemIndex.Iron, 1);
+        Prepare();
+        CheckInput(count, 1, 3);
+    }
+
     private Entity Spawn(int2 position)
+    {
+        Entity building = SpawnBeforePreparation(position);
+        Prepare();
+        return building;
+    }
+
+    private Entity SpawnBeforePreparation(int2 position)
     {
         BuildingPlacementRequestUtility.SubmitSpawn(_entityManager, new SpawnBuildingRequest(TestBuildingIds.ResearchBuilding, position));
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingLifecycleApplySystem>());
@@ -373,7 +423,6 @@ public class ResearchProductionTests : EcsWorldTestFixture
         {
             if (_entityManager.GetComponentData<GridPosition>(entity).Value.Equals(position))
             {
-                Prepare();
                 return entity;
             }
         }

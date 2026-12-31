@@ -4,6 +4,7 @@ using Unity.Collections;
 using Unity.Entities;
 
 [UpdateInGroup(typeof(SimulationPreparationGroup))]
+[UpdateBefore(typeof(BuildingPowerDemandPreparationSystem))]
 public partial struct CrafterWorkPreparationSystem : ISystem
 {
     private EntityQuery _workQuery;
@@ -25,6 +26,7 @@ public partial struct CrafterWorkPreparationSystem : ISystem
         {
             EntityHandle = SystemAPI.GetEntityTypeHandle(),
             CrafterWorkPreparationHandle = SystemAPI.GetComponentTypeHandle<CrafterWorkPreparation>(false),
+            WorkPowerHandle = SystemAPI.GetComponentTypeHandle<WorkPowerPreparation>(false),
             CrafterStateHandle = SystemAPI.GetComponentTypeHandle<CrafterState>(true),
             StorageSlotElementHandle = SystemAPI.GetBufferTypeHandle<StorageSlotElement>(true),
             ProductSlotElementHandle = SystemAPI.GetBufferTypeHandle<ProductSlotElement>(true),
@@ -51,6 +53,7 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
 {
     [ReadOnly] public EntityTypeHandle EntityHandle;
     public ComponentTypeHandle<CrafterWorkPreparation> CrafterWorkPreparationHandle;
+    internal ComponentTypeHandle<WorkPowerPreparation> WorkPowerHandle;
     [ReadOnly] public ComponentTypeHandle<CrafterState> CrafterStateHandle;
     [ReadOnly] public BufferTypeHandle<StorageSlotElement> StorageSlotElementHandle;
     [ReadOnly] public BufferTypeHandle<ProductSlotElement> ProductSlotElementHandle;
@@ -70,6 +73,7 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
         var entities = chunk.GetNativeArray(EntityHandle);
         var crafterWorkPreparationValues = chunk.GetNativeArray(ref CrafterWorkPreparationHandle);
         var crafterWorkPreparationEnabled = chunk.GetEnabledMask(ref CrafterWorkPreparationHandle);
+        var workPower = chunk.GetNativeArray(ref WorkPowerHandle);
         var crafterStateValues = chunk.GetNativeArray(ref CrafterStateHandle);
         var storedItemElementValues = chunk.GetBufferAccessorRO(ref StorageSlotElementHandle);
         var productItemElementValues = chunk.GetBufferAccessorRO(ref ProductSlotElementHandle);
@@ -83,13 +87,19 @@ internal partial struct PrepareCrafterWorkJob : IJobChunk
             var storedValue = storedItemElementValues[index];
             var productsValue = productItemElementValues[index];
             var resultsValue = productResultValues[index];
+            var prepared = crafterWorkPreparationEnabled.GetEnabledRefRW<CrafterWorkPreparation>(index);
             ExecuteEntity(entities[index],
                 ref preparationRef.ValueRW,
-                crafterWorkPreparationEnabled.GetEnabledRefRW<CrafterWorkPreparation>(index),
+                prepared,
                 in stateValue,
                 in storedValue,
                 in productsValue,
                 in resultsValue, ref registryRead);
+            if (workPower.Length > 0)
+            {
+                var work = preparationRef.ValueRO;
+                workPower[index] = WorkPowerPreparation.FromEligibility(prepared.ValueRO, work.CanStartCraft || work.CanAdvance);
+            }
         }
     }
 

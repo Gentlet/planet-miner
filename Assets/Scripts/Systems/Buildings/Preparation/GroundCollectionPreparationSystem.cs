@@ -113,10 +113,15 @@ internal partial struct ScanGroundItemsJob : IJobEntity
     [ReadOnly] public ComponentLookup<StorageFilter> Filters;
 
     private void Execute(Entity building, in GridPosition position, in BuildingFootprint footprint,
-        in BuildingBehavior behavior, in DynamicBuffer<StorageSlotElement> stored, ref DynamicBuffer<GroundCollectionCandidate> candidates)
+        in BuildingBehavior behavior, in DynamicBuffer<StorageSlotElement> stored,
+        ref DynamicBuffer<GroundCollectionCandidate> candidates, ref WorkPowerPreparation power)
     {
         candidates.Clear();
-        if (Demolition.HasComponent(building) || !behavior.Matches(stored, default)) return;
+        if (Demolition.HasComponent(building) || !behavior.Matches(stored, default))
+        {
+            power = WorkPowerPreparation.FromEligibility(prepared: true, canWork: false);
+            return;
+        }
         Filters.TryGetComponent(building, out var filter);
         int radius = behavior.Radius;
         int2 last = footprint.Size - 1;
@@ -157,5 +162,6 @@ internal partial struct ScanGroundItemsJob : IJobEntity
                 } while (Items.TryGetNextValue(out item, ref iterator));
             }
         }
+        power = WorkPowerPreparation.FromEligibility(prepared: true, canWork: !candidates.IsEmpty);
     }
 }

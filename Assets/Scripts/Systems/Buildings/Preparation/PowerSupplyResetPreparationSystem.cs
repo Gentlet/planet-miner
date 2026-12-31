@@ -11,6 +11,7 @@ public partial struct PowerSupplyResetPreparationSystem : ISystem
         validationOwner.PrepareFrame();
         var dependency = validationOwner.GetDependency(state.Dependency);
         dependency = new ResetPowerSupplyResultJob().ScheduleParallel(dependency);
+        dependency = new ResetWorkPowerPreparationJob().ScheduleParallel(dependency);
         state.Dependency = dependency;
         validationOwner.Register(dependency);
     }
@@ -22,6 +23,16 @@ internal partial struct ResetPowerSupplyResultJob : IJobEntity
     private void Execute(ref PowerSupplyResult result)
     {
         result = default;
+    }
+}
+
+// 필수 입력이 없어 작업 준비가 실행되지 않아도 전 틱의 요청을 재사용하지 않는다.
+[BurstCompile, WithOptions(EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IgnoreComponentEnabledState)]
+internal partial struct ResetWorkPowerPreparationJob : IJobEntity
+{
+    private void Execute(ref WorkPowerPreparation work)
+    {
+        work = default;
     }
 }
 
