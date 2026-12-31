@@ -48,16 +48,6 @@ internal partial struct ResetPowerDemandJob : IJobEntity
 }
 
 [BurstCompile, WithOptions(EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IgnoreComponentEnabledState)]
-internal partial struct ResetPowerSupplyReservationJob : IJobEntity
-{
-    private void Execute(ref PowerSupplyReservation reservation, EnabledRefRW<PowerSupplyReservation> prepared)
-    {
-        reservation = default;
-        prepared.ValueRW = false;
-    }
-}
-
-[BurstCompile, WithOptions(EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IgnoreComponentEnabledState)]
 internal partial struct ResetPowerGeneratorSupplyPlanJob : IJobEntity
 {
     private void Execute(ref PowerGeneratorSupplyPlan plan, EnabledRefRW<PowerGeneratorSupplyPlan> prepared, EnabledRefRW<PowerGenerator> available)

@@ -22,6 +22,8 @@ public partial struct PowerBudgetReservationSystem : ISystem
     {
         var validationOwner = state.World.GetOrCreateSystemManaged<PowerValidationInitializationSystem>();
         var dependency = validationOwner.GetDependency(state.Dependency);
+        // 입력 검증이 중단되거나 배정 대상이 없어도 지난 틱의 예약은 사용할 수 없다.
+        dependency = new ResetPowerSupplyReservationJob().ScheduleParallel(dependency);
         Entity configEntity = SystemAPI.TryGetSingletonEntity<BuildingConfig>(out var config) ? config : Entity.Null;
         var generators = _generators.ToEntityListAsync(Allocator.TempJob, dependency, out var generatorsReady);
         var consumers = _consumers.ToEntityListAsync(Allocator.TempJob, dependency, out var consumersReady);
@@ -71,6 +73,16 @@ public partial struct PowerBudgetReservationSystem : ISystem
         validationOwner.Register(state.Dependency);
     }
 
+}
+
+[BurstCompile, WithOptions(EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IgnoreComponentEnabledState)]
+internal partial struct ResetPowerSupplyReservationJob : IJobEntity
+{
+    private void Execute(ref PowerSupplyReservation reservation, EnabledRefRW<PowerSupplyReservation> prepared)
+    {
+        reservation = default;
+        prepared.ValueRW = false;
+    }
 }
 
 // 집계는 이 Job 안의 임시 파생 값이며 별도 ECS 원본이나 공개 망 상태가 아니다.

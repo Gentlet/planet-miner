@@ -1061,6 +1061,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         _simulation.Update();
         Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
+        Assert.AreEqual(default(PowerSupplyReservation), Reservation(consumer));
         Assert.AreEqual(0f, Supply(consumer).AllocatedEnergy);
         Assert.AreEqual(grid, Connection(consumer).Grid);
         Assert.IsTrue(_entityManager.Exists(grid));
@@ -1101,7 +1102,8 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Simulation.UpdateAndComplete(_topology);
         var connectionBefore = Connection(consumer);
         var generationBefore = includeGenerator ? Generation(generator) : default;
-        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
+        // 이전 예약은 발전 판단과 망 검증을 거쳐도 예산 예약에 진입할 때까지 유지된다.
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
         if (invalidation == "topology")
         {
             _entityManager.RemoveComponent<PowerGridTopologyDecision>(pole);
@@ -1119,7 +1121,7 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.DoesNotThrow(() => Simulation.UpdateAndComplete(_budget));
 
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
-        Assert.AreEqual(0f, Reservation(consumer).AllocatedEnergy);
+        Assert.AreEqual(default(PowerSupplyReservation), Reservation(consumer));
         Assert.AreEqual(0f, Supply(consumer).AllocatedEnergy);
         Assert.AreEqual(connectionBefore, Connection(consumer));
         Assert.IsTrue(_entityManager.Exists(connectionBefore.Grid));
@@ -1132,20 +1134,37 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
     }
 
-    [TestCase(true)]
-    [TestCase(false)]
-    public void PowerBudget_UnpreparedPlanOrDemand_DoesNotAllocate(bool generatorPlanUnprepared)
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    public void PowerBudget_UnpreparedPlanOrDemand_DoesNotAllocate(bool generatorPlanUnprepared, bool runAvailability)
     {
         EnablePowerSystems();
         SubmitPole(int2.zero, 1);
         SubmitParticipant(TestBuildingIds.CoalGenerator, new int2(1, 0));
         SubmitParticipant(TestBuildingIds.DroneStation, new int2(2, 0));
         _simulation.Update();
-        _simulation.Update();
         Entity generator = ParticipantAt(new int2(1, 0));
         Entity consumer = ParticipantAt(new int2(2, 0));
         _entityManager.SetComponentData(generator, new FuelEnergyState { RemainingEnergy = 10f });
         PreparePowerInputs();
+        SetDemand(consumer, 2f);
+        ReservePower();
+        Simulation.UpdateAndComplete(_supplyExecution);
+        PublishTopology();
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
+        Assert.AreEqual(2f, Reservation(consumer).AllocatedEnergy);
+        Assert.AreEqual(1f, Reservation(consumer).SupplyRatio);
+        Assert.AreEqual(1f, Reservation(consumer).StartSupplyRatio);
+        Assert.AreEqual(2f, Supply(consumer).AllocatedEnergy);
+        Assert.AreEqual(8d, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy);
+
+        PreparePowerInputsBeforeAvailability();
+        if (runAvailability)
+        {
+            Simulation.UpdateAndComplete(_availability);
+        }
         SetDemand(consumer, 2f);
         Simulation.UpdateAndComplete(_topology);
         var generationBefore = Generation(generator);
@@ -1162,11 +1181,14 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Simulation.UpdateAndComplete(_budget);
 
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
+        Assert.AreEqual(default(PowerSupplyReservation), Reservation(consumer));
         Assert.AreEqual(generationBefore, Generation(generator));
-        Assert.AreEqual(0f, Supply(consumer).AllocatedEnergy);
-        Assert.AreEqual(10f, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy);
+        Simulation.UpdateAndComplete(_supplyExecution);
+        Assert.AreEqual(default(PowerSupplyResult), Supply(consumer));
+        Assert.AreEqual(8d, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy);
         Assert.AreEqual(connectionBefore, Connection(consumer));
         Simulation.Playback(_endPower);
+        Assert.AreEqual(0f, _endPower.LastCommittedDeltaTime);
         Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
     }
 
@@ -1266,6 +1288,41 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void PowerBudget_DemolishingConsumerClearsPreviousReservation(bool reservationEnabled)
+    {
+        EnablePowerSystems();
+        var cell = new int2(2, 0);
+        Entities.CreateResourceNode(cell, ItemIndex.Iron_Ore, 50);
+        SubmitPole(int2.zero, 1);
+        SubmitParticipant(TestBuildingIds.CoalGenerator, new int2(1, 0));
+        SubmitParticipant(TestBuildingIds.Miner, cell);
+        _simulation.Update();
+        Entity generator = ParticipantAt(new int2(1, 0));
+        _entityManager.SetComponentData(generator, new FuelEnergyState { RemainingEnergy = 10d });
+        _simulation.Update();
+        Entity consumer = ParticipantAt(cell);
+        Assert.AreEqual(1f, Reservation(consumer).AllocatedEnergy);
+        Assert.AreEqual(9d, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy);
+        _entityManager.SetComponentEnabled<PowerSupplyReservation>(consumer, reservationEnabled);
+
+        // EndBuilding에서 건물이 사라지기 전에 철거 승인 대상의 예약과 공급을 확인한다.
+        RequestDemolition(consumer);
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingDemolitionCommandSystem>());
+        Simulation.Playback(_world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>());
+        Assert.IsTrue(_entityManager.HasComponent<PendingBuildingDemolition>(consumer));
+        PreparePowerInputs();
+        ReservePower();
+        Assert.IsFalse(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
+        Assert.AreEqual(default(PowerSupplyReservation), Reservation(consumer));
+        Simulation.UpdateAndComplete(_supplyExecution);
+        Assert.AreEqual(default(PowerSupplyResult), Supply(consumer));
+        Assert.AreEqual(9d, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy);
+        Simulation.Playback(_endPower);
+        Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
+    }
+
     [Test]
     public void PowerBudget_DisabledAndApprovedDemolition_StopSupplyWithoutSuppressingWorkDemand()
     {
@@ -1289,19 +1346,27 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerDemand>(consumer));
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerConsumer>(consumer));
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
+        Assert.AreEqual(default(PowerSupplyReservation), Reservation(consumer));
         Assert.IsFalse(_entityManager.IsComponentEnabled<PowerGeneratorSupplyPlan>(generator));
         Assert.AreEqual(9f, _entityManager.GetComponentData<FuelEnergyState>(generator).RemainingEnergy,
             "활성 틱의 배정 1은 소비하고, 이후 비활성 소비자는 추가 연료를 쓰지 않는다.");
         _entityManager.RemoveComponent<Disabled>(consumer);
         _entityManager.RemoveComponent<Disabled>(generator);
+        _entityManager.SetComponentData(generator, new FuelEnergyState { RemainingEnergy = 0.5d });
         _simulation.Update();
-        Assert.AreEqual(1f, Supply(consumer).AllocatedEnergy);
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
+        Assert.AreEqual(0.5f, Reservation(consumer).AllocatedEnergy);
+        Assert.AreEqual(0.5f, Supply(consumer).AllocatedEnergy);
         RequestDemolition(generator);
         _simulation.Update();
         Assert.IsFalse(_entityManager.Exists(generator));
         Assert.IsTrue(_entityManager.GetComponentData<MinerWorkPreparation>(consumer).CanMine);
         Assert.AreEqual(1f, Demand(consumer));
-        Assert.AreEqual(0f, Supply(consumer).AllocatedEnergy);
+        // 발전기가 없어도 유효한 수요에는 0 공급을 확정한다.
+        Assert.IsTrue(_entityManager.IsComponentEnabled<PowerSupplyReservation>(consumer));
+        Assert.AreEqual(default(PowerSupplyReservation), Reservation(consumer));
+        Assert.AreEqual(default(PowerSupplyResult), Supply(consumer));
+        Assert.AreEqual(0.1f, _endPower.LastCommittedDeltaTime);
     }
 
     [TestCase(0)]
@@ -1735,12 +1800,17 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
 
     private void PreparePowerInputs()
     {
+        PreparePowerInputsBeforeAvailability();
+        Simulation.UpdateAndComplete(_availability);
+    }
+
+    private void PreparePowerInputsBeforeAvailability()
+    {
         Simulation.UpdateAndComplete(_frameReset);
         Simulation.UpdateAndComplete(_minerDecision);
         Simulation.UpdateAndComplete(_crafterDecision);
         Simulation.UpdateAndComplete(_connectionSelection);
         Simulation.UpdateAndComplete(_demand);
-        Simulation.UpdateAndComplete(_availability);
     }
 
     private void ReservePower()

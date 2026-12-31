@@ -92,7 +92,8 @@ public struct PowerGeneratorSupplyPlan : IComponentData, IEnableableComponent
 
 
 /// <summary>
-/// Reservation이 작성하는 소비자별 미게시 공급 예산. 활성은 배정 준비 완료다.
+/// 소비자별 미게시 공급 예산이다. 예산 예약 진입 시 이전 값을 지우고 비활성화한다.
+/// 검증 후 배정한 값은 공급량이 0이어도 활성이다.
 /// Execution이 준비된 값을 PowerSupplyResult에 게시한다. 망 집계/연결 원본을 복제하지 않는다.
 /// </summary>
 public struct PowerSupplyReservation : IComponentData, IEnableableComponent

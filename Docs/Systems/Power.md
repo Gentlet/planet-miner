@@ -7,12 +7,14 @@
 | Preparation / `PowerSupplyResetPreparationSystem` | 공급 결과, 작업 전력 자격과 검증 scratch 초기화 |
 | Preparation / 각 작업의 준비 시스템 | 전력 외 자격으로 이번 틱의 `WorkPowerPreparation` 기록 |
 | Preparation / `BuildingPowerDemandPreparationSystem` | 작업 요청은 정격 × 상한을 적용한 틱 시간, 충전 전용은 정박 충전 요청 합 |
-| Decision / `PowerGridConnectionDecisionSystem`, `PowerSupplyDecisionSystem` | 이번 틱 전신주, 가용 발전 에너지 |
-| Reservation / `PowerGridTopologyReservationSystem`, `PowerBudgetReservationSystem` | 연결 집합/유지권/대표, 배정, 연료 슬롯별 계획 |
+| Decision / `PowerGridConnectionDecisionSystem`, `PowerSupplyDecisionSystem` | 이번 틱 전신주, 발전 계획 초기화와 가용 발전 에너지 |
+| Reservation / `PowerGridTopologyReservationSystem`, `PowerBudgetReservationSystem` | 연결 집합/유지권/대표, 소비자 공급 예약 초기화와 배정, 연료 슬롯별 계획 |
 | Execution / `PowerSupplyExecutionSystem` | 전체 계획 검증 뒤 연료 차감/잔량/확정 공급 |
 | StateApply / `PowerGridTopologyApplySystem` 및 EndPower | 망 생성/병합/분리 및 연결과 공급 공개 |
 
 `PowerConsumer` 활성은 양수 요청이다. `PowerDemand`, `PowerGeneratorSupplyPlan`, `PowerSupplyReservation` 활성은 각 단계의 준비 완료이며 정상적인 에너지 0도 포함한다.
+
+소비자별 `PowerSupplyReservation`은 `PowerBudgetReservationSystem`이 예산 검증 전에 한 번 초기화한다. 비활성 건물과 철거 승인 대상도 이전 배정량과 두 공급률을 지우고 예약을 비활성화한다. 입력이 미준비라면 예약은 비활성으로 남아 Execution에서 연료를 차감하거나 공급을 확정하지 않는다. 발전기가 없어도 유효한 수요가 있는 소비자는 0 공급으로 배정을 마친다. 실제 공급 결과인 `PowerSupplyResult`는 틱 시작에 지운다. 이전 예약은 예산 예약에 진입할 때까지 남을 수 있으므로 Execution은 이번 틱의 예산 예약이 끝난 뒤에만 읽는다.
 
 공통 생성과 복원은 작업 전력이 있는 건물에만 `WorkPowerPreparation`을 붙인다. 이 값은 저장하지 않는다. 틱 시작에는 비활성 건물까지 `Unprepared`로 지운다. 채굴 가능, 제작 또는 [연구](Research.md)의 시작/진행 가능, 펌프 이송 가능, 바닥 수집 후보 존재 여부를 각 작업이 자체 준비 결과에서 판정한다. 새 작업도 수요 집계 전에 이 값을 작성한다.
 
@@ -45,6 +47,6 @@
 
 ## 검증과 실패
 
-- `PowerValidationInitializationSystem`의 Persistent scratch는 첫 오류부터 EndPower까지 유지한다. `GetDependency`로 등록된 접근을 결합하고 마지막 핸들/해제를 `Register`에 등록한다. 예산의 로컬 Ready는 모든 준비와 대표 입력이 유효할 때만 배정/게시를 연다.
+- `PowerValidationInitializationSystem`의 Persistent scratch는 첫 오류부터 EndPower까지 유지한다. `GetDependency`로 등록된 접근을 결합하고 마지막 핸들/해제를 `Register`에 등록한다. 예산의 로컬 Ready는 모든 준비와 대표 입력이 유효할 때만 전력 배정과 공급 게시를 허용한다.
 - 계획, 연료 품목/수량/잔량/에너지 한도를 전부 확인한 뒤 실제 연료를 소비한다. 같은 틱의 선택/수요/망을 다시 계산하지 않는다. 실패는 EndPower의 `RemainingDomains` Fatal로 그 틱 Building/Drone을 막는다. [게임 틱](../Architecture/Simulation.md)
 - 정보 UI는 공개 망과 이번 확정 배정, EndPower가 확인한 초 단위 환산 시간을 읽는다. 발전 연료 막대는 마지막 전환 단위 대비 실제 남은 에너지다. [월드 UI](../UI/WorldPanels.md)

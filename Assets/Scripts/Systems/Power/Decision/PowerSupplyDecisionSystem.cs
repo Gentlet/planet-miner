@@ -21,7 +21,6 @@ public partial struct PowerSupplyDecisionSystem : ISystem
     {
         var validationOwner = state.World.GetOrCreateSystemManaged<PowerValidationInitializationSystem>();
         var dependency = validationOwner.GetDependency(state.Dependency);
-        dependency = new ResetPowerSupplyReservationJob().ScheduleParallel(dependency);
         dependency = new ResetPowerGeneratorSupplyPlanJob().ScheduleParallel(dependency);
 
         Entity configEntity = SystemAPI.TryGetSingletonEntity<BuildingConfig>(out var config) ? config : Entity.Null;
