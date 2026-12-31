@@ -12,8 +12,9 @@ public interface IRequestComponent : IComponentData
 
 /// <summary>
 /// 역할/목적: 기존 대상에 미리 준비하고 활성 상태로 발행하는 요청을 구분한다.
-/// DestroyItemRequest는 월드 아이템에 비활성으로 부착한다. 삭제를 요청하는 Producer가 활성화하면
-/// ItemLifecycleApplySystem이 실물 엔티티 삭제를 EndBuilding ECB에 기록한다.
+/// DestroyItemRequest는 월드 실물에 비활성으로 부착한다. 입고와 지하 진입은 활성화 후
+/// ItemLifecycleApplySystem이 EndBuilding ECB에 삭제를 기록한다. 드론 회수는 표식을 켜고
+/// DroneTaskLifecycleApplySystem이 EndSimulation ECB에 직접 삭제를 기록한다.
 /// 별도 엔티티에 붙는 SpawnItemRequest는 요청 처리 후 해당 요청 엔티티를 EndBuilding에서 삭제한다.
 /// </summary>
 public interface IEnableableRequest : IRequestComponent, IEnableableComponent

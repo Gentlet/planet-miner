@@ -194,7 +194,9 @@ public static class BuildingConfigLoader
             {
                 config.FluidPorts = ports;
             }
-            if (!ValidateDefinition(config, out var reason, out var field, resolvedItems: true))
+            // Normal / false 배치도 명시된 기능이지만 변환하면 기본값과 구별되지 않는다.
+            if (!ValidateDefinition(config, out var reason, out var field, resolvedItems: true,
+                declaresPlacement: row.Features.Placement != null))
             {
                 throw new FeatureException(row.BuildingId, field, reason);
             }
@@ -636,7 +638,7 @@ public static class BuildingConfigLoader
     }
 
     private static bool ValidateDefinition(in BuildingConfigElement config, out string reason, out string field,
-        bool resolvedItems = false)
+        bool resolvedItems = false, bool declaresPlacement = false)
     {
         field = null;
         bool station = config.DroneStation.IsPresent;
@@ -669,6 +671,18 @@ public static class BuildingConfigLoader
         }
         var tunnel = config.Underground;
         bool underground = tunnel.Kind != UndergroundTransportKind.None;
+        // 입고와 라우팅이 같은 벨트 끝의 실물을 각각 승인하지 않도록 라우팅은 단독으로만 허용한다.
+        if (routing && (config.BeltRouting is not (BeltRoutingMode.Split or BeltRoutingMode.Merge) ||
+            !math.all(config.Footprint == new int2(1)) || belt || underground || worker || storage || station ||
+            config.DroneCharging || power.Grid.IsPresent || power.Generation.IsPresent || power.Work.IsPresent ||
+            config.Fluid.Role != FluidBuildingRole.None || config.FluidPorts.Entries.Length != 0 ||
+            config.Behavior.Action != BuildingActionEnum.None || declaresPlacement ||
+            config.Placement.BootstrapOnly || config.Placement.Indestructible))
+        {
+            field = "beltRouting";
+            reason = "beltRouting은 1x1 건물에 다른 기능 없이 단독으로 지정하세요.";
+            return false;
+        }
         bool validTransport = tunnel.Kind switch
         {
             UndergroundTransportKind.None => tunnel.MaximumGap == 0 && tunnel.Speed == 0,
@@ -677,7 +691,7 @@ public static class BuildingConfigLoader
             _ => false
         };
         if (!validTransport || underground && (tunnel.MaximumGap < 0 || !math.all(config.Footprint == new int2(1)) ||
-            worker || belt || routing || storage || station || power.Grid.IsPresent || power.Generation.IsPresent ||
+            worker || belt || storage || station || power.Grid.IsPresent || power.Generation.IsPresent ||
             config.Placement.BootstrapOnly || config.Placement.Indestructible))
         {
             reason = "Invalid underground transport configuration.";
@@ -709,8 +723,7 @@ public static class BuildingConfigLoader
         }
         if ((!underground && !worker && !belt && !routing && !storage && !station && !power.Grid.IsPresent &&
                 !power.Generation.IsPresent && config.Fluid.Role == FluidBuildingRole.None) ||
-            worker && belt || belt && routing || config.BeltRouting > BeltRoutingMode.Merge ||
-            config.ItemStorage.FilterEditable && !storage)
+            worker && belt || config.ItemStorage.FilterEditable && !storage)
         {
             reason = "건물 기능이 없거나 운송, 작업, 보관 기능의 조합이 올바르지 않습니다.";
             return false;

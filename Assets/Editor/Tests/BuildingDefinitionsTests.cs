@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -34,8 +35,46 @@ public class BuildingDefinitionsTests : EcsWorldTestFixture
             Assert.AreEqual(costs[i], materials[i]);
         }
 
+        Assert.IsFalse(initialization.Enabled);
         initialization.Update();
         Assert.AreEqual(entity, query.GetSingletonEntity());
+        Assert.AreEqual(expected.Count, _entityManager.GetBuffer<BuildingConfigElement>(entity, true).Length);
+        Assert.AreEqual(costs.Count, _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity, true).Length);
+        Assert.IsFalse(SimulationFailureUtility.HasFatalError(_entityManager));
+    }
+
+    [TestCase(TestBuildingIds.Splitter, "storage")]
+    [TestCase(TestBuildingIds.Merger, "storage")]
+    [TestCase(TestBuildingIds.Splitter, "width")]
+    [TestCase(TestBuildingIds.Merger, "height")]
+    [TestCase(TestBuildingIds.Splitter, "grid")]
+    [TestCase(TestBuildingIds.Merger, "placement")]
+    public void Routing_RejectsOtherFeaturesAndLargerFootprints(int buildingId, string fault)
+    {
+        var tables = JObject.Parse(Resources.Load<TextAsset>(BuildingConfigLoader.DefaultResourcePath).text);
+        var buildings = (JArray)tables["buildingDefinitions"];
+        var router = buildings.Single(row => (int)row["buildingId"] == buildingId);
+        switch (fault)
+        {
+            case "storage":
+                router["features"]["itemStorage"] = new JObject { ["slots"] = 3, ["filterEditable"] = true };
+                break;
+            case "grid":
+                router["features"]["powerGrid"] = new JObject { ["supplyRange"] = 5, ["connectionRange"] = 8 };
+                break;
+            case "placement":
+                router["features"]["placement"] = new JObject { ["mode"] = "Normal", ["indestructible"] = false };
+                break;
+            case "width": router["footprint"][0] = 2; break;
+            case "height": router["footprint"][1] = 2; break;
+        }
+
+        string materialJson = Resources.Load<TextAsset>(BuildingConfigLoader.DefaultMaterialsResourcePath).text;
+        LogAssert.Expect(LogType.Error, new Regex($"BuildingConfigLoader.*{buildingId}.*beltRouting"));
+        Assert.IsFalse(BuildingConfigLoader.TryParseJson(tables.ToString(), materialJson,
+            out var configs, out var costs, itemIds: RegisteredItemIds()));
+        Assert.IsNull(configs);
+        Assert.IsNull(costs);
     }
 
     [TestCase("duplicateId", "duplicate buildingId")]

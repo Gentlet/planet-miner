@@ -29,6 +29,10 @@ $previewMaterialPath = Join-Path $caseDirectory 'PreviewBuildings.BuildingConstr
 
 $cases = [ordered]@{
     'duplicate building ID' = { $miner.SetAttribute('buildingId', $belt.GetAttribute('buildingId')) }
+    'BeltRouting splitter with storage' = { [void]$splitter.Features.AppendChild($storage.Features.ItemStorage.CloneNode($true)) }
+    'BeltRouting merger with storage' = { [void]$merger.Features.AppendChild($storage.Features.ItemStorage.CloneNode($true)) }
+    'BeltRouting wide splitter' = { $splitter.SetAttribute('width', '2') }
+    'BeltRouting tall merger' = { $merger.SetAttribute('height', '2') }
     'duplicate feature' = { [void]$belt.Features.AppendChild($belt.Features.BeltTransport.CloneNode($true)) }
     'undeclared feature' = { [void]$belt.Features.AppendChild($buildings.CreateElement('Unknown')) }
     'missing bootstrap facility' = { [void]$main.Features.RemoveChild($main.Features.Placement) }
@@ -130,6 +134,8 @@ try {
         $main = $buildings.SelectSingleNode('//Building[@buildingId="11000011"]')
         $pole = $buildings.SelectSingleNode('//Building[@buildingId="11000005"]')
         $storage = $buildings.SelectSingleNode('//Building[@buildingId="11000004"]')
+        $splitter = $buildings.SelectSingleNode('//Building[Features/BeltRouting/@mode="Split"]')
+        $merger = $buildings.SelectSingleNode('//Building[Features/BeltRouting/@mode="Merge"]')
         $minerPower = $miner.SelectSingleNode('Features/WorkPower')
         $coalPower = $coal.SelectSingleNode('Features/PowerGeneration')
         $fuelStorage = $coalPower.SelectSingleNode('FuelStorage')
@@ -142,6 +148,9 @@ try {
         $materials.Save($materialPath)
         $research.Save($researchPath)
         $message = dotnet $tool $buildingPath $outputPath 2>&1
+        if ($case.Key -like 'BeltRouting *' -and "$message" -notmatch 'BeltRouting') {
+            throw "Case '$($case.Key)' must identify the invalid routing feature. $message"
+        }
         if ($LASTEXITCODE -ne 1 -or [IO.File]::ReadAllText($outputPath) -cne $validOutput -or
             [IO.File]::ReadAllText($materialOutputPath) -cne $validMaterialOutput) {
             throw "Case '$($case.Key)' failed to reject input and preserve both outputs. $message"

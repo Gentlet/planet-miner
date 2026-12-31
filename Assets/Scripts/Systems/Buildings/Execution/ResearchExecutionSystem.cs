@@ -97,7 +97,7 @@ internal partial struct ExecuteResearchJob : IJobChunk
             {
                 return;
             }
-            // 먼저 소유 버퍼에서 제거하여 같은 틱 다른 소비자가 재사용하지 못하게 한다. 실물 삭제는 기존 Item Lifecycle에 맡긴다.
+            // 연구 주기를 시작할 때 입력 슬롯에서 이번 주기의 재료 수량을 한 번 차감한다.
             for (int i = 0; i < definition.IngredientCount; i++)
             {
                 var ingredient = ingredients[definition.IngredientStart + i];

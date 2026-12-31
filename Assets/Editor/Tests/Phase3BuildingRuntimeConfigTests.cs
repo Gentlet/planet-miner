@@ -18,6 +18,51 @@ public class Phase3BuildingRuntimeConfigTests : EcsWorldTestFixture
         PrepareProductFluidDefinitions();
     }
 
+    [TestCase(TestBuildingIds.Splitter, true)]
+    [TestCase(TestBuildingIds.Merger, true)]
+    [TestCase(TestBuildingIds.Splitter, false)]
+    [TestCase(TestBuildingIds.Merger, false)]
+    public void InvalidRouting_RejectsPublicationAndPreservesPreregisteredInput(int buildingId, bool addStorage)
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(
+            BuildingConfigLoader.DefaultResourcePath, out var configs, out var materials, itemIds: RegisteredItemIds()));
+        int index = configs.FindIndex(row => row.BuildingId == buildingId);
+        var valid = configs[index];
+        var invalid = valid;
+        if (addStorage)
+        {
+            invalid.ItemStorage = configs.Find(row => row.BuildingId == TestBuildingIds.Storage).ItemStorage;
+        }
+        else
+        {
+            invalid.Footprint.x = 2;
+        }
+
+        configs[index] = invalid;
+        var error = new Regex($"BuildingConfigLoader.*{buildingId}.*beltRouting");
+        LogAssert.Expect(LogType.Error, error);
+        Assert.AreEqual(Entity.Null, BuildingConfigLoader.PublishConfig(_entityManager, configs, materials));
+        using var query = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        Assert.AreEqual(0, query.CalculateEntityCount());
+
+        configs[index] = valid;
+        Entity entity = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+        Assert.AreNotEqual(Entity.Null, entity);
+        Assert.IsTrue(BuildingConfigLoader.ValidatePublishedConfig(_entityManager, entity));
+        var registered = _entityManager.GetBuffer<BuildingConfigElement>(entity);
+        registered[index] = invalid;
+        LogAssert.Expect(LogType.Error, error);
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(entity, query.GetSingletonEntity());
+        var preserved = _entityManager.GetBuffer<BuildingConfigElement>(entity, true);
+        Assert.AreEqual(configs.Count, preserved.Length);
+        Assert.AreEqual(invalid, preserved[index]);
+        Assert.AreEqual(materials.Count, _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity, true).Length);
+    }
+
     [TestCase(BuiltInItemEnum.None, 1)]
     [TestCase((BuiltInItemEnum)255, 1)]
     [TestCase(BuiltInItemEnum.Iron, 0)]

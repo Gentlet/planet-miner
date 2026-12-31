@@ -143,7 +143,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
         // 월드 실물과 공간 인덱스의 양방향 정합성.
         ValidateItemAndSpatialInvariants(itemSpatialIndex);
 
-        // EndBuilding 이후에도 남은 활성 아이템 삭제 요청을 검사한다.
+        // 동기화 시점에 남은 활성 아이템 삭제 요청을 검사한다.
         ValidateRequestLifecycleInvariants();
 
         // 벨트 이동 계획 소비와 위치/간격 검사.
@@ -227,7 +227,8 @@ public partial class WorldInvariantValidationSystem : SystemBase
     }
 
     /// <summary>
-    /// BuildingStateApply에서 소비하여 EndBuilding에 삭제를 공개해야 하는 활성 DestroyItemRequest가 남았는지 확인한다.
+    /// 입고와 지하 진입은 EndBuilding, 드론 회수는 EndSimulation에서 실물을 삭제한다.
+    /// Synchronization에서는 삭제 경로와 관계없이 활성 DestroyItemRequest가 남아 있으면 안 된다.
     /// </summary>
     private void ValidateRequestLifecycleInvariants()
     {
@@ -237,7 +238,7 @@ public partial class WorldInvariantValidationSystem : SystemBase
         {
             ReportViolation(
                 "RequestLifecycle",
-                $"DestroyItemRequest remained active on Entity ({entity.Index}:{entity.Version}) at the end of the frame (SynchronizationGroup). Entity was not destroyed in BuildingStateApplyGroup.",
+                $"DestroyItemRequest remained active on Entity ({entity.Index}:{entity.Version}) in SynchronizationGroup.",
                 entity
             );
         }

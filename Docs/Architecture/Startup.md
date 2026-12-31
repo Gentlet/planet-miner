@@ -24,6 +24,7 @@
 
 - 빌드 진입은 `Assets/Scenes/V2 Test Scene.unity`다. `ProjectSettings/EditorBuildSettings.asset`과 Windows 빌드 프로필을 함께 확인한다. 메인 장면은 `Assets/Scenes/V2 Test Scene/sub.unity`를 로드한다. Editor Play Mode Start Scene은 Editor별 설정이다.
 - `Tools/TableBuilder/Tables`의 XML을 빌드한 `Assets/Resources/Config` JSON을 Initialization의 각 Config Init이 읽는다. `ItemRegistry`의 품목 ID/인덱스가 건물/레시피/연구/월드/시작 품목의 연결 원본이다. 유체 ID는 `FluidDefinitionElement`에서 해석한다. 설정은 검증 뒤 한 번 게시하며 World 수명 동안 유지한다.
+- `BuildingConfigInitSystem`은 `ItemConfigInitSystem` 뒤에 건물 정의와 건설 재료를 한 번 게시한다. 사전 등록된 설정이 있으면 기존 버퍼를 검증해 유지한다. 기본 JSON, 외부 팩, 사전 등록 모두 분배기와 합류기를 1×1 단독 기능으로 제한한다. [입고와 라우팅](../Systems/ItemLogistics.md)
 - 설정별 필수 버퍼/중복/참조 오류는 게시 전에 검증한다. 중복/무효로 사전 등록된 원본은 보존하고 공통 Fatal을 기록한다. 재시도나 기본 설정 교체를 전제로 삼지 않는다. 수정 지점은 `Assets/Scripts/Systems/Initialization`과 `Assets/Scripts/Config`다.
 - Baker는 프리팹 참조와 정적 식별/표시 데이터를 제공한다. Runtime Spawn이 위치, 소유권, 상태와 역할별 구성을 초기화한다. 건물/아이템/자원/드론 DB는 각각 하나이며 `PrefabDatabaseInitializationSystem`이 실제 로드된 DB와 필수 엔트리를 검증해 `PrefabDatabaseReady`를 게시한다. Ready와 설정 준비는 별도다. [게임 틱](Simulation.md)
 - 검증한 프리팹 DB는 World 수명 동안 불변이다. 런타임 건물/아이템의 DB나 항목이 누락되면 해당 공개 경계에서 Fatal을 게시한다. 대체 프리팹은 없으며 원본과 요청은 각 소비 경로의 실패 규칙을 따른다.

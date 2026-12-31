@@ -12,7 +12,9 @@
 - `Storage.SlotCount`와 품목 `MaxStack`을 별도로 검사한다. 용량 0 이하의 품목은 받을 수 없다. 보관품 출고는 낮은 슬롯부터다. 제작기의 `BuildingInputSlotElement`가 있으면 그 품목의 전용 슬롯만 받는다. 연료/드론 전용 구간은 각 자격을 적용한다.
 - `BuildingItemInputDecisionSystem`이 월드 소유이며 활성 `BeltMovementState`인 종단 실물을 선택한다. 정체로 이동량이 0이어도 활성이면 대상이다. `BuildingStorageInputReservationSystem`은 같은 품목의 빈 슬롯을 스택 한도까지 공유해 예약하고 `BuildingItemStorageApplySystem`은 승인된 실물만 소비한다.
 - 허용 연료의 벨트 입고는 연료함을 먼저 예약하고, 자리가 없으면 필터에 맞는 일반 슬롯을 찾는다. 연료함 벨트 출고는 해당 테이블의 `beltOutput`을 따른다.
-- `StorageItemOutputDecisionSystem`과 `ProductItemOutputDecisionSystem`은 외향 벨트 입구 여유를 검사한다. 채굴기는 생산품 우선, 생산품이 비었을 때 보관품을 선택한다. 입고 실물 삭제/출고 실물 생성은 EndBuilding에 확정한다. 공통 스폰은 `ItemLifecycleUtility`를 사용한다.
+- 제작과 연구는 입력 슬롯의 수량을 차감한다. 이때 월드 실물을 삭제하지 않는다.
+- 벨트 입고와 바닥 수집은 `BuildingItemStorageApplySystem`, 지하 진입은 `UndergroundBeltApplySystem`이 월드 실물의 `DestroyItemRequest`를 켠다. `ItemLifecycleApplySystem`이 삭제를 기록하고 EndBuilding 재생 시 실물이 사라진다. 드론 회수는 `DroneTaskLifecycleApplySystem`이 재사용을 막기 위해 같은 표식을 켜고 EndSimulation ECB에 직접 삭제를 기록한다. 실제 제거는 EndSimulation 재생 시점이다.
+- `StorageItemOutputDecisionSystem`과 `ProductItemOutputDecisionSystem`은 외향 벨트 입구 여유를 검사한다. 채굴기는 생산품 우선, 생산품이 비었을 때 보관품을 선택한다. 출고 실물 생성은 EndBuilding에 확정한다. 공통 스폰은 `ItemLifecycleUtility`를 사용한다.
 
 ## 바닥 수집
 
@@ -25,5 +27,6 @@
 - `BeltMovementDecisionSystem`이 현재/다음 셀의 실물 간격, 연결, 수용량과 이동량을 정한다. `BeltMovementExecutionSystem`이 격자/진행도/진입 방향/시각 위치를 반영한다. `BeltMovementState`는 enableable 실제 이동, `BeltMovementDecision`은 틱 계획이다. 플레이어가 바닥에 둔 아이템은 이전 진행도만으로 벨트 이동에 들어가지 않는다.
 - `GameConstants.ItemSpacing`은 0.25칸이다. 일반 표면 속도 상한 `(1 - ItemSpacing) / MaxSimulationDeltaTime`은 현재 7.5칸/초다. 같은 틱 최대 이동량이 다음 셀 이후 입구의 최소 간격을 유지하도록 한다.
 - `BeltEntryUtility.HasEntrySpace`는 활성 이동 중인 월드 소유 아이템의 기존 공간을 검사한다. `BeltDestinationReservationSystem`은 별도로 출고/라우팅 후보 중 목적지당 한 개를 Stamp 기준으로 승인한다. 일반 벨트끼리의 T형 직접 합류에는 자동 경합 중재와 교착 해소 보장이 없다.
+- 분배기와 합류기는 1×1 건물에 `beltRouting`만 지정한다. [건물 설정 검증](../Architecture/Startup.md)에서 다른 기능과의 결합을 거부해 입고와 라우팅이 같은 벨트 끝의 실물을 동시에 승인하지 않도록 한다.
 - 분배기 후보는 forward → right → left, 합류기는 back → left → right 순환이다. 실제 전달과 커서는 승인된 `RoutingTransferDecision`을 `RoutingApplySystem`이 사용한 뒤 갱신한다.
 - 지하 FIFO와 비활성 출구 간격은 [지하 운송](Underground.md), 드론 목적지 수량과 화물 정산은 [비행과 인계](../Drones/FlightAndTransfer.md)를 따른다.

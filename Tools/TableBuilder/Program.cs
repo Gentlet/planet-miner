@@ -256,6 +256,8 @@ internal static partial class Program
                     });
                     break;
                 case "BeltRouting":
+                    if (width != 1 || height != 1 || features.Elements().Count() != 1)
+                        throw Invalid(feature, "BeltRouting requires a 1x1 building with no other features.");
                     result.Add(key, new { mode = (string)feature.Attribute("mode")! });
                     break;
                 case "ItemStorage":
@@ -319,7 +321,7 @@ internal static partial class Program
         bool dynamicInput = result.ContainsKey("crafting") || result.ContainsKey("research");
         bool fuelInput = features.Element("PowerGeneration")?.Element("FuelStorage") != null;
         if (result.Count == (result.ContainsKey("placement") ? 1 : 0) || workers > 1 || (workers != 0) != result.ContainsKey("workPower") ||
-            (result.ContainsKey("beltTransport") && (result.ContainsKey("beltRouting") || workers != 0)) ||
+            (result.ContainsKey("beltTransport") && workers != 0) ||
             workers != 0 && result.ContainsKey("droneCharging") ||
             (result.ContainsKey("droneCharging") && !result.ContainsKey("droneStation")) ||
             (dynamicInput && (fuelInput || result.ContainsKey("itemStorage") || result.ContainsKey("droneStation"))) ||

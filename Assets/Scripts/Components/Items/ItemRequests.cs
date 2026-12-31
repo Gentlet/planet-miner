@@ -59,11 +59,11 @@ public struct SpawnItemRequest : IRequestComponent, IEnableableComponent
 }
 
 /// <summary>
-/// 역할·목적: 기존 아이템 실물의 삭제를 요청하는 enableable 태그다. 별도의 삭제 요청 엔티티를 만들지 않는다.
-/// 부착 엔티티: 삭제할 아이템 실물 엔티티다.
-/// 생성: ItemLifecycleUtility가 비활성으로 준비한다. CrafterExecutionSystem(Execution) 등 소비 Producer가 소유 버퍼에서 실물 참조를 먼저 제거한 뒤 활성화한다.
-/// 이용: ItemLifecycleApplySystem(StateApply)이 활성 실물을 삭제한다. 인계·반환·완공 검사는 활성 Destroy 실물을 유효 재고/차단/반환으로 세지 않는다.
-/// 제거: 실제 실물과 컴포넌트를 EndBuilding에 함께 삭제한다. 소유 버퍼 정리는 요청 Consumer가 대신 수행하지 않는다.
+/// 월드 실물에 ItemLifecycleUtility가 비활성으로 부착한다. 활성화된 실물은 재사용할 수 없다.
+/// 벨트 입고와 바닥 수집은 BuildingItemStorageApplySystem, 지하 진입은 UndergroundBeltApplySystem이 활성화한다.
+/// ItemLifecycleApplySystem이 삭제를 기록하며 EndBuilding 재생 시 실물이 제거된다.
+/// 드론 회수는 DroneTaskLifecycleApplySystem이 표식을 켜고 EndSimulation ECB에 직접 삭제를 기록한다.
+/// 제작과 연구는 입력 슬롯 수량만 차감하므로 이 표식을 사용하지 않는다.
 /// </summary>
 public struct DestroyItemRequest : IEnableableRequest
 {

@@ -111,7 +111,7 @@ public static class RecipeConfigLookupUtility
             FluidInventoryUtility.CanApplyOutputs(inventory, recipe.FluidOutputs, definitions);
     }
 
-    /// <summary>소유 버퍼의 실물에 비활성 삭제 요청이 있어야 새 소비 대상으로 사용할 수 있다.</summary>
+    /// <summary>실물에 삭제 표식이 있고 비활성인지 검사한다. 제작 재료의 슬롯 수량은 검사하지 않는다.</summary>
     public static bool CanConsumeStoredItem(Entity item, in ComponentLookup<DestroyItemRequest> destroyRequests)
     {
         if (!destroyRequests.HasComponent(item))
