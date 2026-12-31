@@ -24,7 +24,8 @@ public static class DroneItemTransferUtility
         }
         if (manager.HasComponent<DroneTransportReservation>(entity))
         {
-            if (!DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea, areaChecks))
+            if (!DroneTransportEndpointUtility.IsArea(manager, assignment.Destination, assignment.DestinationArea, areaChecks) ||
+                !DroneTransportEndpointUtility.AllowsDestination(manager, sourceTask, assignment.Destination))
             {
                 return 0;
             }

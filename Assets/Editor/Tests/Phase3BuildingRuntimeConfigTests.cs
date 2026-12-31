@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using PlanetMiner.Tests;
 using Unity.Entities;
@@ -16,6 +18,74 @@ public class Phase3BuildingRuntimeConfigTests : EcsWorldTestFixture
     {
         base.SetUp();
         PrepareProductFluidDefinitions();
+    }
+
+    [TestCase("null")]
+    [TestCase("[]")]
+    [TestCase("[null]")]
+    [TestCase("[{itemId:12000001},{itemId:12000001}]")]
+    [TestCase("[{itemId:12999999}]")]
+    public void RejectsMalformedMiningTargetsBeforePublication(string targets)
+    {
+        var definitions = JObject.Parse(ContentCatalogLoader.ReadResource(BuildingConfigLoader.DefaultResourcePath));
+        var row = definitions.SelectToken($"buildingDefinitions[?(@.buildingId == {TestBuildingIds.Miner})]");
+        row["features"]["mining"]["targets"] = JToken.Parse(targets);
+        string costs = ContentCatalogLoader.ReadResource(BuildingConfigLoader.DefaultMaterialsResourcePath);
+        Assert.Catch<JsonSerializationException>(() => BuildingConfigLoader.ReadTables(
+            definitions.ToString(), costs, RegisteredItemIds(), out _, out _));
+    }
+
+    [Test]
+    public void OnlyRegisteredMineralsAllowPublicationAndPreRegisteredStartup()
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(BuildingConfigLoader.DefaultResourcePath,
+            out var configs, out var materials, itemIds: RegisteredItemIds()));
+        int index = configs.FindIndex(c => c.Mining.IsPresent);
+        var miner = configs[index];
+        miner.MiningTargets.Items.Set(ItemIndex.Iron_Ore.Value, true);
+        configs[index] = miner;
+        LogAssert.Expect(LogType.Error, new Regex("mining.targets requires"));
+        Assert.AreEqual(Entity.Null, BuildingConfigLoader.PublishConfig(_entityManager, configs, materials));
+
+        var generation = _entityManager.CreateEntity(typeof(ResourceGenerationConfigElement));
+        _entityManager.GetBuffer<ResourceGenerationConfigElement>(generation).Add(
+            new ResourceGenerationConfigElement { ResourceType = ItemIndex.Iron_Ore, Weight = 0 });
+        var owner = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+        Assert.AreNotEqual(Entity.Null, owner);
+        _entityManager.GetBuffer<ResourceGenerationConfigElement>(generation).Clear();
+        LogAssert.Expect(LogType.Error, new Regex("mining.targets.*no mineral deposit"));
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+    }
+
+    [Test]
+    public void MatchingDepositCannotAuthorizeAnUnregisteredMiningTarget()
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(BuildingConfigLoader.DefaultResourcePath,
+            out var configs, out var materials, itemIds: RegisteredItemIds()));
+        var unknown = (ItemIndex)(ItemMask.Capacity - 1);
+        var generation = _entityManager.CreateEntity(typeof(ResourceGenerationConfigElement));
+        _entityManager.GetBuffer<ResourceGenerationConfigElement>(generation).Add(
+            new ResourceGenerationConfigElement { ResourceType = unknown, Weight = 0 });
+        int index = configs.FindIndex(c => c.Mining.IsPresent);
+        var miner = configs[index];
+        miner.MiningTargets.Items.Set(unknown.Value, true);
+        configs[index] = miner;
+        LogAssert.Expect(LogType.Error, new Regex("mining.targets.*not registered"));
+        Assert.AreEqual(Entity.Null, BuildingConfigLoader.PublishConfig(_entityManager, configs, materials));
+
+        var unrestricted = miner;
+        unrestricted.MiningTargets = default;
+        configs[index] = unrestricted;
+        var owner = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+        Assert.AreNotEqual(Entity.Null, owner);
+        var published = _entityManager.GetBuffer<BuildingConfigElement>(owner);
+        published[index] = miner;
+        LogAssert.Expect(LogType.Error, new Regex("mining.targets.*not registered"));
+        LogAssert.Expect(LogType.Error, new Regex("BuildingConfigInitSystem.*Game simulation stopped"));
+        _world.GetOrCreateSystemManaged<BuildingConfigInitSystem>().Update();
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
     }
 
     [TestCase(TestBuildingIds.Splitter, true)]
@@ -156,6 +226,106 @@ public class Phase3BuildingRuntimeConfigTests : EcsWorldTestFixture
         Assert.AreNotEqual(Entity.Null, entity);
         Assert.IsTrue(BuildingConfigLoader.ValidatePublishedConfig(_entityManager, entity));
         Assert.AreEqual(materials.Count, _entityManager.GetBuffer<BuildingConstructionMaterialElement>(entity).Length);
+    }
+
+    [TestCase("null")]
+    [TestCase("{input:null,output:{belt:false,drone:true}}")]
+    [TestCase("{input:{belt:false,drone:false},output:null}")]
+    [TestCase("{input:{belt:true,drone:false}}")]
+    [TestCase("{input:{belt:true,drone:false},output:{belt:'false',drone:true}}")]
+    public void BaseTableRejectsIncompleteTransportConfig(string settings)
+    {
+        var definitions = JObject.Parse(ContentCatalogLoader.ReadResource(BuildingConfigLoader.DefaultResourcePath));
+        var storage = definitions.SelectToken($"buildingDefinitions[?(@.buildingId == {TestBuildingIds.Storage})]");
+        storage["features"]["itemIO"] = JToken.Parse(settings);
+        string costs = ContentCatalogLoader.ReadResource(BuildingConfigLoader.DefaultMaterialsResourcePath);
+        var error = Assert.Catch<JsonSerializationException>(() => BuildingConfigLoader.ReadTables(
+            definitions.ToString(), costs, RegisteredItemIds(), out _, out _));
+        StringAssert.Contains("itemIO", error.Message);
+    }
+
+    [TestCase("belt-io", "이 건물이 지원하지 않는 입출고 방식입니다. 기능과 재고에 맞는 경로만 허용하세요.")]
+    [TestCase("miner-input", "이 건물이 지원하지 않는 입출고 방식입니다. 기능과 재고에 맞는 경로만 허용하세요.")]
+    [TestCase("station-drone", "이 건물이 지원하지 않는 입출고 방식입니다. 기능과 재고에 맞는 경로만 허용하세요.")]
+    [TestCase("research-belt", "이 건물이 지원하지 않는 입출고 방식입니다. 기능과 재고에 맞는 경로만 허용하세요.")]
+    [TestCase("belt-routing", "beltRouting은 1x1 건물에 다른 기능 없이 단독으로 지정하세요.")]
+    [TestCase("belt-worker", "건물 기능이 없거나 운송, 작업, 보관 기능의 조합이 올바르지 않습니다.")]
+    [TestCase("unused-power", "작업 기능이 없는 건물에서 workPower를 제거하세요.")]
+    [TestCase("charging", "드론 충전에는 droneStation이 필요하며 다른 작업과 결합할 수 없습니다.")]
+    [TestCase("research-fuel", "제작과 연구의 입력 칸을 창고, 드론 정거장 또는 연료 보관함과 공유할 수 없습니다.")]
+    [TestCase("fuel-only", "건물 기능이 없거나 운송, 작업, 보관 기능의 조합이 올바르지 않습니다.")]
+    [TestCase("multiple", "채굴, 제작, 연구, 펌프, 바닥 수집 중 한 가지 작업만 지정하세요.")]
+    public void FeatureConflictKeepsFirstDiagnosticAcrossPublicationPaths(string combination, string reason)
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(BuildingConfigLoader.DefaultResourcePath,
+            out var configs, out var materials, itemIds: RegisteredItemIds()));
+        int index = configs.FindIndex(row => row.BeltTransport.IsPresent);
+        var original = configs[index];
+        var invalid = original;
+        var miner = configs.Find(row => row.Mining.IsPresent);
+        var fuel = configs.Find(row => row.Power.Generation.FuelStorage.IsPresent).Power.Generation;
+        switch (combination)
+        {
+            case "belt-io":
+                invalid.ItemIO.IsPresent = true;
+                break;
+            case "miner-input":
+                invalid = miner;
+                invalid.ItemIO = new BuildingItemIOConfig { IsPresent = true, BeltInput = true };
+                break;
+            case "station-drone":
+                invalid.BeltTransport = default;
+                invalid.DroneStation = configs.Find(row => row.DroneStation.IsPresent).DroneStation;
+                invalid.ItemIO = new BuildingItemIOConfig { IsPresent = true, DroneOutput = true };
+                break;
+            case "research-belt":
+                invalid = configs.Find(row => row.Research.IsPresent);
+                invalid.ItemIO = new BuildingItemIOConfig { IsPresent = true, BeltOutput = true };
+                break;
+            case "belt-routing":
+                invalid.BeltRouting = BeltRoutingMode.Split;
+                break;
+            case "belt-worker":
+                invalid.Mining = miner.Mining;
+                invalid.Power.Work = miner.Power.Work;
+                break;
+            case "unused-power":
+                invalid.BeltTransport = default;
+                invalid.ItemStorage = configs.Find(row => row.ItemStorage.IsPresent).ItemStorage;
+                invalid.Power.Work = miner.Power.Work;
+                break;
+            case "charging":
+                invalid.DroneCharging = true;
+                break;
+            case "research-fuel":
+                invalid.BeltTransport = default;
+                invalid.Research = configs.Find(row => row.Research.IsPresent).Research;
+                invalid.Power.Work = miner.Power.Work;
+                invalid.Power.Generation = fuel;
+                break;
+            case "fuel-only":
+                invalid.BeltTransport = default;
+                invalid.Power.Generation.FuelStorage = fuel.FuelStorage;
+                break;
+            case "multiple":
+                // 작업 전력 누락과 벨트 겸용보다 작업 중복을 먼저 진단한다.
+                invalid.Mining = miner.Mining;
+                invalid.Research = configs.Find(row => row.Research.IsPresent).Research;
+                break;
+        }
+
+        invalid.BuildingId = original.BuildingId;
+        string error = $"[BuildingConfigLoader] Building {invalid.BuildingId}: {reason}";
+        configs[index] = invalid;
+        LogAssert.Expect(LogType.Error, error);
+        Assert.AreEqual(Entity.Null, BuildingConfigLoader.PublishConfig(_entityManager, configs, materials));
+
+        configs[index] = original;
+        Entity owner = BuildingConfigLoader.PublishConfig(_entityManager, configs, materials);
+        var rows = _entityManager.GetBuffer<BuildingConfigElement>(owner);
+        rows[index] = invalid;
+        LogAssert.Expect(LogType.Error, error);
+        Assert.IsFalse(BuildingConfigLoader.ValidatePublishedConfig(_entityManager, owner));
     }
 
     [Test]

@@ -41,7 +41,7 @@ def wrapper(raw):
     return header + sha256(header + raw).digest() + raw
 
 
-def save(value=None, *, files=True, schema=None, extra_key=None, transform=None, outer=None):
+def save(value=None, *, files=True, schema=None, extra_key=None, transform=None, outer=None, generator=1):
     rows = value["packs"] if value else {}
     indices = bytearray([len(rows)])
     records = bytearray(pack("<i", len(rows)))
@@ -58,16 +58,18 @@ def save(value=None, *, files=True, schema=None, extra_key=None, transform=None,
         keys.append(extra_key)
     records += pack("<i", len(keys)) + b"".join(text(k) for k in keys)
     version = schema or (value["saveSchema"] if rows else 15)
-    source = pack("<4sHq", b"PMSV", version, 123) + text("v2-dev-1") + pack("<i", 1)
-    if version == 19:
+    source = pack("<4sHq", b"PMSV", version, 123) + text("v2-dev-1") + pack("<i", generator)
+    if version in (19, 20):
         source += pack("<B", bool(rows))
     if rows:
         source += section(7, records)
     source += b"".join(section(i, b"unparsed world") for i in range(1, 7))
-    if version == 18 or version == 19 and any(":goal/" in k for k in keys):
+    if version == 18 or version in (19, 20) and any(":goal/" in k for k in keys):
         source += section(8, b"unparsed goals")
-    if version == 19:
+    if version in (19, 20):
         source += section(9, b"unparsed completions")
+    if version == 20:
+        source += section(10, b"unparsed cursors")
     if files and rows:
         source = bytes(indices) + source
     if transform:
@@ -158,7 +160,7 @@ class SlotInventoryTests(unittest.TestCase):
         self.assertEqual(1, self.cli("--against", self.root / "absent.json"))
 
     def test_unsupported_schema_keys_version_and_tables_rejected(self):
-        for args in ({"schema": 14}, {"schema": 20}, {"schema": 15}, {"schema": 17},
+        for args in ({"schema": 14}, {"schema": 21}, {"schema": 15}, {"schema": 17},
                      {"schema": 18, "files": False, "extra_key": "line:goal/finish"},
                      {"schema": 19, "files": False, "extra_key": "line:goal/finish"},
                      {"outer": 3}, {"extra_key": "line:building/Bad"},
@@ -186,6 +188,23 @@ class SlotInventoryTests(unittest.TestCase):
         self.other.write_bytes(broken)
         with self.assertRaises(ValueError):
             inspect(self.other)
+
+    def test_output_cursor_schema_needs_both_extension_sections_and_keeps_pack_identity(self):
+        self.other.write_bytes(save(schema=20, generator=2))
+        self.assertEqual(2, inspect(self.other)["generator"])
+        self.other.write_bytes(save(schema=20, generator=3))
+        with self.assertRaises(ValueError):
+            inspect(self.other)
+        self.other.write_bytes(save(schema=20))
+        self.assertFalse(inspect(self.other)["packs"])
+        for key in (None, "line:goal/finish"):
+            self.slot.write_bytes(save(self.record, schema=19, extra_key=key))
+            self.other.write_bytes(save(self.record, schema=20, extra_key=key))
+            self.assertEqual("same", inspect(self.other, self.slot)["comparison"]["status"])
+        for missing in (section(9, b"unparsed completions"), section(10, b"unparsed cursors")):
+            self.other.write_bytes(save(schema=20, transform=lambda body: body.replace(missing, b"")))
+            with self.assertRaises(ValueError):
+                inspect(self.other)
 
     def test_oversize_length_mismatch_duplicate_and_trailing_data_rejected(self):
         rows = [lambda b: b[:-1], lambda b: b + b"x",

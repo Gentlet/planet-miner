@@ -23,8 +23,8 @@ internal static class PackBehaviorLoader
         }
         else if (kind == "scanGround")
         {
-            if (features.Count != 2 || features["itemStorage"] == null || features["workPower"] == null)
-                throw new InvalidDataException($"{Location(first)} / 수집기는 itemStorage와 workPower만 사용합니다.");
+            if (features.Count != (features["itemIO"] == null ? 2 : 3) || features["itemStorage"] == null || features["workPower"] == null)
+                throw new InvalidDataException($"{Location(first)} / 수집기에는 itemStorage와 workPower가 필요하며 itemIO만 추가할 수 있습니다.");
             RequireFields(first, "type", "radius", "order?");
             result.Action = BuildingActionEnum.Collect;
             result.Radius = InRange(first["radius"], 1, GameConstants.ChunkSize);

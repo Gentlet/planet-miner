@@ -74,6 +74,17 @@ class ProgressionTests(unittest.TestCase):
             for row in study["ingredients"]:
                 self.assertEqual(row["amount"] * result["researchCycles"][key],links[key]["materials"][row["item"]])
 
+    def test_restricted_miner_only_supplies_its_allowed_deposits(self):
+        self.tables = deepcopy(self.tables)
+        buildings = self.tables["BuildingDefinitions"]["buildingDefinitions"]
+        miner = next(b for b in buildings if "mining" in b["features"])
+        miner["features"]["mining"]["targets"] = [{"itemId": 12000003}]
+        result = self.check()
+        self.assertIn("base:building/miner", result["links"]["base:item/coal"]["alternatives"])
+        self.assertNotIn("base:building/miner", result["links"]["base:item/iron_ore"]["alternatives"])
+        blocked = self.check(unavailable=("base:item/coal",))
+        self.assertEqual(["base:item/coal"], blocked["placementBlocked"]["base:building/miner"])
+
     def test_a_world_with_no_mineral_rows_does_not_charge_for_a_miner(self):
         self.tables = deepcopy(self.tables)
         world = self.tables["WorldGenerationConfig"]

@@ -1059,6 +1059,7 @@ public class DroneItemTransferTests : EcsWorldTestFixture
         Entity source = CreateStorage(1);
         TestEntityFactory.SetBuildingIdentity(_entityManager, source, TestBuildingIds.Crafter);
         _entityManager.AddBuffer<ProductSlotElement>(source);
+        _entityManager.AddComponentData(source, new ProductOutputCursor(2));
         _entityManager.GetBuffer<ProductSlotElement>(source).Add(new ProductSlotElement(0, ItemIndex.Iron, 1));
         Entity target = CreateStorage(0);
         Entity worker = CreateWorker();
@@ -1068,6 +1069,7 @@ public class DroneItemTransferTests : EcsWorldTestFixture
         TransferTick();
         AssertResult(request, DroneItemTransferStatusEnum.Completed, 1);
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, source));
+        Assert.AreEqual(0, _entityManager.GetComponentData<ProductOutputCursor>(source).NextSlot);
         Assert.AreEqual(0, _entityManager.GetBuffer<ProductSlotElement>(source).Length);
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, worker, ItemIndex.Iron));
         _entityManager.SetComponentData(assignment, WithArrival(Assignment(assignment)));
@@ -1110,6 +1112,26 @@ public class DroneItemTransferTests : EcsWorldTestFixture
         Assert.AreEqual(completedBeforeApply ? 1 : 2, InventoryTestUtility.Count(_entityManager, target));
         int retained = InventoryTestUtility.Count(_entityManager, first) + InventoryTestUtility.Count(_entityManager, second);
         Assert.AreEqual(completedBeforeApply ? 2 : 1, retained);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ExportChecksDestinationBeforePickupAndDelivery(bool loaded)
+    {
+        var source = CreateStorage(loaded ? 0 : 1);
+        var target = CreateStorage(0);
+        var worker = loaded ? CreateWorker(1, DroneCargoOriginEnum.Recovery) : CreateWorker();
+        var assignment = CreateTransportAssignment(worker, source, target, 1,
+            loaded ? DroneActionKindEnum.StoreCargo : DroneActionKindEnum.CollectFromStorage,
+            DroneTransportAreaEnum.GeneralStorage, DroneTransportAreaEnum.GeneralStorage);
+        _entityManager.AddComponent<DroneInputDisabled>(target);
+
+        var request = Submit(assignment);
+        TransferTick();
+        AssertResult(request, DroneItemTransferStatusEnum.Rejected, 0);
+        Assert.AreEqual(loaded ? 0 : 1, Stored(source).Length);
+        Assert.AreEqual(loaded ? 1 : 0, Stored(worker).Length);
+        Assert.IsEmpty(Stored(target));
     }
 
     [Test]

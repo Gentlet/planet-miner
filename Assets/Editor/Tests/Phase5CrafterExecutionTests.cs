@@ -327,6 +327,19 @@ public class Phase5CrafterExecutionTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void ReapplyingTableRecipeResetsCursorAndRebuildsItsRangeBeforeDrainingInputs()
+    {
+        var crafter = CreateCrafterWithByproducts();
+        _entityManager.AddComponentData(crafter, new ProductOutputCursor(3) { NextSlot = 2 });
+        _entityManager.SetComponentData(_entityManager.CreateEntity(typeof(ChangeCrafterRecipeRequest)),
+            new ChangeCrafterRecipeRequest(crafter, 10));
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<CrafterRecipeCommandSystem>());
+        Simulation.Playback(_world.GetOrCreateSystemManaged<EndCommandEntityCommandBufferSystem>());
+        Assert.AreEqual(new ProductOutputCursor(3), _entityManager.GetComponentData<ProductOutputCursor>(crafter));
+        Assert.AreEqual(CrafterStatusEnum.WaitingForByproductOutput, _entityManager.GetComponentData<CrafterState>(crafter).Status);
+    }
+
+    [Test]
     public void Test07_MultipleByproducts_SpawnsAllOutputsToRespectiveSlots()
     {
         var crafter = CreateCrafterWithByproducts();

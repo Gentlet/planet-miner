@@ -138,6 +138,16 @@ def extensions(sources, change):
                               maxStack=1, template=stone) for i in range(count)]
         data["researches"][0]["ingredients"] = [dict(item=row["id"], amount=1) for row in data["items"]]
         yield fixture(f"research_slots_{4+2*count}", data, count == 58)
+    for name, targets, accepted in (
+        ("mining_deposits", ["base:item/iron_ore", "foundry:item/zinc_ore"], True),
+        ("mining_processed", ["base:item/iron"], False),
+        ("mining_duplicate", ["base:item/coal"] * 2, False),
+        ("mining_empty", [], False),
+    ):
+        drill = dict(id="foundry:building/drill", displayName="시추기", template="base:building/miner",
+                     features=dict(mining=dict(speed=1, targets=targets), workPower=dict(maximumConsumption=5)),
+                     materials=[dict(item="base:item/iron", amount=1)])
+        yield change(name, "foundry", ("buildings",), sources["foundry"].data["buildings"] + [drill], accepted)
     yield change("bad_route_mode","foundry",first+("features",),dict(beltRouting=dict(mode="Splitt")))
     yield change("bad_fluid_kind","foundry",first+("features",),dict(fluidStorage=dict(kind="Tankk",capacity=24)))
 

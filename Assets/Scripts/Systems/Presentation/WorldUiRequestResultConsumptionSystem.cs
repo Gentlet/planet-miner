@@ -164,7 +164,7 @@ public partial struct WorldUiRequestResultConsumptionSystem : ISystem
     {
         PlacementValidationCode.BlockedByBuilding => "건물과 겹칩니다.",
         PlacementValidationCode.BlockedByConstructionSite => "다른 공사와 겹칩니다.",
-        PlacementValidationCode.RequiresResourceNode => "채굴할 광물이 필요합니다.",
+        PlacementValidationCode.RequiresResourceNode => "이 채굴기가 캘 수 있는 광물이 남아 있는 칸이 필요합니다.",
         PlacementValidationCode.BlockedByResearch => "선행 연구가 필요합니다.",
         PlacementValidationCode.NotPlayerBuildable => "직접 건설할 수 없는 건물입니다.",
         PlacementValidationCode.InvalidBuildingSettings => "건물 설정을 적용할 수 없습니다.",

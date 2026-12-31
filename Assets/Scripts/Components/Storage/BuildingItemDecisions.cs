@@ -57,6 +57,7 @@ public struct BuildingItemOutputDecision : IComponentData, IEnableableComponent
     public ItemIndex ItemType;
     public int SourceSlotIndex;
     public bool FromProduct;
+    public bool AdvancesProductCursor;
 
     /// <summary>
     /// 아이템이 올려질 대상 외향 벨트의 그리드 좌표.
@@ -69,6 +70,7 @@ public struct BuildingItemOutputDecision : IComponentData, IEnableableComponent
         ItemType = itemType;
         SourceSlotIndex = 0;
         FromProduct = false;
+        AdvancesProductCursor = false;
         TargetBeltPosition = targetBeltPosition;
     }
 }

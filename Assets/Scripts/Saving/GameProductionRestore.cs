@@ -125,6 +125,7 @@ internal sealed class GameProductionRestore
             throw new InvalidDataException("제작 레시피나 재료 선소비 상태가 유효하지 않습니다.");
         }
         FixedList512Bytes<BuildingInputSlotElement> layout = default;
+        int outputCount = 0;
         if (saved.RecipeId != 0)
         {
             int buildingId = _manager.GetComponentData<BuildingIdentity>(building).BuildingId;
@@ -132,11 +133,24 @@ internal sealed class GameProductionRestore
             {
                 throw new InvalidDataException($"저장한 레시피 {saved.RecipeId}를 건물 {buildingId}에서 선택할 수 없습니다.");
             }
+            outputCount = recipe.OutputCount;
             if (!BuildingInputSlotUtility.TryCalculate(_recipeIngredients, recipe.IngredientStart, recipe.IngredientCount,
                     _items, out layout, out _))
             {
                 throw new InvalidDataException("저장한 레시피의 입력 슬롯을 계산할 수 없습니다.");
             }
+        }
+        bool hasCursor = _manager.HasComponent<ProductOutputCursor>(building);
+        var cursor = new ProductOutputCursor(outputCount) { NextSlot = saved.NextOutputSlot };
+        // 레시피 교체 잔량을 비우는 동안 새 레시피의 순번은 0이다.
+        bool canRotate = hasCursor && saved.Status != CrafterStatusEnum.WaitingForByproductOutput;
+        if (!cursor.IsValid || (cursor.NextSlot != 0 && !canRotate))
+        {
+            throw new InvalidDataException("저장한 생산품 출고 순번이 제작기나 레시피와 일치하지 않습니다.");
+        }
+        if (hasCursor)
+        {
+            _manager.SetComponentData(building, cursor);
         }
         var slots = _manager.GetBuffer<BuildingInputSlotElement>(building);
         for (int index = 0; index < layout.Length; index++)

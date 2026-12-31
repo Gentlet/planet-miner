@@ -295,8 +295,18 @@ public sealed class PackBehaviorTests
     }
 
     [UnityTest]
-    public IEnumerator CollectorHonorsRangeFiltersOrderAndPerTickLimit()
+    public IEnumerator CollectorHonorsRangeFiltersOrderAndPerTickLimit() => CheckCollection(false);
+
+    [UnityTest]
+    public IEnumerator ClosedTransportDoesNotDisableGroundCollection() => CheckCollection(true);
+
+    private IEnumerator CheckCollection(bool closed)
     {
+        if (closed)
+        {
+            Change(data => data["buildings"][0]["features"]["itemIO"] =
+                JObject.Parse("{input:{belt:false,drone:false},output:{belt:false,drone:false}}"));
+        }
         using var world = CreateWorld("Ground collection");
         var packs = Initialize(world);
         yield return WaitForPrefabs(world);
@@ -309,6 +319,8 @@ public sealed class PackBehaviorTests
         Tick(world);
         var collector = At<BuildingIdentity>(manager, cell);
         Assert.IsTrue(manager.HasComponent<BuildingBehavior>(collector));
+        Assert.AreEqual(closed, manager.HasComponent<BeltInputDisabled>(collector));
+        Assert.AreEqual(!closed, manager.HasComponent<BuildingItemOutputDecision>(collector));
         var near = CreateLooseItem(world, cell + new int2(1, 0), ItemIndex.Iron);
         var middle = CreateLooseItem(world, cell + new int2(0, 2), ItemIndex.Copper);
         var far = CreateLooseItem(world, cell + new int2(3, 0), ItemIndex.Iron);
@@ -451,6 +463,70 @@ public sealed class PackBehaviorTests
         Assert.IsFalse(manager.Exists(preferred), order);
         Assert.IsTrue(manager.Exists(other));
         AssertWorldIsValid(world);
+    }
+
+    [UnityTest]
+    public IEnumerator OpenOutletKeepsRearEntryAfterRestore() => CheckBeltEntry(true);
+
+    [UnityTest]
+    public IEnumerator ClosedOutletAcceptsSideEntryAfterRestore() => CheckBeltEntry(false);
+
+    private IEnumerator CheckBeltEntry(bool outlet)
+    {
+        Change(pack => pack["buildings"][0]["features"]["itemIO"] = JObject.FromObject(new
+        {
+            input = new { belt = false, drone = false },
+            output = new { belt = outlet, drone = true }
+        }));
+        using var world = CreateWorld("Storage and side belt");
+        var packs = Initialize(world);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        var storage = new int2(5, 1);
+        var straight = storage + DirectionEnum.Right.ToInt2();
+        var side = straight - DirectionEnum.Up.ToInt2();
+        SpawnBuilding(manager, packs.Resolve(Collector, ContentKindEnum.Building), storage, DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.Belt, straight, DirectionEnum.Right);
+        SpawnBuilding(manager, TestBuildingIds.Belt, side, DirectionEnum.Up);
+        Tick(world);
+        Tick(world);
+        SpawnBeltItem(manager, side, 1f, DirectionEnum.Up);
+        Tick(world);
+        var expected = outlet ? DirectionEnum.Right : DirectionEnum.Up;
+        void Check(World current)
+        {
+            var em = current.EntityManager;
+            var building = At<BuildingIdentity>(em, storage);
+            Assert.IsTrue(em.HasComponent<BeltInputDisabled>(building));
+            Assert.IsTrue(em.HasComponent<DroneInputDisabled>(building));
+            Assert.IsFalse(em.HasComponent<DroneOutputDisabled>(building));
+            Assert.AreEqual(outlet, em.HasComponent<BuildingItemOutputDecision>(building));
+            var item = At<ItemIdentity>(em, outlet ? side : straight);
+            Assert.AreEqual(DirectionEnum.Up, em.GetComponentData<BeltMovementState>(item).EntryDirection);
+            AssertWorldIsValid(current);
+        }
+        Check(world);
+        var snapshot = GameWorldCapture.Capture(manager);
+        var cells = SavedBeltPathCells.FromSnapshot(manager, snapshot);
+        Assert.AreEqual(expected, cells.ResolveEntryDirection(straight, null));
+        var pair = new System.Collections.Generic.List<SavedWorldItem>
+        {
+            new SavedWorldItem { Cell = GameWorldSnapshot.WriteCell(side), BeltProgress = 1f },
+            new SavedWorldItem { Cell = GameWorldSnapshot.WriteCell(straight), BeltProgress = 0.1f }
+        };
+        if (outlet) GameWorldSnapshot.ValidateBeltSpacing(cells, pair);
+        else Assert.Throws<InvalidDataException>(() => GameWorldSnapshot.ValidateBeltSpacing(cells, pair));
+        var slot = new GameSaveSlot(_root);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
+        var saved = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, saved.Status);
+        yield return VerifyRestoredWorld(world, saved.Snapshot, _mods, restored =>
+        {
+            Check(restored);
+            Tick(restored);
+            Check(restored);
+        });
     }
 
     [UnityTest]

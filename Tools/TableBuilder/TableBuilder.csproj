@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../Assets/Scripts/Common/ConfigIdUtility.cs" Link="ConfigIdUtility.cs" />
     <Compile Include="../../Assets/Scripts/Config/ContentCatalog.cs" Link="ContentCatalog.cs" />
+    <Compile Include="../../Assets/Scripts/Config/BuildingFeatureRules.cs" Link="BuildingFeatureRules.cs" />
     <None Update="Tables/*.xsd" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

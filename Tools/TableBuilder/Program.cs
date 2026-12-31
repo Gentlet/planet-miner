@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Schema;
@@ -59,7 +60,8 @@ internal static partial class Program
             XElement itemTable = ReadConfig("ItemConfig");
             XElement researchTable = ReadConfig("ResearchConfig");
             XElement? recipeTable = allConfigs ? ReadConfig("CrafterRecipeConfig") : null;
-            XElement? worldTable = allConfigs ? ReadConfig("WorldGenerationConfig") : null;
+            bool hasMiningTargets = buildingDefinitions.Descendants("Mining").Any(row => row.Element("Targets") != null);
+            XElement? worldTable = allConfigs || hasMiningTargets ? ReadConfig("WorldGenerationConfig") : null;
             var catalog = BuildCatalog(buildingDefinitions, itemTable, fluidTable, researchTable, recipeTable, worldTable);
             var fluids = ReadFluidConfig(fluidTable);
             var items = ReadItemDefinitions(itemTable);
@@ -73,7 +75,10 @@ internal static partial class Program
                     throw Invalid(row, $"Duplicate researchId {id}.");
                 }
             }
-            var buildings = BuildDefinitions(buildingDefinitions, researchIds, items, fluids);
+            var minerals = worldTable?.Element("Resources")!.Elements("Resource")
+                .Where(resource => resource.Attribute("itemId") != null)
+                .Select(resource => ReadRegisteredItemId(resource, "itemId", items)).ToHashSet() ?? new HashSet<int>();
+            var buildings = BuildDefinitions(buildingDefinitions, researchIds, items, fluids, minerals);
             ValidateBuildingResearchUnlocks(researchTable, buildings);
             var featuresById = buildings.ToDictionary(row => (int)row["buildingId"], row => (Dictionary<string, object>)row["features"]);
             var buildingConstructionMaterials = ReadMaterials(materialTable, featuresById, items);
@@ -121,12 +126,16 @@ internal static partial class Program
                     })
                 }, jsonOptions));
             }
-            int[] intakeFluidIds = !allConfigs && isRuntimeBuildingOutput
+            bool standaloneRuntime = !allConfigs && isRuntimeBuildingOutput;
+            int[] intakeFluidIds = standaloneRuntime
                 ? buildingDefinitions.Descendants("WaterIntake").Select(row => (int)row.Attribute("fluidId")!).Distinct().ToArray()
                 : [];
-            var standaloneCrafterIds = !allConfigs && isRuntimeBuildingOutput ? CraftingBuildingIds(buildings) : null;
+            var standaloneCrafterIds = standaloneRuntime ? CraftingBuildingIds(buildings) : null;
+            var expectedWorld = !allConfigs && hasMiningTargets
+                ? JsonSerializer.SerializeToNode(ReadWorldGeneration(worldTable!, items, fluids), jsonOptions)
+                : null;
             WriteOrCheckOutputs(outputDirectory, outputs, checkOnly, intakeFluidIds, standaloneCrafterIds,
-                isRuntimeBuildingOutput ? catalog : null);
+                isRuntimeBuildingOutput ? catalog : null, standaloneRuntime ? expectedWorld : null);
             Console.WriteLine($"Validated {buildings.Count} buildings and {buildingConstructionMaterials.Count} construction materials.");
             if (allConfigs)
             {
@@ -166,7 +175,7 @@ internal static partial class Program
     }
 
     private static List<Dictionary<string, object>> BuildDefinitions(XElement table, HashSet<int> researchIds,
-        IReadOnlyDictionary<int, ItemDefinition> items, FluidTable fluids)
+        IReadOnlyDictionary<int, ItemDefinition> items, FluidTable fluids, IReadOnlySet<int> minerals)
     {
         var definitions = new List<Dictionary<string, object>>();
         int bootstrapCount = 0;
@@ -187,7 +196,7 @@ internal static partial class Program
             var featureTable = row.Element("Features")!;
             int width = (int)row.Attribute("width")!;
             int height = (int)row.Attribute("height")!;
-            var features = ReadBuildingFeatures(featureTable, items, fluids, width, height);
+            var features = ReadBuildingFeatures(featureTable, items, fluids, minerals, width, height);
             if ((string?)featureTable.Element("Placement")?.Attribute("mode") == "BootstrapOnly")
             {
                 if (!features.ContainsKey("itemStorage") || !features.ContainsKey("droneStation") ||
@@ -216,10 +225,10 @@ internal static partial class Program
     }
 
     private static Dictionary<string, object> ReadBuildingFeatures(XElement features,
-        IReadOnlyDictionary<int, ItemDefinition> items, FluidTable fluids, int width, int height)
+        IReadOnlyDictionary<int, ItemDefinition> items, FluidTable fluids, IReadOnlySet<int> minerals, int width, int height)
     {
         var result = new Dictionary<string, object>();
-        int workers = 0;
+        BuildingItemIOConfig itemIO = default;
         long slots = 0;
         foreach (var feature in features.Elements())
         {
@@ -236,18 +245,27 @@ internal static partial class Program
                     int maximumGap = (int)feature.Attribute("maximumGap")!;
                     result.Add(key, tunnelBelt ? (object)new { maximumGap, speed = ReadPositiveFloat(feature, "speed") } : new { maximumGap });
                     break;
+                case "Mining" when feature.Element("Targets") is XElement targets:
+                    var ids = new HashSet<int>();
+                    var rows = new List<object>();
+                    foreach (var target in targets.Elements("Target"))
+                    {
+                        int id = ReadRegisteredItemId(target, "itemId", items);
+                        if (!minerals.Contains(id) || !ids.Add(id))
+                            throw Invalid(target, $"Missing mineral deposit or duplicate mining target itemId {id}.");
+                        rows.Add(new { itemId = id });
+                    }
+                    result.Add(key, new { speed = ReadPositiveFloat(feature, "speed"), targets = rows });
+                    break;
                 case "BeltTransport":
                 case "Mining":
                 case "Research":
                     float speed = ReadPositiveFloat(feature, "speed");
                     if (name == "BeltTransport" && speed > MaxBeltSpeed)
                         throw Invalid(feature, "Belt speed exceeds the supported maximum.");
-                    if (name != "BeltTransport")
-                        workers++;
                     result.Add(key, new { speed });
                     break;
                 case "Crafting":
-                    workers++;
                     result.Add(key, new
                     {
                         speed = ReadPositiveFloat(feature, "speed"),
@@ -307,25 +325,60 @@ internal static partial class Program
                 case "DroneCharging":
                     result.Add(key, new Dictionary<string, object>());
                     break;
+                case "ItemIO":
+                    var input = feature.Element("Input")!;
+                    var output = feature.Element("Output")!;
+                    itemIO = new BuildingItemIOConfig
+                    {
+                        IsPresent = true,
+                        BeltInput = (bool)input.Attribute("belt")!,
+                        DroneInput = (bool)input.Attribute("drone")!,
+                        BeltOutput = (bool)output.Attribute("belt")!,
+                        DroneOutput = (bool)output.Attribute("drone")!
+                    };
+                    result.Add("itemIO", new
+                    {
+                        input = new { belt = itemIO.BeltInput, drone = itemIO.DroneInput },
+                        output = new { belt = itemIO.BeltOutput, drone = itemIO.DroneOutput }
+                    });
+                    break;
                 case "Placement":
                     result.Add(key, new { mode = (string)feature.Attribute("mode")!, indestructible = (bool)feature.Attribute("indestructible")! });
                     break;
+                case "FluidStorage":
+                case "FluidPump":
+                case "WaterIntake":
+                    break;
+                default:
+                    throw Invalid(feature, $"Unsupported building feature {name}.");
             }
         }
 
-        if (ReadBuildingFluidFeatures(features, result, fluids, width, height))
+        ReadBuildingFluidFeatures(features, result, fluids, width, height);
+        var rules = new BuildingFeatureRules
         {
-            workers++;
-        }
-
-        bool dynamicInput = result.ContainsKey("crafting") || result.ContainsKey("research");
-        bool fuelInput = features.Element("PowerGeneration")?.Element("FuelStorage") != null;
-        if (result.Count == (result.ContainsKey("placement") ? 1 : 0) || workers > 1 || (workers != 0) != result.ContainsKey("workPower") ||
-            (result.ContainsKey("beltTransport") && workers != 0) ||
-            workers != 0 && result.ContainsKey("droneCharging") ||
-            (result.ContainsKey("droneCharging") && !result.ContainsKey("droneStation")) ||
-            (dynamicInput && (fuelInput || result.ContainsKey("itemStorage") || result.ContainsKey("droneStation"))) ||
-            slots > MaxStorageSlots)
+            ItemIO = itemIO,
+            Mining = result.ContainsKey("mining"),
+            Crafting = result.ContainsKey("crafting"),
+            Research = result.ContainsKey("research"),
+            FluidPump = result.ContainsKey("fluidPump"),
+            GroundCollection = false,
+            WorkPower = result.ContainsKey("workPower"),
+            DroneCharging = result.ContainsKey("droneCharging"),
+            ItemStorage = result.ContainsKey("itemStorage"),
+            DroneStation = result.ContainsKey("droneStation"),
+            FuelStorage = features.Element("PowerGeneration")?.Element("FuelStorage") != null,
+            Underground = result.ContainsKey("undergroundBelt") || result.ContainsKey("undergroundPipe"),
+            BeltTransport = result.ContainsKey("beltTransport"),
+            BeltRouting = result.ContainsKey("beltRouting"),
+            PowerGrid = result.ContainsKey("powerGrid"),
+            PowerGeneration = result.ContainsKey("powerGeneration"),
+            FluidFacility = result.ContainsKey("fluidStorage") || result.ContainsKey("waterIntake")
+        };
+        var conflict = rules.FindConflict();
+        if (conflict == BuildingFeatureConflictEnum.ItemTransport)
+            throw Invalid(features.Element("ItemIO")!, "ItemIO requires a supported inventory for each enabled route.");
+        if (conflict != BuildingFeatureConflictEnum.None || slots > MaxStorageSlots)
             throw Invalid(features, $"Invalid feature combination or combined storage capacity above {MaxStorageSlots}.");
         return result;
     }
@@ -397,7 +450,7 @@ internal static partial class Program
     }
 
     private static void WriteOrCheckOutputs(string directory, Dictionary<string, string> outputs, bool checkOnly,
-        int[] intakeFluidIds, IReadOnlySet<int>? standaloneCrafterIds, ContentCatalog? catalog)
+        int[] intakeFluidIds, IReadOnlySet<int>? standaloneCrafterIds, ContentCatalog? catalog, JsonNode? expectedWorld)
     {
         string directoryKey = OperatingSystem.IsWindows() ? directory.ToUpperInvariant() : directory;
         using var outputMutex = new Mutex(false, $"PlanetMinerTableBuilder-{HashText(directoryKey)}");
@@ -413,6 +466,19 @@ internal static partial class Program
 
         try
         {
+            if (expectedWorld != null)
+            {
+                string path = Path.Combine(directory, "WorldGenerationConfig.json");
+                try
+                {
+                    if (!File.Exists(path) || !JsonNode.DeepEquals(expectedWorld, JsonNode.Parse(File.ReadAllText(path))))
+                        throw new InvalidDataException($"Missing or stale {path} for mining targets. Run --all.");
+                }
+                catch (JsonException error)
+                {
+                    throw new InvalidDataException($"Invalid {path} for mining targets. Run --all.", error);
+                }
+            }
             if (standaloneCrafterIds != null)
             {
                 string recipePath = Path.Combine(directory, "CrafterRecipeConfig.json");

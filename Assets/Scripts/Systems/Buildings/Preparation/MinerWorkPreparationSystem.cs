@@ -65,6 +65,7 @@ public partial struct MinerWorkPreparationSystem : ISystem
             WorkPowerHandle = SystemAPI.GetComponentTypeHandle<WorkPowerPreparation>(false),
             ProductSlotElementHandle = SystemAPI.GetBufferTypeHandle<ProductSlotElement>(true),
             ProductResultHandle = SystemAPI.GetBufferTypeHandle<ProductResult>(true),
+            FilterHandle = SystemAPI.GetComponentTypeHandle<MiningResourceFilter>(true),
             DirectionHandle = SystemAPI.GetComponentTypeHandle<Direction>(true),
             BuildingFootprintHandle = SystemAPI.GetComponentTypeHandle<BuildingFootprint>(true),
             GridPositionHandle = SystemAPI.GetComponentTypeHandle<GridPosition>(true),
@@ -95,6 +96,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
     internal ComponentTypeHandle<WorkPowerPreparation> WorkPowerHandle;
     [ReadOnly] public BufferTypeHandle<ProductSlotElement> ProductSlotElementHandle;
     [ReadOnly] public BufferTypeHandle<ProductResult> ProductResultHandle;
+    [ReadOnly] public ComponentTypeHandle<MiningResourceFilter> FilterHandle;
     [ReadOnly] public ComponentTypeHandle<Direction> DirectionHandle;
     [ReadOnly] public ComponentTypeHandle<BuildingFootprint> BuildingFootprintHandle;
     [ReadOnly] public ComponentTypeHandle<GridPosition> GridPositionHandle;
@@ -112,6 +114,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
         var workPower = chunk.GetNativeArray(ref WorkPowerHandle);
         var productItemElementValues = chunk.GetBufferAccessorRO(ref ProductSlotElementHandle);
         var productResultValues = chunk.GetBufferAccessorRO(ref ProductResultHandle);
+        var filters = chunk.GetNativeArray(ref FilterHandle);
         var directions = chunk.GetNativeArray(ref DirectionHandle);
         var buildingFootprintValues = chunk.GetNativeArray(ref BuildingFootprintHandle);
         var gridPositionValues = chunk.GetNativeArray(ref GridPositionHandle);
@@ -131,6 +134,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
                 prepared,
                 in productItemsValue,
                 in productResultsValue,
+                filters.Length == 0 ? default : filters[index],
                 footprintValue.GetEffectiveSize(direction),
                 in gridPosValue, ref registryRead);
             if (workPower.Length > 0)
@@ -161,6 +165,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
         EnabledRefRW<MinerWorkPreparation> decisionEnabled,
         in DynamicBuffer<ProductSlotElement> productItems,
         in DynamicBuffer<ProductResult> productResults,
+        in MiningResourceFilter filter,
         int2 effectiveSize,
         in GridPosition gridPos, ref RegistryReadContext registryRead)
     {
@@ -186,7 +191,7 @@ public partial struct MinerWorkPreparationJob : IJobChunk
                 int2 cell = anchor + new int2(x, y);
                 if (ResourceMap.TryGetValue(cell, out Entity resEntity) && resEntity != Entity.Null)
                 {
-                    if (ResourceNodeLookup.TryGetComponent(resEntity, out var resource) && resource.Amount > 0)
+                    if (ResourceNodeLookup.TryGetComponent(resEntity, out var resource) && filter.CanMine(resource))
                     {
                         targetResource = resEntity;
                         resourceType = resource.ResourceType;

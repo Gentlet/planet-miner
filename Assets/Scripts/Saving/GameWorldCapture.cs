@@ -261,6 +261,8 @@ internal static class GameWorldCapture
             production.Crafting = new SavedCrafting
             {
                 RecipeId = state.SelectedRecipeId, Progress = ToStoredWork(state.Progress, state.WorkRemainder),
+                NextOutputSlot = manager.HasComponent<ProductOutputCursor>(entity)
+                    ? manager.GetComponentData<ProductOutputCursor>(entity).NextSlot : 0,
                 IsActive = state.IsCraftingActive, Status = state.Status
             };
         }

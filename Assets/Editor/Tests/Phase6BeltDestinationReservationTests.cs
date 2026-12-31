@@ -40,6 +40,136 @@ public class Phase6BeltDestinationReservationTests : EcsWorldTestFixture
         _reservationHandle.Update(_world.Unmanaged);
     }
 
+    private Entity CreateProducer(int count, int next = 0)
+    {
+        var producer = Entities.CreateStorage(int2.zero, new int2(1, 1));
+        _entityManager.AddComponentData(producer, new CrafterState(13000001, 1f));
+        _entityManager.AddComponentData(producer, new ProductOutputCursor(count) { NextSlot = next });
+        _entityManager.AddBuffer<ProductSlotElement>(producer);
+        return producer;
+    }
+
+    private void DecideProduct()
+    {
+        SyncSpatialIndices();
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<ProductItemOutputDecisionSystem>());
+        RunReservation();
+    }
+
+    private void ExpectShipment(Entity producer, int slot, ItemIndex type, int next)
+    {
+        DecideProduct();
+        var decision = _entityManager.GetComponentData<BuildingItemOutputDecision>(producer);
+        Assert.IsTrue(decision.CanOutput);
+        Assert.AreEqual(slot, decision.SourceSlotIndex);
+        ApplyEntriesAndSync();
+        using var items = _entityManager.CreateEntityQuery(typeof(ItemIdentity), typeof(GridPosition));
+        var item = items.GetSingletonEntity();
+        Assert.AreEqual(type, _entityManager.GetComponentData<ItemIdentity>(item).Type);
+        Assert.AreEqual(next, _entityManager.GetComponentData<ProductOutputCursor>(producer).NextSlot);
+        _entityManager.DestroyEntity(item);
+    }
+
+    [Test]
+    public void SuccessfulShipmentsRotateAcrossOccupiedSlotsAndRememberEmptyBuffers()
+    {
+        var producer = CreateProducer(2);
+        Entities.CreateBelt(new int2(0, -1), DirectionEnum.Down);
+        var products = _entityManager.GetBuffer<ProductSlotElement>(producer);
+        products.Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 4));
+        products.Add(new ProductSlotElement(1, ItemIndex.Stone, 2));
+        for (int pair = 0; pair < 2; pair++)
+        {
+            ExpectShipment(producer, 0, ItemIndex.Iron_Ore, 1);
+            ExpectShipment(producer, 1, ItemIndex.Stone, 0);
+        }
+        ExpectShipment(producer, 0, ItemIndex.Iron_Ore, 1);
+        ExpectShipment(producer, 0, ItemIndex.Iron_Ore, 1);
+        products = _entityManager.GetBuffer<ProductSlotElement>(producer);
+        Assert.IsTrue(products.IsEmpty);
+        products.Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 1));
+        products.Add(new ProductSlotElement(1, ItemIndex.Stone, 1));
+        ExpectShipment(producer, 1, ItemIndex.Stone, 0);
+    }
+
+    [Test]
+    public void SparseSlotsSkipGapsAndWrapEvenWhenThePrimaryIsReplenished()
+    {
+        var producer = CreateProducer(3);
+        Entities.CreateBelt(new int2(0, -1), DirectionEnum.Down);
+        var products = _entityManager.GetBuffer<ProductSlotElement>(producer);
+        products.Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 1));
+        products.Add(new ProductSlotElement(2, ItemIndex.Stone, 2));
+        for (int pair = 0; pair < 2; pair++)
+        {
+            ExpectShipment(producer, 0, ItemIndex.Iron_Ore, 1);
+            _entityManager.GetBuffer<ProductSlotElement>(producer).Insert(0, new ProductSlotElement(0, ItemIndex.Iron_Ore, 1));
+            ExpectShipment(producer, 2, ItemIndex.Stone, 0);
+        }
+    }
+
+    [Test]
+    public void ReturnedInputsDrainFromFirstSlotWithoutChangingTheNewRecipeCursor()
+    {
+        var producer = CreateProducer(2);
+        var state = _entityManager.GetComponentData<CrafterState>(producer);
+        state.Status = CrafterStatusEnum.WaitingForByproductOutput;
+        _entityManager.SetComponentData(producer, state);
+        Entities.CreateBelt(new int2(0, -1), DirectionEnum.Down);
+        var products = _entityManager.GetBuffer<ProductSlotElement>(producer);
+        products.Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 2));
+        products.Add(new ProductSlotElement(3, ItemIndex.Stone, 1));
+        ExpectShipment(producer, 0, ItemIndex.Iron_Ore, 0);
+        ExpectShipment(producer, 0, ItemIndex.Iron_Ore, 0);
+        ExpectShipment(producer, 3, ItemIndex.Stone, 0);
+    }
+
+    [Test]
+    public void MissingPrefabPreservesApprovedProductAndCursor()
+    {
+        var producer = CreateProducer(2, 1);
+        var target = new int2(0, -1);
+        Entities.CreateBelt(target, DirectionEnum.Down);
+        _entityManager.GetBuffer<ProductSlotElement>(producer).Add(new ProductSlotElement(1, ItemIndex.Stone, 1));
+        DecideProduct();
+        Assert.IsTrue(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(producer));
+        using var database = _entityManager.CreateEntityQuery(typeof(ItemPrefabDatabase), typeof(ItemPrefabElement));
+        _entityManager.GetBuffer<ItemPrefabElement>(database.GetSingletonEntity()).Clear();
+        UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error, "[BuildingItemStorageApplySystem] Missing output item prefab.");
+        ApplyEntriesAndSync();
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(0, CountWorldItemsAt(target));
+        Assert.AreEqual(1, _entityManager.GetBuffer<ProductSlotElement>(producer)[0].Quantity);
+        Assert.AreEqual(1, _entityManager.GetComponentData<ProductOutputCursor>(producer).NextSlot);
+    }
+
+    [Test]
+    public void FailedReservationAndLostStockLeaveTheSameSlotNext()
+    {
+        var producer = CreateProducer(2, 1);
+        _entityManager.AddComponentData(producer, new PlacementStamp(20, 0, 0));
+        _entityManager.GetBuffer<ProductSlotElement>(producer).Add(new ProductSlotElement(1, ItemIndex.Stone, 1));
+        DecideProduct();
+        Assert.IsFalse(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(producer));
+        var target = new int2(0, -1);
+        Entities.CreateBelt(target, DirectionEnum.Down);
+        var winner = Entities.CreateStorage(new int2(-1, -1), new int2(1, 1));
+        _entityManager.AddComponentData(winner, new PlacementStamp(10, 0, 0));
+        _entityManager.SetComponentData(winner, new BuildingItemOutputDecision(true, ItemIndex.Iron_Ore, target));
+        _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(winner, true);
+        DecideProduct();
+        Assert.IsFalse(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(producer));
+        Assert.IsTrue(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(winner));
+        ApplyEntriesAndSync();
+        Assert.AreEqual(1, _entityManager.GetComponentData<ProductOutputCursor>(producer).NextSlot);
+        DecideProduct();
+        Assert.IsTrue(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(producer));
+        _entityManager.GetBuffer<ProductSlotElement>(producer).Clear();
+        ApplyEntriesAndSync();
+        Assert.AreEqual(0, CountWorldItemsAt(target));
+        Assert.AreEqual(1, _entityManager.GetComponentData<ProductOutputCursor>(producer).NextSlot);
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]

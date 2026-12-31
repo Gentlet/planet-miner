@@ -189,6 +189,45 @@ public class Phase4MinerPipelineTests : EcsWorldTestFixture
         Assert.AreEqual(5, resNode.Amount, "Resource amount should NOT be decremented in infinite mode.");
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void MixedMineralsUseTheFirstAllowedNodeUntilDepleted(bool infinite)
+    {
+        var cell = new int2(10, 10);
+        _entityManager.SetComponentData(_entityManager.CreateEntity(typeof(ResourceConfig)), new ResourceConfig(infinite));
+        var coal = CreateResourceNode(cell, ItemIndex.Coal, 9);
+        var copper = CreateResourceNode(cell + new int2(1, 0), ItemIndex.Copper_Ore, 1);
+        var iron = CreateResourceNode(cell + new int2(0, 1), ItemIndex.Iron_Ore, 5);
+        var miner = CreateMiner(cell, new int2(2), DirectionEnum.Up, progress: 1f);
+        var filter = new MiningResourceFilter();
+        filter.Items.Set(ItemIndex.Iron_Ore.Value, true);
+        filter.Items.Set(ItemIndex.Copper_Ore.Value, true);
+        _entityManager.AddComponentData(miner, filter);
+        SyncAllSpatialIndices();
+        var prepare = _world.GetOrCreateSystem<MinerWorkPreparationSystem>();
+        _entityManager.GetBuffer<ProductSlotElement>(miner).Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 1));
+        Simulation.UpdateAndComplete(prepare);
+        var blocked = _entityManager.GetComponentData<MinerWorkPreparation>(miner);
+        Assert.AreEqual(copper, blocked.TargetResource);
+        Assert.IsFalse(blocked.CanMine, "첫 대상이 막혀도 기존 생산품에 맞는 다음 광맥으로 우회하지 않는다.");
+
+        _entityManager.GetBuffer<ProductSlotElement>(miner).Clear();
+        Simulation.UpdateAndComplete(prepare);
+        Simulation.UpdateAndComplete(_minerDecisionHandle);
+        Simulation.UpdateAndComplete(_minerExecutionHandle);
+        RunStateApplyPhase();
+        var products = _entityManager.GetBuffer<ProductSlotElement>(miner);
+        Assert.AreEqual(1, products.Length);
+        Assert.AreEqual(1, products[0].Quantity);
+        Assert.AreEqual(ItemIndex.Copper_Ore, products[0].ItemType);
+        Assert.AreEqual(9, _entityManager.GetComponentData<ResourceNode>(coal).Amount);
+        Assert.AreEqual(5, _entityManager.GetComponentData<ResourceNode>(iron).Amount);
+        products.Clear();
+        SyncAllSpatialIndices();
+        Simulation.UpdateAndComplete(prepare);
+        Assert.AreEqual(infinite ? copper : iron, _entityManager.GetComponentData<MinerWorkPreparation>(miner).TargetResource);
+    }
+
     [Test]
     public void Test08_MinerDecision_DifferentProductType_BlocksUntilBufferIsEmpty()
     {

@@ -10,8 +10,36 @@
   <xs:complexType name="SpeedFeature">
     <xs:attribute name="speed" type="xs:float" use="required" />
   </xs:complexType>
+  <xs:complexType name="MiningFeature">
+    <xs:sequence>
+      <xs:element name="Targets" minOccurs="0">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="Target" maxOccurs="unbounded">
+              <xs:complexType>
+                <xs:attribute name="itemId" type="PositiveInt" use="required" />
+              </xs:complexType>
+            </xs:element>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="speed" type="xs:float" use="required" />
+  </xs:complexType>
+  <xs:complexType name="ItemTransportDirection">
+    <xs:attribute name="belt" type="xs:boolean" use="required" />
+    <xs:attribute name="drone" type="xs:boolean" use="required" />
+  </xs:complexType>
   <xs:complexType name="BuildingFeatures">
     <xs:all>
+      <xs:element name="ItemIO" minOccurs="0">
+        <xs:complexType>
+          <xs:all>
+            <xs:element name="Input" type="ItemTransportDirection" />
+            <xs:element name="Output" type="ItemTransportDirection" />
+          </xs:all>
+        </xs:complexType>
+      </xs:element>
       <xs:element name="BeltTransport" type="SpeedFeature" minOccurs="0" />
       <xs:element name="UndergroundBelt" minOccurs="0">
         <xs:complexType>
@@ -22,7 +50,7 @@
       <xs:element name="UndergroundPipe" minOccurs="0">
         <xs:complexType><xs:attribute name="maximumGap" type="NonnegativeInt" use="required" /></xs:complexType>
       </xs:element>
-      <xs:element name="Mining" type="SpeedFeature" minOccurs="0" />
+      <xs:element name="Mining" type="MiningFeature" minOccurs="0" />
       <xs:element name="Crafting" minOccurs="0">
         <xs:complexType>
           <xs:attribute name="speed" type="xs:float" use="required" />

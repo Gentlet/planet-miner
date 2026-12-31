@@ -25,6 +25,7 @@ public struct BuildingConfigElement : IBufferElementData
     public BuildingSpeedConfig BeltTransport;
     public UndergroundTransportConfig Underground;
     public BuildingSpeedConfig Mining;
+    public MiningResourceFilter MiningTargets;
     public BuildingSpeedConfig Crafting;
     public BuildingSpeedConfig Research;
     public BeltRoutingMode BeltRouting;
@@ -36,6 +37,36 @@ public struct BuildingConfigElement : IBufferElementData
     public BuildingFluidConfig Fluid;
     internal BuildingFluidPorts FluidPorts;
     internal BuildingBehavior Behavior;
+
+    public BuildingItemIOConfig ItemIO;
+
+    internal readonly BuildingFeatureRules FeatureRules => new BuildingFeatureRules
+    {
+        ItemIO = ItemIO,
+        Mining = Mining.IsPresent,
+        Crafting = Crafting.IsPresent,
+        Research = Research.IsPresent,
+        FluidPump = Fluid.Role == FluidBuildingRole.Pump,
+        GroundCollection = Behavior.Action == BuildingActionEnum.Collect,
+        WorkPower = Power.Work.IsPresent,
+        DroneCharging = DroneCharging,
+        ItemStorage = ItemStorage.IsPresent,
+        DroneStation = DroneStation.IsPresent,
+        FuelStorage = Power.Generation.FuelStorage.IsPresent,
+        Underground = Underground.Kind != UndergroundTransportKind.None,
+        BeltTransport = BeltTransport.IsPresent,
+        BeltRouting = BeltRouting != BeltRoutingMode.None,
+        PowerGrid = Power.Grid.IsPresent,
+        PowerGeneration = Power.Generation.IsPresent,
+        FluidFacility = Fluid.Role != FluidBuildingRole.None
+    };
+
+    public readonly BuildingItemIOConfig EffectiveItemIO => ItemIO.IsPresent ? ItemIO : FeatureRules.SupportedIO;
+
+    // 출고 결정의 존재는 벨트 출구를, 활성화는 이번 틱의 후보를 나타낸다.
+    // 연료함의 BeltOutput은 연료 칸에서 차감할 수 있는지만 정한다.
+    public readonly bool HasInventoryBeltOutput => FeatureRules.SupportedIO.BeltOutput &&
+        (!ItemIO.IsPresent || ItemIO.BeltOutput);
 
     // 지하파이프는 양쪽 끝점으로 방향을 계산한다.
     public readonly bool UsesDirection => BeltTransport.IsPresent || Fluid.Role == FluidBuildingRole.Pump ||

@@ -473,7 +473,7 @@ public sealed class GameSessionStartViewTests
             if (kind == "futureSchema")
             {
                 body.Write(0x56534d50u);
-                body.Write((ushort)20);
+                body.Write((ushort)21);
                 return;
             }
             // 검증된 헤더 뒤에서 발생한 팩 종류 불일치도 덮어쓰기 대상에 포함하지 않는다.
@@ -504,7 +504,7 @@ public sealed class GameSessionStartViewTests
     }
 
     [TestCase(14)]
-    [TestCase(20)]
+    [TestCase(21)]
     public void OnlyRetiredSchemaWithVerifiedIdentityAllowsPreviousOverwrite(int schema)
     {
         using var files = new RecoveryFiles();

@@ -23,3 +23,20 @@ public struct MinerState : IComponentData
         WorkRemainder = 0d;
     }
 }
+
+/// <summary>
+/// BuildingLifecycleUtility가 완공과 저장 복원 시 건물 정의에서 복사해 광종 제한이 있는 채굴기에만 붙인다.
+/// 배치 검사는 정의를, MinerWorkPreparationSystem과 건물 정보는 부착된 허용 목록을 읽는다.
+/// 컴포넌트가 없을 때 쓰는 기본값(빈 마스크)은 모든 광종을 허용한다. 잔량은 탐색할 때마다 확인한다.
+/// 허용 목록은 건물과 함께 제거하며 별도로 저장하지 않는다.
+/// </summary>
+public struct MiningResourceFilter : IComponentData
+{
+    public ItemMask Items;
+    public bool IsRestricted => !Items.IsEmpty;
+
+    public bool Allows(ItemIndex type) => !IsRestricted || Items.IsSet(type.Value);
+
+    public bool CanMine(in ResourceNode node) =>
+        !node.IsFluidSource && node.Amount > 0 && node.ResourceType != ItemIndex.None && Allows(node.ResourceType);
+}

@@ -15,6 +15,11 @@ public struct BuildingIdentity : IComponentData
 /// <summary>운반과 필터 명령이 판정하는 일반 보관 자격이다.</summary>
 public struct GeneralItemStorage : IComponentData { }
 
+// 완공과 복원 시 설정에서 한 번만 부착한다. 특수 회수와 공사 공급은 일반 운반 차단 대상에서 제외한다.
+public struct BeltInputDisabled : IComponentData { }
+public struct DroneInputDisabled : IComponentData { }
+public struct DroneOutputDisabled : IComponentData { }
+
 /// <summary>플레이어가 일반 보관 필터를 변경할 수 있는 건물에 부착한다.</summary>
 public struct EditableStorageFilter : IComponentData { }
 

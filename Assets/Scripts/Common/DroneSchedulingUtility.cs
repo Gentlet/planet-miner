@@ -406,6 +406,11 @@ public static class DroneSchedulingUtility
                 {
                     return true;
                 }
+                // 기존 운반 예약만 반환한다. 재배정된 화물은 일반 입고가 막혀도 보관할 수 있다.
+                if (!DroneTransportEndpointUtility.AllowsDestination(manager, task, assignment.Destination))
+                {
+                    return true;
+                }
                 taskValidated = true;
             }
         }

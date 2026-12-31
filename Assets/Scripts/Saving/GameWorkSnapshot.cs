@@ -15,6 +15,7 @@ internal sealed class SavedCrafting
     public int RecipeId;
     public float Progress;
     public bool IsActive;
+    public int NextOutputSlot;
     public CrafterStatusEnum Status;
 }
 

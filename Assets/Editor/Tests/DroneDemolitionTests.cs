@@ -213,10 +213,62 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreEqual(DroneLogisticsTaskStateEnum.Closed, _entityManager.GetComponentData<DroneLogisticsTask>(task).State);
     }
 
-    [Test]
-    public void EvacuatesStockAndWaitsForBothRefundDronesBeforeDeleting()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ExplicitAndDemolitionExportsDoNotShareDestinationPermission(bool explicitFirst)
+    {
+        var ordinary = Building(new int2(3, 0));
+        var demolition = Building(new int2(5, 0));
+        SetSlot(ordinary, 0, ItemIndex.Copper, 1);
+        SetSlot(demolition, 0, ItemIndex.Copper, 1);
+        _entityManager.AddComponent<DroneInputDisabled>(_station);
+        _entityManager.AddComponent<DroneInputDisabled>(ordinary);
+        SetStorageRefund((ItemIndex.Iron, 1));
+
+        Entity CreateExport()
+        {
+            var request = DroneTaskRequestUtility.SubmitCreate(_entityManager, DroneLogisticsTaskKindEnum.StorageExport,
+                ordinary, ItemIndex.Copper, 1);
+            Tick();
+            var result = Result(request);
+            Assert.AreEqual(DroneTaskRequestStatusEnum.Created, result.Status);
+            return result.Task;
+        }
+
+        var export = explicitFirst ? CreateExport() : Entity.Null;
+        var root = Create(demolition);
+        Tick();
+        Tick();
+        if (!explicitFirst) export = CreateExport();
+        Worker(100f);
+        using var owners = _entityManager.CreateEntityQuery(typeof(DroneTransportPlanDecisionElement));
+        var owner = owners.GetSingletonEntity();
+        bool recovery = false;
+        for (int i = 0; i < 12; i++)
+        {
+            Tick(reserve: false);
+            foreach (var row in _entityManager.GetBuffer<DroneTransportPlanDecisionElement>(owner, true))
+            {
+                Assert.AreNotEqual(export, row.Candidate.Task);
+                if (row.Candidate.Destination == _station &&
+                    _entityManager.GetComponentData<DroneLogisticsTask>(row.Candidate.Task).DemolitionRoot == root)
+                    recovery = true;
+            }
+        }
+        Assert.IsTrue(recovery);
+        Assert.AreEqual(DroneLogisticsTaskStateEnum.Open, _entityManager.GetComponentData<DroneLogisticsTask>(export).State);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void EvacuatesStockAndWaitsForBothRefundDronesBeforeDeleting(bool closed)
     {
         Entity target = Building(new int2(4, 0));
+        if (closed)
+        {
+            _entityManager.AddComponent<DroneOutputDisabled>(target);
+            _entityManager.AddComponent<DroneInputDisabled>(_station);
+        }
         Entities.CreateStoredItem(target, ItemIndex.Copper);
         SetStorageRefund((ItemIndex.Iron, 2), (ItemIndex.Copper, 2));
         Entity first = Worker(100f);

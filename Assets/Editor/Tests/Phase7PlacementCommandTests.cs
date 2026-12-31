@@ -174,6 +174,63 @@ public class Phase7PlacementCommandTests : EcsWorldTestFixture
         }
     }
 
+    [TestCase(BuiltInItemEnum.Iron_Ore, 1, true, true)]
+    [TestCase(BuiltInItemEnum.Copper_Ore, 1, true, false)]
+    [TestCase(BuiltInItemEnum.Coal, 1, true, false)]
+    [TestCase(BuiltInItemEnum.Iron_Ore, 0, true, false)]
+    [TestCase(BuiltInItemEnum.Coal, 0, false, false)]
+    [TestCase(BuiltInItemEnum.Coal, 1, false, true)]
+    public void PreviewAndPlacementRequireAnAvailableMineral(BuiltInItemEnum type, int amount, bool restrict, bool allowed)
+    {
+        SetupBuildingConfig((TestBuildingIds.Miner, 1f, 0, true, null));
+        if (restrict) RestrictMinerToIron();
+        _resourceMap.Add(int2.zero, Entities.CreateResourceNode(int2.zero, type, amount));
+        var candidate = new PlacementRequestCandidateElement(TestBuildingIds.Miner, new int2(2), int2.zero);
+        var preview = new System.Collections.Generic.List<BuildingToolPreviewItem>();
+        Assert.AreEqual(allowed, BuildingToolWorld.Preview(_entityManager, new[] { candidate }, preview));
+        if (!allowed) Assert.AreEqual(PlacementValidationCode.RequiresResourceNode, preview[0].Validation.Code);
+        CreatePlacementRequest(PlacementFlags.StrictAllOrNothing, candidate);
+        UpdateCommandPhase();
+        using var sites = _entityManager.CreateEntityQuery(typeof(ConstructionSite));
+        Assert.AreEqual(allowed ? 1 : 0, sites.CalculateEntityCount());
+    }
+
+    private void RestrictMinerToIron()
+    {
+        using var config = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        var definitions = _entityManager.GetBuffer<BuildingConfigElement>(config.GetSingletonEntity());
+        var row = definitions[0];
+        Assert.AreEqual(TestBuildingIds.Miner, row.BuildingId);
+        row.MiningTargets.Items.Set(ItemIndex.Iron_Ore.Value, true);
+        definitions[0] = row;
+    }
+
+    [Test]
+    public void AValidDepositDoesNotOverrideFluidExclusionInABatch()
+    {
+        SetupBuildingConfig((TestBuildingIds.Miner, 1f, 0, true, null));
+        RestrictMinerToIron();
+        var other = new int2(4, 0);
+        _resourceMap.Add(int2.zero, Entities.CreateResourceNode(int2.zero, ItemIndex.Coal, 1));
+        var iron = new int2(1, 0);
+        _resourceMap.Add(iron, Entities.CreateResourceNode(iron, ItemIndex.Iron_Ore, 1));
+        _resourceMap.Add(other, Entities.CreateResourceNode(other, ItemIndex.Iron_Ore, 1));
+        var sources = _entityManager.CreateEntity(typeof(FluidSourceElement));
+        _entityManager.GetBuffer<FluidSourceElement>(sources).Add(new FluidSourceElement { Cell = other + 1, FluidId = 16000001 });
+        var candidates = new[]
+        {
+            new PlacementRequestCandidateElement(TestBuildingIds.Miner, new int2(2), int2.zero),
+            new PlacementRequestCandidateElement(TestBuildingIds.Miner, new int2(2), other)
+        };
+        var preview = new System.Collections.Generic.List<BuildingToolPreviewItem>();
+        Assert.IsFalse(BuildingToolWorld.Preview(_entityManager, candidates, preview));
+        Assert.AreEqual(PlacementValidationCode.ReservedForFluidIntake, preview[1].Validation.Code);
+        CreatePlacementRequest(PlacementFlags.AllowPartialPlacement, candidates);
+        UpdateCommandPhase();
+        using var sites = _entityManager.CreateEntityQuery(typeof(ConstructionSite), typeof(GridPosition));
+        Assert.AreEqual(int2.zero, sites.GetSingleton<GridPosition>().Value);
+    }
+
     [Test]
     public void Test01_SinglePlacementRequest_CreatesConstructionSiteWithMaterialsAndStamp()
     {

@@ -133,6 +133,82 @@ public class BuildingInfoInteractionTests : EcsWorldTestFixture
         Assert.IsEmpty(controller.Feedback);
     }
 
+    [TestCase(true, false, "반입")]
+    [TestCase(false, true, "반출")]
+    [TestCase(false, false, null)]
+    public void InformationViewOffersOnlyAllowedTransportDirections(bool input, bool output, string expected)
+    {
+        Entity storage = Entities.CreateStorage(int2.zero, new int2(1, 1));
+        if (!input) _entityManager.AddComponent<DroneInputDisabled>(storage);
+        if (!output) _entityManager.AddComponent<DroneOutputDisabled>(storage);
+        var (controller, _, panel) = PrepareDetailView(storage);
+        Assert.AreEqual(input, controller.CanImportItems);
+        Assert.AreEqual(output, controller.CanExportItems);
+        var direction = panel.Q<DropdownField>("transport-direction");
+        Assert.AreEqual(expected == null ? 0 : 1, direction.choices.Count);
+        if (expected != null) Assert.AreEqual(expected, direction.value);
+        Assert.AreEqual(expected == null, panel.Q<Button>("selection-tab-transport").ClassListContains("pm-hidden"));
+    }
+
+    [TestCase(false, "불가")]
+    [TestCase(true, "허용")]
+    public void FuelSlotRestrictionDoesNotHideGeneralOutput(bool generalStorage, string output)
+    {
+        var owner = _entityManager.CreateEntity(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        var config = new BuildingConfigElement { BuildingId = TestBuildingIds.CoalGenerator };
+        config.Power.Generation.IsPresent = true;
+        config.Power.Generation.FuelStorage.IsPresent = true;
+        config.Power.Generation.FuelStorage.BeltOutput = false;
+        config.ItemStorage.IsPresent = generalStorage;
+        _entityManager.GetBuffer<BuildingConfigElement>(owner).Add(config);
+        var (controller, _, _) = PrepareDetailView(Building(config.BuildingId));
+        var section = controller.Sections.Find(row => row.Name == "item-io");
+        StringAssert.Contains($"벨트  입고 허용 / 출고 {output}", section.Text);
+        StringAssert.Contains("연료 칸은 벨트로 출고할 수 없습니다", section.Text);
+    }
+
+    [Test]
+    public void MinerShowsAllowedMineralsSeparatelyFromItsCurrentSelection()
+    {
+        EnsureItemConfig();
+        var miner = Building(TestBuildingIds.Miner);
+        _entityManager.AddComponentData(miner, new MinerState(1f));
+        var filter = new MiningResourceFilter();
+        filter.Items.Set(ItemIndex.Iron_Ore.Value, true);
+        filter.Items.Set(ItemIndex.Coal.Value, true);
+        _entityManager.AddComponentData(miner, filter);
+        var ore = Entities.CreateResourceNode(int2.zero, ItemIndex.Coal, 25);
+        _entityManager.AddComponentData(miner, new MinerWorkPreparation { TargetResource = ore, CanMine = true });
+        var (controller, _, _) = PrepareDetailView(miner);
+        string targets = controller.Sections.Find(row => row.Name == "mining-targets").Text;
+        StringAssert.Contains("철광석", targets);
+        StringAssert.Contains("석탄", targets);
+        StringAssert.DoesNotContain("구리 광석", targets);
+        string current = controller.Sections.Find(row => row.Name == "mining").Text;
+        StringAssert.Contains("석탄", current);
+        StringAssert.DoesNotContain("철광석", current);
+    }
+
+    [Test]
+    public void InformationViewWarnsWhenBothProductRoutesAreClosed()
+    {
+        var owner = _entityManager.CreateEntity(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        var config = new BuildingConfigElement { BuildingId = TestBuildingIds.Crafter };
+        config.Crafting.IsPresent = true;
+        config.ItemIO = new BuildingItemIOConfig { IsPresent = true, BeltInput = true };
+        _entityManager.GetBuffer<BuildingConfigElement>(owner).Add(config);
+        var crafter = Building(config.BuildingId);
+        _entityManager.AddBuffer<ProductSlotElement>(crafter);
+        _entityManager.AddComponent<DroneOutputDisabled>(crafter);
+        var (controller, _, _) = PrepareDetailView(crafter);
+        var section = controller.Sections.Find(row => row.Name == "item-io");
+        StringAssert.Contains("벨트  입고 허용 / 출고 불가", section.Text);
+        StringAssert.Contains("일반 드론 운반  입고 불가 / 출고 불가", section.Text);
+        StringAssert.Contains("고체 재료나 고체 생산품", section.Text);
+        StringAssert.Contains("잔량을 내보낼 수 없어 다음 제작이 시작되지 않습니다", section.Text);
+        StringAssert.Contains("산출 칸이 차면 멈춥니다", section.Text);
+    }
+
     [Test]
     public void InformationView_UsesDirectionAreaAndStockToValidateTransportWithoutLosingSelection()
     {

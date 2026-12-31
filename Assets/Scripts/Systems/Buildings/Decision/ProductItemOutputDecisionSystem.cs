@@ -50,13 +50,15 @@ public partial struct ProductItemOutputDecisionSystem : ISystem
                 Belts = beltIndex.Map,
                 Items = itemIndex.Map,
                 Directions = SystemAPI.GetComponentLookup<Direction>(true),
+                PreparingDemolition = SystemAPI.GetComponentLookup<PreparingStationDemolition>(true),
                 PendingDemolitions = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true),
                 DestroyRequests = SystemAPI.GetComponentLookup<DestroyItemRequest>(true),
                 Movements = SystemAPI.GetComponentLookup<BeltMovementState>(true)
             },
-            PreparingDemolition = SystemAPI.GetComponentLookup<PreparingStationDemolition>(true),
             StationStorage = SystemAPI.GetComponentLookup<DroneStationStorage>(true),
             FuelSlots = SystemAPI.GetComponentLookup<FuelStorageSlots>(true),
+            Cursors = SystemAPI.GetComponentLookup<ProductOutputCursor>(true),
+            Crafters = SystemAPI.GetComponentLookup<CrafterState>(true),
             Miners = SystemAPI.GetComponentLookup<MinerState>(true),
             StoredItems = SystemAPI.GetBufferLookup<StorageSlotElement>(true)
         };
@@ -79,9 +81,10 @@ public partial struct ProductItemOutputDecisionSystem : ISystem
 public partial struct ProductItemOutputDecisionJob : IJobEntity
 {
     internal BuildingOutputBelts OutputBelts;
-    [ReadOnly] public ComponentLookup<PreparingStationDemolition> PreparingDemolition;
     [ReadOnly] public ComponentLookup<DroneStationStorage> StationStorage;
     [ReadOnly] public ComponentLookup<FuelStorageSlots> FuelSlots;
+    [ReadOnly] public ComponentLookup<ProductOutputCursor> Cursors;
+    [ReadOnly] public ComponentLookup<CrafterState> Crafters;
     [ReadOnly] public ComponentLookup<MinerState> Miners;
     [ReadOnly] public BufferLookup<StorageSlotElement> StoredItems;
 
@@ -95,17 +98,22 @@ public partial struct ProductItemOutputDecisionJob : IJobEntity
     {
         outputDecision = default;
         outputDecisionEnabled.ValueRW = false;
-        if (OutputBelts.PendingDemolitions.HasComponent(building) || PreparingDemolition.HasComponent(building))
+        if (!OutputBelts.CanOutput(building))
         {
             return;
         }
 
+        bool rotate = false;
         bool fromProduct = !productItems.IsEmpty;
         ItemIndex itemType;
         int slotIndex;
         if (fromProduct)
         {
-            var product = productItems[0];
+            // 레시피 교체 잔량에는 이전 생산품과 반납 재료가 섞여 있으므로 앞에서부터 비운다.
+            rotate = Cursors.TryGetComponent(building, out var cursor) && cursor.SlotCount > 1 &&
+                Crafters.TryGetComponent(building, out var crafter) && crafter.Status != CrafterStatusEnum.WaitingForByproductOutput;
+            int index = rotate ? InventorySlotUtility.FindProductInsertionIndex(productItems, cursor.NextSlot) : 0;
+            var product = productItems[index < productItems.Length ? index : 0];
             itemType = product.ItemType;
             slotIndex = product.SlotIndex;
         }
@@ -126,13 +134,10 @@ public partial struct ProductItemOutputDecisionJob : IJobEntity
             itemType = storedItems[slotIndex].ItemType;
         }
 
-        if (OutputBelts.TryFindOutput(building, gridPos.Value, footprint, out var foundBeltPos))
+        if (OutputBelts.TryCreateDecision(building, gridPos.Value, footprint,
+                itemType, slotIndex, fromProduct, out outputDecision))
         {
-            outputDecision = new BuildingItemOutputDecision(true, itemType, foundBeltPos)
-            {
-                SourceSlotIndex = slotIndex,
-                FromProduct = fromProduct
-            };
+            outputDecision.AdvancesProductCursor = rotate;
             outputDecisionEnabled.ValueRW = true;
         }
     }

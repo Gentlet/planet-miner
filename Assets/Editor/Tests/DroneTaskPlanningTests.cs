@@ -311,6 +311,45 @@ public class DroneTaskPlanningTests : EcsWorldTestFixture
             orderedRoutes.Where(route => route.Worker == rightWorker).Select(route => route.Destination));
     }
 
+    [TestCase(DroneLogisticsTaskKindEnum.StorageImport, true)]
+    [TestCase(DroneLogisticsTaskKindEnum.StorageImport, false)]
+    [TestCase(DroneLogisticsTaskKindEnum.StorageExport, true)]
+    [TestCase(DroneLogisticsTaskKindEnum.StorageExport, false)]
+    public void ClosedTransportRejectsTargetOrSkipsCounterpart(DroneLogisticsTaskKindEnum kind, bool blockTarget)
+    {
+        bool import = kind == DroneLogisticsTaskKindEnum.StorageImport;
+        var source = Storage(new int2(-1, 0), 2);
+        var destination = Storage(new int2(1, 0), 0);
+        Worker(float3.zero);
+        if (import == blockTarget) _entityManager.AddComponent<DroneInputDisabled>(destination);
+        else _entityManager.AddComponent<DroneOutputDisabled>(source);
+        var request = DroneTaskRequestUtility.SubmitCreate(_entityManager, kind,
+            import ? destination : source, ItemIndex.Iron, 2);
+        Tick();
+        var result = Result(request);
+        Tick();
+        EvaluateRoutes();
+        Tick();
+        Assert.AreEqual(0, Plans().Length);
+        Assert.AreEqual(0, _entityManager.GetBuffer<DroneTransportPendingReservationElement>(_candidates).Length);
+        if (blockTarget)
+        {
+            Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, result.Status);
+            using var tasks = _entityManager.CreateEntityQuery(typeof(DroneTransportRequirement));
+            Assert.IsTrue(tasks.IsEmptyIgnoreFilter);
+            return;
+        }
+
+        Assert.AreEqual(DroneTaskRequestStatusEnum.Created, result.Status);
+        Assert.AreEqual(0, _entityManager.GetComponentData<DroneTransportProgress>(result.Task).ReservedQuantity);
+        var far = Storage(new int2(4, 0), import ? 2 : 0);
+        Tick();
+        EvaluateRoutes();
+        Tick();
+        Assert.AreEqual(1, Plans().Length);
+        Assert.AreEqual(far, import ? Plans()[0].Candidate.Source : Plans()[0].Candidate.Destination);
+    }
+
     [Test]
     public void RequestKeyKeepsDirectionAndItem_AndRejectsInvalidQuantityOrUnsupportedBuilding()
     {
@@ -594,7 +633,35 @@ public class DroneTaskPlanningTests : EcsWorldTestFixture
 
     [TestCase(false)]
     [TestCase(true)]
-    public void RemovedFixedTarget_ReleasesClaim_AndKeepsOnlyLoadedWorkerConnected(bool loaded)
+    public void RemovedFixedTarget_ReleasesClaim_AndKeepsOnlyLoadedWorkerConnected(bool loaded) =>
+        CheckInvalidTarget(loaded, false);
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ClosedEndpointBeforePublicationReturnsTheWholeClaim(bool blockSource)
+    {
+        var source = Storage(new int2(-2, 0), 2);
+        var destination = Storage(new int2(2, 0), 0);
+        var worker = Worker(float3.zero);
+        var task = PrepareTransport(destination, 2);
+        Assert.AreEqual(2, _entityManager.GetComponentData<DroneTransportProgress>(task).ReservedQuantity);
+        if (blockSource) _entityManager.AddComponent<DroneOutputDisabled>(source);
+        else _entityManager.AddComponent<DroneInputDisabled>(destination);
+
+        Simulation.UpdateAndComplete(_publish);
+        _end.Update();
+        Assert.AreEqual(0, _entityManager.GetComponentData<DroneTransportProgress>(task).ReservedQuantity);
+        Assert.AreEqual(Entity.Null, _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment);
+        Assert.AreEqual(2, InventoryTestUtility.Count(_entityManager, source));
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, destination));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void BlockedImportReleasesReservationAndPreservesCargo(bool loaded) =>
+        CheckInvalidTarget(loaded, true);
+
+    private void CheckInvalidTarget(bool loaded, bool blocked)
     {
         Entity source = Storage(new int2(-2, 0), 2);
         Entity destination = Storage(new int2(2, 0), 0);
@@ -610,7 +677,19 @@ public class DroneTaskPlanningTests : EcsWorldTestFixture
             _entityManager.SetComponentData(assignmentEntity, assignment);
             SetCargoOrigin(worker, DroneCargoOriginEnum.Recovery);
         }
-        _entityManager.DestroyEntity(destination);
+        if (blocked)
+        {
+            _entityManager.AddComponent<DroneInputDisabled>(destination);
+            _entityManager.AddComponent<DroneInputDisabled>(source);
+            if (loaded) Entities.CreateStoredItem(destination, ItemIndex.Copper);
+            Assert.AreEqual(0, DroneItemTransferUtility.CollectionLimit(_entityManager, assignmentEntity,
+                _entityManager.GetComponentData<DroneTaskAssignment>(assignmentEntity)));
+            Assert.AreEqual(loaded ? 0 : 2, InventoryTestUtility.Count(_entityManager, source));
+        }
+        else
+        {
+            _entityManager.DestroyEntity(destination);
+        }
         Tick();
         Assert.AreEqual(DroneLogisticsTaskStateEnum.Closed, _entityManager.GetComponentData<DroneLogisticsTask>(task).State);
         Assert.AreEqual(0, _entityManager.GetComponentData<DroneTransportProgress>(task).ReservedQuantity);
@@ -960,6 +1039,32 @@ public class DroneTaskPlanningTests : EcsWorldTestFixture
         EvaluateRoutes();
         Tick(publishAssignments: true);
         Assert.AreNotEqual(Entity.Null, _entityManager.GetComponentData<DroneWorkerAssignment>(worker).Assignment);
+    }
+
+    [Test]
+    public void ClosedResearchExportStillReservesOnlySurplusForRecovery()
+    {
+        var lab = BuildingWithIronInput(TestBuildingIds.ResearchBuilding);
+        _entityManager.AddComponent<DroneOutputDisabled>(lab);
+        _entityManager.AddComponent<ResearchCycleState>(lab);
+        _entityManager.AddBuffer<ResearchRecoveryElement>(lab).Add(
+            new ResearchRecoveryElement { SlotIndex = 0, ItemType = ItemIndex.Iron, Quantity = 1 });
+        var storage = Storage(new int2(4, 0), 0);
+        Worker(new float3(-1, 0, 0));
+        var manual = DroneTaskRequestUtility.SubmitTransport(_entityManager, DroneLogisticsTaskKindEnum.StorageExport,
+            lab, ItemIndex.Iron, 2, DroneTransportAreaEnum.Input);
+        Tick();
+        Assert.AreEqual(DroneTaskRequestStatusEnum.Rejected, Result(manual).Status);
+        Tick();
+        EvaluateRoutes();
+        Tick();
+        Assert.AreEqual(1, Plans().Length);
+        var plan = Plans()[0].Candidate;
+        Assert.AreEqual(lab, plan.Source);
+        Assert.AreEqual(storage, plan.Destination);
+        Assert.AreEqual(DroneTransportPurposeEnum.ResearchRecovery,
+            _entityManager.GetComponentData<DroneLogisticsTask>(plan.Task).Purpose);
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneTransportProgress>(plan.Task).ReservedQuantity);
     }
 
     [Test]

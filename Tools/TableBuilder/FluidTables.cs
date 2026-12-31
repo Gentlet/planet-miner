@@ -104,7 +104,7 @@ internal static partial class Program
         return amounts.ToArray();
     }
 
-    private static bool ReadBuildingFluidFeatures(XElement features, Dictionary<string, object> result,
+    private static void ReadBuildingFluidFeatures(XElement features, Dictionary<string, object> result,
         FluidTable fluids, int width, int height)
     {
         var storage = features.Element("FluidStorage");
@@ -156,7 +156,6 @@ internal static partial class Program
                 maximumTransferPerSecond = ReadFluidQuantity(intake, "maximumTransferPerSecond")
             });
         }
-        return pump != null;
     }
 
     private static double ReadFluidQuantity(XElement row, string attribute)

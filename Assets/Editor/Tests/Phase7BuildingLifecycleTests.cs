@@ -35,6 +35,66 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         Simulation.Playback(_ecbSystem);
     }
 
+    [TestCase(11000002, false, true, true, true)]
+    [TestCase(11000002, true, true, true, true)]
+    [TestCase(11000003, false, true, true, true)]
+    [TestCase(11000004, false, false, true, true)]
+    [TestCase(11000006, false, false, false, true)]
+    [TestCase(11000007, false, false, false, false)]
+    [TestCase(11000008, false, false, true, true)]
+    [TestCase(11000009, false, false, true, true)]
+    [TestCase(11000010, false, false, false, false)]
+    public void EmptyBuildingKeepsItsOutletAcrossAttachmentAndSave(int id, bool addStorage,
+        bool hasProducts, bool hasDecision, bool hasOutlet)
+    {
+        Assert.IsTrue(BuildingConfigLoader.TryLoadConfigFromResources(BuildingConfigLoader.DefaultResourcePath,
+            out var configs, out _, itemIds: RegisteredItemIds()));
+        var config = configs.Find(row => row.BuildingId == id);
+        Assert.AreEqual(id, config.BuildingId);
+        if (addStorage)
+        {
+            config.ItemStorage = new BuildingItemStorageConfig { IsPresent = true, Slots = 2 };
+        }
+        config.Power.Generation.FuelStorage.BeltOutput = false;
+        var owner = _entityManager.CreateEntity(typeof(BuildingConfig), typeof(BuildingConfigElement));
+        _entityManager.GetBuffer<BuildingConfigElement>(owner).Add(config);
+        var building = _entityManager.CreateEntity();
+        var ecb = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
+        try
+        {
+            BuildingLifecycleUtility.AttachConfiguredFeatures(ref ecb, building, config, DirectionEnum.Up);
+            ecb.Playback(_entityManager);
+        }
+        finally
+        {
+            ecb.Dispose();
+        }
+
+        Assert.AreEqual(hasProducts, _entityManager.HasBuffer<ProductSlotElement>(building));
+        Assert.AreEqual(hasProducts, _entityManager.HasBuffer<ProductResult>(building));
+        Assert.AreEqual(config.Crafting.IsPresent && hasDecision, _entityManager.HasComponent<ProductOutputCursor>(building));
+        Assert.AreEqual(hasDecision, _entityManager.HasComponent<BuildingItemOutputDecision>(building));
+        if (hasDecision)
+        {
+            Assert.IsFalse(_entityManager.IsComponentEnabled<BuildingItemOutputDecision>(building));
+        }
+        Assert.AreEqual(hasOutlet, hasDecision || _entityManager.HasComponent<SplitterRoutingState>(building));
+        if (config.Crafting.IsPresent || config.Research.IsPresent)
+        {
+            Assert.IsTrue(_entityManager.HasBuffer<BuildingInputSlotElement>(building));
+            Assert.AreEqual(0, _entityManager.GetBuffer<StorageSlotElement>(building).Length);
+            Assert.IsFalse(_entityManager.HasComponent<GeneralItemStorage>(building));
+        }
+
+        var snapshot = new GameWorldSnapshot();
+        snapshot.Buildings.Add(new SavedBuilding
+        {
+            Id = "source", BuildingTypeId = id, Origin = GameWorldSnapshot.WriteCell(int2.zero), Direction = DirectionEnum.Up
+        });
+        var cells = SavedBeltPathCells.FromSnapshot(_entityManager, snapshot);
+        Assert.AreEqual(hasOutlet, cells.HasBuildingOutput(int2.zero, new int2(0, -1)));
+    }
+
     [TestCase(DirectionEnum.Up, 0f, 1f)]
     [TestCase(DirectionEnum.Right, 1f, 0f)]
     [TestCase(DirectionEnum.Down, 0f, -1f)]
@@ -150,6 +210,28 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void SpawnAttachesTheMiningFilterOnlyToRestrictedMiners()
+    {
+        Entities.PrepareBuildingConfiguration(TestBuildingIds.Miner);
+        using var config = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+        var definitions = _entityManager.GetBuffer<BuildingConfigElement>(config.GetSingletonEntity());
+        for (int i = 0; i < definitions.Length; i++)
+        {
+            var row = definitions[i];
+            if (row.BuildingId != TestBuildingIds.Miner) continue;
+            row.MiningTargets.Items.Set(ItemIndex.Coal.Value, true);
+            definitions[i] = row;
+        }
+        BuildingPlacementRequestUtility.SubmitSpawn(_entityManager, new SpawnBuildingRequest(TestBuildingIds.Miner, new int2(2, 4)));
+        Simulation.UpdateAndComplete(_lifecycleSystem);
+        Simulation.Playback(_ecbSystem);
+        using var miners = _entityManager.CreateEntityQuery(typeof(MinerState));
+        var filter = _entityManager.GetComponentData<MiningResourceFilter>(miners.GetSingletonEntity());
+        Assert.IsTrue(filter.Allows(ItemIndex.Coal));
+        Assert.IsFalse(filter.Allows(ItemIndex.Iron_Ore));
+    }
+
+    [Test]
     public void Test02_SpawnBuilding_Miner_InitializesStateDecisionAndBuffers()
     {
         // 1. Miner 스폰 요청 발행
@@ -171,6 +253,7 @@ public class Phase7BuildingLifecycleTests : EcsWorldTestFixture
         var miner = query.GetSingletonEntity();
         Assert.AreEqual(TestBuildingIds.Miner, _entityManager.GetComponentData<BuildingIdentity>(miner).BuildingId);
         Assert.AreEqual(new int2(2, 2), _entityManager.GetComponentData<BuildingFootprint>(miner).Size);
+        Assert.IsFalse(_entityManager.HasComponent<MiningResourceFilter>(miner));
         Assert.AreEqual(1.0f, _entityManager.GetComponentData<MinerState>(miner).MiningSpeed);
         Assert.AreEqual(0.0f, _entityManager.GetComponentData<MinerState>(miner).Progress);
 

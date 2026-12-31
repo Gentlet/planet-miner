@@ -672,7 +672,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
         public int GetDestinationSpace(in DroneLogisticsTask task, Entity destination, int wanted)
         {
             var area = DroneTransportEndpointUtility.DestinationArea(task);
-            var key = new TransportEndpointReadKey(destination, task.ItemType, area, default, wanted);
+            var key = new TransportEndpointReadKey(destination, task.ItemType, area, task.Purpose, wanted);
             if (!_destinationSpaces.TryGetValue(key, out int space))
             {
                 space = DroneTransportEndpointUtility.DestinationSpace(_manager, task, destination, _registry, wanted);

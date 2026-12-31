@@ -154,6 +154,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, crafter));
 
         Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore, 0);
+        _entityManager.AddComponentData(crafter, new ProductOutputCursor(2) { NextSlot = 1 });
         Assert.IsTrue(BuildingToolWorld.TryCapture(_entityManager, crafter, out var copy));
         var request = BuildingSettingsUtility.Submit(_entityManager, crafter, copy.Settings);
         _entityManager.AddComponent<WorldUiRequestOwner>(request);
@@ -162,6 +163,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
 
         Assert.IsFalse(_entityManager.HasComponent<ChangeCrafterRecipeRequest>(request));
         Assert.AreEqual(1, _entityManager.GetComponentData<WorldUiBuildingCommandResult>(request).AcceptedCount);
+        Assert.AreEqual(1, _entityManager.GetComponentData<ProductOutputCursor>(crafter).NextSlot);
         Assert.AreEqual(paid, _entityManager.GetComponentData<CrafterState>(crafter));
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Ore));
         Assert.IsTrue(_entityManager.GetBuffer<ProductSlotElement>(crafter).IsEmpty);
@@ -304,6 +306,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
     public void OtherCraftingBuildingCannotSelectRecipeByPasteOrDirectRequest()
     {
         var crafter = Entities.CreateCrafter(int2.zero, 13000001);
+        _entityManager.AddComponentData(crafter, new ProductOutputCursor(2) { NextSlot = 1 });
         var before = _entityManager.GetComponentData<CrafterState>(crafter);
         before.Progress = .5f;
         before.IsCraftingActive = true;
@@ -331,6 +334,7 @@ public class Phase5RecipeChangePipelineTests : EcsWorldTestFixture
         Simulation.UpdateAndComplete(_crafterCommandHandle);
         _endCommandEcb.Update();
         Assert.IsFalse(_entityManager.Exists(request));
+        Assert.AreEqual(1, _entityManager.GetComponentData<ProductOutputCursor>(crafter).NextSlot);
         Assert.AreEqual(before, _entityManager.GetComponentData<CrafterState>(crafter));
         Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, crafter, ItemIndex.Iron_Ore));
         Assert.IsFalse(_entityManager.HasComponent<CrafterRecipeInputHold>(crafter));

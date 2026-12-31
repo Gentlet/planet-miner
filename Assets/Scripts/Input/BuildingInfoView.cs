@@ -101,6 +101,8 @@ public sealed class BuildingInfoView : MonoBehaviour
     private VisualElement _tasks;
     private readonly List<(Label Title, Label Text, VisualElement Root)> _factSections = new();
     private readonly List<(Label Text, Button Cancel)> _taskRows = new();
+    private readonly List<DroneLogisticsTaskKindEnum> _directions = new();
+    private readonly List<DroneLogisticsTaskKindEnum> _availableDirections = new();
     private readonly List<DroneTransportAreaEnum> _areas = new();
     private readonly List<DroneTransportAreaEnum> _availableAreas = new();
     private readonly List<ItemIndex> _transportItems = new();
@@ -248,7 +250,7 @@ public sealed class BuildingInfoView : MonoBehaviour
     private bool IsAvailable(Page page) => page switch
     {
         Page.Storage => _controller.GeneralSlots.Count > 0,
-        Page.Transport => _controller.HasGeneralStorage || _controller.HasInput || _controller.HasProductOutput,
+        Page.Transport => _controller.CanImportItems || _controller.CanExportItems,
         Page.Tasks => _controller.Tasks.Count > 0,
         _ => true
     };
@@ -716,7 +718,7 @@ public sealed class BuildingInfoView : MonoBehaviour
     private void BuildTransport(VisualElement parent)
     {
         _transport = AddSection(parent, "일회성 운반", "selection-transport");
-        _transportDirection = new DropdownField("방향", new List<string> { "반입", "반출" }, 0) { name = "transport-direction" };
+        _transportDirection = new DropdownField("방향") { name = "transport-direction" };
         _area = new DropdownField("영역") { name = "transport-area" };
         _item = new DropdownField("품목") { name = "transport-item" };
         _item.formatSelectedValueCallback = value => _transportItems.Count == 0 ? "품목 없음" :
@@ -757,8 +759,8 @@ public sealed class BuildingInfoView : MonoBehaviour
         _panel.Add(_transportFooter);
     }
 
-    private DroneLogisticsTaskKindEnum TransportKind => _transportDirection.index == 1
-        ? DroneLogisticsTaskKindEnum.StorageExport : DroneLogisticsTaskKindEnum.StorageImport;
+    private DroneLogisticsTaskKindEnum TransportKind => (uint)_transportDirection.index < (uint)_directions.Count
+        ? _directions[_transportDirection.index] : DroneLogisticsTaskKindEnum.StorageImport;
 
     private void ChangeTransportQuantity(int change)
     {
@@ -868,7 +870,7 @@ public sealed class BuildingInfoView : MonoBehaviour
         _content.scrollOffset = Vector2.zero;
         _quantity.SetValueWithoutNotify(1);
         _updatingTransport = true;
-        _transportDirection.index = _controller.HasGeneralStorage || _controller.HasInput ? 0 : 1;
+        _transportDirection.index = -1;
         _area.index = -1;
         _item.index = -1;
         _updatingTransport = false;
@@ -1109,11 +1111,19 @@ public sealed class BuildingInfoView : MonoBehaviour
     private void RenderTransport(bool selectDefaults = false, DroneTransportAreaEnum? preferredArea = null, ItemIndex? preferredItem = null)
     {
         _updatingTransport = true;
+        _availableDirections.Clear();
+        if (_controller.CanImportItems) _availableDirections.Add(DroneLogisticsTaskKindEnum.StorageImport);
+        if (_controller.CanExportItems) _availableDirections.Add(DroneLogisticsTaskKindEnum.StorageExport);
+        SetChoices(_transportDirection, _directions, _availableDirections,
+            kind => kind == DroneLogisticsTaskKindEnum.StorageImport ? "반입" : "반출", true);
         _availableAreas.Clear();
-        if (_controller.HasGeneralStorage) _availableAreas.Add(DroneTransportAreaEnum.GeneralStorage);
-        if (_controller.HasInput) _availableAreas.Add(DroneTransportAreaEnum.Input);
-        if (_controller.HasProductOutput && TransportKind == DroneLogisticsTaskKindEnum.StorageExport)
-            _availableAreas.Add(DroneTransportAreaEnum.Product);
+        if (_directions.Count > 0)
+        {
+            if (_controller.HasGeneralStorage) _availableAreas.Add(DroneTransportAreaEnum.GeneralStorage);
+            if (_controller.HasInput) _availableAreas.Add(DroneTransportAreaEnum.Input);
+            if (_controller.HasProductOutput && TransportKind == DroneLogisticsTaskKindEnum.StorageExport)
+                _availableAreas.Add(DroneTransportAreaEnum.Product);
+        }
         bool areaRemoved = SetChoices(_area, _areas, _availableAreas, BuildingInfoController.TransportAreaName, selectDefaults);
         if (preferredArea.HasValue)
         {
@@ -1255,6 +1265,8 @@ public sealed class BuildingInfoView : MonoBehaviour
         _resumeButtons.Clear();
         _factSections.Clear();
         _taskRows.Clear();
+        _directions.Clear();
+        _availableDirections.Clear();
         _areas.Clear();
         _transportItems.Clear();
         _availableItems.Clear();

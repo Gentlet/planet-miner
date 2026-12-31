@@ -6,6 +6,7 @@
 - `BuildingPlacementRequestUtility.Submit`이 World의 양수 `ReceiptSequence`를 발급한다. `BuildingPlacementCommandSystem`은 접수 순으로 최종 검증한다. Tick과 Entity 열거 순서는 접수 순서로 쓰지 않는다. 접수번호 중복/누락은 해당 묶음을 오류로 소비한다.
 - `StrictAllOrNothing` 실패는 묶음 전체를 거절한다. `AllowPartialPlacement`는 통과한 후보를 남긴다. 묶음 임시 점유와 같은 Command의 최종 승인 점유는 구분한다. 취소/철거가 있는 틱의 재배치는 기존 공간 인덱스 점유를 기준으로 하며 해제된 점유는 Synchronization 이후 신규 요청에 사용한다.
 - `BuildingPlacementValidationUtility`가 점유 크기, 방향, 해금, 건물/현장, 자원/유체원, 요청 내 경합을 검사한다. 일반 건물은 설정 footprint와 기본 방향을 쓴다. 채굴기는 아래 광물 노드가 하나 이상 필요하다. 일반 건설은 공개/접수 중인 유체원 셀을 피한다. 취수기는 원점의 공개 유체원이 설정 ID와 일치해야 한다. 바닥 아이템은 현장 자체보다 완공을 막는다.
+- 채굴기의 미리보기와 단일/묶음 배치는 점유 범위에 [채굴 가능한 광맥](Production.md#채굴-대상-선택)이 하나 이상 있어야 한다. 다른 칸에 유체원이 있거나 접수 중이면 계속 거부한다. 승인 후 고갈된 현장은 완공할 수 있고, 기존 건물을 복원할 때는 신규 설치 조건을 다시 검사하지 않는다.
 - 저장된 일반 건물/현장의 `Disabled`는 복원 후에도 유지된다. 비활성 영역에 다시 배치하면 다음 저장에서 점유가 겹치므로 이 영역도 배치를 막는다. [공간 인덱스](../Architecture/EcsData.md)의 `InactiveBuildingFootprint`가 해당 영역을 보존한다. 단일 입구 미리보기와 묶음 미리보기, Command가 모두 이 영역을 검사한다. 물류나 선택 대상은 그대로이며 비활성 지하 끝점은 기존 맵으로 검사한다. [저장과 복원](SaveLoad.md#스냅샷과-공개)
 - 같은 ID/원점의 기존 벨트는 배치 검증과 표면/다음 셀 아이템 간격을 만족할 때 방향을 바꿀 수 있다. 기존 `PlacementStamp`를 보존한다. 다른 경우 새 현장 규칙을 적용한다. [벨트](ItemLogistics.md)
 - 현장 Stamp는 접수번호를 승계한다. 비교는 표식 유무 → Tick → 유효 접수번호 유무/값 → 요청 내부 Order → 좌표 순이다. 완공은 표식 전체를 보존한다. `BootstrapOnly` 주 시설은 플레이어 권위 배치/선택 도구/복사 대상에서 제외하고 정보 조회 및 공통 직접 생성 경로를 유지한다.

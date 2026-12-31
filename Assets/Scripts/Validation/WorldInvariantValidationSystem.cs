@@ -493,6 +493,8 @@ public partial class WorldInvariantValidationSystem : SystemBase
 
         foreach (var (slots, owner) in SystemAPI.Query<DynamicBuffer<ProductSlotElement>>().WithEntityAccess())
         {
+            if (SystemAPI.TryGetComponent<ProductOutputCursor>(owner, out var cursor) && !cursor.IsValid)
+                ReportViolation("ProductInvariant", $"Invalid output cursor {cursor.NextSlot}/{cursor.SlotCount}.", owner);
             int previous = -1;
             foreach (var slot in slots)
             {

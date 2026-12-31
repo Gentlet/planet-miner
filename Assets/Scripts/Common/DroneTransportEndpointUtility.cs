@@ -60,6 +60,22 @@ public static class DroneTransportEndpointUtility
         return valid;
     }
 
+    // 공사 공급과 바닥 회수도 기본 목적값 Explicit을 쓰므로 작업 종류까지 확인한다.
+    private static bool IsExplicitTransport(in DroneLogisticsTask task) =>
+        task.Purpose == DroneTransportPurposeEnum.Explicit && DroneSchedulingUtility.IsTransportKind(task.Kind);
+
+    // 호출자가 일반 운반임을 확인한 뒤 지정 대상의 반입 또는 반출 방향만 검사한다.
+    public static bool AllowsExplicitTarget(EntityManager manager, DroneLogisticsTaskKindEnum kind, Entity target) =>
+        kind == DroneLogisticsTaskKindEnum.StorageImport
+            ? !manager.HasComponent<DroneInputDisabled>(target)
+            : kind == DroneLogisticsTaskKindEnum.StorageExport && !manager.HasComponent<DroneOutputDisabled>(target);
+
+    private static bool AllowsSource(EntityManager manager, in DroneLogisticsTask task, Entity source) =>
+        !IsExplicitTransport(task) || !manager.HasComponent<DroneOutputDisabled>(source);
+
+    internal static bool AllowsDestination(EntityManager manager, in DroneLogisticsTask task, Entity destination) =>
+        !IsExplicitTransport(task) || !manager.HasComponent<DroneInputDisabled>(destination);
+
     public static bool IsTarget(EntityManager manager, in DroneLogisticsTask task) =>
         IsTarget(manager, task, default);
 
@@ -82,7 +98,9 @@ public static class DroneTransportEndpointUtility
             return task.Kind == DroneLogisticsTaskKindEnum.StorageExport && task.Area == DroneTransportAreaEnum.Input && ResearchRecoveryUtility.HasTaskNeed(manager, task);
         }
 
-        return task.Purpose == DroneTransportPurposeEnum.Explicit && (task.Kind == DroneLogisticsTaskKindEnum.StorageExport || task.Area != DroneTransportAreaEnum.Product);
+        return task.Purpose == DroneTransportPurposeEnum.Explicit &&
+            AllowsExplicitTarget(manager, task.Kind, task.Target) &&
+            (task.Kind == DroneLogisticsTaskKindEnum.StorageExport || task.Area != DroneTransportAreaEnum.Product);
     }
 
     public static int CountSource(EntityManager manager, Entity owner, ItemIndex type, DroneTransportAreaEnum area, DroneTransportPurposeEnum purpose = default)
@@ -96,7 +114,8 @@ public static class DroneTransportEndpointUtility
         task.Purpose == DroneTransportPurposeEnum.DemolitionRecovery
             ? task.Target == source && task.Area == area &&
               DroneDemolitionUtility.IsInventorySource(manager, task.DemolitionRoot, source, area)
-            : IsArea(manager, source, area, areaChecks) && !manager.HasComponent<PreparingStationDemolition>(source);
+            : IsArea(manager, source, area, areaChecks) && AllowsSource(manager, task, source) &&
+              !manager.HasComponent<PreparingStationDemolition>(source);
 
     private static int CountInventory(EntityManager manager, Entity owner, ItemIndex type,
         DroneTransportAreaEnum area, DroneTransportPurposeEnum purpose)
@@ -157,6 +176,7 @@ public static class DroneTransportEndpointUtility
     public static int DestinationSpace(EntityManager manager, in DroneLogisticsTask task, Entity destination, Entity registry, int wanted,
         Entity deliveryAssignment = default)
     {
+        if (!AllowsDestination(manager, task, destination)) return 0;
         var area = DestinationArea(task);
         int space = DroneSchedulingUtility.CountStorageSpace(manager, destination, task.ItemType, registry, wanted, area,
             generalOnly: UsesGeneralStorageSlots(manager, destination, area, task.ItemType), deliveryAssignment: deliveryAssignment);

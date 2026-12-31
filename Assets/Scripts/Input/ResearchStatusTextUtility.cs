@@ -5,6 +5,8 @@ using Unity.Entities;
 /// <summary>연구건물의 현재 원본을 정보 문구로 투영한다. 초기화 원인은 이 값에서 추정하지 않고 별도 공개 결과를 사용한다.</summary>
 public static class ResearchStatusTextUtility
 {
+    internal const string MaterialAdvice = "각 시설의 ‘운반 허용’에서 입고 수단을 확인하세요.";
+
     public static void Append(EntityManager manager, Entity building, StringBuilder text)
     {
         Append(manager, building, text, out _);
@@ -119,7 +121,7 @@ public static class ResearchStatusTextUtility
         }
         if (!materialsReady)
         {
-            return "재료 대기 / 부족한 품목을 반입하거나 벨트로 공급하세요.";
+            return "재료 대기 / " + MaterialAdvice;
         }
         return !supplyRatio.HasValue ? "전력 측정 대기" :
             supplyRatio <= 0f ? "전력 없음 / 전력망 연결과 공급을 확인하세요." : "다음 주기 대기";

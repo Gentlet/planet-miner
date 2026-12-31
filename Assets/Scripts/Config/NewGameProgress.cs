@@ -35,7 +35,7 @@ internal sealed class NewGameProgress
     private readonly Dictionary<int, double> _available = new();
     private readonly HashSet<int> _completed = new();
     private readonly HashSet<int> _repeating = new();
-    private readonly HashSet<int> _minerals = new();
+    private readonly List<ItemIndex> _minerals = new();
     private readonly HashSet<int> _sources = new();
     private readonly Dictionary<int, BuildingConfigElement> _buildings = new();
     private readonly Dictionary<int, Step> _costs = new();
@@ -61,7 +61,11 @@ internal sealed class NewGameProgress
             if (entry.LegacyId == 0) _packResources.Add(id);
             if (!natural.Contains(entry.Key)) continue;
             if (entry.Kind == ContentKindEnum.Fluid) _sources.Add(id);
-            else _minerals.Add(id);
+        }
+        foreach (var item in _items)
+        {
+            if (item.ItemType != ItemIndex.None && _keys.TryGetValue(item.ItemId, out var key) && natural.Contains(key))
+                _minerals.Add(item.ItemType);
         }
         foreach (var stock in Read<StartingItemConfigElement>(manager))
         {
@@ -90,7 +94,7 @@ internal sealed class NewGameProgress
             {
                 step.Gates.Add(building.RequiredResearch);
             }
-            if (building.Mining.IsPresent && _minerals.Count == 0)
+            if (building.Mining.IsPresent && !_minerals.Exists(building.MiningTargets.Allows))
             {
                 step.Blocked = "채굴기를 배치할 광맥의 생성 조건을 확인하세요.";
             }
@@ -373,7 +377,10 @@ internal sealed class NewGameProgress
             // 새로 확보한 발전량은 다음 반복에서 읽어 설비를 순회하는 순서와 무관하게 채굴을 연다.
             if (row.Mining.IsPresent && _capacity > 0)
             {
-                foreach (int id in _minerals) changed |= Provide(id);
+                foreach (var item in _minerals)
+                {
+                    if (row.MiningTargets.Allows(item)) changed |= Provide(Item(item));
+                }
             }
             if (row.Fluid.Role == FluidBuildingRole.WaterIntake) changed |= Provide(row.Fluid.ProducedFluidId);
             if (row.Research.IsPresent) _hasLab = true;

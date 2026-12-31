@@ -107,6 +107,14 @@ internal sealed class LocalContentLoader
     private readonly Dictionary<int, string> _sourceAtlases = new();
     private readonly Dictionary<int, int> _resourceTiles = new();
 
+    internal int Mineral(JToken token)
+    {
+        int id = Reference(token, ContentKindEnum.Item);
+        if (!_resourceTiles.ContainsKey(id))
+            throw new InvalidDataException($"{Location(token)} / 광맥으로 등록되지 않은 품목 {token}");
+        return id;
+    }
+
     internal int ResourceTile(JToken token)
     {
         var kind = RequireString(token).Contains(":fluid/") ? ContentKindEnum.Fluid : ContentKindEnum.Item;

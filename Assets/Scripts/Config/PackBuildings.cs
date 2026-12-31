@@ -216,7 +216,7 @@ internal sealed class PackBuildings
 
     // 벨트 코너, 지하 쌍 및 주 시설은 별도의 베이킹 데이터나 시작 수명을 갖는다.
     private static bool IsSimpleBuilding(JObject features) =>
-        features.Properties().All(property => property.Name is "mining" or "crafting" or "research" or "itemStorage"
+        features.Properties().All(property => property.Name is "mining" or "crafting" or "research" or "itemStorage" or "itemIO"
             or "workPower" or "powerGrid" or "powerGeneration" or "droneStation" or "droneCharging" or "beltRouting"
             or "fluidStorage" or "fluidPump" or "waterIntake");
 
@@ -240,6 +240,11 @@ internal sealed class PackBuildings
             switch (feature.Name)
             {
                 case "mining":
+                    RequireFields(input, "speed", "targets?");
+                    Positive(input["speed"]);
+                    if (input["targets"] != null)
+                        result["mining"]["targets"] = MiningTargets(input, loader);
+                    break;
                 case "research":
                     RequireFields(input, "speed");
                     Positive(input["speed"]);
@@ -254,6 +259,16 @@ internal sealed class PackBuildings
                 case "workPower":
                     RequireFields(input, "maximumConsumption");
                     Positive(input["maximumConsumption"]);
+                    break;
+                case "itemIO":
+                    RequireFields(input, "input", "output");
+                    foreach (var direction in input.Properties())
+                    {
+                        var flags = ObjectValue(direction.Value);
+                        RequireFields(flags, "belt", "drone");
+                        BooleanValue(flags["belt"]);
+                        BooleanValue(flags["drone"]);
+                    }
                     break;
                 case "itemStorage":
                     RequireFields(input, "slots", "filterEditable");
@@ -310,6 +325,24 @@ internal sealed class PackBuildings
                 default:
                     throw new InvalidDataException($"{Location(feature)} / 지원하지 않는 기능");
             }
+        }
+        return result;
+    }
+
+    private static JArray MiningTargets(JObject input, LocalContentLoader loader)
+    {
+        var targets = ArrayField(input, "targets");
+        if (targets.Count == 0)
+            throw new InvalidDataException($"{Location(targets)} / 채굴 대상이 하나 이상 필요합니다.");
+
+        var ids = new HashSet<int>();
+        var result = new JArray();
+        foreach (var token in targets)
+        {
+            int id = loader.Mineral(token);
+            if (!ids.Add(id))
+                throw new InvalidDataException($"{Location(token)} / 중복 채굴 대상 {token}");
+            result.Add(new JObject { ["itemId"] = id });
         }
         return result;
     }

@@ -646,6 +646,27 @@ public class Phase8PowerTopologyTests : EcsWorldTestFixture
     }
 
     [Test]
+    public void DisallowedMineralDoesNotRequestPower()
+    {
+        EnablePowerSystems();
+        Simulation.SetDeltaTime(0.1f);
+        var cell = new int2(3, 2);
+        Entities.CreateResourceNode(cell, ItemIndex.Iron_Ore, 50);
+        SubmitPole(int2.zero, 1, TestBuildingIds.MainFacility);
+        SubmitParticipant(TestBuildingIds.Miner, cell);
+        _simulation.Update();
+        var miner = ParticipantAt(cell);
+        var filter = new MiningResourceFilter();
+        filter.Items.Set(ItemIndex.Coal.Value, true);
+        _entityManager.AddComponentData(miner, filter);
+        PreparePowerInputs();
+        var work = _entityManager.GetComponentData<MinerWorkPreparation>(miner);
+        Assert.IsFalse(work.CanMine);
+        Assert.AreEqual(Entity.Null, work.TargetResource);
+        Assert.AreEqual(0f, Demand(miner));
+    }
+
+    [Test]
     public void PowerBudget_RealWorkDemand_BirthAndClampedTime_PublishesOnlyAtExecution()
     {
         EnablePowerSystems();

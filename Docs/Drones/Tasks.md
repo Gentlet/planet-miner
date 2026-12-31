@@ -9,6 +9,8 @@
 - 건설 재료를 가져오거나 회수품/초과품을 맡기는 일반 보관처는 Storage/MainFacility/DroneStation이다. 적재 초과품은 필요량이 있는 다른 현장을 먼저 확인한다. 공급은 현장 필요량을 예약하고 출발지 재고를 선점하지 않는다. 실제 수집량으로 현장 예약을 줄이고 납품/대상 변경에 맞춰 정산한다.
 - `DroneTaskReservationSystem`은 수행자당 하나를 선택한다. 적재품 재배정은 최초 `OriginalTaskCreationSequence`가 앞선 것부터다. 새 공급 대표는 현장 Stamp → 생성 순번, 회수/일반 운반 대표는 생성 순번으로 고르고 두 대표는 생성 순번으로 비교한다. [철거](Demolition.md)의 전원 집결은 비공급 우선권과 실제 전량 확보를 따른다.
 
+일반 운반은 `StorageImport` 또는 `StorageExport` 중 목적이 `Explicit`인 작업이다. 요청 승인과 생성에서 지정한 대상의 방향을 검사한다. 후보와 예약은 출발지의 `DroneOutputDisabled`와 목적지의 `DroneInputDisabled`를 확인한다. 같은 품목과 창고라도 목적별로 가용량을 따로 계산한다. 공사 공급/바닥 회수/연구 잔량/철거 회수에는 이 제한을 적용하지 않는다. [설정](../LocalMods.md#품목-운반-설정) / [인계](FlightAndTransfer.md#실물과-성공량)
+
 ## 예약의 수명
 
 | 자료 | Writer와 소비 |

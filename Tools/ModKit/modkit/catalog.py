@@ -72,7 +72,7 @@ def _references(value, path=()):
         for name, field in value.items():
             if name in ("template", "item", "fluid", "resource", "building", "requiredResearch"):
                 yield path + (name,), field
-            elif name in ("items", "unlocks", "prerequisites"):
+            elif name in ("items", "unlocks", "prerequisites", "targets"):
                 for i, ref in enumerate(field):
                     yield path + (name, i), ref
             elif isinstance(field, (list, dict)):

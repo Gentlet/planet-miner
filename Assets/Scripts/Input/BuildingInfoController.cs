@@ -56,6 +56,8 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
     internal readonly List<(string Name, string Title, string Text)> Sections = new();
     public bool HasCrafting { get; private set; }
     public bool HasEditableFilter { get; private set; }
+    public bool CanImportItems { get; private set; }
+    public bool CanExportItems { get; private set; }
     public bool HasGeneralStorage { get; private set; }
     public bool HasInput { get; private set; }
     public bool HasProductOutput { get; private set; }
@@ -196,6 +198,8 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         ItemTypes.Clear();
         HasCrafting = false;
         HasEditableFilter = false;
+        CanImportItems = false;
+        CanExportItems = false;
         HasGeneralStorage = false;
         HasInput = false;
         HasProductOutput = false;
@@ -219,6 +223,10 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         HasGeneralStorage = DroneTransportEndpointUtility.IsArea(manager, entity, DroneTransportAreaEnum.GeneralStorage);
         HasInput = DroneTransportEndpointUtility.IsArea(manager, entity, DroneTransportAreaEnum.Input);
         HasProductOutput = DroneTransportEndpointUtility.IsArea(manager, entity, DroneTransportAreaEnum.Product);
+        CanImportItems = (HasGeneralStorage || HasInput) &&
+            DroneTransportEndpointUtility.AllowsExplicitTarget(manager, DroneLogisticsTaskKindEnum.StorageImport, entity);
+        CanExportItems = (HasGeneralStorage || HasInput || HasProductOutput) &&
+            DroneTransportEndpointUtility.AllowsExplicitTarget(manager, DroneLogisticsTaskKindEnum.StorageExport, entity);
         bool site = manager.HasComponent<ConstructionSite>(entity);
         bool building = manager.HasComponent<BuildingIdentity>(entity);
         IsDroneSelected = manager.HasComponent<DroneWorker>(entity);
@@ -266,6 +274,7 @@ public sealed partial class BuildingInfoController : PeriodicWorldView
         AppendFluidStatus(manager, entity);
         CompleteSection("fluid", "유체");
 
+        if (building) ReadItemTransport(buildingConfig);
         ReadPowerStatus(manager, entity, buildingConfig);
         ReadServiceRanges(manager, entity, buildingConfig);
         if (manager.HasComponent<StorageFilter>(entity))

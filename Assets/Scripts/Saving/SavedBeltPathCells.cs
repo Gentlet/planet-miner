@@ -143,8 +143,7 @@ internal readonly struct SavedBeltPathCells : IBeltPathCells
     }
 
     private static bool HasBuildingOutput(in BuildingConfigElement config) =>
-        config.Mining.IsPresent || config.Crafting.IsPresent || config.BeltRouting == BeltRoutingMode.Split ||
-        config.ItemStorage.IsPresent || config.DroneStation.IsPresent || config.Power.Generation.FuelStorage.IsPresent;
+        config.HasInventoryBeltOutput || config.BeltRouting == BeltRoutingMode.Split;
 
     private static void AddOutputFootprint(HashSet<int2> cells, int2 origin, int2 size)
     {

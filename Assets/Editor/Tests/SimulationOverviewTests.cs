@@ -204,6 +204,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         _entityManager.SetComponentData(_registry, new ResearchState { ActiveResearchId = 14000001 });
         Entity unconfigured = ResearchFacility(int2.zero);
         Entity waiting = ResearchFacility(new int2(3, 0));
+        _entityManager.AddComponent<DroneInputDisabled>(waiting);
         _entityManager.AddComponent<ResearchInputConfigured>(waiting);
         Entity cycling = ResearchFacility(new int2(6, 0));
         _entityManager.SetComponentData(cycling, new ResearchCycleState { ResearchId = 14000001, ElapsedTime = 2f });
@@ -229,6 +230,7 @@ public class SimulationOverviewTests : EcsWorldTestFixture
         Assert.AreEqual("연구 중 / 물류 분배", controller.ActiveText);
         Assert.Zero(controller.Find(14000001).Progress);
         Assert.AreEqual("연구 시설 5곳 / 진행 중 1곳 / 재료 대기 1곳 / 전력 대기 1곳 / 회수 대기 1곳", controller.FacilityText);
+        StringAssert.Contains("입고 수단을 확인하세요", controller.FacilityAdvice);
         StringAssert.Contains("철 1개, 구리 1개", controller.FacilityAdvice);
         Assert.AreEqual(2f, _entityManager.GetComponentData<ResearchCycleState>(cycling).ElapsedTime);
         Assert.IsFalse(_entityManager.HasComponent<ResearchInputConfigured>(unconfigured));

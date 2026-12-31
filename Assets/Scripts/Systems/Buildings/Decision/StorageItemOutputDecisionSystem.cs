@@ -51,11 +51,11 @@ public partial struct StorageItemOutputDecisionSystem : ISystem
                 Belts = beltIndex.Map,
                 Items = itemIndex.Map,
                 Directions = SystemAPI.GetComponentLookup<Direction>(true),
+                PreparingDemolition = SystemAPI.GetComponentLookup<PreparingStationDemolition>(true),
                 PendingDemolitions = SystemAPI.GetComponentLookup<PendingBuildingDemolition>(true),
                 DestroyRequests = SystemAPI.GetComponentLookup<DestroyItemRequest>(true),
                 Movements = SystemAPI.GetComponentLookup<BeltMovementState>(true)
             },
-            PreparingDemolition = SystemAPI.GetComponentLookup<PreparingStationDemolition>(true),
             StationStorage = SystemAPI.GetComponentLookup<DroneStationStorage>(true),
             FuelSlots = SystemAPI.GetComponentLookup<FuelStorageSlots>(true)
         };
@@ -78,7 +78,6 @@ public partial struct StorageItemOutputDecisionSystem : ISystem
 public partial struct StorageItemOutputDecisionJob : IJobEntity
 {
     internal BuildingOutputBelts OutputBelts;
-    [ReadOnly] public ComponentLookup<PreparingStationDemolition> PreparingDemolition;
     [ReadOnly] public ComponentLookup<DroneStationStorage> StationStorage;
     [ReadOnly] public ComponentLookup<FuelStorageSlots> FuelSlots;
 
@@ -92,7 +91,7 @@ public partial struct StorageItemOutputDecisionJob : IJobEntity
     {
         outputDecision = default;
         outputDecisionEnabled.ValueRW = false;
-        if (OutputBelts.PendingDemolitions.HasComponent(building) || PreparingDemolition.HasComponent(building))
+        if (!OutputBelts.CanOutput(building))
         {
             return;
         }
@@ -104,13 +103,7 @@ public partial struct StorageItemOutputDecisionJob : IJobEntity
             return;
         }
 
-        if (OutputBelts.TryFindOutput(building, gridPos.Value, footprint, out var foundBeltPos))
-        {
-            outputDecision = new BuildingItemOutputDecision(true, storedItems[outputIndex].ItemType, foundBeltPos)
-            {
-                SourceSlotIndex = outputIndex
-            };
-            outputDecisionEnabled.ValueRW = true;
-        }
+        outputDecisionEnabled.ValueRW = OutputBelts.TryCreateDecision(building, gridPos.Value, footprint,
+            storedItems[outputIndex].ItemType, outputIndex, false, out outputDecision);
     }
 }

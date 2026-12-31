@@ -240,8 +240,10 @@ public static class BuildingConfigLoader
             Footprint = new int2(row.Footprint[0], row.Footprint[1]),
             BeltTransport = DecodeSpeed(features.BeltTransport),
             Mining = DecodeSpeed(features.Mining),
+            MiningTargets = DecodeMiningTargets(features.Mining, itemIds),
             Crafting = DecodeSpeed(features.Crafting),
             Research = DecodeSpeed(features.Research),
+            ItemIO = features.ItemIO?.Decode() ?? default,
             DroneCharging = features.DroneCharging != null,
             Fluid = BuildingFluidConfigLoader.Decode(features.FluidStorage, features.FluidPump, features.WaterIntake,
                 features.Crafting != null, features.Crafting?.FluidInputPerSecond ?? 0, features.Crafting?.FluidOutputPerSecond ?? 0)
@@ -302,6 +304,24 @@ public static class BuildingConfigLoader
         return config;
     }
 
+    private static MiningResourceFilter DecodeMiningTargets(MiningRow mining, IReadOnlyDictionary<int, ItemIndex> itemIds)
+    {
+        if (mining?.Targets == null) return default;
+        if (mining.Targets.Count == 0)
+            throw new JsonSerializationException("mining.targets must contain at least one mineral.");
+
+        var filter = new MiningResourceFilter();
+        foreach (var target in mining.Targets)
+        {
+            if (target == null) throw new JsonSerializationException("Null mining.targets entry.");
+            var item = ItemConfigInitSystem.ResolveItemId(target.ItemId, itemIds);
+            if (item.Value <= 0 || item.Value >= ItemMask.Capacity || filter.Items.IsSet(item.Value))
+                throw new JsonSerializationException($"Invalid or duplicate mining.targets itemId {target.ItemId}.");
+            filter.Items.Set(item.Value, true);
+        }
+        return filter;
+    }
+
     private static BuildingSpeedConfig DecodeSpeed(SpeedRow row)
     {
         return row == null ? default : new BuildingSpeedConfig(row.Speed);
@@ -358,10 +378,11 @@ public static class BuildingConfigLoader
         public UndergroundBeltRow UndergroundBelt { get; set; }
         public UndergroundPipeRow UndergroundPipe { get; set; }
         public SpeedRow BeltTransport { get; set; }
-        public SpeedRow Mining { get; set; }
+        public MiningRow Mining { get; set; }
         public CraftingRow Crafting { get; set; }
         public SpeedRow Research { get; set; }
         public RoutingRow BeltRouting { get; set; }
+        [JsonProperty("itemIO", Required = Required.DisallowNull)] public ItemIORow ItemIO { get; set; }
         public ItemStorageRow ItemStorage { get; set; }
         public GridRow PowerGrid { get; set; }
         public WorkPowerRow WorkPower { get; set; }
@@ -390,6 +411,18 @@ public static class BuildingConfigLoader
         public float Speed { get; set; }
     }
 
+    private sealed class MiningRow : SpeedRow
+    {
+        [JsonProperty(Required = Required.DisallowNull)]
+        public List<MiningTargetRow> Targets { get; set; }
+    }
+
+    private sealed class MiningTargetRow
+    {
+        [JsonProperty(Required = Required.Always)]
+        public int ItemId { get; set; }
+    }
+
     private sealed class CraftingRow : SpeedRow
     {
         public double FluidInputPerSecond { get; set; } = 4;
@@ -400,6 +433,31 @@ public static class BuildingConfigLoader
     {
         [JsonProperty(Required = Required.Always)]
         public string Mode { get; set; }
+    }
+
+    private sealed class ItemIORow
+    {
+        [JsonProperty(Required = Required.Always)] public DirectionRow Input { get; set; }
+        [JsonProperty(Required = Required.Always)] public DirectionRow Output { get; set; }
+
+        public BuildingItemIOConfig Decode() => new BuildingItemIOConfig
+        {
+            IsPresent = true,
+            BeltInput = ReadFlag(Input.Belt, "input.belt"),
+            DroneInput = ReadFlag(Input.Drone, "input.drone"),
+            BeltOutput = ReadFlag(Output.Belt, "output.belt"),
+            DroneOutput = ReadFlag(Output.Drone, "output.drone")
+        };
+
+        private static bool ReadFlag(object value, string field) => value is bool flag
+            ? flag : throw new JsonSerializationException($"itemIO.{field} requires a boolean.");
+    }
+
+    private sealed class DirectionRow
+    {
+        // bool로 바로 읽으면 문자열과 숫자도 자동 변환되므로 원본 타입을 확인한다.
+        [JsonProperty(Required = Required.Always)] public object Belt { get; set; }
+        [JsonProperty(Required = Required.Always)] public object Drone { get; set; }
     }
 
     private sealed class ItemStorageRow
@@ -479,7 +537,7 @@ public static class BuildingConfigLoader
     public static bool ValidatePublishedConfig(EntityManager entityManager, Entity entity)
     {
         return TryReadRegisteredBuildings(entityManager, entity, out var configs) &&
-            ValidateFluidReferences(entityManager, configs);
+            ValidateFluidReferences(entityManager, configs) && ValidateMiningTargets(entityManager, configs);
     }
 
     // 팩이 합쳐질 때는 아직 유체 버퍼가 없을 수 있다. 구조와 재료를 먼저 검증하고 유체는 후보 표에 대조한다.
@@ -534,7 +592,7 @@ public static class BuildingConfigLoader
         List<BuildingConfigElement> configs,
         List<BuildingConstructionMaterialElement> materials)
     {
-        if (!ValidateFluidReferences(entityManager, configs))
+        if (!ValidateFluidReferences(entityManager, configs) || !ValidateMiningTargets(entityManager, configs))
         {
             return Entity.Null;
         }
@@ -641,6 +699,12 @@ public static class BuildingConfigLoader
         bool resolvedItems = false, bool declaresPlacement = false)
     {
         field = null;
+        if (config.MiningTargets.IsRestricted && (!config.Mining.IsPresent || config.MiningTargets.Items.IsSet(0)))
+        {
+            field = "mining";
+            reason = "Invalid mining.targets or missing mining feature.";
+            return false;
+        }
         bool station = config.DroneStation.IsPresent;
         bool storage = config.ItemStorage.IsPresent;
         var power = config.Power;
@@ -653,12 +717,6 @@ public static class BuildingConfigLoader
             reason = "Invalid target for building behavior.";
             return false;
         }
-        int workerCount = (collector ? 1 : 0) + (config.Mining.IsPresent ? 1 : 0) + (config.Crafting.IsPresent ? 1 : 0) +
-            (config.Research.IsPresent ? 1 : 0) + (config.Fluid.Role == FluidBuildingRole.Pump ? 1 : 0);
-        bool worker = workerCount != 0;
-        bool belt = config.BeltTransport.IsPresent;
-        bool routing = config.BeltRouting != BeltRoutingMode.None;
-        bool dynamicInput = config.Crafting.IsPresent || config.Research.IsPresent;
         if (config.Footprint.x <= 0 || config.Footprint.y <= 0 || string.IsNullOrWhiteSpace(config.DisplayName.ToString()))
         {
             reason = "Invalid footprint or displayName.";
@@ -671,9 +729,11 @@ public static class BuildingConfigLoader
         }
         var tunnel = config.Underground;
         bool underground = tunnel.Kind != UndergroundTransportKind.None;
+        var rules = config.FeatureRules;
         // 입고와 라우팅이 같은 벨트 끝의 실물을 각각 승인하지 않도록 라우팅은 단독으로만 허용한다.
-        if (routing && (config.BeltRouting is not (BeltRoutingMode.Split or BeltRoutingMode.Merge) ||
-            !math.all(config.Footprint == new int2(1)) || belt || underground || worker || storage || station ||
+        if (rules.BeltRouting && (config.BeltRouting is not (BeltRoutingMode.Split or BeltRoutingMode.Merge) ||
+            !math.all(config.Footprint == new int2(1)) || rules.BeltTransport || underground || rules.HasWork ||
+            storage || station ||
             config.DroneCharging || power.Grid.IsPresent || power.Generation.IsPresent || power.Work.IsPresent ||
             config.Fluid.Role != FluidBuildingRole.None || config.FluidPorts.Entries.Length != 0 ||
             config.Behavior.Action != BuildingActionEnum.None || declaresPlacement ||
@@ -691,41 +751,46 @@ public static class BuildingConfigLoader
             _ => false
         };
         if (!validTransport || underground && (tunnel.MaximumGap < 0 || !math.all(config.Footprint == new int2(1)) ||
-            worker || belt || storage || station || power.Grid.IsPresent || power.Generation.IsPresent ||
+            rules.HasWork || rules.BeltTransport || storage || station || rules.PowerGrid || rules.PowerGeneration ||
             config.Placement.BootstrapOnly || config.Placement.Indestructible))
         {
             reason = "Invalid underground transport configuration.";
             return false;
         }
-        if (workerCount > 1)
+        var conflict = rules.FindConflict();
+        if (conflict == BuildingFeatureConflictEnum.MultipleWork)
         {
             field = config.Mining.IsPresent ? "mining" : config.Research.IsPresent ? "research" : "crafting";
             reason = "채굴, 제작, 연구, 펌프, 바닥 수집 중 한 가지 작업만 지정하세요.";
             return false;
         }
-        if (worker != power.Work.IsPresent)
+        if (conflict == BuildingFeatureConflictEnum.WorkPower)
         {
             field = "workPower";
-            reason = worker ? "작업 기능에는 workPower가 필요합니다." : "작업 기능이 없는 건물에서 workPower를 제거하세요.";
+            reason = rules.HasWork ? "작업 기능에는 workPower가 필요합니다." : "작업 기능이 없는 건물에서 workPower를 제거하세요.";
             return false;
         }
-        if (config.DroneCharging && (worker || !station))
+        if (conflict == BuildingFeatureConflictEnum.DroneCharging)
         {
             field = "droneCharging";
             reason = "드론 충전에는 droneStation이 필요하며 다른 작업과 결합할 수 없습니다.";
             return false;
         }
-        if (dynamicInput && (storage || station || fuels.IsPresent))
+        if (conflict == BuildingFeatureConflictEnum.SharedInputStorage)
         {
             field = storage ? "itemStorage" : station ? "droneStation" : "powerGeneration";
             reason = "제작과 연구의 입력 칸을 창고, 드론 정거장 또는 연료 보관함과 공유할 수 없습니다.";
             return false;
         }
-        if ((!underground && !worker && !belt && !routing && !storage && !station && !power.Grid.IsPresent &&
-                !power.Generation.IsPresent && config.Fluid.Role == FluidBuildingRole.None) ||
-            worker && belt || config.ItemStorage.FilterEditable && !storage)
+        if (conflict == BuildingFeatureConflictEnum.UnsupportedCombination || config.ItemStorage.FilterEditable && !storage)
         {
             reason = "건물 기능이 없거나 운송, 작업, 보관 기능의 조합이 올바르지 않습니다.";
+            return false;
+        }
+        if (conflict == BuildingFeatureConflictEnum.ItemTransport)
+        {
+            field = "itemIO";
+            reason = "이 건물이 지원하지 않는 입출고 방식입니다. 기능과 재고에 맞는 경로만 허용하세요.";
             return false;
         }
         if (config.Placement.BootstrapOnly && (!storage || !station || !config.Placement.Indestructible))
@@ -782,6 +847,46 @@ public static class BuildingConfigLoader
     private static bool IsValidSpeed(in BuildingSpeedConfig config)
     {
         return math.isfinite(config.Speed) && (config.IsPresent ? config.Speed > 0f : config.Speed == 0f);
+    }
+
+    // 월드 자원 생성 설정이 게시된 뒤 건물 정의를 검사한다. 생성 확률과 지도상의 출현 여부는 등록 조건이 아니다.
+    private static bool ValidateMiningTargets(EntityManager manager, List<BuildingConfigElement> configs)
+    {
+        if (!configs.Exists(row => row.MiningTargets.IsRestricted)) return true;
+        using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<ResourceGenerationConfigElement>());
+        if (!query.TryGetSingletonBuffer<ResourceGenerationConfigElement>(out var resources, true))
+        {
+            Debug.LogError("[BuildingConfigLoader] mining.targets requires a resource generation configuration.");
+            return false;
+        }
+
+        using var registry = manager.CreateEntityQuery(ComponentType.ReadOnly<ItemRegistry>(), ComponentType.ReadOnly<ItemConfigElement>());
+        if (!registry.TryGetSingletonBuffer<ItemConfigElement>(out var itemConfigs, true))
+        {
+            Debug.LogError("[BuildingConfigLoader] mining.targets requires a single published item registry.");
+            return false;
+        }
+        // 채굴 준비와 마찬가지로 현재 품목 표에 유효한 스택 한도가 있는 광물만 인정한다.
+        ItemMask minerals = default;
+        foreach (var resource in resources)
+        {
+            if (!resource.IsFluidSource && ItemRegistry.GetMaxStack(itemConfigs, resource.ResourceType) > 0)
+                minerals.Set(resource.ResourceType.Value, true);
+        }
+        foreach (var building in configs)
+        {
+            var items = building.MiningTargets.Items;
+            if (items.IsSubsetOf(minerals)) continue;
+            for (int i = 0; i < ItemMask.Capacity; i++)
+            {
+                if (!items.IsSet(i) || minerals.IsSet(i)) continue;
+                string reason = ItemRegistry.GetMaxStack(itemConfigs, (ItemIndex)i) > 0
+                    ? "has no mineral deposit" : "is not registered";
+                Debug.LogError($"[BuildingConfigLoader] Building {building.BuildingId} mining.targets item index {i} {reason}.");
+                return false;
+            }
+        }
+        return true;
     }
 
     private static bool ValidateFluidReferences(EntityManager manager, List<BuildingConfigElement> configs)

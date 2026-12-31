@@ -17,13 +17,17 @@
 ### 외부 품목과 건물
 
 - 기본 프리팹 Inspector의 `BuiltInItemEnum`은 0~9의 직렬화 번호만 고정한다. 시뮬레이션은 `ItemIndex`로 `ItemRegistry`를 읽는다. None은 0, 기본 품목은 1~9, 외부 품목은 영구 키 순서대로 10부터 배정한다. `ItemMask`는 실제 선택의 마지막 64개 단위까지 확장하는 값 복사본이며 등록 시 팩 전체 상한과 마스크 용량을 검사한다. 운반 자격에 쓰는 여러 슬롯 수량은 long으로 합산하고 반환 시 int 상한을 적용한다.
+- `BuildingConfigInitSystem`은 `WorldGenerationConfigLoadSystem` 뒤에 실행한다. [채굴 대상](../LocalMods.md#채굴-대상-지정)이 지정된 건물은 현재 품목 인덱스로 마스크를 구성하고, 신규 게시와 사전 등록 검증 모두 `ItemRegistry`에 등록된 품목인지, 최종 자원 설정에 비유체 광물로 등록됐는지 확인한다. 대상이 누락되면 초기화에 실패한다. 제한이 없는 건물만 있을 때는 이 검사에 자원 설정이 필요하지 않다.
 - `LocalContentLoader`가 품목/광맥과 건물/자재를 해석한 뒤 제작처와 연구의 양방향 참조를 검사한다. `ItemConfigInitSystem`, `BuildingConfigInitSystem`, `WorldGenerationConfigLoadSystem`이 검증된 데이터를 기존 설정 버퍼에 함께 게시한다. 품목/유체/건물은 각 도메인의 사전 등록과 외부 추가가 겹치면 Fatal로 중단된다. 외부 광맥/유체원/바이옴은 사전 등록 월드 생성 설정과 함께 쓸 수 없다. 팩에 해당 도메인 추가가 없으면 등록된 품목 스택, 유체 상한과 상태, 건물 정의와 재료를 검증하고 그 설정으로 제작/연구와 목표를 해석한다. 초기화 중 읽은 복사본은 후보 검증에만 쓴다. 카탈로그 뒤에 품목 표가 등록돼도 외부 건설 자재, 제작 재료와 촉매, 연구 재료는 각 게시 시점에 같은 행당 한 스택 상한을 확인한다. 정의 소유자의 팩 키를 기준으로 검사하므로 기본 품목을 쓰는 외부 정의에도 적용된다.
 - `PackVisuals`가 World별로 소유하는 외부 이미지는 기본 프리팹의 머티리얼을 변경하지 않는다. 원형 DB 검사가 끝난 후 `PrefabDatabaseInitializationSystem`에서 필요한 단일 렌더러 원형만 복제하고, 모든 외부 매핑을 준비한 다음 버퍼에 추가한다. 기본 매핑을 지우지 않는다. 실패 시 준비 표식을 게시하지 않는다. 실물의 품목/건물은 생성 시 요청한 정의를 쓴다. 활성 World의 UI는 같은 이미지를 읽으며, 후보 폐기와 World 종료 시 복제 머티리얼과 이미지를 정리한다.
+
+[품목 운반 설정](../LocalMods.md#품목-운반-설정)은 표 변환과 런타임 게시에서 `BuildingFeatureRules`로 검사한다. `AttachConfiguredFeatures`는 완공/직접 생성/복원 시 설정에서 차단 태그와 벨트 출구를 한 번 구성한다. 태그는 저장하지 않는다.
 
 ## 장면과 게시
 
 - 빌드 진입은 `Assets/Scenes/V2 Test Scene.unity`다. `ProjectSettings/EditorBuildSettings.asset`과 Windows 빌드 프로필을 함께 확인한다. 메인 장면은 `Assets/Scenes/V2 Test Scene/sub.unity`를 로드한다. Editor Play Mode Start Scene은 Editor별 설정이다.
 - `Tools/TableBuilder/Tables`의 XML을 빌드한 `Assets/Resources/Config` JSON을 Initialization의 각 Config Init이 읽는다. `ItemRegistry`의 품목 ID/인덱스가 건물/레시피/연구/월드/시작 품목의 연결 원본이다. 유체 ID는 `FluidDefinitionElement`에서 해석한다. 설정은 검증 뒤 한 번 게시하며 World 수명 동안 유지한다.
+- TableBuilder와 `BuildingConfigLoader`는 [BuildingFeatureRules](../../Assets/Scripts/Config/BuildingFeatureRules.cs)로 작업 수, 작업 전력, 드론 충전과 벨트 조합을 검사한다. 제작/연구 입력 칸은 창고, 드론 정거장, 연료함과 공유할 수 없다. 원본 형식, 수치와 자원 참조 검사는 각 로더가 맡는다. 오류 사유와 함께 표시되는 위치 정보는 검증 경로에 따라 다르다. 팩 전용 제약은 `PackBuildings`에서 추가로 검사한다.
 - `BuildingConfigInitSystem`은 `ItemConfigInitSystem` 뒤에 건물 정의와 건설 재료를 한 번 게시한다. 사전 등록된 설정이 있으면 기존 버퍼를 검증해 유지한다. 기본 JSON, 외부 팩, 사전 등록 모두 분배기와 합류기를 1×1 단독 기능으로 제한한다. [입고와 라우팅](../Systems/ItemLogistics.md)
 - 설정별 필수 버퍼/중복/참조 오류는 게시 전에 검증한다. 중복/무효로 사전 등록된 원본은 보존하고 공통 Fatal을 기록한다. 재시도나 기본 설정 교체를 전제로 삼지 않는다. 수정 지점은 `Assets/Scripts/Systems/Initialization`과 `Assets/Scripts/Config`다.
 - Baker는 프리팹 참조와 정적 식별/표시 데이터를 제공한다. Runtime Spawn이 위치, 소유권, 상태와 역할별 구성을 초기화한다. 건물/아이템/자원/드론 DB는 각각 하나이며 `PrefabDatabaseInitializationSystem`이 실제 로드된 DB와 필수 엔트리를 검증해 `PrefabDatabaseReady`를 게시한다. Ready와 설정 준비는 별도다. [게임 틱](Simulation.md)

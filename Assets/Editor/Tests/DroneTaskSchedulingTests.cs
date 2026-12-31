@@ -311,12 +311,14 @@ public class DroneTaskSchedulingTests : EcsWorldTestFixture
         Assert.AreEqual(becomesStored ? 1 : 0, InventoryTestUtility.Count(_entityManager, storage));
     }
 
-    [Test]
-    public void NoRouteResult_KeepsWorkPendingWithoutDuplicateRequestsOrMaterialChanges()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void NoRouteResult_KeepsWorkPendingWithoutDuplicateRequestsOrMaterialChanges(bool closed)
     {
         Entity site = CreateSite(new int2(10, 0), 1, ItemIndex.Iron, 2);
         CreateSupplyTask(site, ItemIndex.Iron, 1);
         Entity source = CreateStorage(new int2(1, 0), 1, ItemIndex.Iron, 2);
+        if (closed) _entityManager.AddComponent<DroneOutputDisabled>(source);
         Entity worker = CreateWorker(2);
 
         Tick();

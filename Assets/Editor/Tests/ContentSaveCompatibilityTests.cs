@@ -244,6 +244,13 @@ public class ContentSaveCompatibilityTests
             Assert.AreEqual(19, read.SchemaVersion);
             Assert.IsNull(read.Packs);
 
+            // 완공 요청과 순번을 함께 기록해도 섹션 9가 보존된다. 레시피 범위는 후보 World가 검사한다.
+            var combined = RoundTrip(snapshot);
+            combined.Buildings.First(row => row.Production?.Crafting != null).Production.Crafting.NextOutputSlot = 1;
+            var combinedRead = RoundTrip(combined);
+            CollectionAssert.AreEquivalent(recipes, combinedRead.CompletionRecipes.Select(row => row.RecipeId));
+            Assert.AreEqual(1, combinedRead.Buildings.Count(row => row.Production?.Crafting?.NextOutputSlot == 1));
+
             void VerifyFirstCommands(World world)
             {
                 var restored = world.EntityManager;
@@ -460,6 +467,53 @@ public class ContentSaveCompatibilityTests
         StringAssert.Contains("완공 레시피", error.Message);
         Assert.AreEqual(1, manager.GetBuffer<FluidInventoryElement>(target)[0].Amount);
         Assert.IsTrue(manager.Exists(command));
+    }
+
+    [UnityTest]
+    public IEnumerator CursorSectionRequiresUniqueExistingCraftersAndAValidRecipeRange()
+    {
+        using var world = CreateWorld("Output cursors");
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        SpawnBuilding(manager, TestBuildingIds.Crafter, new int2(50, 50), DirectionEnum.Up);
+        SpawnBuilding(manager, TestBuildingIds.Crafter, new int2(54, 50), DirectionEnum.Up);
+        Tick(world);
+        var snapshot = GameWorldCapture.Capture(manager);
+        var machines = snapshot.Buildings.Where(b => b.Production?.Crafting != null).ToArray();
+        Assert.AreEqual(2, machines.Length);
+        foreach (var machine in machines) machine.Production.Crafting.NextOutputSlot = 1;
+        using var bytes = new MemoryStream();
+        GameWorldBinarySnapshot.Write(bytes, snapshot, DateTimeOffset.UtcNow);
+        bytes.Position = 0;
+        var disk = GameWorldBinarySnapshot.Read(bytes, out _, out var version);
+        Assert.AreEqual(20, version);
+        Assert.AreEqual(2, disk.Buildings.Count(b => b.Production?.Crafting?.NextOutputSlot == 1));
+
+        // 마지막 섹션의 개수와 두 레코드를 같은 길이의 잘못된 값으로 교체한다.
+        int lastSlotOffset = (int)bytes.Length - sizeof(int);
+        int idBytes = System.Text.Encoding.UTF8.GetByteCount(machines[1].Id);
+        int firstSlotOffset = lastSlotOffset - idBytes - 2 * sizeof(int);
+        int countOffset = firstSlotOffset - System.Text.Encoding.UTF8.GetByteCount(machines[0].Id) - 2 * sizeof(int);
+        void Reject(int offset, byte[] replacement)
+        {
+            byte[] invalid = bytes.ToArray();
+            replacement.CopyTo(invalid, offset);
+            using var stream = new MemoryStream(invalid);
+            Assert.Throws<InvalidDataException>(() => GameWorldBinarySnapshot.Read(stream, out _, out _));
+        }
+        Reject(countOffset, BitConverter.GetBytes(0));
+        Reject(lastSlotOffset, BitConverter.GetBytes(0));
+        Reject(lastSlotOffset, BitConverter.GetBytes(-1));
+        Reject(lastSlotOffset - idBytes, System.Text.Encoding.UTF8.GetBytes(new string('x', idBytes)));
+        Reject(lastSlotOffset - idBytes, System.Text.Encoding.UTF8.GetBytes(machines[0].Id));
+
+        var scene = new Unity.Entities.Hash128(AssetDatabase.AssetPathToGUID("Assets/Scenes/V2 Test Scene/sub.unity"));
+        using var candidate = new GameLoadWorldPreparation(scene);
+        yield return Prepare(candidate);
+        var error = Assert.Throws<InvalidDataException>(() => candidate.RestoreSnapshot(disk));
+        StringAssert.Contains("출고 순번", error.Message);
+        AssertWorldIsValid(world);
     }
 
     private static GameWorldSnapshot RoundTrip(GameWorldSnapshot data)

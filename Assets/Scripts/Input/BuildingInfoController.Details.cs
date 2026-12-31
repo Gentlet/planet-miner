@@ -290,6 +290,21 @@ public sealed partial class BuildingInfoController
 
     private void ReadMiningStatus(EntityManager manager, Entity miner)
     {
+        bool restricted = manager.HasComponent<MiningResourceFilter>(miner);
+        if (restricted)
+        {
+            var filter = manager.GetComponentData<MiningResourceFilter>(miner);
+            foreach (var item in ItemTypes)
+            {
+                if (filter.Allows(item)) _text.AppendLine(BuildingInfoItemCatalog.GetName(item));
+            }
+        }
+        else
+        {
+            _text.AppendLine("전체");
+        }
+        CompleteSection("mining-targets", "채굴 허용 광물");
+
         if (manager.HasComponent<PendingBuildingDemolition>(miner))
         {
             _text.AppendLine("철거 대기 / 채굴 중단");
@@ -309,7 +324,9 @@ public sealed partial class BuildingInfoController
             else
             {
                 _text.AppendLine(preparation.TargetResource == Entity.Null ? "채굴 가능한 광물 없음" : "이전 채굴 대상 없음");
-                _text.AppendLine("채굴하려면 광물이 있는 칸에 채굴기를 설치하세요.");
+                _text.AppendLine(restricted
+                    ? "허용한 광물이 남아 있는 칸에 채굴기를 설치하세요."
+                    : "광물이 남아 있는 칸에 채굴기를 설치하세요.");
             }
 
             if (hasNode && !preparation.CanMine)
@@ -345,6 +362,38 @@ public sealed partial class BuildingInfoController
             }
         }
         return "채굴 준비 조건 미충족";
+    }
+
+    private void ReadItemTransport(in BuildingConfigElement config)
+    {
+        var supported = config.FeatureRules.SupportedIO;
+        if (!supported.BeltInput && !supported.BeltOutput && !supported.DroneInput && !supported.DroneOutput)
+        {
+            return;
+        }
+
+        var io = config.EffectiveItemIO;
+        var fuel = config.Power.Generation.FuelStorage;
+        bool fuelBlocked = io.BeltOutput && fuel.IsPresent && !fuel.BeltOutput;
+        bool fuelOnly = !config.ItemStorage.IsPresent && !config.DroneStation.IsPresent &&
+            !config.Crafting.IsPresent && !config.Mining.IsPresent;
+        _text.Append("벨트  입고 ").Append(io.BeltInput ? "허용" : "불가")
+            .Append(" / 출고 ").AppendLine(io.BeltOutput && !(fuelBlocked && fuelOnly) ? "허용" : "불가");
+        if (fuelBlocked)
+        {
+            _text.AppendLine("연료 칸은 벨트로 출고할 수 없습니다.");
+        }
+        _text.Append("일반 드론 운반  입고 ").Append(io.DroneInput ? "허용" : "불가")
+            .Append(" / 출고 ").AppendLine(io.DroneOutput ? "허용" : "불가");
+        if ((config.Mining.IsPresent || config.Crafting.IsPresent) && !io.BeltOutput && !io.DroneOutput)
+        {
+            _text.AppendLine("반출 수단이 없어 산출 칸이 차면 멈춥니다.");
+            if (config.Crafting.IsPresent)
+            {
+                _text.AppendLine("고체 재료나 고체 생산품이 남은 채 레시피를 바꾸면 잔량을 내보낼 수 없어 다음 제작이 시작되지 않습니다.");
+            }
+        }
+        CompleteSection("item-io", "운반 허용");
     }
 
     private void ReadPowerStatus(EntityManager manager, Entity entity, in BuildingConfigElement config)
@@ -767,7 +816,9 @@ public sealed partial class BuildingInfoController
 
         var manager = _world.EntityManager;
         Entity target = _selection.Selected;
-        if (!DroneTransportEndpointUtility.IsArea(manager, target, area) || manager.HasComponent<PreparingStationDemolition>(target))
+        if (!DroneTransportEndpointUtility.IsArea(manager, target, area) ||
+            !DroneTransportEndpointUtility.AllowsExplicitTarget(manager, kind, target) ||
+            manager.HasComponent<PreparingStationDemolition>(target))
         {
             return;
         }

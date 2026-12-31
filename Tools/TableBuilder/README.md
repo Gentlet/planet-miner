@@ -2,6 +2,8 @@
 
 원본은 이 폴더의 [Tables](Tables) XML과 XSD다. Unity는 생성한 [설정 JSON](../../Assets/Resources/Config)을 초기화에서 읽는다. XML과 대응 산출물을 함께 관리한다.
 
+건물 기능 조합은 [BuildingFeatureRules.cs](../../Assets/Scripts/Config/BuildingFeatureRules.cs)를 프로젝트에 링크해 Unity 로더와 같은 기준으로 검사한다. TableBuilder는 XML 구조를 검사하고, 슬롯 수와 참조는 TableBuilder와 Unity 로더가 각각 검사한다.
+
 ## 전체 생성과 확인
 
 저장소 루트에서 .NET 8 SDK가 있는 Windows 환경으로 실행한다.
@@ -36,6 +38,10 @@ dotnet run --project ./TableBuilder.csproj -- --all ./Tables '../../Assets/Resou
 - 품목별 MaxStack을 기준으로 시작 지급품/제작 재료의 슬롯 수와 각 산출량을 검증한다. 연료/정거장/제작/유체/지하 기능의 값과 제한은 [도메인 계약](../../Docs/README.md)에서 찾는다.
 - [월드 생성 표](Tables/WorldGenerationConfig.xml)의 유체원에는 `isLake`를 반드시 지정하고 광물에는 생략한다. `true`는 최소 반경 3칸 이상과 채움 확률 1이 필요하다. 원형 샘은 `false`로 지정한다. [생성 버전과 호수 판정](../../Docs/Systems/World.md#호수와-물가)
 - 소스와 스키마/참조 검사를 먼저 끝낸다. 검증 실패는 기존 JSON을 보존한다. 교체 실패는 먼저 교체한 파일의 복구를 시도하고 실패 시 백업 경로를 알린다. 실패 코드는 1, 인자 오류는 2다. 도구 회귀는 `Tests/Verify-TableBuilder.ps1`와 `Tests/Verify-GameConfigs.ps1`이다.
+
+채굴기를 철광석과 구리 광석으로 제한하려면 `<Mining speed="5"><Targets><Target itemId="12000001"/><Target itemId="12000002"/></Targets></Mining>`을 쓴다. `Targets`를 생략하면 모든 광종을 허용한다. 목록에는 [월드 생성 표](Tables/WorldGenerationConfig.xml)에 등록된 광맥 품목 ID를 중복 없이 하나 이상 지정한다. 대상이 있으면 건물 단독 생성도 월드 생성 표를 읽는다. 런타임용 건물 표를 단독으로 생성할 때 출력 폴더의 `WorldGenerationConfig.json`이 없거나 현재 표와 다르면 생성을 중단한다. 이때는 `--all`로 함께 갱신한다.
+
+`Features` 안에 선택 요소 `<ItemIO><Input belt="true" drone="false"/><Output belt="false" drone="true"/></ItemIO>`를 넣으면 벨트 입고와 일반 드론 출고만 허용한다. 두 방향과 네 속성은 모두 필수다. 생략하면 생성 JSON에도 키를 쓰지 않는다. [지원하는 재고와 제약](../../Docs/LocalMods.md#품목-운반-설정)
 
 ## 텍스처 적용
 

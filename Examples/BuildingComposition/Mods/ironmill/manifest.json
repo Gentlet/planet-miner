@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "id": "ironmill",
+  "version": "1.0.0",
+  "items": [
+    { "id": "ironmill:item/plate", "displayName": "철판", "template": "base:item/iron", "maxStack": 100 },
+    { "id": "ironmill:item/slag", "displayName": "슬래그", "template": "base:item/stone", "maxStack": 50 },
+    { "id": "ironmill:item/bracket", "displayName": "보강재", "template": "base:item/iron", "maxStack": 50 }
+  ],
+  "buildings": [
+    {
+      "id": "ironmill:building/press",
+      "displayName": "철판 가공기",
+      "template": "base:building/crafter",
+      "features": {
+        "crafting": { "speed": 1 },
+        "workPower": { "maximumConsumption": 20 }
+      },
+      "materials": [{ "item": "base:item/iron", "amount": 3 }],
+      "requiredResearch": "ironmill:research/rolling"
+    },
+    {
+      "id": "ironmill:building/former",
+      "displayName": "보강재 성형기",
+      "template": "base:building/crafter",
+      "features": {
+        "crafting": { "speed": 2 },
+        "workPower": { "maximumConsumption": 20 },
+        "itemIO": {
+          "input": { "belt": true, "drone": true },
+          "output": { "belt": false, "drone": true }
+        }
+      },
+      "materials": [{ "item": "base:item/iron", "amount": 4 }],
+      "requiredResearch": "ironmill:research/forming"
+    }
+  ],
+  "recipes": [
+    {
+      "id": "ironmill:recipe/plate",
+      "building": "ironmill:building/press",
+      "craftTime": 2,
+      "ingredients": [
+        { "item": "base:item/iron_ore", "amount": 2 },
+        { "item": "base:item/coal", "amount": 1 }
+      ],
+      "output": { "item": "ironmill:item/plate", "amount": 1 },
+      "byproducts": [{ "item": "ironmill:item/slag", "amount": 1 }]
+    },
+    {
+      "id": "ironmill:recipe/bracket",
+      "building": "ironmill:building/former",
+      "craftTime": 2,
+      "ingredients": [
+        { "item": "ironmill:item/plate", "amount": 1 },
+        { "item": "ironmill:item/slag", "amount": 1 }
+      ],
+      "output": { "item": "ironmill:item/bracket", "amount": 2 }
+    }
+  ],
+  "researches": [
+    {
+      "id": "ironmill:research/rolling",
+      "displayName": "철판 가공",
+      "description": "철판 가공기와 철판 제작법을 해금합니다.",
+      "prerequisites": [],
+      "ingredients": [{ "item": "base:item/iron", "amount": 1 }],
+      "cycleDuration": 2,
+      "progressPerCycle": 1,
+      "requiredProgress": 1,
+      "unlocks": ["ironmill:building/press", "ironmill:recipe/plate"]
+    },
+    {
+      "id": "ironmill:research/forming",
+      "displayName": "보강재 성형",
+      "description": "철판과 슬래그를 함께 쓰는 보강재 성형기와 제작법을 해금합니다.",
+      "prerequisites": ["ironmill:research/rolling"],
+      "ingredients": [{ "item": "base:item/iron", "amount": 1 }],
+      "cycleDuration": 2,
+      "progressPerCycle": 1,
+      "requiredProgress": 1,
+      "unlocks": ["ironmill:building/former", "ironmill:recipe/bracket"]
+    }
+  ]
+}

@@ -339,14 +339,14 @@ public sealed class PackFluidTests
         Assert.AreNotEqual("0", BuildingInfoSlot.FormatAmount(0.00001d));
     }
 
-    private GameWorldSnapshot SaveFluidWorld(World world)
+    private GameWorldSnapshot SaveFluidWorld(World world, int expectedSchema = 17)
     {
         var slot = new GameSaveSlot(_root);
         var snapshot = GameWorldCapture.Capture(world.EntityManager);
         Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(snapshot).GetAwaiter().GetResult());
         var saved = slot.ReadWorldAsync().GetAwaiter().GetResult();
         Assert.AreEqual(GameSaveStatusEnum.Success, saved.Status);
-        Assert.AreEqual(17, saved.SchemaVersion);
+        Assert.AreEqual(expectedSchema, saved.SchemaVersion);
         return saved.Snapshot;
     }
 
@@ -659,11 +659,8 @@ public sealed class PackFluidTests
         StringAssert.Contains("출력 대기", Assert.Throws<InvalidDataException>(() => Load()).Message);
     }
 
-    [UnityTest]
-    public IEnumerator BlockedByproductStopsTheWholeBatchAndCatalystSurvivesRestoreAndRecipeRelease()
+    private IEnumerator PrepareCatalyticRefinery(World world, int2 cell)
     {
-        File.WriteAllText(_manifest, AddCatalyticProcess().ToString());
-        using var world = CreateWorld("Catalytic separation");
         var content = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
         content.Initialize(ContentCatalogLoader.ReadResource, _mods);
         Assert.NotNull(content.Packs, content.FailureReason);
@@ -671,7 +668,6 @@ public sealed class PackFluidTests
         StartSimulation(world);
         var manager = world.EntityManager;
         var lab = new int2(5, 1);
-        var cell = new int2(5, -3);
         SpawnBuilding(manager, 11000005, new int2(4, 0), DirectionEnum.Up);
         SpawnBuilding(manager, 11000010, lab, DirectionEnum.Up);
         Tick(world);
@@ -685,6 +681,98 @@ public sealed class PackFluidTests
         manager.SetComponentData(manager.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(machine, recipe));
         Tick(world);
         Tick(world);
+        Assert.AreEqual(2, manager.GetComponentData<ProductOutputCursor>(machine).SlotCount);
+    }
+
+    [UnityTest]
+    public IEnumerator RestoredHighestSlotWrapsWithoutOverflowAndCanBeSavedAgain()
+    {
+        File.WriteAllText(_manifest, AddCatalyticProcess().ToString());
+        using var world = CreateWorld("Sparse product slot");
+        var cell = new int2(5, -3);
+        yield return PrepareCatalyticRefinery(world, cell);
+        var manager = world.EntityManager;
+        var machine = At<CrafterState>(manager, cell);
+        var outlet = cell + new int2(0, -1);
+        SpawnBuilding(manager, TestBuildingIds.Belt, outlet, DirectionEnum.Down);
+        Tick(world);
+        manager.GetBuffer<ProductSlotElement>(machine).Add(new ProductSlotElement(int.MaxValue, ItemIndex.Stone, 1));
+        var slot = new GameSaveSlot(_root);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(GameWorldCapture.Capture(manager)).GetAwaiter().GetResult());
+        var disk = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, disk.Status);
+        Assert.AreEqual(17, disk.SchemaVersion);
+        yield return VerifyRestoredWorld(world, disk.Snapshot, _mods, restored =>
+        {
+            slot.ConfirmRestored(disk);
+            var current = restored.EntityManager;
+            var producer = At<CrafterState>(current, cell);
+            Tick(restored);
+            Assert.IsTrue(current.GetBuffer<ProductSlotElement>(producer).IsEmpty);
+            Assert.AreEqual(ItemIndex.Stone, current.GetComponentData<ItemIdentity>(At<ItemIdentity>(current, outlet)).Type);
+            Assert.AreEqual(0, current.GetComponentData<ProductOutputCursor>(producer).NextSlot);
+            Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(GameWorldCapture.Capture(current)).GetAwaiter().GetResult());
+            var written = slot.ReadWorldAsync().GetAwaiter().GetResult();
+            Assert.AreEqual(GameSaveStatusEnum.Success, written.Status);
+            Assert.AreEqual(17, written.SchemaVersion);
+        });
+    }
+
+    [UnityTest]
+    public IEnumerator BeltResumesAtTheByproductAcrossSaveEvenIfTheBufferWasEmpty([Values(false, true)] bool empty)
+    {
+        File.WriteAllText(_manifest, AddCatalyticProcess().ToString());
+        using var world = CreateWorld("Refinery output");
+        var cell = new int2(5, -3);
+        yield return PrepareCatalyticRefinery(world, cell);
+        var manager = world.EntityManager;
+        var machine = At<CrafterState>(manager, cell);
+        var content = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        var salt = content.Packs.ResolveItem(content.Packs.Resolve("saltworks:item/salt", ContentKindEnum.Item));
+        var outlet = cell + new int2(0, -1);
+        SpawnBuilding(manager, TestBuildingIds.Belt, outlet, DirectionEnum.Down);
+        Tick(world);
+        var products = manager.GetBuffer<ProductSlotElement>(machine);
+        products.Add(new ProductSlotElement(0, salt, empty ? 1 : 2));
+        if (!empty) products.Add(new ProductSlotElement(1, ItemIndex.Stone, 2));
+        Tick(world);
+        Assert.AreEqual(1, manager.GetComponentData<ProductOutputCursor>(machine).NextSlot);
+        Assert.AreEqual(empty, manager.GetBuffer<ProductSlotElement>(machine).IsEmpty);
+        Assert.AreEqual(salt, manager.GetComponentData<ItemIdentity>(At<ItemIdentity>(manager, outlet)).Type);
+        var disk = SaveFluidWorld(world, 20);
+
+        void CheckNextShipment(World running)
+        {
+            var current = running.EntityManager;
+            var producer = At<CrafterState>(current, cell);
+            Assert.AreEqual(1, current.GetComponentData<ProductOutputCursor>(producer).NextSlot);
+            if (empty)
+            {
+                var refill = current.GetBuffer<ProductSlotElement>(producer);
+                refill.Add(new ProductSlotElement(0, salt, 1));
+                refill.Add(new ProductSlotElement(1, ItemIndex.Stone, 2));
+            }
+            TickUntil(running, () => current.GetComponentData<ProductOutputCursor>(producer).NextSlot == 0);
+            var remaining = current.GetBuffer<ProductSlotElement>(producer);
+            Assert.AreEqual(2, remaining.Length);
+            Assert.AreEqual(1, remaining[0].Quantity);
+            Assert.AreEqual(1, remaining[1].Quantity);
+        }
+
+        yield return VerifyRestoredWorld(world, disk, _mods, CheckNextShipment);
+        CheckNextShipment(world);
+    }
+
+    [UnityTest]
+    public IEnumerator BlockedByproductStopsTheWholeBatchAndCatalystSurvivesRestoreAndRecipeRelease()
+    {
+        File.WriteAllText(_manifest, AddCatalyticProcess().ToString());
+        using var world = CreateWorld("Catalytic separation");
+        var cell = new int2(5, -3);
+        yield return PrepareCatalyticRefinery(world, cell);
+        var manager = world.EntityManager;
+        var machine = At<CrafterState>(manager, cell);
+        var content = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
         int brine = content.Packs.Resolve(Brine, ContentKindEnum.Fluid);
         int gas = content.Packs.Resolve(Gas, ContentKindEnum.Fluid);
         void SetInput(double value)
@@ -735,6 +823,7 @@ public sealed class PackFluidTests
             current.SetComponentData(current.CreateEntity(typeof(ChangeCrafterRecipeRequest)), new ChangeCrafterRecipeRequest(producer, 0));
             Tick(restored);
             Assert.AreEqual(0, current.GetBuffer<StorageSlotElement>(producer).Length);
+            Assert.AreEqual(default(ProductOutputCursor), current.GetComponentData<ProductOutputCursor>(producer));
             var returned = current.GetBuffer<ProductSlotElement>(producer);
             Assert.AreEqual(3, returned.Length);
             Assert.AreEqual(ItemIndex.Copper, returned[2].ItemType);

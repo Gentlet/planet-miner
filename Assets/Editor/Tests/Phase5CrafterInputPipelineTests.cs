@@ -356,10 +356,26 @@ public class Phase5CrafterInputPipelineTests : EcsWorldTestFixture
         Assert.IsFalse(after.IsItemAllowed(ItemIndex.Copper_Ore));
     }
 
-    [Test]
-    public void ActualSpawn_RecipeSelection_BeltInput_Consumption_AndProductionConnect()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ActualSpawn_RecipeSelection_BeltInput_Consumption_AndProductionConnect(bool closedOutputs)
     {
+        if (closedOutputs)
+        {
+            using var owner = _entityManager.CreateEntityQuery(typeof(BuildingConfig));
+            var configs = _entityManager.GetBuffer<BuildingConfigElement>(owner.GetSingletonEntity());
+            for (int index = 0; index < configs.Length; index++)
+            {
+                var row = configs[index];
+                if (row.BuildingId != TestBuildingIds.Crafter) continue;
+                row.ItemIO = new BuildingItemIOConfig { IsPresent = true, BeltInput = true, DroneInput = true };
+                configs[index] = row;
+            }
+        }
         Entity crafter = SpawnCrafter();
+        Assert.AreEqual(!closedOutputs, _entityManager.HasComponent<ProductOutputCursor>(crafter));
+        Assert.AreEqual(!closedOutputs, _entityManager.HasComponent<BuildingItemOutputDecision>(crafter));
+        Assert.AreEqual(closedOutputs, _entityManager.HasComponent<DroneOutputDisabled>(crafter));
         ChangeRecipe(crafter, 13000001);
         Entity ore = CreateBeltInput(ItemIndex.Iron_Ore);
         RunInputDecision();
@@ -399,6 +415,21 @@ public class Phase5CrafterInputPipelineTests : EcsWorldTestFixture
         Assert.AreEqual(0, product.SlotIndex);
         Assert.AreEqual(1, product.Quantity);
         Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, crafter));
+
+        if (!closedOutputs) return;
+        Entities.CreateStoredItem(crafter, ItemIndex.Iron_Ore, 0);
+        ChangeRecipe(crafter, 13000002);
+        Run<CrafterWorkPreparationSystem>();
+        Run<CrafterDecisionSystem>();
+        Assert.IsFalse(_entityManager.IsComponentEnabled<CrafterDecision>(crafter));
+        Assert.AreEqual(CrafterStatusEnum.WaitingForByproductOutput,
+            _entityManager.GetComponentData<CrafterStateDecision>(crafter).NextStatus);
+        var retained = _entityManager.GetBuffer<ProductSlotElement>(crafter);
+        Assert.AreEqual(2, retained.Length);
+        Assert.AreEqual(ItemIndex.Iron, retained[0].ItemType);
+        Assert.AreEqual(1, retained[0].Quantity);
+        Assert.AreEqual(ItemIndex.Iron_Ore, retained[1].ItemType);
+        Assert.AreEqual(1, retained[1].Quantity);
     }
 
     [Test]

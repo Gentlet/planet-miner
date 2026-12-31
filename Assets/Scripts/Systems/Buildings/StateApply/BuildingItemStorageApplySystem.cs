@@ -39,6 +39,7 @@ public partial struct BuildingItemStorageApplySystem : ISystem
             Directions = SystemAPI.GetComponentLookup<Direction>(true),
             BeltMap = beltIndex.Map,
             Storage = storage,
+            Cursors = SystemAPI.GetComponentLookup<ProductOutputCursor>(),
             Products = SystemAPI.GetBufferLookup<ProductSlotElement>(),
             Prefabs = SystemAPI.GetBufferLookup<ItemPrefabElement>(true),
             PrefabDatabase = SystemAPI.TryGetSingletonEntity<ItemPrefabDatabase>(out var database) ? database : Entity.Null,
@@ -84,6 +85,7 @@ public partial struct BuildingItemOutputApplyJob : IJobEntity
     [ReadOnly] public NativeParallelHashMap<int2, BeltInfo> BeltMap;
     [ReadOnly] public ComponentLookup<Direction> Directions;
     public BufferLookup<StorageSlotElement> Storage;
+    public ComponentLookup<ProductOutputCursor> Cursors;
     public BufferLookup<ProductSlotElement> Products;
     [ReadOnly] public BufferLookup<ItemPrefabElement> Prefabs;
     public Entity PrefabDatabase;
@@ -116,6 +118,13 @@ public partial struct BuildingItemOutputApplyJob : IJobEntity
         ECB.SetComponent(item, new BeltMovementState(0f, belt.Direction));
         ECB.SetComponentEnabled<BeltMovementState>(item, true);
         ECB.SetComponent(item, LocalTransform.FromPosition(BeltPathUtility.Position(position, 0f, belt.Direction, belt.Direction)));
+
+        if (approved.AdvancesProductCursor)
+        {
+            var cursor = Cursors[building];
+            cursor.NextSlot = approved.SourceSlotIndex < cursor.SlotCount - 1 ? approved.SourceSlotIndex + 1 : 0;
+            Cursors[building] = cursor;
+        }
     }
 
     private bool TryReadOutputPrefab(ItemIndex type, out Entity prefab)

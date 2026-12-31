@@ -16,6 +16,8 @@ internal static class GameWorldBinarySnapshot
     internal const ushort GoalSchemaVersion = 18;
     // 완공 레시피의 첫 Command와 정거장 반출의 새 회수 사유는 이전 Reader가 해석할 수 없다. 팩과 목표 유무는 본문에서 따로 판정한다.
     internal const ushort PendingWorkSchemaVersion = 19;
+    // 다음 출고 순번을 보존할 때는 완공 대기 유무와 관계없이 섹션 9와 10을 함께 기록한다.
+    internal const ushort OutputCursorSchemaVersion = 20;
     private const int MaxSectionBytes = 128 * 1024 * 1024;
 
     private enum Section : byte
@@ -28,24 +30,34 @@ internal static class GameWorldBinarySnapshot
         Underground = 6,
         Packs = 7,
         Goals = 8,
-        CompletionRecipes = 9
+        CompletionRecipes = 9,
+        OutputCursors = 10
     }
 
     private static ushort SchemaFor(ContentPackSet packs) => packs == null ? CurrentSchemaVersion :
         packs.HasGoals ? GoalSchemaVersion : packs.HasWorldKeys ? WorldPackSchemaVersion : PackSchemaVersion;
+
+    private static ushort SchemaFor(GameWorldSnapshot snapshot)
+    {
+        if (snapshot.Buildings.Exists(HasOutputCursor)) return OutputCursorSchemaVersion;
+        return HasPendingWork(snapshot) ? PendingWorkSchemaVersion : SchemaFor(snapshot.Packs);
+    }
+
+    private static bool HasOutputCursor(SavedBuilding building) =>
+        (building.Production?.Crafting?.NextOutputSlot ?? 0) != 0;
 
     public static void Write(Stream destination, GameWorldSnapshot snapshot, DateTimeOffset savedAt)
     {
         ValidateSnapshot(snapshot);
         using var writer = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
-        bool hasPendingWork = HasPendingWork(snapshot);
+        ushort version = SchemaFor(snapshot);
         bool hasPacks = snapshot.Packs != null;
-        writer.Write(hasPendingWork ? PendingWorkSchemaVersion : SchemaFor(snapshot.Packs));
+        writer.Write(version);
         writer.Write(savedAt.UtcDateTime.Ticks);
         var archive = new GameSnapshotArchive(writer);
         TransferHeaderVersions(archive, snapshot);
-        if (hasPendingWork)
+        if (version >= PendingWorkSchemaVersion)
         {
             archive.Value(ref hasPacks);
         }
@@ -63,9 +75,13 @@ internal static class GameWorldBinarySnapshot
         {
             WriteSection(writer, Section.Goals, snapshot, GameModGoalSave.Transfer);
         }
-        if (hasPendingWork)
+        if (version >= PendingWorkSchemaVersion)
         {
             WriteSection(writer, Section.CompletionRecipes, snapshot, GameWorldBinaryLayout.CompletionRecipes);
+        }
+        if (version == OutputCursorSchemaVersion)
+        {
+            WriteSection(writer, Section.OutputCursors, snapshot, OutputCursors);
         }
     }
 
@@ -85,19 +101,22 @@ internal static class GameWorldBinarySnapshot
         {
             ReadSection(reader, Section.Goals, snapshot, GameModGoalSave.Transfer);
         }
-        bool hasPendingWork = schemaVersion == PendingWorkSchemaVersion;
-        if (hasPendingWork)
+        if (schemaVersion >= PendingWorkSchemaVersion)
         {
             ReadSection(reader, Section.CompletionRecipes, snapshot, GameWorldBinaryLayout.CompletionRecipes);
+        }
+        if (schemaVersion == OutputCursorSchemaVersion)
+        {
+            ReadSection(reader, Section.OutputCursors, snapshot, OutputCursors);
         }
         if (source.ReadByte() != -1)
         {
             throw new InvalidDataException("저장 섹션 뒤에 사용하지 않는 데이터가 있습니다.");
         }
         ValidateSnapshot(snapshot);
-        if (hasPendingWork != HasPendingWork(snapshot))
+        if (schemaVersion != SchemaFor(snapshot))
         {
-            throw new InvalidDataException("저장 형식과 완공/정거장 반출 작업이 일치하지 않습니다.");
+            throw new InvalidDataException("저장 형식과 완공/정거장 반출 작업 또는 생산품 출고 순번이 일치하지 않습니다.");
         }
         return snapshot;
     }
@@ -119,9 +138,9 @@ internal static class GameWorldBinarySnapshot
         {
             throw new RetiredSaveSchemaException();
         }
-        bool hasPendingWork = version == PendingWorkSchemaVersion;
+        bool hasPackFlag = version is PendingWorkSchemaVersion or OutputCursorSchemaVersion;
         if (version != CurrentSchemaVersion && version != PackSchemaVersion &&
-            version != WorldPackSchemaVersion && version != GoalSchemaVersion && !hasPendingWork)
+            version != WorldPackSchemaVersion && version != GoalSchemaVersion && !hasPackFlag)
         {
             throw new NotSupportedException("지원하지 않는 바이너리 저장 버전입니다.");
         }
@@ -137,14 +156,14 @@ internal static class GameWorldBinarySnapshot
         var archive = new GameSnapshotArchive(reader);
         TransferHeaderVersions(archive, snapshot);
         bool hasPacks = version != CurrentSchemaVersion;
-        if (hasPendingWork)
+        if (hasPackFlag)
         {
             archive.Value(ref hasPacks);
         }
         if (hasPacks)
         {
             ReadSection(reader, Section.Packs, snapshot, PackFields);
-            if (!hasPendingWork && SchemaFor(snapshot.Packs) != version)
+            if (!hasPackFlag && SchemaFor(snapshot.Packs) != version)
             {
                 throw new NotSupportedException("저장 형식과 팩 콘텐츠 종류가 일치하지 않습니다.");
             }
@@ -156,6 +175,45 @@ internal static class GameWorldBinarySnapshot
         snapshot.CompletionRecipes.Count != 0 || snapshot.DroneLogistics.Entities.Exists(row =>
             row.Kind == SavedDroneKindEnum.Task && row.TryGet<DroneLogisticsTask>(out var task) &&
             task.RecoveryReason == DroneRecoveryReasonEnum.StationDemolition);
+
+    // 기존 제작 레코드의 배치를 유지하고 기본값과 다른 순번만 건물 ID로 연결한다.
+    private static void OutputCursors(GameSnapshotArchive archive, ref GameWorldSnapshot snapshot)
+    {
+        if (!archive.Reading)
+        {
+            var entries = snapshot.Buildings.FindAll(HasOutputCursor);
+            int count = entries.Count;
+            archive.Value(ref count);
+            foreach (var building in entries)
+            {
+                archive.Value(ref building.Id);
+                archive.Value(ref building.Production.Crafting.NextOutputSlot);
+            }
+            return;
+        }
+
+        int remaining = 0;
+        archive.Value(ref remaining);
+        if (remaining <= 0 || remaining > snapshot.Buildings.Count)
+            throw new InvalidDataException("생산품 출고 순번 개수가 유효하지 않습니다.");
+
+        var crafters = new Dictionary<string, SavedCrafting>(StringComparer.Ordinal);
+        foreach (var building in snapshot.Buildings)
+        {
+            if (building.Production?.Crafting != null && !string.IsNullOrWhiteSpace(building.Id))
+                crafters.TryAdd(building.Id, building.Production.Crafting);
+        }
+        while (remaining-- > 0)
+        {
+            string id = null;
+            int next = 0;
+            archive.Value(ref id);
+            archive.Value(ref next);
+            if (string.IsNullOrWhiteSpace(id) || next <= 0 || !crafters.Remove(id, out var crafting))
+                throw new InvalidDataException("생산품 출고 순번이나 대상 제작기가 유효하지 않습니다.");
+            crafting.NextOutputSlot = next;
+        }
+    }
 
     private static void PackFields(GameSnapshotArchive archive, ref GameWorldSnapshot snapshot)
     {
@@ -324,6 +382,8 @@ internal static class GameWorldBinarySnapshot
         foreach (var building in snapshot.Buildings)
         {
             AddId(worldIds, building?.Id);
+            if (building.Production?.Crafting?.NextOutputSlot < 0)
+                throw new InvalidDataException("생산품 출고 순번이 음수입니다.");
             buildings.Add(building.Id);
         }
         foreach (var site in snapshot.ConstructionSites)

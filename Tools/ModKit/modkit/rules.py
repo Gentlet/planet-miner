@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import struct
 
-SIMPLE = {"mining", "crafting", "research", "workPower", "itemStorage", "powerGrid", "powerGeneration",
+SIMPLE = {"itemIO", "mining", "crafting", "research", "workPower", "itemStorage", "powerGrid", "powerGeneration",
           "droneStation", "droneCharging", "beltRouting", "fluidStorage", "fluidPump", "waterIntake"}
 
 
@@ -100,12 +100,16 @@ def check_building(c, d):
         c.error(d, ("template",), "BUILDING_TEMPLATE", "단일 외형의 기본 건물만 원형으로 쓸 수 있습니다.",
                 "주 시설, 벨트, 지하 터널 또는 다른 팩 건물은 원형으로 사용할 수 없습니다.")
         return
+    for i, key in enumerate(row.get("features", {}).get("mining", {}).get("targets", [])):
+        if key not in c.resources:
+            c.error(d, ("features", "mining", "targets", i), "MINING_TARGET", "광맥으로 등록되지 않은 품목입니다.",
+                    "기본 광물 또는 deposit이 있는 품목의 키를 지정하세요.")
     f = c.features(d.key)
     footprint = row.get("footprint", template["footprint"])
     fuel = f.get("powerGeneration", {}).get("fuelStorage", {})
     collector = _behavior(c, d, f)
     roles = len({"crafting", "research", "mining", "fluidPump"} & f.keys()) + int(collector)
-    if not f or set(f) <= {"workPower", "droneCharging"}:
+    if not f or set(f) <= {"workPower", "droneCharging", "itemIO"}:
         c.error(d, ("features",), "NO_FEATURE", "건물에 독립적으로 작동할 기능이 없습니다.",
                 "원형을 그대로 쓰려면 features를 생략하세요. 지정하면 전체를 교체합니다.")
     if roles > 1:
@@ -120,6 +124,8 @@ def check_building(c, d):
     if "droneCharging" in f and ("droneStation" not in f or roles):
         c.error(d, ("features", "droneCharging"), "CHARGING", "충전에는 작업 기능이 없는 정거장이 필요합니다.",
                 "droneStation과 함께 쓰고 작업 기능을 분리하세요.")
+    if "itemIO" in f:
+        _item_io(c, d, f, bool(fuel))
     slots = (f.get("itemStorage", {}).get("slots", 0) + f.get("droneStation", {}).get("droneSlots", 0)
              + fuel.get("slots", 0))
     if slots > 120:
@@ -137,6 +143,23 @@ def check_building(c, d):
     _fluid_features(c, d, f, footprint, template["features"])
     if "fluidPorts" in row:
         _fluid_ports(c, d, f, footprint)
+
+
+def _item_io(c, d, features, has_fuel):
+    io = features["itemIO"]
+    storage = "itemStorage" in features or has_fuel
+    station = "droneStation" in features
+    inputs = storage or "crafting" in features or "research" in features
+    products = storage or "crafting" in features or "mining" in features
+    allowed = {
+        "input": {"belt": inputs or station, "drone": inputs},
+        "output": {"belt": products or station, "drone": products or "research" in features},
+    }
+    for direction, modes in allowed.items():
+        for mode, supported in modes.items():
+            if io[direction][mode] and not supported:
+                c.error(d, ("features", "itemIO", direction, mode), "ITEM_IO",
+                        "해당 입출고 경로를 지원하는 재고가 없습니다.", "기능을 확인하고 이 값을 false로 바꾸세요.")
 
 
 def _fluid_ports(c, d, features, footprint):
@@ -207,9 +230,9 @@ def _behavior(c, d, f):
         return False
     actions = behavior["actions"]
     collect = actions[0]["type"] == "scanGround"
-    if collect and set(f) != {"itemStorage", "workPower"}:
+    if collect and set(f) - {"itemIO"} != {"itemStorage", "workPower"}:
         c.error(d, ("behavior", "actions", 0), "COLLECTOR", "수집기 기능 조합이 맞지 않습니다.",
-                "itemStorage와 workPower 두 기능만 지정하세요.")
+                "itemStorage와 workPower를 지정하세요. itemIO만 추가할 수 있습니다.")
     if not collect and "crafting" not in f:
         c.error(d, ("behavior", "actions", 0), "PRODUCE", "제작 기능이 없는 건물의 produce 행동입니다.",
                 "crafting과 workPower를 지정하세요.")

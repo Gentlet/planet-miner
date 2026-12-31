@@ -193,7 +193,9 @@ public partial struct DroneTaskExecutionSystem : ISystem
         {
             return decision.Purpose == DroneTransportPurposeEnum.DemolitionRecovery
                 ? DroneDemolitionUtility.IsInventorySource(manager, decision.DemolitionRoot, decision.Target, decision.Area)
-                : DroneTransportEndpointUtility.IsArea(manager, decision.Target, decision.Area);
+                : DroneTransportEndpointUtility.IsArea(manager, decision.Target, decision.Area) &&
+                  (decision.Purpose != DroneTransportPurposeEnum.Explicit ||
+                   DroneTransportEndpointUtility.AllowsExplicitTarget(manager, decision.Kind, decision.Target));
         }
 
         if (decision.Kind == DroneLogisticsTaskKindEnum.WorldItemRecovery)

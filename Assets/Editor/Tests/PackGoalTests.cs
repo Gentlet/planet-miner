@@ -524,6 +524,23 @@ public sealed class PackGoalTests
         Assert.AreEqual(19, pendingSummary.SchemaVersion);
         Assert.IsNull(ContentPackSet.Incompatibility(saved.Packs, pendingSummary.Packs));
 
+        // 목표, 완공 대기, 출고 순번이 함께 있는 파일의 본문과 목록을 대조한다.
+        SpawnBuilding(manager, TestBuildingIds.Crafter, new int2(50, 50), DirectionEnum.Up);
+        Tick(world);
+        var combined = GameWorldCapture.Capture(manager);
+        combined.CompletionRecipes.AddRange(captured.CompletionRecipes);
+        combined.Buildings.Single(b => b.Production?.Crafting != null).Production.Crafting.NextOutputSlot = 1;
+        var cursorSlot = new GameSaveSlot(_root, 3);
+        Assert.AreEqual(GameSaveStatusEnum.Success, cursorSlot.WriteAsync(combined).GetAwaiter().GetResult());
+        var cursorRead = cursorSlot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(20, cursorRead.SchemaVersion);
+        Assert.AreEqual(1, cursorRead.Snapshot.Goals[First].Delivered["foundry:item/zinc_ore"]);
+        Assert.AreEqual(13000001, cursorRead.Snapshot.CompletionRecipes.Single().RecipeId);
+        Assert.AreEqual(1, cursorRead.Snapshot.Buildings.Single(b => b.Production?.Crafting != null).Production.Crafting.NextOutputSlot);
+        var cursorSummary = cursorSlot.ReadSummaryAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(20, cursorSummary.SchemaVersion);
+        Assert.IsNull(ContentPackSet.Incompatibility(saved.Packs, cursorSummary.Packs));
+
         yield return VerifyRestoredWorld(world, saved.Snapshot, _mods, restored =>
         {
             var current = restored.EntityManager;

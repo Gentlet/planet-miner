@@ -77,6 +77,59 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         outputState.Dependency.Complete();
     }
 
+    [TestCase(false, false, false)]
+    [TestCase(true, false, true)]
+    [TestCase(true, true, false)]
+    public void FuelOutputRequiresSlotPermissionAndNoStationDemolition(bool beltOutput, bool preparing, bool expected)
+    {
+        var building = CreateStorage(int2.zero, new int2(1, 1));
+        _entityManager.AddComponentData(building, new FuelStorageSlots { Start = 7, Count = 1, BeltOutput = beltOutput });
+        CreateStoredItem(building, ItemIndex.Coal, 7);
+        CreateBelt(new int2(0, -1), DirectionEnum.Down);
+        if (preparing)
+        {
+            _entityManager.AddComponent<PreparingStationDemolition>(building);
+        }
+
+        _entityManager.SetComponentEnabled<BuildingItemOutputDecision>(building, true);
+        _entityManager.SetComponentData(building, new BuildingItemOutputDecision(true, ItemIndex.Iron, int2.zero));
+        RunDecisionPhase();
+        Assert.AreEqual(expected, _entityManager.IsComponentEnabled<BuildingItemOutputDecision>(building));
+        var decision = _entityManager.GetComponentData<BuildingItemOutputDecision>(building);
+        Assert.AreEqual(expected, decision.CanOutput);
+        if (expected)
+        {
+            Assert.AreEqual(ItemIndex.Coal, decision.ItemType);
+            Assert.AreEqual(7, decision.SourceSlotIndex);
+            Assert.IsFalse(decision.FromProduct);
+        }
+    }
+
+    [Test]
+    public void MinerUsesActualProductSlotBeforeStoredInventory()
+    {
+        var miner = CreateStorage(int2.zero, new int2(1, 1));
+        _entityManager.AddComponentData(miner, new MinerState(1f));
+        CreateStoredItem(miner, ItemIndex.Coal, 3);
+        _entityManager.AddBuffer<ProductSlotElement>(miner).Add(new ProductSlotElement(0, ItemIndex.Iron_Ore, 1));
+        CreateBelt(new int2(0, -1), DirectionEnum.Down);
+        var products = _world.GetOrCreateSystem<ProductItemOutputDecisionSystem>();
+        RunDecisionPhase();
+        Simulation.UpdateAndComplete(products);
+        var decision = _entityManager.GetComponentData<BuildingItemOutputDecision>(miner);
+        Assert.IsTrue(decision.CanOutput && decision.FromProduct);
+        Assert.AreEqual(0, decision.SourceSlotIndex);
+        Assert.AreEqual(ItemIndex.Iron_Ore, decision.ItemType);
+
+        _entityManager.GetBuffer<ProductSlotElement>(miner).Clear();
+        Simulation.UpdateAndComplete(products);
+        decision = _entityManager.GetComponentData<BuildingItemOutputDecision>(miner);
+        Assert.IsTrue(decision.CanOutput);
+        Assert.IsFalse(decision.FromProduct);
+        Assert.AreEqual(3, decision.SourceSlotIndex);
+        Assert.AreEqual(ItemIndex.Coal, decision.ItemType);
+    }
+
     [TestCase(49, true)]
     [TestCase(50, false)]
     public void Station_DroneBeltIntakeUsesDedicatedRoom_AndOutputSkipsDrone(int storedDrones, bool admitted)
@@ -115,6 +168,51 @@ public class Phase3StorageDecisionTests : EcsWorldTestFixture
         RunDecisionPhase();
         Simulation.UpdateAndComplete(_world.GetOrCreateSystem<BuildingStorageInputReservationSystem>());
         Assert.IsFalse(_entityManager.IsComponentEnabled<BuildingItemInputDecision>(incoming));
+    }
+
+    [Test]
+    public void StorageTransportDirectionsAreIndependent([Range(-1, 15)] int mask)
+    {
+        var config = new BuildingConfigElement
+        {
+            BuildingId = TestBuildingIds.Storage,
+            ItemStorage = new BuildingItemStorageConfig { IsPresent = true, Slots = 2 }
+        };
+        // -1은 설정 생략이며 네 경로가 모두 열린 기본 창고와 결과가 같다.
+        if (mask >= 0)
+        {
+            config.ItemIO = new BuildingItemIOConfig
+            {
+                IsPresent = true, BeltInput = (mask & 1) != 0, DroneInput = (mask & 2) != 0,
+                BeltOutput = (mask & 4) != 0, DroneOutput = (mask & 8) != 0
+            };
+        }
+        var storage = _entityManager.CreateEntity(typeof(BuildingIdentity), typeof(BuildingFootprint),
+            typeof(GridPosition), typeof(Direction));
+        _entityManager.SetComponentData(storage, new BuildingIdentity(config.BuildingId));
+        _entityManager.SetComponentData(storage, new BuildingFootprint(new int2(1, 1)));
+        _entityManager.SetComponentData(storage, new GridPosition(new int2(1, 0)));
+        _entityManager.SetComponentData(storage, new Direction(DirectionEnum.Up));
+        var ecb = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
+        try
+        {
+            BuildingLifecycleUtility.AttachConfiguredFeatures(ref ecb, storage, config, DirectionEnum.Up);
+            ecb.Playback(_entityManager);
+        }
+        finally
+        {
+            ecb.Dispose();
+        }
+
+        CreateBelt(int2.zero, DirectionEnum.Right);
+        var item = CreateBeltItem(int2.zero, DirectionEnum.Right, 1f);
+        RunDecisionPhase();
+        Assert.AreEqual((mask & 1) != 0, _entityManager.IsComponentEnabled<BuildingItemInputDecision>(item));
+        Assert.AreEqual((mask & 4) != 0, _entityManager.HasComponent<BuildingItemOutputDecision>(storage));
+        var task = new DroneLogisticsTask { Target = storage, Kind = DroneLogisticsTaskKindEnum.StorageImport };
+        Assert.AreEqual((mask & 2) != 0, DroneTransportEndpointUtility.IsTarget(_entityManager, task));
+        task.Kind = DroneLogisticsTaskKindEnum.StorageExport;
+        Assert.AreEqual((mask & 8) != 0, DroneTransportEndpointUtility.IsTarget(_entityManager, task));
     }
 
     [Test]

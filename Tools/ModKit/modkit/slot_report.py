@@ -20,7 +20,9 @@ FILE_LIMIT = HEADER.size + 520 * 1024**2
 DIGEST = r"[0-9a-f]{64}"
 KEY = r"([a-z][a-z0-9_]*):(item|building|fluid|recipe|research|biome|goal)/[a-z][a-z0-9_]*"
 PENDING_SCHEMA = 19
-SCHEMAS = (15, 16, 17, 18, PENDING_SCHEMA)
+CURSOR_SCHEMA = 20
+EXTENDED_SCHEMAS = (PENDING_SCHEMA, CURSOR_SCHEMA)
+SCHEMAS = (15, 16, 17, 18, *EXTENDED_SCHEMAS)
 
 
 def require(value, reason):
@@ -101,7 +103,7 @@ def _pack_schema(packs):
 
 def _packs(reader, files, schema):
     present = schema != 15
-    if schema == PENDING_SCHEMA:
+    if schema in EXTENDED_SCHEMAS:
         flag = reader.byte()
         require(flag in (0, 1), "팩 유무 표시가 잘못되었습니다.")
         present = flag == 1
@@ -135,7 +137,7 @@ def _packs(reader, files, schema):
         packs[owner]["keys"].append(key)
     require(not rows.stream.read(1), "팩 섹션에 사용하지 않는 데이터가 있습니다.")
     expected = _pack_schema(packs)
-    require(schema in (expected, PENDING_SCHEMA), "PMSV 버전과 정의 종류가 다릅니다.")
+    require(schema == expected or schema in EXTENDED_SCHEMAS, "PMSV 버전과 정의 종류가 다릅니다.")
     require(expected != 18 or files is not None, "목표 저장에 필수인 파일별 지문이 없습니다.")
     for row in packs.values():
         row["keys"].sort()
@@ -151,10 +153,14 @@ def _payload(stream, version):
     require(0 <= reader.number(8) <= 3155378975999999999, "저장 시간이 잘못되었습니다.")
     content = reader.string(4096, "v2-dev-1", "콘텐츠 버전")
     generator = reader.number()
-    require(generator == 1, "지원하지 않는 월드 생성 버전입니다.")
+    require(generator in (1, 2), "지원하지 않는 월드 생성 버전입니다.")
     packs = _packs(reader, files, schema)
     # Validate framing and gzip CRC without interpreting or retaining any world section.
-    sections = [1, 2, 3, 4, 5, 6] + [8] * (_pack_schema(packs) == 18) + [9] * (schema == PENDING_SCHEMA)
+    sections = [1, 2, 3, 4, 5, 6] + [8] * (_pack_schema(packs) == 18)
+    if schema in EXTENDED_SCHEMAS:
+        sections.append(9)
+    if schema == CURSOR_SCHEMA:
+        sections.append(10)
     for index in sections:
         remaining = reader.section(index)
         while remaining:
@@ -223,7 +229,7 @@ def compare_to(saved, path):
         changes.append({"code": code, "pack": pack, "field": field, "saved": left, "candidate": right})
 
     # Pending completion work is transient. It does not change which packs the save requires.
-    schemas = [_pack_schema(row["packs"]) if row["saveSchema"] == PENDING_SCHEMA else row["saveSchema"]
+    schemas = [_pack_schema(row["packs"]) if row["saveSchema"] in EXTENDED_SCHEMAS else row["saveSchema"]
                for row in (saved, candidate)]
     if schemas[0] != schemas[1]:
         change("SCHEMA", "", "PMSV", *schemas)

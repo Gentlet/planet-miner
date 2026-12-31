@@ -224,6 +224,26 @@ public class ModInspectionTests
     }
 
     [UnityTest]
+    public IEnumerator CoalOnlyMineCannotSupplyIronOreInTheProgressReport()
+    {
+        using var world = BakedV2WorldTestUtility.CreateWorld("Restricted mineral inspection");
+        yield return BakedV2WorldTestUtility.WaitForPrefabs(world);
+        var manager = world.EntityManager;
+        using var query = manager.CreateEntityQuery(typeof(BuildingConfig));
+        var buildings = manager.GetBuffer<BuildingConfigElement>(query.GetSingletonEntity());
+        for (int i = 0; i < buildings.Length; i++)
+        {
+            var building = buildings[i];
+            if (!building.Mining.IsPresent) continue;
+            building.MiningTargets.Items.Set(ItemIndex.Coal.Value, true);
+            buildings[i] = building;
+        }
+        var report = ModInspectionReport.Create(manager, 42, null, false);
+        Assert.IsTrue(report.Issues.Any(row => row.Contains("base:item/iron_ore") && row.Contains("확보 0")),
+            string.Join("\n", report.Issues));
+    }
+
+    [UnityTest]
     public IEnumerator MultipleInputSlotsUseTheSelectedRecipesActualCapacity()
     {
         using var world = BakedV2WorldTestUtility.CreateWorld("Multi slot inspection");

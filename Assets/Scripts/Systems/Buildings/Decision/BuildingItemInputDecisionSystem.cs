@@ -68,6 +68,7 @@ public partial struct BuildingItemInputDecisionSystem : ISystem
             StorageFilterLookup = _storageFilterLookup,
             CrafterStateLookup = _crafterStateLookup,
             PendingDemolitionLookup = _pendingDemolitionLookup,
+            DisabledInputs = SystemAPI.GetComponentLookup<BeltInputDisabled>(true),
             RecipeInputHolds = SystemAPI.GetComponentLookup<CrafterRecipeInputHold>(true)
         };
 
@@ -110,6 +111,7 @@ public partial struct BuildingItemInputDecisionJob : IJobEntity
     [ReadOnly]
     public ComponentLookup<PendingBuildingDemolition> PendingDemolitionLookup;
 
+    [ReadOnly] public ComponentLookup<BeltInputDisabled> DisabledInputs;
     [ReadOnly] public ComponentLookup<CrafterRecipeInputHold> RecipeInputHolds;
 
     public void Execute(
@@ -160,7 +162,7 @@ public partial struct BuildingItemInputDecisionJob : IJobEntity
         }
 
         // Command에서 철거를 승인한 건물에는 입고 후보를 생성하지 않는다.
-        if (PendingDemolitionLookup.HasComponent(buildingInfo.Entity))
+        if (PendingDemolitionLookup.HasComponent(buildingInfo.Entity) || DisabledInputs.HasComponent(buildingInfo.Entity))
         {
             return;
         }

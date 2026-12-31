@@ -46,10 +46,71 @@ public class PackBuildingTests
 
     private WorldContent Load() => LocalContentLoader.Load(ContentCatalogLoader.ReadResource, _mods);
 
+    [TestCase("null")]
+    [TestCase("{}")]
+    [TestCase("{input:null,output:{belt:false,drone:true}}")]
+    [TestCase("{input:{belt:true},output:{belt:false,drone:true}}")]
+    [TestCase("{input:{belt:true,drone:false},output:{belt:1,drone:true}}")]
+    [TestCase("{input:{belt:true,drone:false},output:{belt:false,drone:'true'}}")]
+    [TestCase("{input:{belt:true,drone:false},output:{belt:false,drone:true,extra:false}}")]
+    public void InvalidItemIOReportsItsManifestLocation(string value)
+    {
+        var json = JObject.Parse(File.ReadAllText(_manifest));
+        json["buildings"][0]["features"]["itemIO"] = JToken.Parse(value);
+        File.WriteAllText(_manifest, json.ToString());
+        string message = Assert.Throws<InvalidDataException>(() => Load()).Message;
+        StringAssert.Contains(_manifest, message);
+        StringAssert.Contains("features.itemIO", message);
+        StringAssert.IsMatch(@"\d+행 \d+열", message);
+    }
+
+    [Test]
+    public void ClosedItemIOAloneIsNotABuildingFunction()
+    {
+        var json = JObject.Parse(File.ReadAllText(_manifest));
+        json["buildings"][0]["features"] =
+            JObject.Parse("{itemIO:{input:{belt:false,drone:false},output:{belt:false,drone:false}}}");
+        File.WriteAllText(_manifest, json.ToString());
+        string message = Assert.Throws<InvalidDataException>(() => Load()).Message;
+        StringAssert.Contains("features", message);
+        StringAssert.Contains("건물 기능이 없거나", message);
+    }
+
+    [Test]
+    public void ItemIOOnlyFollowsTemplateWhenFeaturesAreInherited()
+    {
+        var json = JObject.Parse(File.ReadAllText(_manifest));
+        var row = (JObject)json["buildings"][0];
+        string Read(string path)
+        {
+            string original = ContentCatalogLoader.ReadResource(path);
+            if (path != BuildingConfigLoader.DefaultResourcePath) return original;
+            var table = JObject.Parse(original);
+            var template = table["buildingDefinitions"].Single(entry => (int)entry["buildingId"] == TestBuildingIds.Crafter);
+            template["features"]["itemIO"] = JObject.Parse("{input:{belt:true,drone:false},output:{belt:false,drone:true}}");
+            return table.ToString();
+        }
+        BuildingItemIOConfig ReadPolicy()
+        {
+            var content = LocalContentLoader.Load(Read, _mods);
+            int id = content.Packs.Resolve(Building, ContentKindEnum.Building);
+            return content.Buildings.Definitions.Single(entry => entry.BuildingId == id).ItemIO;
+        }
+
+        Assert.IsFalse(ReadPolicy().IsPresent);
+        row.Remove("features");
+        File.WriteAllText(_manifest, json.ToString());
+        var io = ReadPolicy();
+        Assert.IsTrue(io.IsPresent && io.BeltInput && io.DroneOutput);
+        Assert.IsFalse(io.DroneInput || io.BeltOutput);
+    }
+
     [TestCase("workPower", null)]
     [TestCase("mining", "{speed: 1}")]
     [TestCase("droneCharging", "{}")]
     [TestCase("itemStorage", "{slots: 1, filterEditable: true}")]
+    [TestCase("droneStation", "{rangeInChunks: 1, droneSlots: 2}")]
+    [TestCase("powerGeneration", "{maximumGeneration: 10, fuelStorage: {slots: 1, beltOutput: false, fuels: [{item: 'base:item/coal', energyPerItem: 1}]}}")]
     public void IncompatibleFeaturesReportTheOriginalRowAndField(string field, string replacement)
     {
         var json = JObject.Parse(File.ReadAllText(_manifest));
@@ -140,6 +201,126 @@ public class PackBuildingTests
         StringAssert.Contains("해상도", Assert.Throws<InvalidDataException>(() => Load()).Message);
         File.WriteAllBytes(press, new byte[64]);
         StringAssert.Contains("PNG", Assert.Throws<InvalidDataException>(() => Load()).Message);
+    }
+
+    private const string Drill = "quarry:building/drill";
+
+    private string InstallDrill(string targets)
+    {
+        var pack = JObject.Parse(@"{
+            format:1, id:'quarry', version:'1.0.0', recipes:[], researches:[],
+            buildings:[{id:'quarry:building/drill', displayName:'광종 전용 채굴기', template:'base:building/miner',
+              footprint:[1,1], features:{mining:{speed:5},workPower:{maximumConsumption:5}},
+              materials:[{item:'base:item/iron',amount:1}]}]}");
+        pack["buildings"][0]["features"]["mining"]["targets"] = JToken.Parse(targets);
+        string path = Path.Combine(Directory.CreateDirectory(Path.Combine(_mods, "quarry")).FullName, "manifest.json");
+        File.WriteAllText(path, pack.ToString());
+        return path;
+    }
+
+    [TestCase("null")]
+    [TestCase("[]")]
+    [TestCase("['base:item/coal','base:item/coal']")]
+    [TestCase("['base:item/iron']")]
+    [TestCase("['base:fluid/water']")]
+    [TestCase("['quarry:item/missing']")]
+    [TestCase("[12000001]")]
+    public void InvalidTargetsIdentifyTheOriginalManifestField(string targets)
+    {
+        string path = InstallDrill(targets);
+        string message = Assert.Throws<InvalidDataException>(() => Load()).Message;
+        StringAssert.Contains(path, message);
+        StringAssert.Contains("features.mining.targets", message);
+        StringAssert.IsMatch(@"\d+행 \d+열", message);
+    }
+
+    [Test]
+    public void CrossPackDepositAboveTheFirstMaskWordUsesThePublishedIndex()
+    {
+        InstallDrill("['foundry:item/zinc_ore','base:item/copper_ore']");
+        var json = JObject.Parse(File.ReadAllText(_manifest));
+        for (int i = 0; i < 60; i++)
+        {
+            ((JArray)json["items"]).Add(new JObject
+            {
+                ["id"] = $"foundry:item/extra_{i}", ["displayName"] = $"금속 {i}",
+                ["template"] = "base:item/iron", ["maxStack"] = 10
+            });
+        }
+        File.WriteAllText(_manifest, json.ToString());
+        var content = Load();
+        int id = content.Packs.Resolve(Drill, ContentKindEnum.Building);
+        var filter = content.Buildings.Definitions.Single(row => row.BuildingId == id).MiningTargets;
+        var zinc = content.Packs.ResolveItem(content.Packs.Resolve(Ore, ContentKindEnum.Item));
+        Assert.GreaterOrEqual(zinc.Value, 64);
+        Assert.IsTrue(filter.Allows(zinc));
+        Assert.IsTrue(filter.Allows(ItemIndex.Copper_Ore));
+        Assert.IsFalse(filter.Allows(ItemIndex.Coal));
+        Assert.IsFalse(filter.Allows((ItemIndex)(zinc.Value - 64)));
+        Assert.IsFalse(filter.CanMine(new ResourceNode(16000001)));
+    }
+
+    [UnityTest]
+    public IEnumerator DepletedSiteCompletesAndRestoresItsDefinitionWithoutPlacementChecks()
+    {
+        InstallDrill("['foundry:item/zinc_ore']");
+        using var world = CreateWorld("Restricted mine");
+        var catalog = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
+        catalog.Initialize(ContentCatalogLoader.ReadResource, _mods);
+        Assert.IsNotNull(catalog.Packs, catalog.FailureReason);
+        yield return WaitForPrefabs(world);
+        StartSimulation(world);
+        var manager = world.EntityManager;
+        int id = catalog.Packs.Resolve(Drill, ContentKindEnum.Building);
+        var zinc = catalog.Packs.ResolveItem(catalog.Packs.Resolve(Ore, ContentKindEnum.Item));
+        var candidate = new PlacementRequestCandidateElement(id, new int2(1), int2.zero);
+        var preview = new System.Collections.Generic.List<BuildingToolPreviewItem>();
+        Entity selected = Entity.Null;
+        using (var query = manager.CreateEntityQuery(typeof(ResourceNode), typeof(GridPosition)))
+        using (var nodes = query.ToEntityArray(Allocator.Temp))
+        {
+            foreach (var node in nodes)
+            {
+                if (manager.GetComponentData<ResourceNode>(node).ResourceType != zinc) continue;
+                candidate.OriginPosition = manager.GetComponentData<GridPosition>(node).Value;
+                if (!BuildingToolWorld.Preview(manager, new[] { candidate }, preview)) continue;
+                selected = node;
+                break;
+            }
+        }
+        Assert.AreNotEqual(Entity.Null, selected);
+        var cell = candidate.OriginPosition;
+        BuildingPlacementRequestUtility.Submit(manager, new BuildingPlacementRequest(PlacementFlags.StrictAllOrNothing), new[] { candidate });
+        Tick(world);
+        var site = At<ConstructionSite>(manager, cell);
+        manager.DestroyEntity(selected);
+        var materials = manager.GetBuffer<ConstructionMaterialRequirementElement>(site);
+        var cost = materials[0];
+        cost.DeliveredQuantity = cost.RequiredQuantity;
+        materials[0] = cost;
+        Tick(world);
+        Tick(world);
+
+        void Check(World running)
+        {
+            var current = running.EntityManager;
+            var miner = At<MinerState>(current, cell);
+            var filter = current.GetComponentData<MiningResourceFilter>(miner);
+            Assert.IsTrue(filter.Allows(zinc));
+            Assert.IsFalse(filter.Allows(ItemIndex.Coal));
+            Assert.IsFalse(current.GetComponentData<MinerWorkPreparation>(miner).CanMine);
+        }
+        Check(world);
+        var slot = new GameSaveSlot(_root);
+        Assert.AreEqual(GameSaveStatusEnum.Success, slot.WriteAsync(GameWorldCapture.Capture(manager)).GetAwaiter().GetResult());
+        var disk = slot.ReadWorldAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(GameSaveStatusEnum.Success, disk.Status);
+        Assert.AreEqual(16, disk.SchemaVersion);
+        yield return VerifyRestoredWorld(world, disk.Snapshot, _mods, restored =>
+        {
+            Tick(restored);
+            Check(restored);
+        });
     }
 
     [Test]

@@ -248,18 +248,22 @@ public static class BuildingLifecycleUtility
         }
         if (config.Mining.IsPresent)
         {
+            if (config.MiningTargets.IsRestricted)
+            {
+                ecb.AddComponent(building, config.MiningTargets);
+            }
             ecb.AddComponent(building, new MinerState(config.Mining.Speed > 0f ? config.Mining.Speed : 1f));
             ecb.AddComponent<MinerWorkPreparation>(building);
             ecb.SetComponentEnabled<MinerWorkPreparation>(building, false);
             ecb.AddComponent<MinerDecision>(building);
             ecb.SetComponentEnabled<MinerDecision>(building, false);
-            ecb.AddBuffer<ProductSlotElement>(building);
-            ecb.AddBuffer<ProductResult>(building);
-            ecb.AddComponent<BuildingItemOutputDecision>(building);
-            ecb.SetComponentEnabled<BuildingItemOutputDecision>(building, false);
         }
         if (config.Crafting.IsPresent)
         {
+            if (config.HasInventoryBeltOutput)
+            {
+                ecb.AddComponent<ProductOutputCursor>(building);
+            }
             ecb.AddComponent(building, new CrafterState(selectedRecipeId: 0, speed: config.Crafting.Speed > 0f ? config.Crafting.Speed : 1f));
             ecb.AddComponent<CrafterWorkPreparation>(building);
             ecb.SetComponentEnabled<CrafterWorkPreparation>(building, false);
@@ -267,14 +271,6 @@ public static class BuildingLifecycleUtility
             ecb.SetComponentEnabled<CrafterDecision>(building, false);
             ecb.AddComponent(building, new CrafterStateDecision(CrafterStatusEnum.NoRecipe));
             ecb.SetComponentEnabled<CrafterStateDecision>(building, false);
-            ecb.AddComponent(building, new Storage(0));
-            ecb.AddComponent(building, new StorageFilter(StorageFilterMode.Whitelist));
-            ecb.AddBuffer<BuildingInputSlotElement>(building);
-            ecb.AddBuffer<StorageSlotElement>(building);
-            ecb.AddBuffer<ProductSlotElement>(building);
-            ecb.AddBuffer<ProductResult>(building);
-            ecb.AddComponent<BuildingItemOutputDecision>(building);
-            ecb.SetComponentEnabled<BuildingItemOutputDecision>(building, false);
         }
         if (config.Research.IsPresent)
         {
@@ -285,13 +281,33 @@ public static class BuildingLifecycleUtility
             ecb.SetComponentEnabled<ResearchWorkPreparation>(building, false);
             ecb.AddComponent<ResearchDecision>(building);
             ecb.SetComponentEnabled<ResearchDecision>(building, false);
-            ecb.AddComponent(building, new Storage(0));
-            ecb.AddComponent(building, new StorageFilter(StorageFilterMode.Whitelist));
-            ecb.AddBuffer<StorageSlotElement>(building);
-            ecb.AddBuffer<BuildingInputSlotElement>(building);
             ecb.AddBuffer<ResearchInputLimitElement>(building);
             ecb.AddBuffer<ResearchRecoveryElement>(building);
             ecb.AddBuffer<ResearchContributionElement>(building);
+        }
+        if (config.Crafting.IsPresent || config.Research.IsPresent)
+        {
+            AttachInputStorage(ref ecb, building);
+        }
+        if (config.Mining.IsPresent || config.Crafting.IsPresent)
+        {
+            ecb.AddBuffer<ProductSlotElement>(building);
+            ecb.AddBuffer<ProductResult>(building);
+        }
+        if (config.ItemIO.IsPresent)
+        {
+            var supported = config.FeatureRules.SupportedIO;
+            if (supported.BeltInput && !config.ItemIO.BeltInput)
+                ecb.AddComponent<BeltInputDisabled>(building);
+            if (supported.DroneInput && !config.ItemIO.DroneInput)
+                ecb.AddComponent<DroneInputDisabled>(building);
+            if (supported.DroneOutput && !config.ItemIO.DroneOutput)
+                ecb.AddComponent<DroneOutputDisabled>(building);
+        }
+        if (config.HasInventoryBeltOutput)
+        {
+            ecb.AddComponent<BuildingItemOutputDecision>(building);
+            ecb.SetComponentEnabled<BuildingItemOutputDecision>(building, false);
         }
         if (config.BeltRouting == BeltRoutingMode.Split)
         {
@@ -309,7 +325,7 @@ public static class BuildingLifecycleUtility
         int nonFuelSlots = config.ItemStorage.Slots + config.DroneStation.DroneSlots;
         if (config.ItemStorage.IsPresent || config.DroneStation.IsPresent || fuelConfig.IsPresent)
         {
-            AttachStorageComponents(ref ecb, building, nonFuelSlots + fuelConfig.Slots, !config.Mining.IsPresent);
+            AttachStorageComponents(ref ecb, building, nonFuelSlots + fuelConfig.Slots);
         }
         if (config.ItemStorage.IsPresent)
         {
@@ -414,16 +430,19 @@ public static class BuildingLifecycleUtility
         ecb.AddComponent(building, new PowerGridConnection { PowerPole = building, Grid = Entity.Null });
     }
 
-    private static void AttachStorageComponents(ref EntityCommandBuffer ecb, Entity building, int storageCapacity, bool addOutputDecision)
+    private static void AttachInputStorage(ref EntityCommandBuffer ecb, Entity building)
+    {
+        ecb.AddComponent(building, new Storage(0));
+        ecb.AddComponent(building, new StorageFilter(StorageFilterMode.Whitelist));
+        ecb.AddBuffer<StorageSlotElement>(building);
+        ecb.AddBuffer<BuildingInputSlotElement>(building);
+    }
+
+    private static void AttachStorageComponents(ref EntityCommandBuffer ecb, Entity building, int storageCapacity)
     {
         ecb.AddComponent(building, new Storage(storageCapacity));
         var slots = ecb.AddBuffer<StorageSlotElement>(building);
         slots.Resize(storageCapacity, Unity.Collections.NativeArrayOptions.ClearMemory);
         ecb.AddComponent(building, new StorageFilter());
-        if (addOutputDecision)
-        {
-            ecb.AddComponent<BuildingItemOutputDecision>(building);
-            ecb.SetComponentEnabled<BuildingItemOutputDecision>(building, false);
-        }
     }
 }

@@ -70,6 +70,60 @@ class ModKitExtensionTests(unittest.TestCase):
         self.assertNotIn("progression",result.report)
         self.assertIsNone(result.profile)
 
+    def test_mining_targets_require_unique_registered_deposits(self):
+        mining = {"speed": 1, "targets": ["base:item/iron_ore", "base:item/coal"]}
+        pack = {"format": 1, "id": "mine", "version": "1.0.0", "recipes": [], "researches": [], "buildings": [{
+            "id": "mine:building/drill", "template": "base:building/miner", "displayName": "시추기",
+            "features": {"mining": mining, "workPower": {"maximumConsumption": 5}},
+            "materials": [{"item": "base:item/iron", "amount": 1}]}]}
+        result = self.check(pack)
+        self.assertFalse(result.issues.has_errors(), result.issues.entries)
+        for targets, code in [(None, "TYPE"), ([], "SIZE"), (["base:item/coal"] * 2, "DUPLICATE"),
+                              (["base:item/iron"], "MINING_TARGET"), (["base:item/unknown"], "UNKNOWN_KEY")]:
+            mining["targets"] = targets
+            self.invalid(code, pack)
+
+    def test_item_io_is_optional_but_cannot_be_null_or_the_only_feature(self):
+        building = self.data["buildings"][0]
+        building["features"]["itemIO"] = None
+        self.invalid("TYPE")
+        del building["fluidPorts"]
+        closed = {"belt": False, "drone": False}
+        building["features"] = {"itemIO": {"input": closed, "output": closed}}
+        self.invalid("NO_FEATURE")
+
+    def test_closed_item_io_still_conflicts_with_exclusive_transport_features(self):
+        building = self.data["buildings"][0]
+        del building["fluidPorts"]
+        closed = {"belt": False, "drone": False}
+        for features in (
+            {"beltRouting": {"mode": "Split"}},
+            {"fluidStorage": {"kind": "Tank", "capacity": 24}},
+            {"fluidPump": {"maximumTransferPerSecond": 1}, "workPower": {"maximumConsumption": 1}},
+            {"waterIntake": {"fluid": "base:fluid/water", "cycleSeconds": 1, "amountPerCycle": 1,
+                             "outputCapacity": 4, "maximumTransferPerSecond": 1}},
+        ):
+            with self.subTest(features=features):
+                building["footprint"] = [2, 2] if "fluidStorage" in features else [1, 1]
+                building["features"] = dict(features, itemIO={"input": closed, "output": closed})
+                self.invalid("ROUTER" if "beltRouting" in features else "FLUID_FEATURES")
+
+    def test_item_io_requires_four_booleans_and_supported_routes(self):
+        features = self.data["buildings"][0]["features"]
+        flags = {"input": {"belt": True, "drone": False}, "output": {"belt": False, "drone": True}}
+        features["itemIO"] = flags
+        result = self.check()
+        self.assertFalse(result.issues.has_errors(), result.issues.entries)
+        for invalid in (None, "false", 1):
+            flags["input"]["belt"] = invalid
+            self.assertTrue(self.check().issues.has_errors())
+        del flags["input"]["belt"]
+        self.assertTrue(self.check().issues.has_errors())
+        flags["input"]["belt"] = True
+        del self.data["buildings"][0]["fluidPorts"]
+        self.data["buildings"][0]["features"] = {"mining": {"speed": 1}, "workPower": {"maximumConsumption": 1}, "itemIO": flags}
+        self.invalid("ITEM_IO")
+
     def test_shipped_example_and_runtime_zip_roundtrip(self):
         result = inspect([EXAMPLE.parent])
         self.assertEqual(0,result.status(strict=True),result.issues.entries)

@@ -75,14 +75,22 @@ def _direct_sources(world, external, legacy, unavailable, excluded_biomes):
             for k, row in sorted(deposits.items())}
 
 
+def _mining_targets(machine, solids, legacy):
+    targets = machine["mining"].get("targets")
+    if targets is None:
+        return solids
+    return tuple(t if isinstance(t, str) else _material(t, legacy) for t in targets)
+
+
 def _placement(features, rules, direct, legacy):
     # BuildingPlacementValidationUtility는 채굴기의 점유 칸에 고체 광맥이 하나라도
     # 있는지, 취수기 원점에 같은 유체의 샘이 있는지 검사한다. 합성품은 이 조건을 채우지 못한다.
     solids = tuple(k for k in direct if ":item/" in k)
-    has_mineral = any(direct[k] for k in solids)
     for key, machine in features.items():
-        if "mining" in machine and not has_mineral:
-            rules[key].placement_blocked = solids
+        if "mining" in machine:
+            targets = _mining_targets(machine, solids, legacy)
+            if not any(direct[k] for k in targets):
+                rules[key].placement_blocked = targets
         if "waterIntake" in machine:
             fluid = _material(machine["waterIntake"], legacy)
             if not direct[fluid]:
@@ -326,7 +334,7 @@ def _facilities(features, direct, fluids, legacy, rules):
             singleton = machine.get("placement", {}).get("mode") == "BootstrapOnly"
             generators[k] = (fuels, Fraction(single(power["maximumGeneration"])), singleton)
         if "mining" in machine:
-            for item in direct.keys() - fluids:
+            for item in _mining_targets(machine, direct.keys() - fluids, legacy):
                 extractors[item].add(k)
         if "waterIntake" in machine:
             extractors[_material(machine["waterIntake"], legacy)].add(k)

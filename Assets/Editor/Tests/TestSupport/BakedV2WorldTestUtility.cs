@@ -252,15 +252,17 @@ namespace PlanetMiner.Tests
             materials[0] = iron;
         }
 
-        internal static void SpawnBeltItem(EntityManager manager, int2 position, float progress = 0.3f, DirectionEnum entry = DirectionEnum.Up)
+        internal static void SpawnBeltItem(EntityManager manager, int2 position, float progress = 0.3f,
+            DirectionEnum entry = DirectionEnum.Up, ItemIndex? itemType = null)
         {
+            var type = itemType ?? ItemIndex.Iron;
             using var itemDb = manager.CreateEntityQuery(typeof(ItemPrefabDatabase), typeof(ItemPrefabElement));
             Assert.IsTrue(PrefabLookupUtility.TryGetItemPrefab(manager.GetBuffer<ItemPrefabElement>(itemDb.GetSingletonEntity(), true),
-                ItemIndex.Iron, out Entity prefab));
+                type, out Entity prefab));
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             try
             {
-                Entity item = ItemLifecycleUtility.SpawnPrefabItem(ref ecb, prefab, ItemIndex.Iron, position);
+                Entity item = ItemLifecycleUtility.SpawnPrefabItem(ref ecb, prefab, type, position);
                 ecb.SetComponent(item, new BeltMovementState(progress, entry));
                 ecb.AddComponent(item, new Direction(entry));
                 ecb.SetComponentEnabled<BeltMovementState>(item, true);

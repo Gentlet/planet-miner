@@ -125,6 +125,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
 
                 // 계산/검증 실패 시 기존 진행도, 슬롯, 필터, 소유 버퍼를 모두 보존한다.
                 FixedList512Bytes<BuildingInputSlotElement> slots = default;
+                int outputCount = 0;
                 if (newRecipeId > 0)
                 {
                     if (!hasRecipeConfig || !hasItemConfig)
@@ -162,6 +163,7 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                         ingredients = _recipeIngredientLookup[recipeRegistryEntity];
                         itemConfigs = _itemConfigLookup[itemRegistryEntity];
                     }
+                    outputCount = recipe.OutputCount;
                     if (!BuildingInputSlotUtility.TryCalculate(
                             ingredients, recipe.IngredientStart,
                             recipe.IngredientCount, itemConfigs,
@@ -221,6 +223,10 @@ public partial struct CrafterRecipeCommandSystem : ISystem
                 _storageLookup[crafter] = new Storage(slots.Length);
                 _filterLookup[crafter] = filter;
 
+                if (state.EntityManager.HasComponent<ProductOutputCursor>(crafter))
+                {
+                    state.EntityManager.SetComponentData(crafter, new ProductOutputCursor(outputCount));
+                }
                 crafterState.SelectedRecipeId = newRecipeId;
                 crafterState.ActiveRecipeId = newRecipeId;
                 _crafterStateLookup[crafter] = crafterState;

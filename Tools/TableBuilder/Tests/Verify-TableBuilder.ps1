@@ -61,6 +61,19 @@ $cases = [ordered]@{
     }
     'belt speed overflow' = { $belt.Features.BeltTransport.SetAttribute('speed', '7.51') }
     'legacy speed' = { $coal.SetAttribute('speed', '-1') }
+    'combination: two workers' = { [void]$miner.Features.AppendChild($crafter.Features.Crafting.CloneNode($true)) }
+    'BeltRouting with belt transport' = { [void]$belt.Features.AppendChild($buildings.SelectSingleNode('//BeltRouting').CloneNode($true)) }
+    'mineral check needs world generation table' = { $miner.Features.Mining.InnerXml = '<Targets><Target itemId="12000001"/></Targets>' }
+    'empty mining target set' = { $miner.Features.Mining.InnerXml = '<Targets/>' }
+    'combination: belt and mining' = { [void]$miner.Features.AppendChild($belt.Features.BeltTransport.CloneNode($true)) }
+    'combination: crafting and storage' = { [void]$crafter.Features.AppendChild($storage.Features.ItemStorage.CloneNode($true)) }
+    'combination: crafting and station' = { [void]$crafter.Features.AppendChild($stationSettings.CloneNode($true)) }
+    'combination: crafting and fuel' = { [void]$crafter.Features.AppendChild($coalPower.CloneNode($true)) }
+    'combination: charging worker' = {
+        [void]$miner.Features.AppendChild($stationSettings.CloneNode($true))
+        [void]$miner.Features.AppendChild($buildings.CreateElement('DroneCharging'))
+    }
+    'combination: no features' = { $miner.Features.RemoveAll() }
     'missing power object' = { [void]$miner.Features.RemoveChild($minerPower) }
     'missing consumption' = { $minerPower.RemoveAttribute('maximumConsumption') }
     'zero consumption' = { $minerPower.SetAttribute('maximumConsumption', '0') }
@@ -75,6 +88,11 @@ $cases = [ordered]@{
     'fractional pole range' = { $pole.Features.PowerGrid.SetAttribute('connectionRange', '1.5') }
     'pole range overflow' = { $pole.Features.PowerGrid.SetAttribute('connectionRange', '2147483648') }
     'unexpected power role' = { [void]$storage.Features.AppendChild($minerPower.CloneNode($true)) }
+    'missing drone direction' = { $storage.Features.InnerXml += '<ItemIO><Input belt="true"/><Output belt="false" drone="true"/></ItemIO>' }
+    'invalid belt switch' = { $storage.Features.InnerXml += '<ItemIO><Input belt="yes" drone="false"/><Output belt="false" drone="true"/></ItemIO>' }
+    'duplicate transport policy' = { $storage.Features.InnerXml += ('<ItemIO><Input belt="true" drone="false"/><Output belt="false" drone="true"/></ItemIO>' * 2) }
+    'miner without incoming slots' = { $miner.Features.InnerXml += '<ItemIO><Input belt="true" drone="false"/><Output belt="false" drone="true"/></ItemIO>' }
+    'belt with inventory policy' = { $belt.Features.InnerXml += '<ItemIO><Input belt="false" drone="false"/><Output belt="false" drone="false"/></ItemIO>' }
     'zero storage capacity' = { $storage.Features.ItemStorage.SetAttribute('slots', '0') }
     'zero generator fuel slots' = { $fuelStorage.SetAttribute('slots', '0') }
     'fractional storage capacity' = { $storage.Features.ItemStorage.SetAttribute('slots', '20.5') }
@@ -134,6 +152,7 @@ try {
         $main = $buildings.SelectSingleNode('//Building[@buildingId="11000011"]')
         $pole = $buildings.SelectSingleNode('//Building[@buildingId="11000005"]')
         $storage = $buildings.SelectSingleNode('//Building[@buildingId="11000004"]')
+        $crafter = $buildings.SelectSingleNode('//Building[@buildingId="11000003"]')
         $splitter = $buildings.SelectSingleNode('//Building[Features/BeltRouting/@mode="Split"]')
         $merger = $buildings.SelectSingleNode('//Building[Features/BeltRouting/@mode="Merge"]')
         $minerPower = $miner.SelectSingleNode('Features/WorkPower')
@@ -148,6 +167,9 @@ try {
         $materials.Save($materialPath)
         $research.Save($researchPath)
         $message = dotnet $tool $buildingPath $outputPath 2>&1
+        if ($case.Key -like 'combination:*' -and "$message" -notlike '*Invalid feature combination*') {
+            throw "Case '$($case.Key)' did not reach the combination check. $message"
+        }
         if ($case.Key -like 'BeltRouting *' -and "$message" -notmatch 'BeltRouting') {
             throw "Case '$($case.Key)' must identify the invalid routing feature. $message"
         }
@@ -240,12 +262,24 @@ try {
     [void]$hybridFuelStorage.AppendChild($otherFuel)
     [void]$hybridDefinitions.BuildingDefinitions.Buildings.AppendChild($hybrid)
     $hybridDefinitions.SelectSingleNode('//Building[@buildingId="11000009"]/Features/DroneStation').SetAttribute('rangeInChunks', '-1')
+    $minerFeatures = $hybridDefinitions.SelectSingleNode('//Building[@buildingId="11000002"]/Features')
+    $minerFeatures.InnerXml += '<ItemIO><Input belt="true" drone="false"/><Output belt="false" drone="true"/></ItemIO>'
+    [void]$minerFeatures.AppendChild($generalStorage.CloneNode($true))
     $hybridDefinitions.Save($buildingPath)
     $message = dotnet $tool $buildingPath $previewPath 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Building a mixed-fuel fixture failed. $message" }
     $previewDefinitions = ([IO.File]::ReadAllText($previewPath) | ConvertFrom-Json -AsHashtable).buildingDefinitions
     $hybridResult = $previewDefinitions | Where-Object buildingId -eq 11009999
     $stationResult = $previewDefinitions | Where-Object buildingId -eq 11000009
+    $minerResult = $previewDefinitions | Where-Object buildingId -eq 11000002
+    $io = $minerResult.features.itemIO
+    if ($io.input.belt -isnot [bool] -or !$io.input.belt -or $io.input.drone -ne $false -or
+        $io.output.belt -ne $false -or !$io.output.drone -or $stationResult.features.Contains('itemIO')) {
+        throw 'Transport settings must preserve both directions and absence.'
+    }
+    if (!$minerResult.features.Contains('mining') -or $minerResult.features.itemStorage.slots -ne 20) {
+        throw 'Mining with auxiliary storage must preserve both features.'
+    }
     if ($hybridResult.Contains('buildingType') -or $hybridResult.features.itemStorage.slots -ne 20 -or
         $hybridResult.features.powerGeneration.fuelStorage.fuels.Count -ne 2 -or
         $stationResult.features.droneStation.rangeInChunks -ne 0) {

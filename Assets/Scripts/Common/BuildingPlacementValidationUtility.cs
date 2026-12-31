@@ -101,9 +101,9 @@ public static class BuildingPlacementValidationUtility
                     return new PlacementValidationResult(PlacementValidationCode.BlockedByBuilding);
                 }
 
-                // 채굴기 자격에는 공통 인덱스의 수원을 포함하지 않는다.
+                // 공통 인덱스에는 수원도 들어 있으므로 작업 준비와 같은 조건으로 남아 있는 허용 광맥을 찾는다.
                 if (config.Mining.IsPresent && !hasResource && resourceMap.TryGetValue(cell, out Entity resource) &&
-                    !manager.GetComponentData<ResourceNode>(resource).IsFluidSource)
+                    config.MiningTargets.CanMine(manager.GetComponentData<ResourceNode>(resource)))
                 {
                     hasResource = true;
                 }
@@ -116,7 +116,7 @@ public static class BuildingPlacementValidationUtility
             }
         }
 
-        // 4. 채굴기(Miner) 전용 자원 충족 검사: 풋프린트 내 자원 노드가 최소 1개 이상 존재해야 함
+        // 다른 점유 칸의 충돌까지 검사한 뒤 채굴 가능 여부를 판정한다.
         if (config.Mining.IsPresent && !hasResource)
         {
             return new PlacementValidationResult(PlacementValidationCode.RequiresResourceNode);

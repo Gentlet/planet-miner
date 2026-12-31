@@ -391,7 +391,7 @@ public sealed class ResearchPanelController : PeriodicWorldView
                     needed.Add($"{BuildingInfoItemCatalog.GetName(material.Type)} {missing:N0}개");
                 }
             }
-            advice.Add($"부족한 재료 {string.Join(", ", needed)} / 시설의 운반에서 반입하세요.");
+            advice.Add($"부족한 재료 {string.Join(", ", needed)} / {ResearchStatusTextUtility.MaterialAdvice}");
         }
         if (waitingForPower > 0) advice.Add("전력망 연결과 발전량을 확인하세요.");
         if (waitingForRecovery > 0) advice.Add("시설에 남은 재료를 회수할 드론과 보관 공간을 확보하세요.");

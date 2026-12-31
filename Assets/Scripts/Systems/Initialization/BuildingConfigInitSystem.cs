@@ -10,6 +10,7 @@ using Unity.Entities;
 /// </summary>
 [UpdateInGroup(typeof(InitializationSystemGroup))]
 [UpdateAfter(typeof(ItemConfigInitSystem))]
+[UpdateAfter(typeof(WorldGenerationConfigLoadSystem))]
 public partial class BuildingConfigInitSystem : SystemBase
 {
     protected override void OnUpdate()

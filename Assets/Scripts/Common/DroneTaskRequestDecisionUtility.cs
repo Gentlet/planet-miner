@@ -256,7 +256,8 @@ internal static class DroneTaskRequestDecisionUtility
                     request.Area == DroneTransportAreaEnum.Input && ResearchRecoveryUtility.IsSource(manager, request.Target);
                 return validatedRecoverySource ? DroneTaskRequestStatusEnum.Created : DroneTaskRequestStatusEnum.Rejected;
             }
-            if (request.Purpose != DroneTransportPurposeEnum.Explicit)
+            if (request.Purpose != DroneTransportPurposeEnum.Explicit ||
+                !DroneTransportEndpointUtility.AllowsExplicitTarget(manager, request.Kind, request.Target))
             {
                 return DroneTaskRequestStatusEnum.Rejected;
             }

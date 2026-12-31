@@ -135,10 +135,32 @@ internal struct BuildingOutputBelts
     [ReadOnly] public NativeParallelMultiHashMap<int2, Entity> Items;
     [ReadOnly] public ComponentLookup<Direction> Directions;
     [ReadOnly] public ComponentLookup<PendingBuildingDemolition> PendingDemolitions;
+    [ReadOnly] public ComponentLookup<PreparingStationDemolition> PreparingDemolition;
     [ReadOnly] public ComponentLookup<DestroyItemRequest> DestroyRequests;
     [ReadOnly] public ComponentLookup<BeltMovementState> Movements;
 
-    public bool TryFindOutput(Entity building, int2 anchor, in BuildingFootprint footprint, out int2 position)
+    public bool CanOutput(Entity building)
+    {
+        return !PendingDemolitions.HasComponent(building) && !PreparingDemolition.HasComponent(building);
+    }
+
+    public bool TryCreateDecision(Entity building, int2 anchor, in BuildingFootprint footprint, ItemIndex itemType,
+        int slotIndex, bool fromProduct, out BuildingItemOutputDecision decision)
+    {
+        if (!TryFindOutput(building, anchor, footprint, out var position))
+        {
+            decision = default;
+            return false;
+        }
+        decision = new BuildingItemOutputDecision(true, itemType, position)
+        {
+            SourceSlotIndex = slotIndex,
+            FromProduct = fromProduct
+        };
+        return true;
+    }
+
+    private bool TryFindOutput(Entity building, int2 anchor, in BuildingFootprint footprint, out int2 position)
     {
         var direction = BuildingFootprintUtility.GetFootprintDirection(Directions, building);
         int2 size = footprint.GetEffectiveSize(direction);

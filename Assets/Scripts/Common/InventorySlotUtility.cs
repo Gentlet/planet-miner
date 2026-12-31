@@ -48,7 +48,7 @@ internal static class InventorySlotUtility
         }
     }
 
-    private static int FindProductInsertionIndex(in DynamicBuffer<ProductSlotElement> slots, int slotIndex)
+    internal static int FindProductInsertionIndex(in DynamicBuffer<ProductSlotElement> slots, int slotIndex)
     {
         for (int index = 0; index < slots.Length; index++)
         {

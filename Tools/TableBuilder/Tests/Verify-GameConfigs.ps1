@@ -31,6 +31,14 @@ function Assert-OutputsEqual {
 }
 
 $cases = @(
+    @{ Name = 'duplicate mineral'; Table = 'BuildingDefinitions'; Expected = 'duplicate mining target'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Mining').InnerXml = '<Targets><Target itemId="12000002"/><Target itemId="12000002"/></Targets>'
+    } },
+    @{ Name = 'processed item without deposit'; Table = 'BuildingDefinitions'; Expected = 'Missing mineral deposit'; Edit = {
+        param($xml)
+        $xml.SelectSingleNode('//Mining').InnerXml = '<Targets><Target itemId="12000005"/></Targets>'
+    } },
     @{ Name = 'duplicate permanent key'; Table = 'ItemConfig'; Expected = 'first at'; Edit = {
         param($xml)
         $xml.SelectNodes('/ItemConfig/Item')[1].SetAttribute('key', 'base:item/iron_ore')
@@ -368,6 +376,33 @@ try {
         Assert-OutputsEqual -Context $case.Name
         [IO.File]::WriteAllText($path, $original)
     }
+
+    $buildingPath = Join-Path $inputs 'BuildingDefinitions.xml'
+    $original = [IO.File]::ReadAllText($buildingPath)
+    [xml]$xml = $original
+    $xml.SelectSingleNode('//Mining').InnerXml = '<Targets><Target itemId="12000003"/><Target itemId="12000001"/></Targets>'
+    $xml.Save($buildingPath)
+    $message = dotnet $tool --all $inputs $outputs 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Valid mining targets rejected. $message" }
+    $definitions = Get-Content (Join-Path $outputs 'BuildingDefinitions.json') -Raw | ConvertFrom-Json
+    $miner = $definitions.buildingDefinitions | Where-Object { $_.features.mining }
+    if (($miner.features.mining.targets.itemId -join ',') -ne '12000003,12000001') {
+        throw 'Mining targets did not retain the declared item IDs.'
+    }
+    $buildingOutput = Join-Path $outputs 'BuildingDefinitions.json'
+    $worldOutput = Join-Path $outputs 'WorldGenerationConfig.json'
+    $worldSource = [IO.File]::ReadAllText($worldOutput)
+    $message = dotnet $tool $buildingPath $buildingOutput --check 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Building-only check rejected matching mineral tables. $message" }
+    $savedBuildings = [IO.File]::ReadAllText($buildingOutput)
+    [IO.File]::WriteAllText($worldOutput, '{}')
+    $message = dotnet $tool $buildingPath $buildingOutput 2>&1
+    if ($LASTEXITCODE -ne 1 -or "$message" -notlike '*WorldGenerationConfig.json*Run --all*' -or
+        [IO.File]::ReadAllText($buildingOutput) -cne $savedBuildings) {
+        throw "Building-only export with stale mineral configuration should fail without changes. $message"
+    }
+    [IO.File]::WriteAllText($worldOutput, $worldSource)
+    [IO.File]::WriteAllText($buildingPath, $original)
 
     foreach ($case in $slotBoundaries) {
         $path = Join-Path $inputs "$($case.Table).xml"

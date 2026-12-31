@@ -46,7 +46,7 @@
 ## 원본과 표시
 
 - 자원 행은 품목 ID 또는 액체 유체 ID를 사용한다. 참조와 반경 0~5칸은 테이블과 `WorldGenerationConfigLoader`가 검사한다. 패치의 유효 가중치는 바이옴별 가중치 표가 있으면 그 최댓값, 없으면 기본 가중치다. 기본 가중치가 0이어도 특정 바이옴의 양의 가중치로 생성할 수 있다. 유효 가중치나 채움 확률이 0인 자원은 신규 생성 필수 프리팹 요구에서 제외되지만 저장에 남은 자원의 복원에는 프리팹 등록이 필요하다.
-- 광물과 유체원은 자원 프리팹과 `ResourceNode`로 생성한다. 재고 있는 광물만 채굴 자격에 기여한다. 유체원 위치/종류의 공개 계약은 `FluidSourceElement`, 같은 Command에서 일반 건설 충돌을 막는 입력은 `FluidSourcePendingElement`다. 취수기는 공개 유체 ID와 설정을 대조한다.
+- 광물과 유체원은 자원 프리팹과 `ResourceNode`로 생성한다. 광물이 남아 있고 [채굴 대상 조건](Production.md#채굴-대상-선택)에 맞는 셀만 배치와 작업에 사용한다. 유체원 위치/종류의 공개 계약은 `FluidSourceElement`, 같은 Command에서 일반 건설 충돌을 막는 입력은 `FluidSourcePendingElement`다. 취수기는 공개 유체 ID와 설정을 대조한다.
 - `ResourceTilePresentationSystem`은 `ResourceSpatialIndexFence`를 따라 같은 `TileId`의 이웃을 읽고 `ResourceTileSelector`로 아틀라스 칸을 고른다. 월드 최초 준비 시 렌더러와 연결 목록을 쓰던 작업이 완료된 뒤 프리팹을 조회한다. 준비가 실패하면 부분 등록한 머티리얼과 선택 표를 해제하고 다음 갱신에서 다시 준비한다. 이전 타일 선택이 있고 관련 Writer가 완료된 상태에서 자원의 구성, 위치, 종류, 렌더러 연결과 시드 변경이 감지되지 않으면 기존 선택을 유지한다. 자원 타일 머티리얼 선택은 이 시스템이 소유하며 저장에 넣지 않는다. [아틀라스 원본과 생성](../../Tools/TableBuilder/README.md#자원-아틀라스)
 - `FloorBiomeSampler`가 시드와 좌표로 바이옴을 정한다. `FloorChunkRenderController`는 완료 청크 중 시야+여유 범위에 메시를 만들고 범위 밖 표시 객체를 회수한다. 표시 회수 뒤에도 시뮬레이션 청크와 완료 이력이 남는다.
   - `FloorChunkMeshBuilder`는 샘플러가 계산한 꼭짓점별 거리를 한 셀까지로 제한하고 메시 색상 RGBA에 좌하/우하/우상/좌상 순으로 담는다. 인접 청크는 공유 변 양끝의 바이옴과 거리 값이 같다.
