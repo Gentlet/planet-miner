@@ -57,7 +57,7 @@ public partial struct DroneStationLifecycleApplySystem : ISystem
         var blockedRefunds = new NativeHashSet<Entity>(4, Allocator.TempJob);
         if (_refundActivationSpace.HasRequests)
         {
-            // 선회수 배정 Publish가 방금 확보한 슬롯도 자동 출고의 전량 수납 판단에 포함한다.
+            // 실제 인계와 배정 ECB 기록 후에도 남은 선회수 예약을 포함해 환급 전량의 수납 여유를 재확인한다.
             _refundActivationSpace.CollectBlocked(state.EntityManager, SystemAPI.GetSingletonEntity<ItemRegistry>(),
                 state.EntityManager.GetBuffer<DroneTaskPendingPublicationElement>(_candidates, true), blockedRefunds);
         }
@@ -153,6 +153,8 @@ internal struct DroneStationLifecycleApplyJob : IJob
         {
             var request = record.Request;
             var decision = record.Decision;
+            if (decision.UseIdlePlan && decision.IdlePlan == DroneStationIdlePlanEnum.Store)
+                request.Operation = DroneStationOperation.Store;
             var status = decision.Status;
             Entity drone = request.Drone;
             if (decision.Approved)
@@ -199,6 +201,8 @@ internal struct DroneStationLifecycleApplyJob : IJob
                 }
             }
             ECB.RemoveComponent<DroneStationRequest>(record.Entity);
+            if (decision.ActivationOptionOwner == record.Entity)
+                ECB.RemoveComponent<DroneStationActivationOption>(record.Entity);
             ECB.RemoveComponent<DroneStationDecision>(record.Entity);
             ECB.AddComponent(record.Entity, new DroneStationResult
             {

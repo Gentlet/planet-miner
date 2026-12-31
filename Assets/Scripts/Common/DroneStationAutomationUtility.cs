@@ -9,7 +9,7 @@ internal struct DroneStationAutomationIntent
     public DroneStationOperation Operation;
     public int Quantity;
     public int StockSlot;
-    public int StockOrdinal;
+    public int OptionStart, OptionCount;
 }
 
 internal struct DroneStationActivationPlan

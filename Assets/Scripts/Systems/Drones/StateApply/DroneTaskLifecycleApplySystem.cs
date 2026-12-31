@@ -64,6 +64,12 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
         ApplyDemolitionResults(manager, registry, assignments, ecb);
         ApplyActionTransfers(manager, registry, ecb, droppedBlocks);
         ApplyDemolitionDecisions(manager, registry, assignments, ecb);
+        SettleRequestsAndRetireTasks(manager, registry, assignments, droppedBlocks, ecb);
+    }
+
+    private void SettleRequestsAndRetireTasks(EntityManager manager, Entity registry, NativeArray<Entity> assignments,
+        NativeList<DroneTaskGenerationBlockElement> droppedBlocks, EntityCommandBuffer ecb)
+    {
         // 행동 반영 뒤의 배정 상태로 무효화 의도를 재검사한다. 요청/결과 참조는 ECB 재생 전까지 남겨 삭제를 보류한다.
         using var tasks = _tasks.ToEntityArray(Allocator.Temp);
         using var sites = _sites.ToEntityArray(Allocator.Temp);
@@ -494,6 +500,26 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             SlotDeposits = new Dictionary<(Entity, int, Entity), int>(),
             InputRemaining = new Dictionary<(Entity, ItemIndex), int>()
         };
+        CaptureInputLimits(manager, ordered, budget);
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            var pending = ordered[i];
+            // 요청 제거가 EndSimulation까지 지연되므로 ECB 재생 전에 같은 요청을 다시 반영하지 않도록 기억한다.
+            if (!_pendingResults.Add(pending.Entity)) continue;
+            ecb.RemoveComponent<DroneActionReadyRequest>(pending.Entity);
+            ecb.RemoveComponent<DroneItemTransferDecision>(pending.Entity);
+            ecb.RemoveComponent<DroneItemTransferItemDecisionElement>(pending.Entity);
+            ecb.RemoveComponent<DroneItemTransferSlotDecisionElement>(pending.Entity);
+            // 미소비 결과가 있는 엔티티를 요청으로 재사용해 이전 결과를 덮어쓰지 않는다.
+            if (manager.HasComponent<DroneItemTransferResult>(pending.Entity)) continue;
+            var result = ApplyRequest(manager, pending, registry, ecb, sites, droppedBlocks, budget);
+            ecb.AddComponent(pending.Entity, result);
+        }
+    }
+
+    private static void CaptureInputLimits(EntityManager manager,
+        NativeList<DroneActionRequestUtility.PendingAction> ordered, in TransferBudget budget)
+    {
         // 모든 행동 전의 입력 한도를 고정한다. 같은 드론 단계의 픽업으로 생긴 여유는 다시 배분하지 않는다.
         foreach (var pending in ordered)
         {
@@ -514,20 +540,6 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             budget.InputRemaining[key] = budget.InputRemaining.TryGetValue(key, out int previous)
                 ? math.min(previous, plan.InputQuantityLimit)
                 : plan.InputQuantityLimit;
-        }
-        for (int i = 0; i < ordered.Length; i++)
-        {
-            var pending = ordered[i];
-            // 요청 제거가 EndSimulation까지 지연되므로 ECB 재생 전에 같은 요청을 다시 반영하지 않도록 기억한다.
-            if (!_pendingResults.Add(pending.Entity)) continue;
-            ecb.RemoveComponent<DroneActionReadyRequest>(pending.Entity);
-            ecb.RemoveComponent<DroneItemTransferDecision>(pending.Entity);
-            ecb.RemoveComponent<DroneItemTransferItemDecisionElement>(pending.Entity);
-            ecb.RemoveComponent<DroneItemTransferSlotDecisionElement>(pending.Entity);
-            // 미소비 결과가 있는 엔티티를 요청으로 재사용해 이전 결과를 덮어쓰지 않는다.
-            if (manager.HasComponent<DroneItemTransferResult>(pending.Entity)) continue;
-            var result = ApplyRequest(manager, pending, registry, ecb, sites, droppedBlocks, budget);
-            ecb.AddComponent(pending.Entity, result);
         }
     }
 
@@ -570,11 +582,20 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
         }
         // 건물 종료 계획은 허용 실물/수량의 상한이다. 최신 배정·관측 revision을 대조하되 드론 단계 새 실물을 추가하지 않는다.
         if (!DroneItemTransferValidationUtility.TryValidate(manager, request, budget.AreaChecks, out var assignment)) return result;
+        int moved = TransferItems(manager, requestEntity, request, assignment, plan, registry, ecb, sites, droppedBlocks, budget);
+        SettleTransfer(manager, request.Action, ref assignment, moved, registry);
+        result.MovedQuantity = moved;
+        result.Status = moved == 0 ? DroneItemTransferStatusEnum.Unavailable :
+            moved < plan.WantedQuantity ? DroneItemTransferStatusEnum.Partial : DroneItemTransferStatusEnum.Completed;
+        return result;
+    }
+
+    private static int TransferItems(EntityManager manager, Entity requestEntity, in DroneActionReadyRequest request,
+        in DroneTaskAssignment assignment, in DroneItemTransferDecision plan, Entity registry, EntityCommandBuffer ecb,
+        NativeArray<Entity> sites, NativeList<DroneTaskGenerationBlockElement> droppedBlocks, in TransferBudget budget)
+    {
         var eligible = manager.GetBuffer<DroneItemTransferItemDecisionElement>(requestEntity, true);
         int moved = 0;
-        int wanted = plan.WantedQuantity;
-        bool collection = request.Action.Kind == DroneActionKindEnum.CollectFromStorage ||
-                          request.Action.Kind == DroneActionKindEnum.RecoverWorldItem;
         switch (request.Action.Kind)
         {
             case DroneActionKindEnum.CollectFromStorage:
@@ -602,28 +623,28 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
                 moved = DropCargo(manager, assignment, request.WorldPosition, plan.MaximumQuantity, ecb, droppedBlocks);
                 break;
         }
+        return moved;
+    }
 
+    private static void SettleTransfer(EntityManager manager, in DroneActionIdentity action,
+        ref DroneTaskAssignment assignment, int moved, Entity registry)
+    {
         // 실제로 반영한 수량만 배정, 예약, 행동 결과에 정산한다.
         // 유효 행동이 실물을 못 옮긴 경우도 행동 번호를 소비해 동일 신호가 재시도처럼 중복 적용되지 않게 한다.
-        assignment.LastAppliedActionSequence = request.Action.Sequence;
-        if (collection)
+        assignment.LastAppliedActionSequence = action.Sequence;
+        if (action.Kind is DroneActionKindEnum.CollectFromStorage or DroneActionKindEnum.RecoverWorldItem)
         {
-            ApplyCollectionState(manager, request.Action.Assignment, ref assignment, moved);
+            ApplyCollectionState(manager, action.Assignment, ref assignment, moved);
         }
         else
         {
             var cargo = manager.GetComponentData<DroneCargoState>(assignment.Worker);
             cargo.Quantity -= moved;
             manager.SetComponentData(assignment.Worker, cargo.Quantity == 0 ? default : cargo);
-            ApplyDeliveryState(manager, request.Action.Assignment, ref assignment, moved, registry);
+            ApplyDeliveryState(manager, action.Assignment, ref assignment, moved, registry);
         }
-        manager.SetComponentData(request.Action.Assignment, assignment);
-        result.MovedQuantity = moved;
-        result.Status = moved == 0 ? DroneItemTransferStatusEnum.Unavailable :
-            moved < wanted ? DroneItemTransferStatusEnum.Partial : DroneItemTransferStatusEnum.Completed;
-        return result;
+        manager.SetComponentData(action.Assignment, assignment);
     }
-
 
     private static void MarkAssignmentForRetargetingIfDropBlocked(EntityManager manager, in DroneActionReadyRequest request)
     {
@@ -733,10 +754,20 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             slotCount = math.min(slotCount, storageRead.NonFuelSlotCount - storageRead.DedicatedSlotCount);
         }
 
-        var storage = manager.GetBuffer<StorageSlotElement>(assignment.Destination);
         var slotPlan = manager.GetBuffer<DroneItemTransferSlotDecisionElement>(requestEntity, true);
-        // 예약된 몫과 일반 여유는 한 슬롯에 공존할 수 있다. 성공한 납품만 해당 몫에서 차감한다.
         Entity reservationOwner = plan.UsesReservedSlots ? assignment.Worker : Entity.Null;
+        int moved = DepositIntoPlannedSlots(manager, assignment, slotPlan, reservationOwner,
+            maximum, slotCount, maxStack, ref storageRead, budget);
+        if (assignment.DestinationArea == DroneTransportAreaEnum.Input) budget.InputRemaining[inputKey] -= moved;
+        return moved;
+    }
+
+    private static int DepositIntoPlannedSlots(EntityManager manager, in DroneTaskAssignment assignment,
+        DynamicBuffer<DroneItemTransferSlotDecisionElement> slotPlan, Entity reservationOwner, int maximum, int slotCount,
+        int maxStack, ref StationStorageUtility.StorageReadContext storageRead, in TransferBudget budget)
+    {
+        var storage = manager.GetBuffer<StorageSlotElement>(assignment.Destination);
+        // 예약된 몫과 일반 여유는 한 슬롯에 공존할 수 있다. 성공한 납품만 해당 몫에서 차감한다.
         int moved = 0;
         foreach (var slot in slotPlan)
         {
@@ -755,7 +786,6 @@ public partial struct DroneTaskLifecycleApplySystem : ISystem
             budget.SlotDeposits[key] = deposited + count;
             moved += count;
         }
-        if (assignment.DestinationArea == DroneTransportAreaEnum.Input) budget.InputRemaining[inputKey] -= moved;
         return moved;
     }
 

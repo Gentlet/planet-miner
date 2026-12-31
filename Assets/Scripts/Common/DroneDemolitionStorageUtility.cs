@@ -344,7 +344,7 @@ internal static class DroneDemolitionStorageUtility
             return false;
         if (!manager.HasComponent<DroneStation>(destination)) return true;
 
-        // 슬롯이 충전을 막을 수 있다. 성공하면 이 상태를 유지하고 거부하면 반환 결과를 다음 검사에 반영한다.
+        // 정거장의 경유 충전 자격은 수납 여유와 별도로 확인한다. 경로가 무효라면 확보한 슬롯을 반환한다.
         flightReads.RefreshDockAvailability(manager, destination);
         if (DroneDemolitionUtility.CanReachRefundStorage(manager, candidate.Worker, candidate.Source, destination, ref flightReads))
             return true;
@@ -363,7 +363,7 @@ internal static class DroneDemolitionStorageUtility
         if (!TryReserve(manager, destination, registry, candidate.Task, candidate.Worker, candidate.ItemType, quantity, false, out _))
             return false;
 
-        // 임시 확보 중의 정박 자격으로 경로를 검사하고, 반환한 슬롯은 다음 후보의 검사에 반영한다.
+        // 집결 우선순위 검사에서는 수납과 정박 경로만 확인하고 임시 확보분은 반드시 반환한다.
         try
         {
             flightReads.RefreshDockAvailability(manager, destination);
@@ -382,14 +382,61 @@ internal static class DroneDemolitionStorageUtility
             DroneSchedulingUtility.CountStorageSpace(manager, storage, type, registry, wanted,
                 generalOnly: true, deliveryAssignment: assignment);
 
+    // 공개 직전에는 각 승인 행의 몫만 줄인다. 비게 된 다른 칸으로 옮기거나 사라진 행을 복원하지 않는다.
+    internal static int TrimPickupClaim(EntityManager manager, Entity registry,
+        in DroneTaskCandidateDecisionElement candidate, int maximum, ref DroneDemolitionUtility.RefundFlightReadContext flights)
+    {
+        Entity storage = candidate.Destination;
+        if (!manager.HasBuffer<DroneStationReservedSlotElement>(storage)) return 0;
+        var claims = manager.GetBuffer<DroneStationReservedSlotElement>(storage);
+        var read = StationStorageUtility.StorageReadContext.Create(manager, storage);
+        int kept = 0;
+        if (maximum > 0 && !manager.HasComponent<PreparingStationDemolition>(storage) &&
+            read.TryGetLimits(candidate.ItemType, registry, candidate.DestinationArea, out int slots, out int stack))
+        {
+            int limit = math.min(slots, GeneralSlotCount(ref read));
+            for (int i = 0; i < claims.Length; i++)
+            {
+                var row = claims[i];
+                if (row.TransportWorker != candidate.Worker || row.Task != candidate.Task) continue;
+                int free = row.ItemType == candidate.ItemType && (uint)row.SlotIndex < (uint)limit
+                    ? read.FreeQuantity(row.ItemType, row.SlotIndex, stack, candidate.Worker, candidate.DestinationArea) : 0;
+                row.Quantity = math.min(row.Quantity, math.min(maximum - kept, free));
+                if (row.Quantity <= 0) claims.RemoveAt(i--);
+                else
+                {
+                    claims[i] = row;
+                    kept += row.Quantity;
+                }
+            }
+        }
+        if (kept == 0) ResizeClaim(claims, candidate.Worker, 0, candidate.Task);
+        if (manager.HasComponent<DroneStation>(storage))
+        {
+            flights.RefreshDockAvailability(manager, storage);
+            if (kept > 0 && !DroneDemolitionUtility.CanReachRefundStorage(manager, candidate.Worker, candidate.Source, storage, ref flights))
+            {
+                ResizeClaim(claims, candidate.Worker, 0, candidate.Task);
+                flights.RefreshDockAvailability(manager, storage);
+                return 0;
+            }
+        }
+        return kept;
+    }
+
     internal static void ResizeClaim(EntityManager manager, Entity storage, Entity worker, int quantity)
     {
         if (worker == Entity.Null || !manager.HasBuffer<DroneStationReservedSlotElement>(storage)) return;
-        var reservations = manager.GetBuffer<DroneStationReservedSlotElement>(storage);
+        ResizeClaim(manager.GetBuffer<DroneStationReservedSlotElement>(storage), worker, quantity);
+    }
+
+    internal static void ResizeClaim(DynamicBuffer<DroneStationReservedSlotElement> reservations,
+        Entity worker, int quantity, Entity task = default)
+    {
         for (int i = 0; i < reservations.Length; i++)
         {
             var row = reservations[i];
-            if (row.TransportWorker != worker) continue;
+            if (row.TransportWorker != worker || (task != Entity.Null && row.Task != task)) continue;
             row.Quantity = math.min(quantity, row.Quantity);
             quantity -= row.Quantity;
             if (row.Quantity == 0) reservations.RemoveAt(i--);

@@ -117,8 +117,9 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         }
 
         using var activated = new NativeHashSet<Entity>(math.max(1, plans.Length), Allocator.Temp);
-        SelectActivations(batch, tasks.Length, resultIndexes, outcomes, activated, intents);
-        SubmitIntents(manager, activated, storageDiversions, intents);
+        using var options = new NativeList<DroneStationActivationOption>(Allocator.Temp);
+        CollectActivationOptions(batch, resultIndexes, outcomes, activated, intents, options);
+        SubmitIntents(manager, activated, storageDiversions, intents, options);
     }
 
     // 이번 틱의 정거장과 출고 설정을 읽는다. 만석 우회와 경로 평가가 비행 목록을 한 번만 구성해 공유한다.
@@ -388,85 +389,97 @@ public partial struct DroneStationAutomationDecisionSystem : ISystem
         }
     }
 
-    private static void SelectActivations(in ActivationBatch batch, int taskCount,
-        NativeArray<int> resultIndexes, NativeArray<DroneFlightPlan> outcomes,
-        NativeHashSet<Entity> activated, NativeList<DroneStationAutomationIntent> intents)
+    // AppendPlans가 한 수행자 또는 한 보관 슬롯씩 연속해서 기록한다. 같은 작업의 첫 도달 가능 경로를 유지한다.
+    private static void CollectActivationOptions(in ActivationBatch batch,
+        NativeArray<int> resultIndexes, NativeArray<DroneFlightPlan> outcomes, NativeHashSet<Entity> activated,
+        NativeList<DroneStationAutomationIntent> intents, NativeList<DroneStationActivationOption> options)
     {
         var plans = batch.Plans;
-        var plannedStock = new NativeHashMap<int3, int>(math.max(1, plans.Length), Allocator.Temp);
-        var plannedDemand = new NativeHashMap<Entity, int>(math.max(1, taskCount), Allocator.Temp);
-        for (int i = 0; i < plans.Length; i++)
+        using var seen = new NativeHashSet<Entity>(16, Allocator.Temp);
+        for (int i = 0; i < plans.Length;)
         {
-            var plan = plans[i];
-            if (plan.StockSlot < 0 && activated.Contains(plan.Drone))
+            var source = plans[i];
+            int start = options.Length;
+            seen.Clear();
+            while (i < plans.Length)
             {
-                continue;
-            }
-            var outcome = outcomes[resultIndexes[i]];
-            if (outcome.Status != DroneRouteEvaluationStatusEnum.Reachable)
-            {
-                continue;
-            }
-            if (outcome.GetChargingStationAtOrigin(plan.Origin) == plan.Station)
-            {
-                continue;
-            }
-            int demandUsed = 0;
-            int remaining = 0;
-            if (plan.Task != Entity.Null)
-            {
-                plannedDemand.TryGetValue(plan.Task, out demandUsed);
-                remaining = batch.Demand.GetPreparedDemand(plan.Task) - demandUsed;
-                if (remaining <= 0)
+                var plan = plans[i];
+                if (plan.Drone != source.Drone || plan.Station != source.Station || plan.StockSlot != source.StockSlot) break;
+                var outcome = outcomes[resultIndexes[i++]];
+                if (outcome.Status != DroneRouteEvaluationStatusEnum.Reachable ||
+                    outcome.GetChargingStationAtOrigin(plan.Origin) == plan.Station || !seen.Add(plan.Task)) continue;
+
+                if (plan.Task == Entity.Null)
                 {
+                    // 이미 배정된 정박 기체의 재개는 신규 출고 수요와 경합하지 않는다.
+                    activated.Add(plan.Drone);
+                    intents.Add(new DroneStationAutomationIntent { Drone = plan.Drone, Station = plan.Station,
+                        Operation = DroneStationOperation.Activate, Quantity = plan.Quantity });
                     continue;
                 }
-            }
-            if (plan.StockSlot < 0)
-            {
-                // 기존 배정의 재개는 수요를 새로 점유하지 않는다. 신규 정박 출고는 보관 재고와 같은 수요를 쓴다.
-                int quantity = plan.Task == Entity.Null ? plan.Quantity : math.min(plan.Quantity, remaining);
-                activated.Add(plan.Drone);
-                intents.Add(new DroneStationAutomationIntent { Drone = plan.Drone, Station = plan.Station,
-                    Operation = DroneStationOperation.Activate, DemandTask = plan.Task, Quantity = quantity });
-                if (plan.Task != Entity.Null)
+                options.Add(new DroneStationActivationOption
                 {
-                    plannedDemand[plan.Task] = demandUsed + quantity;
-                }
-                continue;
+                    Task = plan.Task, Quantity = plan.Quantity, DemandLimit = batch.Demand.GetPreparedDemand(plan.Task)
+                });
             }
-            var stockKey = new int3(plan.Station.Index, plan.Station.Version, plan.StockSlot);
-            plannedStock.TryGetValue(stockKey, out int departing);
-            while (departing < plan.StockOrdinal && remaining > 0)
+
+            // 요청 수만 원본별 기체 수와 평가한 수요로 제한한다. 다른 원본의 수요나 재고를 선점하지 않는다.
+            int available = source.StockSlot < 0 ? 1 : source.StockOrdinal;
+            for (int j = start; j < options.Length && available > 0; j++)
             {
-                int quantity = math.min(plan.Quantity, remaining);
-                intents.Add(new DroneStationAutomationIntent { Station = plan.Station, StockSlot = plan.StockSlot,
-                    Operation = DroneStationOperation.ActivateStored, DemandTask = plan.Task, Quantity = quantity });
-                departing++;
-                remaining -= quantity;
-                demandUsed += quantity;
+                var option = options[j];
+                int demand = option.DemandLimit;
+                while (available > 0 && demand > 0)
+                {
+                    int quantity = math.min(option.Quantity, demand);
+                    if (source.StockSlot < 0) activated.Add(source.Drone);
+                    intents.Add(new DroneStationAutomationIntent
+                    {
+                        Drone = source.Drone, Station = source.Station, StockSlot = source.StockSlot,
+                        Operation = source.StockSlot < 0 ? DroneStationOperation.Activate : DroneStationOperation.ActivateStored,
+                        DemandTask = option.Task, Quantity = quantity, OptionStart = start, OptionCount = options.Length - start
+                    });
+                    available--;
+                    demand -= quantity;
+                }
             }
-            plannedStock[stockKey] = departing;
-            plannedDemand[plan.Task] = demandUsed;
         }
-        plannedStock.Dispose();
-        plannedDemand.Dispose();
     }
 
     private static void SubmitIntents(EntityManager manager, NativeHashSet<Entity> activated,
-        NativeList<DroneStationAutomationIntent> storageDiversions, NativeList<DroneStationAutomationIntent> intents)
+        NativeList<DroneStationAutomationIntent> storageDiversions, NativeList<DroneStationAutomationIntent> intents,
+        NativeList<DroneStationActivationOption> options)
     {
-        // 실행할 출고 계획이 있는 기체는 만석 우회, 정박, 수납 요청을 같은 틱에 중복 제출하지 않는다.
+        // 출고와 수납/우회를 모두 평가한 정박 기체도 요청은 하나만 낸다. 수요 경합에서 밀리면 같은 요청에서 대안을 쓴다.
+        using var idlePlans = new NativeHashMap<Entity, DroneStationIdlePlanEnum>(math.max(1, activated.Count), Allocator.Temp);
         foreach (var diversion in storageDiversions)
         {
-            if (!activated.Contains(diversion.Drone)) intents.Add(diversion);
+            if (activated.Contains(diversion.Drone)) idlePlans.TryAdd(diversion.Drone, DroneStationIdlePlanEnum.Divert);
+            else intents.Add(diversion);
+        }
+        foreach (var intent in intents)
+        {
+            if (intent.Operation == DroneStationOperation.Store && activated.Contains(intent.Drone))
+                idlePlans.TryAdd(intent.Drone, DroneStationIdlePlanEnum.Store);
         }
         // 요청 접수의 구조 변경 전에 모든 원본/Lookup 읽기를 끝낸다.
+        int currentStart = -1;
+        Entity owner = Entity.Null;
         foreach (var intent in intents)
         {
             if ((intent.Operation is DroneStationOperation.Dock or DroneStationOperation.Store) && activated.Contains(intent.Drone)) continue;
             Entity request = DroneStationRequestUtility.Submit(manager, intent.Drone, intent.Station, intent.Operation, intent.StockSlot);
             manager.AddComponentData(request, new DroneAutomaticStationRequest { DemandTask = intent.DemandTask, Quantity = intent.Quantity });
+            if (intent.OptionCount == 0) continue;
+            if (currentStart != intent.OptionStart)
+            {
+                owner = request;
+                currentStart = intent.OptionStart;
+                manager.AddBuffer<DroneStationActivationOption>(owner)
+                    .AddRange(options.AsArray().GetSubArray(currentStart, intent.OptionCount));
+            }
+            idlePlans.TryGetValue(intent.Drone, out var idlePlan);
+            manager.SetComponentData(request, new DroneStationDecision { ActivationOptionOwner = owner, IdlePlan = idlePlan });
         }
     }
 

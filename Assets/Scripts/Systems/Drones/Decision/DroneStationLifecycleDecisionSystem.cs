@@ -60,6 +60,8 @@ internal partial struct DroneStationLifecycleDecisionJob : IJobEntity
         }
         decision = new DroneStationDecision
         {
+            ActivationOptionOwner = decision.ActivationOptionOwner,
+            IdlePlan = decision.IdlePlan,
             Eligible = status == DroneStationRequestStatus.Applied, Status = status, SlotIndex = -1,
             IsRelocationRequest = relocationRequest, IsAutomaticRequest = automaticRequest
         };

@@ -18,8 +18,10 @@
 
 - 정박은 보관 슬롯을 쓰지 않는다. 총 슬롯은 일반 → 드론 전용 → 연료 순이다. 귀환 수납과 벨트 드론 입고는 전용 공간을 쓰고 벨트 드론 출고는 막는다. 용량은 테이블 슬롯 수/품목 스택 한도를 사용한다.
 - `DroneStationAutomationDecisionSystem`은 실제 도착과 실행 가능한 수요를 접수한다. 작업 우선권이나 미소비 정거장 요청이 있는 수행자는 자동 전환을 보류한다. 새 경로 요청의 출발/도착에 해당하는 작업도 출고를 보류한다. 경로/에너지 대기 또는 배터리 0인 정박 수행자는 화물과 정박을 유지한다.
-- `DroneReturnReservationSystem`은 실제 작업이 우선할 때 귀환을 막는다. `DroneStationActivationReservationSystem`은 정박 기체와 보관 재고가 공유하는 잔여 수요에서 진행 중 확보와 이번 승인분을 뺀다. 철거 공간 부족도 출고를 차단한다. 재고 입고나 출고 요청만으로 작업 배정/실적이 생기지 않는다.
-- `DroneStationLifecycleReservationSystem`이 접수 순서, 수행자당 한 전환과 슬롯을 중재한다. 출고로 생길 공간은 같은 예약에서 재사용하지 않는다. `DroneStationLifecycleApplySystem`이 작업 배정 Publish 뒤 실제 보관/정박/결과를 기록한다. 공간 부족/Busy는 보존과 재판단 경로다.
+- 자동 출고는 정박 기체별 또는 보관 슬롯별로 도달 가능한 작업의 첫 유효 경로와 수량을 순서대로 기록한다. 같은 슬롯의 요청은 첫 요청의 `DroneStationActivationOption` 목록을 공유한다. 요청 수는 해당 기체 수와 평가한 수요로 제한하고 다른 기체의 수요를 미리 차감하지 않는다.
+- `DroneReturnReservationSystem`은 실제 작업이 우선할 때 귀환을 막는다. `DroneTaskReservationSystem`은 선회수와 집결에 필요한 슬롯을 확보한 뒤 환급 공간이 부족한 작업을 차단 목록에 기록한다. `DroneStationActivationReservationSystem`은 이 목록과 배정 후 잔여 수요를 반영해 Decision의 출고 상한을 줄인다.
+- `DroneStationLifecycleReservationSystem`은 접수 순서로 기체 중복과 재고를 확인하고, 승인 가능한 전환만 정박/보관 공통 수요에서 차감한다. 첫 작업의 수요가 소진되면 같은 틱에 미리 평가한 다음 작업을 쓴다. 작업 수요가 소진된 정박 기체는 같은 요청에서 미리 평가한 수납 또는 만석 우회를 사용할 수 있다. 대안이 없거나 최종 Apply에서 자격을 잃으면 다음 Decision을 기다린다. 새 경로, 새 재고나 출고로 생길 공간은 재탐색하지 않는다. 외부 요청, 이관, 기존 배정 재개와 만석 우회는 신규 수요를 차감하지 않는다.
+- `DroneStationLifecycleApplySystem`은 작업 배정 Publish 뒤 최종 자격과 환급 공간을 다시 확인한다. EndSimulation에 실제 전환과 결과를 공개하며 후보 목록을 제거한다. 출고 자체는 작업 배정이나 실적을 만들지 않는다.
 
 ## 실제 충전
 

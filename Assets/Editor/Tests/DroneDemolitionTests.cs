@@ -838,6 +838,147 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.IsTrue(_entityManager.GetBuffer<DroneStationReservedSlotElement>(alternative, true).IsEmpty);
     }
 
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void PrecollectionPublish_OnlyUsesTheSlotHeldBeforeLifecycle(bool belt, bool loseClaimedSpace)
+    {
+        var position = new int2(4, 0);
+        Entity target;
+        if (belt)
+        {
+            target = Entities.CreateBelt(position, DirectionEnum.Right);
+            TestEntityFactory.SetBuildingIdentity(_entityManager, target, TestBuildingIds.Belt);
+            _entityManager.AddComponentData(target, new BuildingFootprint(new int2(1, 1)));
+            _entityManager.AddComponentData(target, new PlacementStamp(1, 0));
+            Entities.CreateBeltItem(position, DirectionEnum.Right, .5f, itemType: ItemIndex.Copper);
+        }
+        else
+        {
+            target = Building(position);
+            SetSlot(target, 0, ItemIndex.Copper, 1);
+        }
+        SetSlot(_station, 0, ItemIndex.Iron, 1);
+        Entity worker = Worker(100f);
+        Entity root = Create(target);
+        Entity owner = DroneSchedulingUtility.GetOrCreateCandidates(_entityManager);
+        for (int tick = 0; tick < 12; tick++)
+        {
+            Tick(reserve: false);
+            if (belt ? !_entityManager.GetBuffer<DroneTaskCandidateDecisionElement>(owner).IsEmpty
+                     : !_entityManager.GetBuffer<DroneTransportPlanDecisionElement>(owner).IsEmpty) break;
+        }
+        _reservation.Update();
+        var claims = _entityManager.GetBuffer<DroneStationReservedSlotElement>(_station, true);
+        Assert.AreEqual(1, claims.Length);
+        Entity child = claims[0].Task;
+        Assert.AreEqual(root, _entityManager.GetComponentData<DroneLogisticsTask>(child).DemolitionRoot);
+        Assert.AreEqual(worker, claims[0].TransportWorker);
+        Assert.AreEqual(1, claims[0].SlotIndex);
+        Assert.AreEqual(1, claims[0].Quantity);
+
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneTaskLifecycleApplySystem>());
+        // 기존 배정의 픽업으로 앞 칸이 비고, 다른 납품이 승인된 칸을 채운 상황을 재현한다.
+        SetSlot(_station, 0, ItemIndex.None, 0);
+        if (loseClaimedSpace) SetSlot(_station, 1, ItemIndex.Coal, 1);
+        Assert.AreEqual(1, claims[0].SlotIndex);
+        var publish = _world.GetOrCreateSystem<DroneTaskAssignmentPublishSystem>();
+        Simulation.UpdateAndComplete(publish);
+        Simulation.UpdateAndComplete(publish);
+        Assert.AreEqual(Entity.Null, Assignment(worker));
+        Assert.AreEqual(loseClaimedSpace ? 0 : 1, claims.Length);
+        if (!loseClaimedSpace) Assert.AreEqual(1, claims[0].SlotIndex);
+        if (!belt)
+            Assert.AreEqual(loseClaimedSpace ? 0 : 1, _entityManager.GetComponentData<DroneTransportProgress>(child).ReservedQuantity);
+        _end.Update();
+        Assert.AreEqual(loseClaimedSpace, Assignment(worker) == Entity.Null);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PrecollectionReservation_TwoWorkersCompeteForTheLastGeneralSlot(bool reverse)
+    {
+        Entity iron = Building(new int2(4, 0));
+        Entity copper = Building(new int2(6, 0));
+        SetSlot(iron, 0, ItemIndex.Iron, 1);
+        SetSlot(copper, 0, ItemIndex.Copper, 1);
+        SetSlot(_station, 1, ItemIndex.Coal, 1);
+        Create(iron);
+        Create(copper);
+        Entity first = Worker(100f);
+        Entity second = Worker(100f, 1.5f);
+        Entity owner = DroneSchedulingUtility.GetOrCreateCandidates(_entityManager);
+        DroneTransportPlanDecisionElement a = default, b = default;
+        for (int tick = 0; tick < 12; tick++)
+        {
+            Tick(reserve: false);
+            foreach (var plan in _entityManager.GetBuffer<DroneTransportPlanDecisionElement>(owner, true))
+            {
+                var candidate = plan.Candidate;
+                if (candidate.Destination != _station) continue;
+                if (candidate.Worker == first && candidate.Source == iron) a = plan;
+                if (candidate.Worker == second && candidate.Source == copper) b = plan;
+            }
+            if (a.Candidate.RouteRequest != Entity.Null && b.Candidate.RouteRequest != Entity.Null) break;
+        }
+        Assert.AreNotEqual(Entity.Null, a.Candidate.RouteRequest);
+        Assert.AreNotEqual(Entity.Null, b.Candidate.RouteRequest);
+        // 두 기체에 서로 다른 작업 하나씩만 남겨 목적지 한 칸의 경합을 분리한다.
+        if (reverse) (a, b) = (b, a);
+        var plans = _entityManager.GetBuffer<DroneTransportPlanDecisionElement>(owner);
+        plans.Clear();
+        plans.Add(a);
+        plans.Add(b);
+        _reservation.Update();
+        var claims = _entityManager.GetBuffer<DroneStationReservedSlotElement>(_station, true);
+        Assert.AreEqual(1, claims.Length);
+        Assert.AreEqual(0, claims[0].SlotIndex);
+        Assert.AreEqual(a.Candidate.Worker, claims[0].TransportWorker);
+        Assert.AreEqual(a.Candidate.ItemType, claims[0].ItemType);
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneTransportProgress>(a.Candidate.Task).ReservedQuantity);
+        Assert.AreEqual(0, _entityManager.GetComponentData<DroneTransportProgress>(b.Candidate.Task).ReservedQuantity);
+        _apply.Update();
+        Assert.AreEqual(Entity.Null, Assignment(a.Candidate.Worker));
+        _end.Update();
+        Assert.AreNotEqual(Entity.Null, Assignment(a.Candidate.Worker));
+        Assert.AreEqual(Entity.Null, Assignment(b.Candidate.Worker));
+        Assert.AreEqual(1, _entityManager.GetBuffer<DroneStationReservedSlotElement>(_station, true).Length);
+    }
+
+    [Test]
+    public void PrecollectionPublish_TrimsOnlyTheInvalidRowAndReturnsItsTransportQuantity()
+    {
+        using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
+        int stack = ItemRegistry.GetMaxStack(_entityManager.GetBuffer<ItemConfigElement>(registry.GetSingletonEntity(), true),
+            ItemIndex.Copper);
+        Entity target = Building(new int2(4, 0));
+        SetSlot(target, 0, ItemIndex.Copper, 2);
+        SetSlot(_station, 0, ItemIndex.Copper, stack - 1);
+        Entity worker = Worker(100f);
+        Create(target);
+        Entity owner = DroneSchedulingUtility.GetOrCreateCandidates(_entityManager);
+        for (int tick = 0; tick < 12; tick++)
+        {
+            Tick(reserve: false);
+            if (!_entityManager.GetBuffer<DroneTransportPlanDecisionElement>(owner, true).IsEmpty) break;
+        }
+        _reservation.Update();
+        var claims = _entityManager.GetBuffer<DroneStationReservedSlotElement>(_station, true);
+        Assert.AreEqual(2, claims.Length);
+        Entity child = claims[0].Task;
+        Assert.AreEqual(2, _entityManager.GetComponentData<DroneTransportProgress>(child).ReservedQuantity);
+        SetSlot(_station, 0, ItemIndex.Copper, stack);
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneTaskAssignmentPublishSystem>());
+        Assert.AreEqual(1, claims.Length);
+        Assert.AreEqual(1, claims[0].SlotIndex);
+        Assert.AreEqual(1, claims[0].Quantity);
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneTransportProgress>(child).ReservedQuantity);
+        _end.Update();
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneTaskAssignment>(Assignment(worker)).AssignedQuantity);
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneTransportReservation>(Assignment(worker)).RemainingQuantity);
+    }
+
     [Test]
     public void DemolitionPickupUsesAlternativeWhenChargerStorageFillsAfterPlanning()
     {
@@ -938,9 +1079,11 @@ public class DroneDemolitionTests : EcsWorldTestFixture
         Assert.AreNotEqual(Entity.Null, closesCharger.RouteRequest);
         Assert.AreNotEqual(Entity.Null, needsCharger.RouteRequest);
         var approvals = _entityManager.GetBuffer<DroneTransportPendingReservationElement>(owner);
-        // 같은 Publish의 일반 슬롯 확보나 거부는 후속 수행자의 경유 충전을 막지 않는다.
+        // 예약 단계에서 확보한 일반 슬롯은 후속 수행자의 경유 충전을 막지 않는다.
+        using var registry = _entityManager.CreateEntityQuery(typeof(ItemRegistry));
         foreach (var candidate in new[] { nearby, closesCharger, needsCharger })
         {
+            Assert.IsTrue(DroneDemolitionStorageUtility.TryReserveTransport(_entityManager, registry.GetSingletonEntity(), candidate, 1));
             var progress = _entityManager.GetComponentData<DroneTransportProgress>(candidate.Task);
             Assert.IsTrue(DroneTransportReservationUtility.TryReserve(candidate.Task,
                 _entityManager.GetComponentData<DroneTransportRequirement>(candidate.Task), ref progress, 1, out var reservation));

@@ -76,13 +76,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
         state.CompleteDependency();
         var manager = state.EntityManager;
         int carryingCapacity = DroneSchedulingUtility.ReadCarryingCapacity(_capacity);
-        manager.GetBuffer<DroneTaskCandidateDecisionElement>(_candidates).Clear();
-        var routeDecisions = manager.GetBuffer<DroneRouteDecisionElement>(_candidates);
-        routeDecisions.Clear();
-        var invalidationDecisions = manager.GetBuffer<DroneTaskInvalidationDecisionElement>(_candidates);
-        invalidationDecisions.Clear();
-        var demolitionDecisions = manager.GetBuffer<DroneDemolitionDecisionElement>(_candidates);
-        demolitionDecisions.Clear();
+        ClearDecisions(manager);
         using var tasks = _tasks.ToEntityArray(Allocator.Temp);
         using var taskReads = new NativeArray<TaskReadSnapshot>(tasks.Length, Allocator.Temp);
         using var sites = _sites.ToEntityArray(Allocator.Temp);
@@ -92,8 +86,6 @@ public partial struct DroneTaskDecisionSystem : ISystem
         using var assignments = _assignments.ToEntityArray(Allocator.Temp);
         // ToComponentDataArray는 같은 틱 정거장 Decision Writer 완료 뒤 준비된 결과만 읽는다.
         using var networks = _stations.ToComponentDataArray<DroneStationNetworkDecision>(Allocator.Temp);
-        var transportPlans = manager.GetBuffer<DroneTransportPlanDecisionElement>(_candidates);
-        transportPlans.Clear();
         DroneTaskRequestDecisionUtility.Prepare(manager, _candidates, _taskRequests, tasks, sites, assignments);
         // Prepare가 취소 결정을 모두 기록한 뒤, 같은 Decision 호출 안에서만 읽는다.
         var cancellations = new DroneTaskRequestDecisionUtility.CancellationReadContext(manager, _candidates);
@@ -105,27 +97,20 @@ public partial struct DroneTaskDecisionSystem : ISystem
         using var busyWorkers = new NativeHashSet<Entity>(16, Allocator.Temp);
         using var claimedRecoveryItems = new NativeHashSet<Entity>(16, Allocator.Temp);
 
-        using var transportChecks = new NativeHashMap<Entity, DroneSchedulingUtility.TransportTaskCheck>(
-            math.max(1, tasks.Length), Allocator.Temp);
-        BuildTaskInvalidations(manager, tasks, taskReads, sites, ref cancellations, transportChecks, invalidationDecisions);
-
         using var demolitionCrewCounts = new NativeHashMap<Entity, (int Assigned, int Arrived)>(4, Allocator.Temp);
         var review = new AssignmentReview
         {
-            Invalidations = invalidationDecisions,
-            Confirmations = demolitionDecisions,
+            Invalidations = manager.GetBuffer<DroneTaskInvalidationDecisionElement>(_candidates),
+            Confirmations = manager.GetBuffer<DroneDemolitionDecisionElement>(_candidates),
             BusyWorkers = busyWorkers,
             ClaimedRecoveryItems = claimedRecoveryItems,
             DemolitionCrews = demolitionCrewCounts
         };
-        bool hasRetargetingAssignments = ReviewAssignments(manager, assignments, sites, registry,
-            transportChecks.AsReadOnly(), ref cancellations, review);
+        bool hasRetargetingAssignments = ReviewActiveWork(manager, tasks, taskReads, assignments, sites, registry,
+            ref cancellations, review);
         UpdateDemolitionProgress(manager, tasks, demolitionCrewCounts.AsReadOnly(), networks, storagesByNetwork, networkBounds,
             config, registry, carryingCapacity);
 
-        using var usedRoutes = new NativeHashSet<Entity>(16, Allocator.Temp);
-        using var routesByKey = new NativeHashMap<RouteRequestKey, Entity>(math.max(1, routes.Length), Allocator.Temp);
-        IndexCurrentRoutes(manager, routes, routesByKey, workers.Length, carryingCapacity);
         var search = new CandidateSearch
         {
             Manager = manager,
@@ -135,14 +120,47 @@ public partial struct DroneTaskDecisionSystem : ISystem
             Assignments = assignments,
             Sites = sites,
             PendingPublications = manager.GetBuffer<DroneTaskPendingPublicationElement>(_candidates),
-            RoutesByKey = routesByKey,
-            RouteDecisions = routeDecisions,
-            UsedRoutes = usedRoutes,
+            RouteDecisions = manager.GetBuffer<DroneRouteDecisionElement>(_candidates),
             NetworkBounds = networkBounds,
             Storages = storagesByNetwork,
             Candidates = manager.GetBuffer<DroneTaskCandidateDecisionElement>(_candidates),
-            TransportPlans = transportPlans
+            TransportPlans = manager.GetBuffer<DroneTransportPlanDecisionElement>(_candidates)
         };
+        BuildCandidateDecisions(search, tasks, taskReads, workers, routes, config, review, hasRetargetingAssignments,
+            ref cancellations);
+    }
+
+    private void ClearDecisions(EntityManager manager)
+    {
+        // 미공개 예약은 Reservation이 반환할 때까지 유지한다.
+        manager.GetBuffer<DroneTaskCandidateDecisionElement>(_candidates).Clear();
+        manager.GetBuffer<DroneRouteDecisionElement>(_candidates).Clear();
+        manager.GetBuffer<DroneTaskInvalidationDecisionElement>(_candidates).Clear();
+        manager.GetBuffer<DroneDemolitionDecisionElement>(_candidates).Clear();
+        manager.GetBuffer<DroneTransportPlanDecisionElement>(_candidates).Clear();
+    }
+
+    private bool ReviewActiveWork(EntityManager manager, NativeArray<Entity> tasks, NativeArray<TaskReadSnapshot> taskReads,
+        NativeArray<Entity> assignments, NativeArray<Entity> sites, Entity registry,
+        ref DroneTaskRequestDecisionUtility.CancellationReadContext cancellations, in AssignmentReview review)
+    {
+        using var transportChecks = new NativeHashMap<Entity, DroneSchedulingUtility.TransportTaskCheck>(
+            math.max(1, tasks.Length), Allocator.Temp);
+        BuildTaskInvalidations(manager, tasks, taskReads, sites, ref cancellations, transportChecks, review.Invalidations);
+        return ReviewAssignments(manager, assignments, sites, registry, transportChecks.AsReadOnly(), ref cancellations, review);
+    }
+
+    private void BuildCandidateDecisions(CandidateSearch search, NativeArray<Entity> tasks,
+        NativeArray<TaskReadSnapshot> taskReads, NativeArray<Entity> workers, NativeArray<Entity> routes,
+        Entity config, in AssignmentReview review, bool hasRetargetingAssignments,
+        ref DroneTaskRequestDecisionUtility.CancellationReadContext cancellations)
+    {
+        var manager = search.Manager;
+        using var usedRoutes = new NativeHashSet<Entity>(16, Allocator.Temp);
+        using var routesByKey = new NativeHashMap<RouteRequestKey, Entity>(math.max(1, routes.Length), Allocator.Temp);
+        IndexCurrentRoutes(manager, routes, routesByKey, workers.Length, search.CarryingCapacity);
+        search.RoutesByKey = routesByKey;
+        search.UsedRoutes = usedRoutes;
         var pendingTransport = manager.GetBuffer<DroneTransportPendingReservationElement>(_candidates, true);
         // Retargeting 상태 배정이 있으면 신규 후보보다 먼저 판단하고 같은 호출의 창고 목록을 공유한다.
         if (hasRetargetingAssignments)
@@ -154,7 +172,7 @@ public partial struct DroneTaskDecisionSystem : ISystem
         // 기존 경로의 유지/제거도 명시적인 의도로 전달한다. Execution이 사용 여부를 재탐색하지 않는다.
         for (int r = 0; r < routes.Length; r++)
         {
-            routeDecisions.Add(new DroneRouteDecisionElement
+            search.RouteDecisions.Add(new DroneRouteDecisionElement
             {
                 Kind = usedRoutes.Contains(routes[r]) ? DroneRouteDecisionKindEnum.Retain : DroneRouteDecisionKindEnum.Remove,
                 ExistingRequest = routes[r]
@@ -1068,6 +1086,17 @@ public partial struct DroneTaskDecisionSystem : ISystem
         crewCounts[assignment.Task] = crew;
     }
 
+    // 진행 표시는 현재 재고와 정지한 벨트 실물만 센다. 실제 차감은 인계가 성공할 때 수행한다.
+    private int CountPrecollectionStock(EntityManager manager, Entity target)
+    {
+        int count = DroneDemolitionUtility.CountInventory(manager, target);
+        if (!manager.HasComponent<BeltComponent>(target)) return count;
+        using var items = _creationItems.ToEntityArray(Allocator.Temp);
+        foreach (Entity item in items)
+            if (DroneDemolitionUtility.IsStoppedBeltItem(manager, target, item)) count++;
+        return count;
+    }
+
     private void UpdateDemolitionProgress(EntityManager manager, NativeArray<Entity> tasks,
         NativeHashMap<Entity, (int Assigned, int Arrived)>.ReadOnly demolitionCrewCounts,
         NativeArray<DroneStationNetworkDecision> networks, in StorageCandidatesByNetwork storages,
@@ -1080,14 +1109,8 @@ public partial struct DroneTaskDecisionSystem : ISystem
             var progress = new DroneDemolitionProgress
             {
                 AwaitingRelocation = !DroneDemolitionUtility.CanDrain(manager, task),
-                RemainingStock = DroneDemolitionUtility.CountInventory(manager, task.Target)
+                RemainingStock = CountPrecollectionStock(manager, task.Target)
             };
-            if (manager.HasComponent<BeltComponent>(task.Target))
-            {
-                using var items = _creationItems.ToEntityArray(Allocator.Temp);
-                foreach (Entity item in items)
-                    if (DroneDemolitionUtility.IsStoppedBeltItem(manager, task.Target, item)) progress.RemainingStock++;
-            }
             if (!progress.AwaitingRelocation && progress.RemainingStock == 0)
             {
                 using var costs = DroneDemolitionUtility.ReadRefunds(manager, root, task, config);

@@ -48,6 +48,22 @@ public partial struct DroneTaskAssignmentPublishSystem : ISystem
         }
     }
 
+    private static int RevalidateAndTrimForPublication(EntityManager manager, Entity registry, int capacity,
+        in DroneTaskCandidateDecisionElement candidate, int committed, ref DroneDemolitionUtility.RefundFlightReadContext flights)
+    {
+        if (candidate.Assignment == Entity.Null && !manager.HasComponent<DroneLogisticsTask>(candidate.Task))
+        {
+            if (manager.HasBuffer<DroneStationReservedSlotElement>(candidate.Destination))
+                DroneDemolitionStorageUtility.ResizeClaim(manager.GetBuffer<DroneStationReservedSlotElement>(candidate.Destination),
+                    candidate.Worker, 0, candidate.Task);
+            return 0;
+        }
+        bool pickup = candidate.Assignment == Entity.Null &&
+            manager.GetComponentData<DroneLogisticsTask>(candidate.Task).DemolitionRoot != Entity.Null;
+        int maximum = DroneSchedulingUtility.CandidateQuantity(manager, candidate, registry, capacity, committed, pickup);
+        return pickup ? DroneDemolitionStorageUtility.TrimPickupClaim(manager, registry, candidate, maximum, ref flights) : maximum;
+    }
+
     private static void PublishExistingAssignments(EntityManager manager, Entity registry, int carryingCapacity,
         EntityCommandBuffer ecb, DynamicBuffer<DroneTaskPendingPublicationElement> pendingPublications,
         ref DroneDemolitionUtility.RefundFlightReadContext refundFlightReads)
@@ -68,8 +84,8 @@ public partial struct DroneTaskAssignmentPublishSystem : ISystem
             refundFlightReads.Invalidate();
             candidate.Quantity = pending.Quantity;
             // 후보 선택 당시와 최종 공개 사이의 상태 차이를 검사한다. 현재 수량과 상태로 공개 가능 여부를 마지막으로 확인한다.
-            int quantity = DroneSchedulingUtility.CandidateQuantity(manager, candidate, registry, carryingCapacity,
-                pending.CommittedQuantity);
+            int quantity = RevalidateAndTrimForPublication(manager, registry, carryingCapacity, candidate,
+                pending.CommittedQuantity, ref refundFlightReads);
             if (pending.HasRetargetStorageClaim)
             {
                 if (DroneDemolitionStorageUtility.Quantity(manager, candidate.Destination, candidate.Worker) != pending.Quantity)
@@ -121,14 +137,6 @@ public partial struct DroneTaskAssignmentPublishSystem : ISystem
                 continue;
             }
 
-            var task = manager.GetComponentData<DroneLogisticsTask>(candidate.Task);
-            if (task.DemolitionRoot != Entity.Null &&
-                !DroneDemolitionStorageUtility.TryReserveTransport(manager, registry, candidate, quantity))
-            {
-                pending.Quantity = 0;
-                pendingPublications[i] = pending;
-                continue;
-            }
             Entity assignment = RecordNewAssignment(manager, candidate, quantity,
                 supply ? DroneActionKindEnum.CollectFromStorage : DroneActionKindEnum.RecoverWorldItem, ecb);
             ecb.AddComponent(assignment, new ConstructionSupplyReservation
@@ -199,10 +207,8 @@ public partial struct DroneTaskAssignmentPublishSystem : ISystem
             }
             var candidate = pending.Candidate;
             candidate.Quantity = pending.Reservation.RemainingQuantity;
-            int quantity = DroneSchedulingUtility.CandidateQuantity(manager, candidate, registry, carryingCapacity);
+            int quantity = RevalidateAndTrimForPublication(manager, registry, carryingCapacity, candidate, 0, ref flightReads);
             var reservation = DroneTransportReservationUtility.Take(ref pending);
-            if (quantity > 0 && manager.GetComponentData<DroneLogisticsTask>(candidate.Task).DemolitionRoot != Entity.Null &&
-                !DroneDemolitionStorageUtility.TryReserveTransport(manager, registry, candidate, quantity, ref flightReads)) quantity = 0;
             if (quantity <= 0)
             {
                 ReleaseTransportReservation(manager, ref reservation);

@@ -7,7 +7,7 @@
 기존 `PendingBuildingDemolition` 또는 `PreparingStationDemolition`이 있는 동안에도 설정을 변경할 수 없다. 취소로 표식을 제거하는 Command까지 차단하고 다음 Command부터 다시 허용한다. UI 소유 설정 요청은 EndCommand에 승인 수 0으로 거부를 알린다.
 
 1. `DroneTaskRequestUtility.SubmitBuildingDemolition` → `BuildingDemolitionCommandSystem` 승인. 주 시설, 공사 현장, 프리팹과 금지 대상은 거부한다. EndCommand의 `PendingBuildingDemolition`이 일반 입출고와 생산을 멈춘다. root 연결은 EndSimulation에 공개한다.
-2. 해당 root에 연결된 영역/품목별 반출과 정지한 벨트 회수만 원본 슬롯/실물을 비운다. 회수한 화물은 기존 경로로 납품을 계속한다.
+2. 해당 root에 연결된 영역/품목별 반출과 정지한 벨트 회수만 원본 슬롯/실물을 비운다. 배정할 때 [철거 선회수 슬롯](Tasks.md#예약의-수명)을 먼저 확보한다. 진행 표시의 남은 재고는 Decision 시점의 원본 수량과 정지한 벨트 실물 수다. 예약으로 재고가 줄지 않으며 실제 인계 후 다음 Decision에서 다시 센다. 회수한 화물은 기존 경로로 납품을 계속한다.
 3. 건설비 전량의 품목별 수납 슬롯과 도달 가능한 드론을 함께 확보한다. 한 기는 한 품목, 건설비가 비어도 한 기가 필요하다. 기존 스택/다른 예약, 창고 필터, 빈 슬롯 공유, 수행자 중복을 확인한다. 전량 불가가 확인되면 집결 및 수요 출고를 막는다. 새 적재품 재배정은 신규 집결을 앞선다.
 4. 전원 실제 도착 후 Lifecycle이 `ExecutionConfirmed`와 실행 요청을 EndSimulation에 기록한다. 다음 `BuildingLifecycleApplySystem`이 원본/수납/이동 자격을 확인하고 건물 삭제 및 확정 환급량을 EndBuilding에 게시한다.
 5. 같은 틱 Drone Lifecycle이 성공한 양을 화물로 인계하고 기존 StoreCargo로 납품한다. 막힌 환급 몫은 root와 위치를 보존해 다시 배정한다. 철거는 바닥에 새 환급 아이템을 만들지 않는다.

@@ -24,18 +24,22 @@ internal struct DroneRefundActivationSpace
     internal void CollectBlocked(EntityManager manager, Entity registry,
         DynamicBuffer<DroneTaskPendingPublicationElement> selected, NativeHashSet<Entity> blocked)
     {
-        using var requests = _automaticRequests.ToComponentDataArray<DroneAutomaticStationRequest>(Allocator.Temp);
+        using var requests = _automaticRequests.ToEntityArray(Allocator.Temp);
         using var roots = new NativeHashSet<Entity>(4, Allocator.Temp);
-        foreach (var request in requests)
+        foreach (Entity request in requests)
         {
-            Entity root = request.DemandTask;
-            if (!manager.HasComponent<DroneDemolitionProgress>(root)) continue;
-            var progress = manager.GetComponentData<DroneDemolitionProgress>(root);
-            if (!progress.AwaitingSpace && progress.AssignedWorkers == 0 && progress.RequiredWorkers > 0)
-                roots.Add(root);
+            if (!manager.HasBuffer<DroneStationActivationOption>(request)) continue;
+            foreach (var option in manager.GetBuffer<DroneStationActivationOption>(request, true))
+            {
+                Entity root = option.Task;
+                if (!manager.HasComponent<DroneDemolitionProgress>(root)) continue;
+                var progress = manager.GetComponentData<DroneDemolitionProgress>(root);
+                if (!progress.AwaitingSpace && progress.AssignedWorkers == 0 && progress.RequiredWorkers > 0)
+                    roots.Add(root);
+            }
         }
         if (roots.IsEmpty) return;
-        // 이미 선택된 집결은 Activation Reservation에서 출고 수요를 차감한다.
+        // 이미 선택된 집결은 Activation Reservation에서 잔여 수요가 0으로 제한된다.
         foreach (var publication in selected)
         {
             if (publication.Quantity > 0) roots.Remove(publication.Candidate.Task);
@@ -59,7 +63,7 @@ internal struct DroneRefundActivationSpace
     }
 }
 
-/// <summary>실제 작업 선택 뒤 남은 수요만 자동 출고한다. 이 예산은 한 번의 출고 중재에만 쓰며 작업을 예약하지 않는다.</summary>
+/// <summary>실제 작업 선택 뒤 출고 후보별 잔여 수요 상한을 정한다. 소비는 기체와 재고를 중재하는 Lifecycle Reservation이 맡는다.</summary>
 [UpdateInGroup(typeof(DroneReservationGroup))]
 [UpdateAfter(typeof(DroneTaskReservationSystem))]
 [UpdateBefore(typeof(DroneStationLifecycleReservationSystem))]
@@ -70,7 +74,7 @@ public partial struct DroneStationActivationReservationSystem : ISystem
     public void OnCreate(ref SystemState state)
     {
         _candidates = DroneSchedulingUtility.GetOrCreateCandidates(state.EntityManager);
-        _requests = SystemAPI.QueryBuilder().WithAll<DroneStationRequest, DroneAutomaticStationRequest>().WithAllRW<DroneStationDecision>().Build();
+        _requests = SystemAPI.QueryBuilder().WithAll<DroneStationRequest, DroneAutomaticStationRequest>().WithAllRW<DroneStationActivationOption>().Build();
         _assignments = SystemAPI.QueryBuilder().WithAll<DroneTaskAssignment>().Build();
         state.RequireForUpdate(_requests);
     }
@@ -81,9 +85,7 @@ public partial struct DroneStationActivationReservationSystem : ISystem
         var assignments = _assignments.ToEntityListAsync(Allocator.TempJob, state.Dependency, out var assignmentReady);
         var handle = new LimitActivationsJob {
             Requests = requests.AsDeferredJobArray(), AssignmentEntities = assignments.AsDeferredJobArray(), Candidates = _candidates,
-            RequestLookup = SystemAPI.GetComponentLookup<DroneStationRequest>(true),
-            Automatic = SystemAPI.GetComponentLookup<DroneAutomaticStationRequest>(true),
-            Decisions = SystemAPI.GetComponentLookup<DroneStationDecision>(false),
+            Options = SystemAPI.GetBufferLookup<DroneStationActivationOption>(false),
             Tasks = SystemAPI.GetComponentLookup<DroneLogisticsTask>(true),
             Assignments = SystemAPI.GetComponentLookup<DroneTaskAssignment>(true),
             Demolitions = SystemAPI.GetComponentLookup<DroneDemolitionProgress>(true),
@@ -101,9 +103,7 @@ public partial struct DroneStationActivationReservationSystem : ISystem
     {
         [ReadOnly] public NativeArray<Entity> Requests, AssignmentEntities;
         public Entity Candidates;
-        [ReadOnly] public ComponentLookup<DroneStationRequest> RequestLookup;
-        [ReadOnly] public ComponentLookup<DroneAutomaticStationRequest> Automatic;
-        public ComponentLookup<DroneStationDecision> Decisions;
+        public BufferLookup<DroneStationActivationOption> Options;
         [ReadOnly] public ComponentLookup<DroneLogisticsTask> Tasks;
         [ReadOnly] public ComponentLookup<DroneTaskAssignment> Assignments;
         [ReadOnly] public ComponentLookup<DroneDemolitionProgress> Demolitions;
@@ -114,46 +114,25 @@ public partial struct DroneStationActivationReservationSystem : ISystem
         [ReadOnly] public BufferLookup<DroneTaskPendingPublicationElement> Pending;
         public void Execute()
         {
-            using var records = new NativeList<DroneStationRequestRecord>(Requests.Length, Allocator.Temp);
-            DroneStationLifecycleUtility.ReadSortedRequests(Requests, RequestLookup, Decisions, records);
-            using var remaining = new NativeHashMap<Entity, int>(math.max(1, Requests.Length), Allocator.Temp);
+            using var demandByTask = new NativeHashMap<Entity, int>(math.max(1, Requests.Length), Allocator.Temp);
             DynamicBuffer<DroneTaskPendingPublicationElement> pending = default;
-            foreach (var record in records)
+            foreach (Entity owner in Requests)
             {
-                var automatic = Automatic[record.Entity];
-                if (record.Request.Operation != DroneStationOperation.Activate &&
-                    record.Request.Operation != DroneStationOperation.ActivateStored)
+                var options = Options[owner];
+                for (int i = 0; i < options.Length; i++)
                 {
-                    continue;
-                }
-                if (automatic.DemandTask == Entity.Null)
-                {
-                    continue;
-                }
-                if (!record.Decision.Eligible)
-                {
-                    continue;
-                }
-                if (!remaining.TryGetValue(automatic.DemandTask, out int available))
-                {
-                    available = ReadRemaining(automatic.DemandTask, ref pending);
-                    remaining.Add(automatic.DemandTask, available);
-                }
-                int taken = math.min(available, automatic.Quantity);
-                if (taken <= 0)
-                {
-                    var decision = record.Decision;
-                    decision.Eligible = false;
-                    decision.Status = DroneStationRequestStatus.Busy;
-                    Decisions[record.Entity] = decision;
-                }
-                else
-                {
-                    remaining.Remove(automatic.DemandTask);
-                    remaining.Add(automatic.DemandTask, available - taken);
+                    var option = options[i];
+                    if (!demandByTask.TryGetValue(option.Task, out int available))
+                    {
+                        available = ReadRemaining(option.Task, ref pending);
+                        demandByTask.Add(option.Task, available);
+                    }
+                    option.DemandLimit = math.min(available, option.DemandLimit);
+                    options[i] = option;
                 }
             }
         }
+
         private int ReadRemaining(Entity taskEntity, ref DynamicBuffer<DroneTaskPendingPublicationElement> pending)
         {
             if (!Tasks.TryGetComponent(taskEntity, out var task))

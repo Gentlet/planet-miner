@@ -6,7 +6,7 @@ using Unity.Mathematics;
 
 /// <summary>
 /// 적재 화물 재배정을 우선하고 신규 공급, 회수, 운반, 철거를 같은 수행자 예산으로 중재한다.
-/// 일반 운반은 작업 목표량을 확보한다. 철거 화물의 재배정은 목적지 슬롯도 먼저 확보하고, 신규 환급 집결은 전원분을 함께 확보한다.
+/// 일반 운반은 작업 목표량을 확보한다. 철거 화물의 선회수와 재배정은 목적지 슬롯도 먼저 확보하고, 신규 환급 집결은 전원분을 함께 확보한다.
 /// 환급 배정 전체가 Publish에서 유효하면 배정을 공개한다. 납품 성공 또는 중단에서 슬롯 확보량을 정산한다.
 /// </summary>
 [UpdateInGroup(typeof(DroneReservationGroup))]
@@ -56,6 +56,21 @@ public partial struct DroneTaskReservationSystem : ISystem
         ReleasePendingReservations(manager, pendingPublications);
         using var usedWorkers = new NativeHashSet<Entity>(16, Allocator.Temp);
         using var claimedTargets = new NativeHashSet<Entity>(16, Allocator.Temp);
+        ReleaseEndingSupplyAndCollectClaims(manager, usedWorkers, claimedTargets);
+
+        Entity registry = _registry.IsEmptyIgnoreFilter ? Entity.Null : _registry.GetSingletonEntity();
+        // 적재품 재배정을 신규 수집보다 먼저 선택한다. 기존 실물에는 변경된 공통 적재량을 소급 적용하지 않는다.
+        SelectRetargetCandidates(manager, candidates, pendingPublications, registry, carryingCapacity, usedWorkers);
+        var owners = _transportOwners.ToEntityArray(Allocator.TempJob);
+        var selectedTransport = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.TempJob);
+        SelectNewCandidates(manager, registry, carryingCapacity, usedWorkers, claimedTargets, owners, selectedTransport);
+        BlockActivationsWithoutRefundSpace(manager, registry, pendingPublications);
+        ScheduleTransportReservations(ref state, owners, selectedTransport);
+    }
+
+    private void ReleaseEndingSupplyAndCollectClaims(EntityManager manager, NativeHashSet<Entity> usedWorkers,
+        NativeHashSet<Entity> claimedTargets)
+    {
         using var assignments = _assignments.ToEntityArray(Allocator.Temp);
         var invalidations = manager.GetBuffer<DroneTaskInvalidationDecisionElement>(_candidates, true);
         using var endingAssignments = new NativeHashMap<Entity, uint>(invalidations.Length, Allocator.Temp);
@@ -90,15 +105,6 @@ public partial struct DroneTaskReservationSystem : ISystem
                 manager.HasComponent<DroneLogisticsTask>(assignment.Task))
                 claimedTargets.Add(manager.GetComponentData<DroneLogisticsTask>(assignment.Task).Target);
         }
-
-        Entity registry = _registry.IsEmptyIgnoreFilter ? Entity.Null : _registry.GetSingletonEntity();
-        // 적재품 재배정을 신규 수집보다 먼저 선택한다. 기존 실물에는 변경된 공통 적재량을 소급 적용하지 않는다.
-        SelectRetargetCandidates(manager, candidates, pendingPublications, registry, carryingCapacity, usedWorkers);
-        var owners = _transportOwners.ToEntityArray(Allocator.TempJob);
-        var selectedTransport = new NativeList<DroneTaskCandidateDecisionElement>(Allocator.TempJob);
-        SelectNewCandidates(manager, registry, carryingCapacity, usedWorkers, claimedTargets, owners, selectedTransport);
-        BlockActivationsWithoutRefundSpace(manager, registry, pendingPublications);
-        ScheduleTransportReservations(ref state, owners, selectedTransport);
     }
 
     private void BlockActivationsWithoutRefundSpace(EntityManager manager, Entity registry,
@@ -139,6 +145,7 @@ public partial struct DroneTaskReservationSystem : ISystem
         using var returningTransport = new NativeHashMap<Entity, long>(16, Allocator.Temp);
         using var remainingTransport = new NativeHashMap<Entity, int>(16, Allocator.Temp);
         using var visitedWorkers = new NativeHashSet<Entity>(16, Allocator.Temp);
+        using var rejectedPickups = new NativeHashSet<int>(4, Allocator.Temp);
         using var rejectedCrews = new NativeHashSet<Entity>(4, Allocator.Temp);
         Entity config = _refundConfig.IsEmptyIgnoreFilter ? Entity.Null : _refundConfig.GetSingletonEntity();
         var selection = new NewTaskSelection
@@ -152,6 +159,7 @@ public partial struct DroneTaskReservationSystem : ISystem
             UsedWorkers = usedWorkers,
             ClaimedTargets = claimedTargets,
             RejectedCrews = rejectedCrews,
+            RejectedPickups = rejectedPickups,
             RemainingTransport = remainingTransport
         };
         try
@@ -173,6 +181,15 @@ public partial struct DroneTaskReservationSystem : ISystem
                         visitedWorkers.Remove(worker);
                         w--;
                     }
+                    continue;
+                }
+                if (chosenTask.DemolitionRoot != Entity.Null &&
+                    !DroneDemolitionStorageUtility.TryReserveTransport(manager, registry, chosen, quantitySelected, ref selection.FlightReads))
+                {
+                    // 이번 중재의 로컬 후보만 제외한다. 같은 수행자의 다른 목적지와 작업은 여전히 유효하다.
+                    rejectedPickups.Add(selected);
+                    visitedWorkers.Remove(worker);
+                    w--;
                     continue;
                 }
                 if (DroneSchedulingUtility.IsTransportKind(chosenTask.Kind))
@@ -271,6 +288,7 @@ public partial struct DroneTaskReservationSystem : ISystem
         public NativeHashSet<Entity> UsedWorkers;
         public NativeHashSet<Entity> ClaimedTargets;
         public NativeHashSet<Entity> RejectedCrews;
+        public NativeHashSet<int> RejectedPickups;
         public NativeHashMap<Entity, int> RemainingTransport;
         public DroneDemolitionUtility.RefundFlightReadContext FlightReads;
         private bool _collectedTransportReturns;
@@ -287,7 +305,7 @@ public partial struct DroneTaskReservationSystem : ISystem
             for (int c = 0; c < Candidates.Length; c++)
             {
                 var candidate = Candidates[c];
-                if (candidate.Worker != worker)
+                if (candidate.Worker != worker || RejectedPickups.Contains(c))
                 {
                     continue;
                 }
@@ -312,9 +330,10 @@ public partial struct DroneTaskReservationSystem : ISystem
                         RemainingTransport.Add(candidate.Task, remaining);
                     }
                     quantity = math.min(candidate.Quantity, remaining);
-                    // 앞선 이관 Reservation이 일반 슬롯까지 확보할 수 있다. 차순위를 버리기 전에 현재 공간을 확인한다.
-                    if (quantity > 0 && Manager.HasBuffer<DroneStationReservedSlotElement>(candidate.Destination) &&
-                        !Manager.GetBuffer<DroneStationReservedSlotElement>(candidate.Destination, true).IsEmpty)
+                    // 철거 선회수는 현재 공간만큼만 확보한다. 다른 반출도 앞선 예약이 있으면 가용량을 다시 제한한다.
+                    if (quantity > 0 && (task.DemolitionRoot != Entity.Null ||
+                        (Manager.HasBuffer<DroneStationReservedSlotElement>(candidate.Destination) &&
+                         !Manager.GetBuffer<DroneStationReservedSlotElement>(candidate.Destination, true).IsEmpty)))
                     {
                         quantity = DroneTransportEndpointUtility.DestinationSpace(Manager, task, candidate.Destination, Registry, quantity);
                     }
@@ -337,8 +356,6 @@ public partial struct DroneTaskReservationSystem : ISystem
                 }
                 else if (otherHead < 0 || PreferNonSupplyCandidate(task, c, otherHead))
                 {
-                    if (!DroneDemolitionStorageUtility.CheckPickupRouteWithTemporarySlotClaim(
-                            Manager, Registry, task, candidate, quantity, ref FlightReads)) continue;
                     otherHead = c;
                     otherQuantity = quantity;
                 }
@@ -668,6 +685,7 @@ public partial struct DroneTaskReservationSystem : ISystem
             Requirements = _requirements,
             Progress = _progress,
             Selected = selectedTransport.AsArray(),
+            Claims = SystemAPI.GetBufferLookup<DroneStationReservedSlotElement>(false),
             Pending = _pendingTransport,
             Owners = owners,
             Reservations = _transportReservations,
@@ -792,6 +810,7 @@ public partial struct DroneTaskReservationSystem : ISystem
         public ComponentLookup<DroneTransportProgress> Progress;
         [ReadOnly] public NativeArray<DroneTaskCandidateDecisionElement> Selected;
         public BufferLookup<DroneTransportPendingReservationElement> Pending;
+        public BufferLookup<DroneStationReservedSlotElement> Claims;
         [ReadOnly] public NativeArray<Entity> Owners;
         public ComponentLookup<DroneTransportReservation> Reservations;
         [ReadOnly] public ComponentLookup<DroneTaskAssignment> Assignments;
@@ -799,7 +818,14 @@ public partial struct DroneTaskReservationSystem : ISystem
 
         public void Execute()
         {
-            var decisions = Decisions[Candidates];
+            ReleaseInvalidatedOwners(Decisions[Candidates]);
+            var pending = Pending[Candidates];
+            ReleaseUnpublished(pending);
+            ReserveSelected(pending);
+        }
+
+        private void ReleaseInvalidatedOwners(DynamicBuffer<DroneTaskInvalidationDecisionElement> decisions)
+        {
             for (int i = 0; i < Owners.Length; i++)
             {
                 var reservation = Reservations[Owners[i]];
@@ -823,8 +849,10 @@ public partial struct DroneTaskReservationSystem : ISystem
                 }
                 Reservations[Owners[i]] = reservation;
             }
+        }
 
-            var pending = Pending[Candidates];
+        private void ReleaseUnpublished(DynamicBuffer<DroneTransportPendingReservationElement> pending)
+        {
             for (int i = 0; i < pending.Length; i++)
             {
                 var reservation = pending[i].Reservation;
@@ -841,16 +869,20 @@ public partial struct DroneTaskReservationSystem : ISystem
                 Progress[reservation.Task] = progress;
             }
             pending.Clear();
+        }
 
+        private void ReserveSelected(DynamicBuffer<DroneTransportPendingReservationElement> pending)
+        {
             for (int i = 0; i < Selected.Length; i++)
             {
                 var candidate = Selected[i];
                 var progress = Progress[candidate.Task];
-                if (!DroneTransportReservationUtility.TryReserve(candidate.Task, Requirements[candidate.Task],
-                    ref progress, candidate.Quantity, out var reservation))
-                {
-                    continue;
-                }
+                bool reserved = DroneTransportReservationUtility.TryReserve(candidate.Task, Requirements[candidate.Task],
+                    ref progress, candidate.Quantity, out var reservation);
+                int approved = reserved ? reservation.RemainingQuantity : 0;
+                if (approved < candidate.Quantity && Claims.TryGetBuffer(candidate.Destination, out var claims))
+                    DroneDemolitionStorageUtility.ResizeClaim(claims, candidate.Worker, approved, candidate.Task);
+                if (!reserved) continue;
                 Progress[candidate.Task] = progress;
                 pending.Add(new DroneTransportPendingReservationElement { Candidate = candidate, Reservation = reservation });
             }

@@ -665,6 +665,174 @@ public class DroneReturnTests : EcsWorldTestFixture
         Assert.AreEqual(useStoredDrone, activatedStored);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AutomaticDemand_UsesRemainingTaskInEitherQueryOrder(bool reverse)
+    {
+        Entity station = Station(int2.zero);
+        Entity idle = Worker(new float3(-3.5f, .5f, 0), 100);
+        Storage(new int2(-2, 0), 2);
+        Entity first = CreateImportDemand(Storage(new int2(3, 0)), reverse ? 2UL : 1UL);
+        Entity second = CreateImportDemand(Storage(new int2(4, 0)), reverse ? 1UL : 2UL);
+        foreach (Entity task in new[] { first, second })
+            _entityManager.SetComponentData(task, new DroneTransportRequirement { Quantity = 1 });
+
+        // 쿼리의 첫 작업과 실제 배정 우선순위가 일치하는 경우와 뒤집힌 경우를 비교한다.
+        Entity owner = DroneSchedulingUtility.GetOrCreateCandidates(_entityManager);
+        for (int tick = 0; tick < 10; tick++)
+        {
+            _preparation.Update();
+            _decision.Update();
+            if (_entityManager.GetBuffer<DroneTransportPlanDecisionElement>(owner, true).Length >= 2) break;
+            _reservation.Update();
+            _execution.Update();
+            _apply.Update();
+            _end.Update();
+        }
+        Assert.AreEqual(2, _entityManager.GetBuffer<DroneTransportPlanDecisionElement>(owner, true).Length);
+        Entities.CreateStoredItem(station, ItemIndex.Drone);
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationAutomationDecisionSystem>());
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationLifecycleDecisionSystem>());
+        using var requests = _entityManager.CreateEntityQuery(typeof(DroneAutomaticStationRequest), typeof(DroneStationRequest));
+        Entity request = requests.GetSingletonEntity();
+        Assert.AreEqual(first, _entityManager.GetComponentData<DroneAutomaticStationRequest>(request).DemandTask);
+
+        _reservation.Update();
+        Entity assigned = reverse ? second : first;
+        Entity remaining = reverse ? first : second;
+        Assert.AreEqual(1, _entityManager.GetComponentData<DroneTransportProgress>(assigned).ReservedQuantity);
+        Assert.IsTrue(_entityManager.GetComponentData<DroneStationDecision>(request).Approved);
+        Assert.AreEqual(remaining, _entityManager.GetComponentData<DroneAutomaticStationRequest>(request).DemandTask);
+        _execution.Update();
+        _apply.Update();
+        Assert.AreEqual(1, WorkerCount());
+        _end.Update();
+        Assert.AreEqual(assigned, _entityManager.GetComponentData<DroneTaskAssignment>(Assignment(idle)).Task);
+        Assert.AreEqual(2, WorkerCount());
+        Assert.AreEqual(0, InventoryTestUtility.Count(_entityManager, station));
+        Assert.AreEqual(0, _entityManager.GetComponentData<DroneTransportProgress>(remaining).ReservedQuantity);
+        Entity launched = _entityManager.GetComponentData<DroneStationResult>(request).Drone;
+        Assert.AreEqual(Entity.Null, Assignment(launched));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AutomaticDemand_OnlyTheApprovedTransitionConsumesDemand(bool busy)
+    {
+        Entity station = Station(int2.zero);
+        Entities.CreateStoredItem(station, ItemIndex.Drone);
+        Entity docked = Worker(new float3(.5f, .5f, 0), 90);
+        _entityManager.AddComponentData(docked, new DroneDocked { Station = station, SlotIndex = 1 });
+        _entityManager.GetBuffer<DockedDroneElement>(station).Add(new DockedDroneElement { Drone = docked, SlotIndex = 1 });
+        Storage(new int2(-2, 0), 1);
+        Entity task = CreateImportDemand(Storage(new int2(3, 0)), 1);
+        _entityManager.SetComponentData(task, new DroneTransportRequirement { Quantity = 1 });
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationAutomationDecisionSystem>());
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationLifecycleDecisionSystem>());
+        if (busy)
+        {
+            var action = new DroneActionReadyRequest();
+            action.Action.Worker = docked;
+            _entityManager.AddComponentData(_entityManager.CreateEntity(), action);
+        }
+
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationActivationReservationSystem>());
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationLifecycleReservationSystem>());
+        using var requests = _entityManager.CreateEntityQuery(typeof(DroneAutomaticStationRequest), typeof(DroneStationRequest));
+        using var records = requests.ToEntityArray(Allocator.Temp);
+        Assert.AreEqual(2, records.Length);
+        foreach (Entity request in records)
+        {
+            var decision = _entityManager.GetComponentData<DroneStationDecision>(request);
+            bool stored = _entityManager.GetComponentData<DroneStationRequest>(request).Operation == DroneStationOperation.ActivateStored;
+            Assert.AreEqual(stored == busy, decision.Approved);
+            if (!decision.Approved) Assert.AreEqual(DroneStationRequestStatus.Busy, decision.Status);
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AutomaticDemand_DockedLoserUsesOnlyItsPreparedIdlePlan(bool full)
+    {
+        Entity station = Station(int2.zero, 1);
+        if (full)
+        {
+            FillDroneStorage(station);
+            Station(new int2(6, 0), 1, network: station);
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            Entity worker = Worker(new float3(.5f, .5f, 0), 100);
+            _entityManager.AddComponentData(worker, new DroneDocked { Station = station, SlotIndex = -1 });
+            _entityManager.GetBuffer<DockedDroneElement>(station).Add(new DockedDroneElement { Drone = worker, SlotIndex = -1 });
+        }
+        Storage(new int2(-2, 0), 1);
+        Entity task = CreateImportDemand(Storage(new int2(3, 0)), 1);
+        _entityManager.SetComponentData(task, new DroneTransportRequirement { Quantity = 1 });
+
+        TickWithoutCommit();
+        using var query = _entityManager.CreateEntityQuery(typeof(DroneAutomaticStationRequest), typeof(DroneStationRequest));
+        using var records = query.ToEntityArray(Allocator.Temp);
+        int assignedDemand = 0, idle = 0;
+        foreach (Entity entity in records)
+        {
+            var request = _entityManager.GetComponentData<DroneStationRequest>(entity);
+            if (request.Drone == Entity.Null) continue;
+            var decision = _entityManager.GetComponentData<DroneStationDecision>(entity);
+            Assert.IsTrue(decision.Approved);
+            if (decision.UseIdlePlan)
+            {
+                Assert.AreEqual(full ? DroneStationIdlePlanEnum.Divert : DroneStationIdlePlanEnum.Store, decision.IdlePlan);
+                Assert.AreEqual(Entity.Null, _entityManager.GetComponentData<DroneAutomaticStationRequest>(entity).DemandTask);
+                idle++;
+            }
+            else if (_entityManager.GetComponentData<DroneAutomaticStationRequest>(entity).DemandTask == task) assignedDemand++;
+        }
+        Assert.AreEqual(1, assignedDemand);
+        Assert.AreEqual(1, idle);
+        _end.Update();
+        Assert.AreEqual(0, _entityManager.GetBuffer<DockedDroneElement>(station).Length);
+        Assert.AreEqual(full ? 2 : 1, WorkerCount());
+        Assert.AreEqual(full ? 50 : 1, InventoryTestUtility.Count(_entityManager, station));
+    }
+
+    [Test]
+    public void AutomaticDemand_StockLossLeavesDemandForAnotherEvaluatedStationOnly()
+    {
+        Entity first = Station(int2.zero);
+        Entity second = Station(new int2(5, 0), network: first);
+        Entity empty = Station(new int2(8, 0), network: first);
+        Entities.CreateStoredItem(first, ItemIndex.Drone);
+        Entities.CreateStoredItem(second, ItemIndex.Drone);
+        Storage(new int2(-2, 0), 1);
+        Entity task = CreateImportDemand(Storage(new int2(3, 0)), 1);
+        _entityManager.SetComponentData(task, new DroneTransportRequirement { Quantity = 1 });
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationAutomationDecisionSystem>());
+        Simulation.UpdateAndComplete(_world.GetOrCreateSystem<DroneStationLifecycleDecisionSystem>());
+        using var query = _entityManager.CreateEntityQuery(typeof(DroneAutomaticStationRequest), typeof(DroneStationRequest));
+        using var records = query.ToEntityArray(Allocator.Temp);
+        Assert.AreEqual(2, records.Length);
+        Entity earlier = records[0], later = records[1];
+        if (_entityManager.GetComponentData<DroneStationRequest>(earlier).Sequence >
+            _entityManager.GetComponentData<DroneStationRequest>(later).Sequence)
+            (earlier, later) = (later, earlier);
+        var request = _entityManager.GetComponentData<DroneStationRequest>(earlier);
+        var slots = _entityManager.GetBuffer<StorageSlotElement>(request.Station);
+        slots[request.SourceSlotIndex] = default;
+        Entities.CreateStoredItem(empty, ItemIndex.Drone);
+
+        _reservation.Update();
+        Assert.AreEqual(DroneStationRequestStatus.NoSpace, _entityManager.GetComponentData<DroneStationDecision>(earlier).Status);
+        Assert.IsTrue(_entityManager.GetComponentData<DroneStationDecision>(later).Approved);
+        _execution.Update();
+        _apply.Update();
+        _end.Update();
+        Assert.AreEqual(1, WorkerCount());
+        Assert.AreEqual(1, InventoryTestUtility.Count(_entityManager, empty));
+        Assert.AreEqual(0, StoredDroneCount(first, second));
+        Assert.IsFalse(_entityManager.HasBuffer<DroneStationActivationOption>(later));
+    }
+
     [Test]
     public void AutomaticDemand_BothDroneTypesUseStorageQueryOrderWithPartlyOverlappingSources()
     {

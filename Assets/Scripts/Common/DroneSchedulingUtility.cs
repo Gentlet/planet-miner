@@ -802,7 +802,7 @@ public static class DroneSchedulingUtility
     }
 
     public static int CandidateQuantity(EntityManager manager, in DroneTaskCandidateDecisionElement candidate, Entity registry,
-        int carryingCapacity, int committedQuantity = 0)
+        int carryingCapacity, int committedQuantity = 0, bool validatePickupSlotsSeparately = false)
     {
         if (candidate.Assignment != Entity.Null)
             return RetargetingCandidateQuantity(manager, candidate, registry, carryingCapacity, committedQuantity);
@@ -859,11 +859,12 @@ public static class DroneSchedulingUtility
             // 선행 행동이 재고/공간을 바꿀 수 있다. 승인 상한을 늘리지 않고 현재 가능한 양만 최종 배차한다.
             int quantity = math.min(carryingCapacity, math.min(candidate.Quantity,
                 DroneTransportEndpointUtility.SourceQuantity(manager, task, candidate.Source)));
-            return DroneTransportEndpointUtility.DestinationSpace(manager, task, candidate.Destination, registry, quantity);
+            return validatePickupSlotsSeparately ? quantity : DroneTransportEndpointUtility.DestinationSpace(manager, task, candidate.Destination, registry, quantity);
         }
 
         if (task.Kind != DroneLogisticsTaskKindEnum.WorldItemRecovery || task.Target != candidate.Source ||
-            !IsWorldItem(manager, candidate.Source, task.ItemType) || !HasStorageSpace(manager, candidate.Destination, task.ItemType, registry))
+            !IsWorldItem(manager, candidate.Source, task.ItemType) ||
+            (!validatePickupSlotsSeparately && !HasStorageSpace(manager, candidate.Destination, task.ItemType, registry)))
         {
             return 0;
         }
