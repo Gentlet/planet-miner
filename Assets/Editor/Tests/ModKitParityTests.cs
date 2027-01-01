@@ -20,7 +20,7 @@ public sealed class ModKitParityTests
             PrepareReferences(project, id);
             var references = JObject.Parse(File.ReadAllText(Path.Combine(root, "references.json")));
             foreach (string required in new[] { "combined", "sounding_expansion", "combined_expansion", "condensate", "definitions_512", "definitions_513",
-                         "goals_64", "goals_65", "precise", "atlases", "atlas_reused_icon" })
+                         "goals_64", "goals_65", "precise", "atlases", "atlas_reused_icon", "solid_outputs_121" })
             {
                 Assert.IsNotNull(references[required], required);
             }

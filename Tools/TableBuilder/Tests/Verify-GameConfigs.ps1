@@ -196,6 +196,20 @@ $cases = @(
         [void]$byproducts.AppendChild($output)
         [void]$recipe.AppendChild($byproducts)
     } },
+    @{ Name = 'primary repeated as byproduct'; Table = 'CrafterRecipeConfig'; Expected = 'duplicate output item 12000005'; Edit = {
+        param($xml)
+        $recipe = $xml.SelectSingleNode('//Recipe[@id="13000001"]')
+        $byproducts = $xml.CreateElement('Byproducts')
+        $byproducts.InnerXml = '<Output itemId="12000005" amount="1"/>'
+        [void]$recipe.AppendChild($byproducts)
+    } },
+    @{ Name = 'same byproduct key and numeric ID'; Table = 'CrafterRecipeConfig'; Expected = 'duplicate output item 12000004'; Edit = {
+        param($xml)
+        $recipe = $xml.SelectSingleNode('//Recipe[@id="13000001"]')
+        $byproducts = $xml.CreateElement('Byproducts')
+        $byproducts.InnerXml = '<Output itemId="base:item/stone" amount="1"/><Output itemId="12000004" amount="2"/>'
+        [void]$recipe.AppendChild($byproducts)
+    } },
     @{ Name = 'recipe exceeds crafter input slots'; Table = 'CrafterRecipeConfig'; Expected = 'requires 121 input slots'; Edit = {
         param($xml)
         $xml.SelectSingleNode('/CrafterRecipeConfig/Recipe[@id="13000001"]/Ingredients/Ingredient[@itemId="base:item/iron_ore"]').SetAttribute('amount', '6001')

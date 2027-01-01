@@ -28,12 +28,7 @@ internal static class PackRecipeRules
     {
         var products = new JArray();
         var used = new HashSet<int> { (int)primary["itemId"] };
-        var byproducts = ArrayField(source, "byproducts");
-        if (byproducts.Count >= GameConstants.MaxStorageSlots)
-        {
-            throw new InvalidDataException($"{Location(byproducts)} / 총 고체 산출 슬롯 {GameConstants.MaxStorageSlots}개 초과");
-        }
-        foreach (var token in byproducts)
+        foreach (var token in ArrayField(source, "byproducts"))
         {
             JObject product = loader.Material(token);
             if (!used.Add((int)product["itemId"]))

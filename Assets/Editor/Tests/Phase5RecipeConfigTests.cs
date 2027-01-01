@@ -254,6 +254,48 @@ public class Phase5RecipeConfigTests : EcsWorldTestFixture
         Assert.AreEqual(2, primary.Amount);
     }
 
+    [TestCase(12000005)]
+    [TestCase(12000004)]
+    public void DuplicateSolidOutputsAreRejectedInJsonAndPreregisteredRecipes(int duplicateId)
+    {
+        var json = JObject.Parse(CreateRecipeJson(@"{ ""itemId"": 12000001, ""amount"": 1 }"));
+        json["recipes"][0]["byproducts"] = JArray.FromObject(new[]
+        {
+            new { itemId = 12000004, amount = 1 },
+            new { itemId = duplicateId, amount = 2 }
+        });
+        var ids = RegisteredItemIds();
+        var error = Assert.Throws<ArgumentException>(() => RecipeConfigLoader.ParseJson(json.ToString(), ids));
+        StringAssert.Contains($"duplicate output '{ids[duplicateId]}'", error.Message);
+
+        var config = RecipeConfigLoader.CreateDefaultConfig();
+        var recipe = config.Recipes[0];
+        recipe.OutputStart = config.Outputs.Count;
+        recipe.OutputCount = 3;
+        config.Recipes[0] = recipe;
+        config.Outputs.Add(new RecipeOutputElement(ItemIndex.Iron, 1));
+        config.Outputs.Add(new RecipeOutputElement(ItemIndex.Stone, 1, isByproduct: true));
+        config.Outputs.Add(new RecipeOutputElement(ids[duplicateId], 2, isByproduct: true));
+        var rejected = Assert.Throws<ArgumentException>(() => RecipeConfigLoader.PublishConfig(_entityManager, config));
+        StringAssert.Contains("duplicate output", rejected.Message);
+        using var registry = _entityManager.CreateEntityQuery(typeof(RecipeRegistry));
+        Assert.IsTrue(registry.IsEmptyIgnoreFilter);
+
+        Entity entity = RecipeConfigLoader.PublishConfig(_entityManager, RecipeConfigLoader.CreateDefaultConfig());
+        var recipes = _entityManager.GetBuffer<RecipeConfigElement>(entity);
+        recipes[0] = recipe;
+        var outputs = _entityManager.GetBuffer<RecipeOutputElement>(entity);
+        for (int i = recipe.OutputStart; i < config.Outputs.Count; i++)
+        {
+            outputs.Add(config.Outputs[i]);
+        }
+        LogAssert.Expect(LogType.Error, new Regex(Regex.Escape(rejected.Message)));
+        _world.GetOrCreateSystemManaged<RecipeInitSystem>().Update();
+        Assert.IsTrue(SimulationFailureUtility.HasFatalError(_entityManager));
+        Assert.AreEqual(entity, registry.GetSingletonEntity());
+        Assert.AreEqual(config.Outputs.Count, _entityManager.GetBuffer<RecipeOutputElement>(entity).Length);
+    }
+
     [TestCase(1, 1)]
     [TestCase(2, 3)]
     [TestCase(int.MaxValue, 1)]

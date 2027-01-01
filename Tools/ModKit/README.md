@@ -67,7 +67,7 @@ python -B -X utf8 Tools/ModKit check Examples/Mods/ironworks Examples/Mods/autom
 | 위치 | 규칙 |
 | --- | --- |
 | 레시피의 `displayName`, `when` | 이름은 UTF-8 125바이트 이내다. 공정별 조건은 재고 16개와 전력 1개까지이며 건물 공통 조건과 함께 만족해야 한다. 재고는 `storedAtLeast`, `storedBelow`, `outputAtLeast`, `outputBelow`로 해당 방향의 `item` 또는 `fluid`를 지정한다. 촉매와 부산물도 해당 칸으로 인정한다. 전력은 두 하한 중 큰 값을 쓴다. |
-| `catalysts`, `byproducts`, `waitForOutputs` | 촉매는 남겨 두며 별도 소모 재료 또는 유체가 필요하다. 일반 재료와 촉매를 합쳐 고체 120종, 주산출물과 부산물을 합쳐 120종까지다. 방향별 중복은 거부한다. `byproducts`에는 `output`이 필요하다. 부산물이 있으면 산출 공간을 확인한 뒤 착수하며 이 대기를 끌 수 없다. 나머지 공정은 `waitForOutputs: true`로 선택한다. |
+| `catalysts`, `byproducts`, `waitForOutputs` | 촉매는 남겨 두며 별도 소모 재료 또는 유체가 필요하다. 일반 재료와 촉매를 합쳐 고체 입력은 120종까지다. 고체 산출 품목 수에는 별도 고정 상한이 없다. 입력과 출력은 각각 품목 중복을 거부한다. `byproducts`에는 `output`이 필요하다. 부산물이 있으면 산출 공간을 확인한 뒤 착수하며 이 대기를 끌 수 없다. 나머지 공정은 `waitForOutputs: true`로 선택한다. |
 | 건물의 `fluidPorts` | 생략하면 기존 접속을 유지한다. 지정 시 1~15개로 한정하며 회전 전 왼쪽 아래가 `[0, 0]`이다. 같은 칸의 같은 면에 두 포트를 둘 수 없다. 제작기는 모든 공정의 유체와 방향을 지원해야 한다. 취수기는 자기 유체의 출력만, 펌프는 같은 유체의 South 입력과 North 출력 한 쌍만 받는다. 각 포트는 허용 면과 흐름을 제한하며 전송량은 같은 방향 포트끼리 나누어 쓴다. |
 | `features.itemIO` | 생략하면 해당 기능이 지원하는 경로를 모두 쓴다. 지정하면 `input`과 `output` 각각에 `belt`와 `drone`을 `true` 또는 `false`로 적는다. 단독 채굴기는 입고를, 연구소는 벨트 출고를 허용할 수 없다. |
 | `features.mining.targets` | 생략하면 모든 광종을 허용한다. 명시하면 기본 광물이나 팩의 광맥 품목 키를 중복 없이 하나 이상 적는다. 진행 경로 검사도 허용한 광물의 생성 가능성과 해당 채굴기만 연결한다. |

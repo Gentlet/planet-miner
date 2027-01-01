@@ -275,7 +275,7 @@ namespace PlanetMiner.Config
         /// 읽는 시스템을 실행하기 전에 한 번 게시한다. 기존 설정을 덮어쓰거나 추가 게시하지 않는다.
         /// 파싱 결과를 버퍼로 복사하므로 호출자가 목록을 보관/해제할 필요가 없다.
         /// 반환 엔티티와 버퍼는 World 종료까지 유지하며 Init 시스템 제거 시에도 해제하지 않는다.
-        /// 품목·필수 주생산품·부산물 및 중복 재료를 전체 검증한 뒤에만 레지스트리를 만든다.
+        /// 품목과 주생산품/부산물 구성, 입력과 출력 각각의 품목 중복을 검증한 뒤에만 레지스트리를 만든다.
         /// </summary>
         public static Entity PublishConfig(EntityManager entityManager, RecipeConfigData config)
         {
@@ -468,6 +468,7 @@ namespace PlanetMiner.Config
                 {
                     throw new ArgumentException($"Recipe {recipe.Id} must consume a solid or fluid ingredient.", nameof(config));
                 }
+                var outputTypes = new HashSet<ItemIndex>();
                 for (int outputIndex = 0; outputIndex < recipe.OutputCount; outputIndex++)
                 {
                     var output = config.Outputs[recipe.OutputStart + outputIndex];
@@ -475,6 +476,10 @@ namespace PlanetMiner.Config
                     if (output.IsByproduct != (outputIndex > 0))
                     {
                         throw new ArgumentException($"Recipe {recipe.Id} requires a primary output in slot 0 and byproducts in later slots.", "config");
+                    }
+                    if (!outputTypes.Add(output.ItemType))
+                    {
+                        throw new ArgumentException($"Recipe {recipe.Id} contains duplicate output '{output.ItemType}'.", nameof(config));
                     }
                 }
             }

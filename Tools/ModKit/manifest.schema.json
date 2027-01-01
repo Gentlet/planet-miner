@@ -868,7 +868,7 @@
       "properties": {
         "displayName": {"$ref": "#/definitions/displayName"},
         "catalysts": {"type": "array", "description": "선소비하지 않는 촉매. 재료와 합해 최대 120종입니다.", "maxItems": 120, "items": {"$ref": "#/definitions/material"}},
-        "byproducts": {"type": "array", "description": "주산출물과 종류가 다른 고체 부산물.", "maxItems": 119, "items": {"$ref": "#/definitions/material"}},
+        "byproducts": {"type": "array", "description": "주산출물 및 다른 부산물과 품목이 겹치지 않는 고체 부산물.", "items": {"$ref": "#/definitions/material"}},
         "waitForOutputs": {"type": "boolean", "description": "착수 전 전체 산출 공간을 확인합니다. 고체 부산물이 있으면 끌 수 없습니다."},
         "when": {"type": "array", "description": "공정별 재고 조건 16개와 전력 조건 1개까지 지정합니다.", "maxItems": 17, "items": {"$ref": "#/definitions/recipeCondition"}},
         "id": {

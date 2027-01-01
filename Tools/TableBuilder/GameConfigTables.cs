@@ -200,11 +200,13 @@ internal static partial class Program
                 ["id"] = id,
                 ["buildingId"] = buildingId
             };
+            var outputItems = new HashSet<int>();
             if (row.Attribute("outputItemId") != null)
             {
                 int outputItemId = ReadRegisteredItemId(row, "outputItemId", items);
                 int primaryAmount = (int?)row.Attribute("outputAmount") ?? 1;
                 ValidateOutputQuantity(row, primaryAmount, items[outputItemId]);
+                outputItems.Add(outputItemId);
                 recipe["outputItemId"] = outputItemId;
             }
             else if (fluidOutputs.Length == 0 || row.Attribute("outputAmount") != null || row.Element("Byproducts") != null)
@@ -231,6 +233,10 @@ internal static partial class Program
                 recipe["byproducts"] = byproducts.Elements("Output").Select(output =>
                 {
                     var byproduct = ReadItemAmount(output, items);
+                    if (!outputItems.Add(byproduct.ItemId))
+                    {
+                        throw Invalid(output, $"Recipe {id} contains duplicate output item {byproduct.ItemId}.");
+                    }
                     ValidateOutputQuantity(output, byproduct.Amount, items[byproduct.ItemId]);
                     return byproduct;
                 }).ToArray();

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Text;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using PlanetMiner.Tests;
 using Unity.Collections;
@@ -60,10 +61,10 @@ public sealed class BuildingCompositionTests
         Tick(world);
     }
 
-    private IEnumerator Prepare(World world, bool connectFormer = false)
+    private IEnumerator Prepare(World world, bool connectFormer = false, string mods = Mods)
     {
         var content = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>();
-        content.Initialize(ContentCatalogLoader.ReadResource, Mods);
+        content.Initialize(ContentCatalogLoader.ReadResource, mods);
         Assert.NotNull(content.Packs, content.FailureReason);
         yield return WaitForPrefabs(world);
         StartSimulation(world);
@@ -158,6 +159,49 @@ public sealed class BuildingCompositionTests
         foreach (var row in items)
             if (row.Type == item) count++;
         return count;
+    }
+
+    [UnityTest]
+    public IEnumerator BatchWith121SolidOutputsRestoresAndExportsTheLastSlot()
+    {
+        string mods = Path.Combine(_profile, "Mods");
+        string folder = Directory.CreateDirectory(Path.Combine(mods, "ironmill")).FullName;
+        var pack = JObject.Parse(File.ReadAllText(Path.Combine(Mods, "ironmill", "manifest.json")));
+        var items = (JArray)pack["items"];
+        var byproducts = (JArray)pack["recipes"][0]["byproducts"];
+        for (int slot = 2; slot <= 120; slot++)
+        {
+            string key = $"ironmill:item/extra{slot}";
+            items.Add(JObject.FromObject(new { id = key, displayName = $"추가 품목 {slot}", template = "base:item/stone", maxStack = 50 }));
+            byproducts.Add(JObject.FromObject(new { item = key, amount = 1 }));
+        }
+        File.WriteAllText(Path.Combine(folder, "manifest.json"), pack.ToString());
+
+        using var world = CreateWorld("Large output batch");
+        yield return Prepare(world, mods: mods);
+        StartBatch(world);
+        var manager = world.EntityManager;
+        var press = At<CrafterState>(manager, Press);
+        var packs = world.GetExistingSystemManaged<ContentCatalogInitializationSystem>().Packs;
+        var last = packs.ResolveItem(packs.Resolve("ironmill:item/extra120", ContentKindEnum.Item));
+        TickUntil(world, () => Product(manager, press, last) == 1);
+        Assert.AreEqual(121, manager.GetBuffer<ProductSlotElement>(press).Length);
+        var cursor = manager.GetComponentData<ProductOutputCursor>(press);
+        Assert.AreEqual(121, cursor.SlotCount);
+        cursor.NextSlot = 120;
+        manager.SetComponentData(press, cursor);
+
+        yield return VerifyRestoredWorld(world, Save(world, 20), mods, restored =>
+        {
+            var current = restored.EntityManager;
+            var producer = At<CrafterState>(current, Press);
+            Assert.AreEqual(121, current.GetBuffer<ProductSlotElement>(producer).Length);
+            Assert.AreEqual(120, current.GetComponentData<ProductOutputCursor>(producer).NextSlot);
+            SpawnBuilding(current, TestBuildingIds.Belt, Output, DirectionEnum.Right);
+            TickUntil(restored, () => OnBelt(current, last) == 1);
+            Assert.AreEqual(0, Product(current, producer, last));
+            Assert.AreEqual(0, current.GetComponentData<ProductOutputCursor>(producer).NextSlot);
+        });
     }
 
     [UnityTest]

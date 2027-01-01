@@ -210,7 +210,7 @@ def extensions(sources, change):
     del data["recipes"][0]["ingredients"],data["recipes"][0]["fluidIngredients"]
     data["recipes"][0]["when"] = []
     yield fixture("catalyst_only",data,False)
-    # 고체의 입력 종류, 산출 종류, 재고 조건의 상한을 각각 검증한다.
+    # 입력 슬롯과 재고 조건의 한도 초과는 거부하고 고체 산출 121종은 허용한다.
     data = deepcopy(sample)
     data["items"].extend(dict(id=f"condensate:item/raw{i}",template=stone,displayName=f"분말 {i}",maxStack=20)
                          for i in range(120))
@@ -221,7 +221,7 @@ def extensions(sources, change):
                        for kind,amount in (("storedAtLeast",1),("storedBelow",2)))
     yield fixture("max_recipe",deepcopy(data))
     yield fixture("max_inputs_overflow",dict(data,recipes=[dict(row,catalysts=parts),data["recipes"][1]]),False)
-    yield fixture("max_outputs_overflow",dict(data,recipes=[dict(row,byproducts=parts),data["recipes"][1]]),False)
+    yield fixture("solid_outputs_121",dict(data,recipes=[dict(row,byproducts=parts),data["recipes"][1]]))
     checks = [dict(parts[8],type="storedBelow",amount=3),*row["when"][1:]]
     yield fixture("max_checks_overflow",dict(data,recipes=[dict(row,when=checks),data["recipes"][1]]),False)
     faces = [dict(cell=cell,side=side,direction="Input",fluid=water)
